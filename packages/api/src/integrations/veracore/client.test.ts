@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  _clearVeracoreTokenForTest, addOrder, buildAddOrder, carrierLabel, detailOf, getInventory, getOrderShipments, orderExists,
+  _clearVeracoreTokenForTest, addOrder, buildAddOrder, carrierLabel, detailOf, getInventory, getOrderShipments, orderExists, sendDecision,
   parseFreightCodes, parseOrderPackages, splitName, xmlEscape, type VeracoreConfig, type VeracoreOrderFacts,
 } from './client.js';
 
@@ -84,6 +84,14 @@ describe('orderExists', () => {
     expect(await orderExists(cfg, 'DD1', respond(500, '<soap:Fault><faultstring>System.Exception: Invalid Order ID DD1 at ProMail</faultstring></soap:Fault>'))).toBe('missing');
     expect(await orderExists(cfg, 'DD1', respond(500, '<soap:Fault><faultstring>Invalid login</faultstring></soap:Fault>'))).toBe('error');
     expect(await orderExists(cfg, 'DD1', async () => { throw new Error('timeout'); })).toBe('error');
+  });
+});
+
+describe('sendDecision (#455)', () => {
+  it('sends only when the warehouse clearly does not hold the order', () => {
+    expect(sendDecision('missing')).toBe('send');
+    expect(sendDecision('exists')).toBe('already_held');
+    expect(sendDecision('error')).toBe('retry_later');
   });
 });
 

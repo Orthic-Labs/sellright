@@ -10,6 +10,11 @@
  *   - stock    (daily):        VeraCore's available balances are compared with SellRight's stock and the differences are
  *     logged. It never writes stock.
  *
+ * Hold (#455): an order with `metadata.warehouseHold = true` is skipped by the order push and the tracking pull, so a
+ * person can deal with it by hand (a duplicate or wrong shipment at the warehouse).
+ * No duplicates (#455): before any send the pass asks VeraCore whether it already holds the order (sent the old way, by
+ * file, or by an earlier unanswered send). An order it holds is recorded as sent and never posted again.
+ *
  * Safe by default: orders are sent only with VERACORE_ORDERS_APPLY=1 AND a VERACORE_ORDERS_SINCE start time; tracking is
  * applied only with VERACORE_TRACKING_APPLY=1. Without them each pass logs what it would do.
  */
@@ -17,13 +22,16 @@ import { sql } from 'drizzle-orm';
 import { pool, withStore } from '../../db/client.js';
 import { applyTrackingImport } from '../../routes/admin-order-ops.js';
 import {
-  addOrder, buildAddOrder, getInventory, getOrderShipments, orderExists, veracoreConfig,
+  addOrder, buildAddOrder, getInventory, getOrderShipments, orderExists, sendDecision, veracoreConfig,
   type VeracoreConfig, type VeracoreFetch, type VeracoreOrderFacts,
 } from './client.js';
 
 type Rows<T> = { rows: T[] };
 type StoreRow = { id: string; slug: string; name: string; currency: string };
 type PassOpts = { log?: (m: string) => void; now?: Date; fetchImpl?: VeracoreFetch; config?: VeracoreConfig | null };
+
+/** #455: orders a person has put on hold are invisible to the sync. */
+const NOT_HELD = sql`coalesce(o.metadata->>'warehouseHold', 'false') <> 'true'`;
 
 const MAX_TRIES = 8;
 const MAX_BACKOFF_MS = 6 * 3_600_000;
@@ -50,7 +58,7 @@ async function loadStore(slug: string): Promise<StoreRow | null> {
  *  has come. */
 function dueSql(storeId: string, since: Date, now: Date) {
   return sql`o.store_id = ${storeId} AND o.state IN ('Paid', 'PartiallyRefunded') AND o.deleted_at IS NULL AND NOT o.is_demo AND NOT o.is_pre_order
-    AND o.placed_at IS NOT NULL AND o.placed_at >= ${since}
+    AND o.placed_at IS NOT NULL AND o.placed_at >= ${since} AND ${NOT_HELD}
     AND EXISTS (SELECT 1 FROM payment_attempt pa WHERE pa.order_id = o.id AND pa.status = 'settled' AND pa.mode = 'live')
     AND NOT EXISTS (SELECT 1 FROM payment_attempt pa WHERE pa.order_id = o.id AND pa.status = 'settled' AND pa.mode = 'test')
     AND NOT EXISTS (SELECT 1 FROM fulfillment f WHERE f.order_id = o.id)
@@ -100,8 +108,13 @@ export async function veracoreOrdersPass(opts: PassOpts & { batchLimit?: number 
     FROM "order" o WHERE ${dueSql(st.id, cfg.ordersSince!, now)} ORDER BY o.placed_at LIMIT ${opts.batchLimit ?? 25}`));
   const rows = (due as unknown as Rows<{ id: string; code: string; tries: number; prev: string | null }>).rows;
   if (!cfg.ordersApply) {
-    out.wouldSend = rows.length;
-    if (rows.length) log(`[veracore-orders] ${st.slug}: dry run, would send ${rows.length} order(s): ${rows.slice(0, 10).map((r) => r.code).join(', ')}${rows.length > 10 ? ', ...' : ''} (set VERACORE_ORDERS_APPLY=1 to send)`);
+    const send: string[] = []; const held: string[] = []; const unclear: string[] = [];
+    for (const r of rows) {
+      const d = sendDecision(await orderExists(cfg, r.code, opts.fetchImpl));
+      (d === 'send' ? send : d === 'already_held' ? held : unclear).push(r.code);
+    }
+    out.wouldSend = send.length;
+    if (rows.length) log(`[veracore-orders] ${st.slug}: dry run, would send ${send.length} order(s): ${send.join(', ') || 'none'}; already at the warehouse (not sent): ${held.join(', ') || 'none'}; could not check: ${unclear.join(', ') || 'none'} (set VERACORE_ORDERS_APPLY=1 to send)`);
     return out;
   }
   for (const row of rows) {
@@ -115,10 +128,10 @@ export async function veracoreOrdersPass(opts: PassOpts & { batchLimit?: number 
     if (!facts) continue;
     let resend = true;
     let held: VeracoreOrderState | null = null;
-    if (row.prev === 'unknown') {
-      const exists = await orderExists(cfg, facts.code, opts.fetchImpl);
-      if (exists === 'exists') { held = { status: 'sent', tries, at, orderId: facts.code, detail: 'found in VeraCore after an unanswered send' }; resend = false; }
-      else if (exists === 'error') { held = unknown('could not confirm whether VeraCore holds this order'); resend = false; }
+    {
+      const decision = sendDecision(await orderExists(cfg, facts.code, opts.fetchImpl));
+      if (decision === 'already_held') { held = { status: 'sent', tries, at, orderId: facts.code, detail: row.prev === 'unknown' ? 'found in VeraCore after an unanswered send' : 'already in VeraCore, not sent again' }; resend = false; }
+      else if (decision === 'retry_later') { held = unknown('could not confirm whether VeraCore holds this order'); resend = false; }
     }
     if (!resend && held) state = held;
     else {
@@ -146,7 +159,7 @@ async function openOrders(storeId: string, now: Date, limit: number): Promise<Ar
   const res = await withStore(storeId, (tx) => tx.execute(sql`SELECT o.code,
       coalesce((SELECT array_agg(f.tracking_code) FROM fulfillment f WHERE f.order_id = o.id AND f.tracking_code IS NOT NULL), '{}') AS tracking
     FROM "order" o WHERE o.store_id = ${storeId} AND o.state IN ('Paid', 'PartiallyRefunded') AND o.deleted_at IS NULL AND NOT o.is_demo
-      AND o.placed_at IS NOT NULL AND o.placed_at >= ${new Date(now.getTime() - TRACKING_LOOKBACK_MS)}
+      AND o.placed_at IS NOT NULL AND o.placed_at >= ${new Date(now.getTime() - TRACKING_LOOKBACK_MS)} AND ${NOT_HELD}
       AND EXISTS (SELECT 1 FROM order_line l WHERE l.order_id = o.id AND l.quantity - l.cancelled_qty - l.fulfilled_qty > 0)
     ORDER BY o.placed_at LIMIT ${limit}`));
   return (res as unknown as Rows<{ code: string; tracking: string[] }>).rows.map((r) => ({ code: r.code, tracking: new Set(r.tracking) }));

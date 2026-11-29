@@ -198,6 +198,11 @@ export async function orderExists(cfg: VeracoreConfig, code: string, fetchImpl: 
   return r.status >= 200 && r.status < 300 && /<(?:\w+:)?OrdHead[\s>]/.test(r.text) ? 'exists' : 'error';
 }
 
+/** What to do with an order that is due, given the warehouse's answer to "do you already hold it?" (#455). */
+export function sendDecision(exists: 'exists' | 'missing' | 'error'): 'send' | 'already_held' | 'retry_later' {
+  return exists === 'missing' ? 'send' : exists === 'exists' ? 'already_held' : 'retry_later';
+}
+
 // ── REST ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 export class VeracoreApiError extends Error {
   constructor(message: string, readonly status: number | null) { super(message); this.name = 'VeracoreApiError'; }
