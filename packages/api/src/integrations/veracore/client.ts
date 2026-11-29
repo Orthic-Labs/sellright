@@ -3,10 +3,11 @@
  *
  * Contract, read 2026-11-30 from the warehouse's own published definitions:
  *   - REST  `{base}/VeraCore/Public.Api/swagger/v1/docs`: POST /api/Login ({userName, password, systemId} -> {token,
- *     utcExpirationDate}), GET /api/GetPackages (shipped packages with tracking), GET /api/GetInventory (available stock).
- *   - SOAP  `{base}/pmomsws/oms.asmx?wsdl` (namespace http://omscom/): AddOrder posts a LIVE order; GetOrderInfo reads one.
- *     Both authenticate with the web service user in an AuthenticationHeader. Element order follows VeraCore's
- *     documented AddOrder sample (Header, Shipping, Money, Payment, OrderedBy, ShipTo, BillTo, Offers).
+ *     utcExpirationDate}), GET /api/GetInventory (available stock; the web service user needs the 'Inventory' permission).
+ *   - SOAP  `{base}/pmomsws/oms.asmx?wsdl` (namespace http://omscom/): AddOrder posts a LIVE order; GetOrderInfo reads one,
+ *     including its shipped packages and tracking numbers. Both authenticate with the web service user in an
+ *     AuthenticationHeader. Element order follows VeraCore's documented AddOrder sample (Header, Shipping, Money,
+ *     Payment, OrderedBy, ShipTo, BillTo, Offers).
  *
  * Per deployment: off unless VERACORE_BASE_URL, VERACORE_USERNAME, VERACORE_PASSWORD and VERACORE_STORE_SLUG are set.
  * The password is a secret: env only, never logged (see detailOf).
@@ -185,12 +186,15 @@ export async function addOrder(cfg: VeracoreConfig, xml: string, fetchImpl: Vera
   return { kind: 'unknown', status: r.status, detail: detailOf(r.text, cfg) };
 }
 
+/** VeraCore's wording for an order it does not hold, observed 2026-11-30: "Invalid Order ID <id>". */
+const ORDER_MISSING = /invalid\s+order\s+id|order[^.]{0,40}not\s+found|does\s+not\s+exist/i;
+
 /** Whether VeraCore already holds this order: 'missing' only when VeraCore says so in words; anything unclear is 'error'. */
 export async function orderExists(cfg: VeracoreConfig, code: string, fetchImpl: VeracoreFetch = fetch): Promise<'exists' | 'missing' | 'error'> {
   const r = await soap(cfg, 'GetOrderInfo', envelope(cfg, `<GetOrderInfo xmlns="${SOAP_NS}">${el('orderId', code)}</GetOrderInfo>`), fetchImpl);
   if (r.status === null) return 'error';
   const fault = firstTag(r.text, 'faultstring');
-  if (fault !== null) return /not\s+found|does\s+not\s+exist|no\s+such\s+order|invalid\s+order/i.test(fault) ? 'missing' : 'error';
+  if (fault !== null) return ORDER_MISSING.test(fault) ? 'missing' : 'error';
   return r.status >= 200 && r.status < 300 && /<(?:\w+:)?OrdHead[\s>]/.test(r.text) ? 'exists' : 'error';
 }
 
@@ -260,24 +264,6 @@ export function pick(obj: unknown, key: string): unknown {
   return undefined;
 }
 
-const PAGE_SIZE = 100;
-const MAX_PAGES = 50;
-/** `YYYY-MM-DDTHH:mm:ss` in UTC, the form VeraCore's date filters take. */
-export const veracoreDate = (d: Date) => d.toISOString().slice(0, 19);
-
-/** Shipping units (packages) recorded as shipped between the two instants. */
-export async function getPackages(cfg: VeracoreConfig, start: Date, end: Date, fetchImpl: VeracoreFetch = fetch, now = Date.now()): Promise<unknown[]> {
-  const out: unknown[] = [];
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const body = await restGet<unknown>(cfg, '/api/GetPackages', { 'request.startDate': veracoreDate(start), 'request.endDate': veracoreDate(end), 'request.page': page, 'request.pageSize': PAGE_SIZE }, fetchImpl, now);
-    const units = pick(body, 'shippingUnits');
-    if (!Array.isArray(units) || !units.length) break;
-    out.push(...units);
-    if (units.length < PAGE_SIZE) break;
-  }
-  return out;
-}
-
 export async function getInventory(cfg: VeracoreConfig, fetchImpl: VeracoreFetch = fetch, now = Date.now()): Promise<Array<{ sku: string; available: number }>> {
   const body = await restGet<unknown>(cfg, '/api/GetInventory', {}, fetchImpl, now);
   const items = pick(body, 'inventory');
@@ -296,21 +282,33 @@ export function carrierLabel(raw: unknown): string | null {
   return c;
 }
 
-/** One row per (order, tracking number); voided packages and packages without a tracking number are dropped. */
-export function packagesToTrackingRows(units: unknown[]): Array<{ code: string; tracking: string; carrier: string | null }> {
+/** .NET's empty date (0001-01-01) means "not set". */
+const dateSet = (v: string | null) => !!v && !v.startsWith('0001-');
+
+/** The shipped packages in a GetOrderInfo reply: one per tracking number. A package counts once it has a ship date and
+ *  a tracking number and has not been voided (a voided label is replaced by a new package). */
+export function parseOrderPackages(xml: string): Array<{ tracking: string; carrier: string | null }> {
   const seen = new Set<string>();
-  const rows: Array<{ code: string; tracking: string; carrier: string | null }> = [];
-  for (const u of units) {
-    if (Number(pick(u, 'voidIndicator') ?? 0) !== 0) continue;
-    const order = pick(u, 'order');
-    const shipping = pick(u, 'shipping');
-    const code = text(pick(order, 'orderID')) || text(pick(order, 'referenceNumber'));
-    const tracking = text(pick(shipping, 'trackingNumber')).replace(/\s+/g, '');
-    if (!code || !tracking) continue;
-    const key = `${code.toUpperCase()}|${tracking}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    rows.push({ code, tracking, carrier: carrierLabel(pick(shipping, 'freightCarrier')) });
+  const out: Array<{ tracking: string; carrier: string | null }> = [];
+  for (const m of xml.matchAll(/<PackagesType>([\s\S]*?)<\/PackagesType>/g)) {
+    const pkg = m[1]!;
+    const tracking = (firstTag(pkg, 'TrackingId') ?? '').replace(/\s+/g, '');
+    if (!tracking || !dateSet(firstTag(pkg, 'DateShipped')) || dateSet(firstTag(pkg, 'DateVoided'))) continue;
+    if (seen.has(tracking)) continue;
+    seen.add(tracking);
+    out.push({ tracking, carrier: carrierLabel(firstTag(pkg, 'Carrier')) });
   }
-  return rows;
+  return out;
+}
+
+export type OrderShipments = { kind: 'found'; packages: Array<{ tracking: string; carrier: string | null }> } | { kind: 'missing' } | { kind: 'error'; detail: string };
+
+/** What VeraCore has shipped for one order (GetOrderInfo). 'missing' = VeraCore does not hold the order. */
+export async function getOrderShipments(cfg: VeracoreConfig, code: string, fetchImpl: VeracoreFetch = fetch): Promise<OrderShipments> {
+  const r = await soap(cfg, 'GetOrderInfo', envelope(cfg, `<GetOrderInfo xmlns="${SOAP_NS}">${el('orderId', code)}</GetOrderInfo>`), fetchImpl);
+  if (r.status === null) return { kind: 'error', detail: detailOf(r.text, cfg) };
+  const fault = firstTag(r.text, 'faultstring');
+  if (fault !== null) return ORDER_MISSING.test(fault) ? { kind: 'missing' } : { kind: 'error', detail: detailOf(fault, cfg) };
+  if (r.status >= 200 && r.status < 300 && /<(?:\w+:)?OrdHead[\s>]/.test(r.text)) return { kind: 'found', packages: parseOrderPackages(r.text) };
+  return { kind: 'error', detail: `http=${r.status} ${detailOf(r.text, cfg)}` };
 }

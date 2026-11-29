@@ -4,8 +4,9 @@
  *   - orders   (every 5 min):  paid, unshipped orders are posted to VeraCore with AddOrder. State lives on the order
  *     (`metadata.veracore`), so a pass is idempotent and a restart loses nothing. An order whose send got no clear answer
  *     is never re-sent blind: the next pass first asks VeraCore whether it holds the order.
- *   - tracking (every 30 min): shipped packages are read from VeraCore and applied through the same code path as the
- *     admin's tracking import (fulfilment, stock, order.shipped event, customer email).
+ *   - tracking (every 30 min): each open order is looked up in VeraCore (GetOrderInfo) and a new tracking number is
+ *     applied through the same code path as the admin's tracking import (fulfilment, stock, order.shipped event,
+ *     customer email).
  *   - stock    (daily):        VeraCore's available balances are compared with SellRight's stock and the differences are
  *     logged. It never writes stock.
  *
@@ -16,7 +17,7 @@ import { sql } from 'drizzle-orm';
 import { pool, withStore } from '../../db/client.js';
 import { applyTrackingImport } from '../../routes/admin-order-ops.js';
 import {
-  addOrder, buildAddOrder, getInventory, getPackages, orderExists, packagesToTrackingRows, veracoreConfig,
+  addOrder, buildAddOrder, getInventory, getOrderShipments, orderExists, veracoreConfig,
   type VeracoreConfig, type VeracoreFetch, type VeracoreOrderFacts,
 } from './client.js';
 
@@ -137,31 +138,40 @@ export async function veracoreOrdersPass(opts: PassOpts & { batchLimit?: number 
   return out;
 }
 
-const TRACKING_WINDOW_MS = 14 * 24 * 3_600_000;
+const TRACKING_LOOKBACK_MS = 60 * 24 * 3_600_000;
 
-/** Of the rows VeraCore reports, keep those whose order here still has something to ship and does not already carry
- *  that tracking number. Everything else was applied on an earlier pass or belongs to another sales channel. */
-async function openTrackingRows(storeId: string, rows: Array<{ code: string; tracking: string; carrier: string | null }>) {
-  if (!rows.length) return [];
-  const codes = [...new Set(rows.map((r) => r.code.toUpperCase()))];
-  const res = await withStore(storeId, (tx) => tx.execute(sql`SELECT upper(o.code) AS code,
+/** Orders that may have shipped at the warehouse: paid in the last 60 days with something left to ship, however they
+ *  reached VeraCore (this sync, or a file sent the old way). Each comes with the tracking numbers already recorded here. */
+async function openOrders(storeId: string, now: Date, limit: number): Promise<Array<{ code: string; tracking: Set<string> }>> {
+  const res = await withStore(storeId, (tx) => tx.execute(sql`SELECT o.code,
       coalesce((SELECT array_agg(f.tracking_code) FROM fulfillment f WHERE f.order_id = o.id AND f.tracking_code IS NOT NULL), '{}') AS tracking
-    FROM "order" o WHERE o.store_id = ${storeId} AND o.deleted_at IS NULL AND upper(o.code) IN (${sql.join(codes.map((c) => sql`${c}`), sql`, `)})
-      AND EXISTS (SELECT 1 FROM order_line l WHERE l.order_id = o.id AND l.quantity - l.cancelled_qty - l.fulfilled_qty > 0)`));
-  const open = new Map((res as unknown as Rows<{ code: string; tracking: string[] }>).rows.map((r) => [r.code, new Set(r.tracking)]));
-  return rows.filter((r) => { const have = open.get(r.code.toUpperCase()); return !!have && !have.has(r.tracking); });
+    FROM "order" o WHERE o.store_id = ${storeId} AND o.state IN ('Paid', 'PartiallyRefunded') AND o.deleted_at IS NULL AND NOT o.is_demo
+      AND o.placed_at IS NOT NULL AND o.placed_at >= ${new Date(now.getTime() - TRACKING_LOOKBACK_MS)}
+      AND EXISTS (SELECT 1 FROM order_line l WHERE l.order_id = o.id AND l.quantity - l.cancelled_qty - l.fulfilled_qty > 0)
+    ORDER BY o.placed_at LIMIT ${limit}`));
+  return (res as unknown as Rows<{ code: string; tracking: string[] }>).rows.map((r) => ({ code: r.code, tracking: new Set(r.tracking) }));
 }
 
-export async function veracoreTrackingPass(opts: PassOpts = {}): Promise<{ found: number; applied: number; wouldApply: number }> {
+export async function veracoreTrackingPass(opts: PassOpts & { batchLimit?: number } = {}): Promise<{ checked: number; found: number; applied: number; wouldApply: number; errors: number }> {
   const cfg = opts.config === undefined ? veracoreConfig() : opts.config;
-  const out = { found: 0, applied: 0, wouldApply: 0 };
+  const out = { checked: 0, found: 0, applied: 0, wouldApply: 0, errors: 0 };
   if (!cfg) return out;
   const log = opts.log ?? (() => {});
   const now = opts.now ?? new Date();
   const st = await loadStore(cfg.storeSlug);
   if (!st) { log(`[veracore-tracking] store "${cfg.storeSlug}" not found`); return out; }
-  const units = await getPackages(cfg, new Date(now.getTime() - TRACKING_WINDOW_MS), new Date(now.getTime() + 24 * 3_600_000), opts.fetchImpl, now.getTime());
-  const rows = await openTrackingRows(st.id, packagesToTrackingRows(units));
+  const rows: Array<{ code: string; tracking: string; carrier: string | null }> = [];
+  let firstError = '';
+  for (const o of await openOrders(st.id, now, opts.batchLimit ?? 300)) {
+    out.checked++;
+    const shipments = await getOrderShipments(cfg, o.code, opts.fetchImpl);
+    if (shipments.kind === 'error') { out.errors++; firstError ||= `${o.code}: ${shipments.detail}`; if (out.errors >= 5) break; continue; }
+    if (shipments.kind === 'missing') continue;
+    // One row per order: the import ships everything left on the order with the first new tracking number.
+    const fresh = shipments.packages.find((p) => !o.tracking.has(p.tracking));
+    if (fresh) rows.push({ code: o.code, tracking: fresh.tracking, carrier: fresh.carrier });
+  }
+  if (out.errors) log(`[veracore-tracking] ${st.slug}: ${out.errors} lookup(s) failed${out.errors >= 5 ? ', pass stopped' : ''}; first: ${firstError}`);
   out.found = rows.length;
   if (!rows.length) return out;
   if (!cfg.trackingApply) {

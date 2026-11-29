@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  _clearVeracoreTokenForTest, addOrder, buildAddOrder, carrierLabel, detailOf, getInventory, getPackages, orderExists,
-  packagesToTrackingRows, parseFreightCodes, splitName, veracoreDate, xmlEscape, type VeracoreConfig, type VeracoreOrderFacts,
+  _clearVeracoreTokenForTest, addOrder, buildAddOrder, carrierLabel, detailOf, getInventory, getOrderShipments, orderExists,
+  parseFreightCodes, parseOrderPackages, splitName, xmlEscape, type VeracoreConfig, type VeracoreOrderFacts,
 } from './client.js';
 
 const cfg: VeracoreConfig = {
@@ -81,33 +81,48 @@ describe('addOrder', () => {
 describe('orderExists', () => {
   it('distinguishes found, clearly missing and unclear', async () => {
     expect(await orderExists(cfg, 'DD1', respond(200, '<GetOrderInfoResponse><GetOrderInfoResult><OrdHead><OrderId>DD1</OrderId></OrdHead></GetOrderInfoResult></GetOrderInfoResponse>'))).toBe('exists');
-    expect(await orderExists(cfg, 'DD1', respond(500, '<soap:Fault><faultstring>Order DD1 not found</faultstring></soap:Fault>'))).toBe('missing');
+    expect(await orderExists(cfg, 'DD1', respond(500, '<soap:Fault><faultstring>System.Exception: Invalid Order ID DD1 at ProMail</faultstring></soap:Fault>'))).toBe('missing');
     expect(await orderExists(cfg, 'DD1', respond(500, '<soap:Fault><faultstring>Invalid login</faultstring></soap:Fault>'))).toBe('error');
     expect(await orderExists(cfg, 'DD1', async () => { throw new Error('timeout'); })).toBe('error');
   });
 });
 
+describe('getOrderShipments', () => {
+  // Shape copied from a real GetOrderInfo reply (2026-11-30), values replaced.
+  const pkg = (tracking: string, shipped: string, voided = '0001-01-01T00:00:00', carrier = 'USPS') =>
+    `<PackagesType><PackageType /><DatePacked>0001-01-01T00:00:00</DatePacked><DateShipped>${shipped}</DateShipped><DateVoided>${voided}</DateVoided><Carrier>${carrier}</Carrier><Service>STANDARD</Service><ActualService>First-Class Mail</ActualService><TrackingId>${tracking}</TrackingId></PackagesType>`;
+  const reply = (packages: string) => `<soap:Envelope><soap:Body><GetOrderInfoResponse xmlns="http://omscom/"><GetOrderInfoResult><OrdHead><OrderId>DD1</OrderId><Carrier>RATE SHOP GROUP</Carrier></OrdHead><ShippingOrders><PickPackType><Packages>${packages}</Packages></PickPackType></ShippingOrders></GetOrderInfoResult></GetOrderInfoResponse></soap:Body></soap:Envelope>`;
+
+  it('returns shipped packages once each, dropping voided, unshipped and untracked ones', async () => {
+    const xml = reply(pkg('9400 1111 0550', '2026-12-02T00:00:00') + pkg('9400 1111 0550', '2026-12-02T00:00:00') + pkg('1ZVOID', '2026-12-02T00:00:00', '2026-12-03T00:00:00', 'UPS')
+      + pkg('1ZNOTYET', '0001-01-01T00:00:00', undefined, 'UPS') + pkg('', '2026-12-02T00:00:00') + pkg('1Z999', '2026-12-04T00:00:00', undefined, 'UPS Ground'));
+    expect(parseOrderPackages(xml)).toEqual([{ tracking: '940011110550', carrier: 'USPS' }, { tracking: '1Z999', carrier: 'UPS' }]);
+    expect(await getOrderShipments(cfg, 'DD1', respond(200, xml))).toEqual({ kind: 'found', packages: [{ tracking: '940011110550', carrier: 'USPS' }, { tracking: '1Z999', carrier: 'UPS' }] });
+  });
+  it('reports an order with nothing shipped, a missing order and an unclear answer differently', async () => {
+    expect(await getOrderShipments(cfg, 'DD1', respond(200, reply('')))).toEqual({ kind: 'found', packages: [] });
+    expect(await getOrderShipments(cfg, 'DD1', respond(500, '<soap:Fault><faultstring>System.Exception: Invalid Order ID DD1 at ProMail</faultstring></soap:Fault>'))).toEqual({ kind: 'missing' });
+    expect((await getOrderShipments(cfg, 'DD1', respond(500, '<soap:Fault><faultstring>Invalid login for p&lt;ss&amp;word</faultstring></soap:Fault>')))).toEqual({ kind: 'error', detail: 'Invalid login for ***' });
+    expect((await getOrderShipments(cfg, 'DD1', async () => { throw new Error('timeout'); })).kind).toBe('error');
+  });
+});
+
 describe('REST', () => {
-  it('logs in once, sends the bearer token, pages packages and maps them to tracking rows', async () => {
+  it('logs in once with the system id, then sends the bearer token on each call', async () => {
     const calls: Array<{ url: string; auth: string | null }> = [];
-    const unit = (id: string, tracking: string, extra: Record<string, unknown> = {}) => ({ voidIndicator: 0, order: { orderID: id }, shipping: { trackingNumber: tracking, freightCarrier: 'UPS Ground' }, ...extra });
-    const page1 = Array.from({ length: 100 }, (_, i) => unit(`DD${i}`, `1Z${i}`));
     const fetchImpl = async (url: string, init: RequestInit) => {
       calls.push({ url, auth: new Headers(init.headers).get('authorization') });
       if (url.endsWith('/api/Login')) {
-        expect(JSON.parse(String(init.body))).toEqual({ userName: 'ws-user', password: 'p<ss&word' });
+        expect(JSON.parse(String(init.body))).toEqual({ userName: 'ws-user', password: 'p<ss&word', systemId: 'DD2024' });
         return Response.json({ token: 'tok-1', utcExpirationDate: '2027-06-01T00:00:00Z' });
       }
-      return Response.json({ shippingUnits: url.includes('request.page=1&') ? page1 : [unit('DD900', '9400 1000 0000 0000 0000 00', { shipping: { trackingNumber: '9400 1000 0000 0000 0000 00', freightCarrier: 'US Postal Service' } }), unit('DD901', 'VOID', { voidIndicator: 1 }), unit('DD902', '')] });
+      return Response.json({ inventory: [{ id: 'A', available: 1 }] });
     };
-    const units = await getPackages(cfg, new Date('2026-12-01T00:00:00Z'), new Date('2026-12-02T00:00:00Z'), fetchImpl, Date.parse('2026-12-01T00:00:00Z'));
+    const withSystem = { ...cfg, systemId: 'DD2024' };
+    await getInventory(withSystem, fetchImpl, Date.parse('2026-12-01T00:00:00Z'));
+    await getInventory(withSystem, fetchImpl, Date.parse('2026-12-01T00:00:00Z'));
     expect(calls.filter((c) => c.url.endsWith('/api/Login'))).toHaveLength(1);
-    expect(calls[1]).toMatchObject({ auth: 'bearer tok-1' });
-    expect(calls[1]!.url).toContain('request.startDate=2026-12-01T00%3A00%3A00');
-    const rows = packagesToTrackingRows(units);
-    expect(rows).toHaveLength(101);
-    expect(rows[0]).toEqual({ code: 'DD0', tracking: '1Z0', carrier: 'UPS' });
-    expect(rows[100]).toEqual({ code: 'DD900', tracking: '94001000000000000000 00'.replace(/\s/g, ''), carrier: 'USPS' });
+    expect(calls.filter((c) => c.url.endsWith('/api/GetInventory')).map((c) => c.auth)).toEqual(['bearer tok-1', 'bearer tok-1']);
   });
 
   it('logs in again once after a 401 and reads inventory in either property case', async () => {
@@ -133,7 +148,6 @@ describe('helpers', () => {
     expect(xmlEscape(`a<b>&"c'\u0001`)).toBe('a&lt;b&gt;&amp;&quot;c&apos;');
     expect(detailOf('<Password>secret</Password> to ada@example.test', cfg)).toBe('<Password>***</Password> to ***@***');
     expect(splitName('Cher')).toEqual({ first: '', last: 'Cher' });
-    expect(veracoreDate(new Date('2026-12-01T05:06:07.890Z'))).toBe('2026-12-01T05:06:07');
     expect(parseFreightCodes('{"express":"U02","bad":3}')).toEqual({ express: 'U02' });
     expect(parseFreightCodes('not json')).toEqual({});
     expect([carrierLabel('FedEx Home'), carrierLabel('DHL Express'), carrierLabel(''), carrierLabel('OnTrac')]).toEqual(['FedEx', 'DHL', null, 'OnTrac']);
