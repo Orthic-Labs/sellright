@@ -355,6 +355,23 @@ const EnvSchema = z.object({
   OPENAI_CAPI_KEY: optionalEnvString,
   // '0' sends live events; anything else (default) sends validate_only (OpenAI validates without saving).
   OPENAI_CAPI_VALIDATE_ONLY: z.enum(['0', '1']).optional(),
+  // VeraCore warehouse sync (integrations/veracore): base URL (https://<host>), the web service user and the store it
+  // serves. All four set = the veracore-* jobs run; any missing = off. The password is a secret: env only, never logged.
+  VERACORE_BASE_URL: optionalEnvString,
+  VERACORE_USERNAME: optionalEnvString,
+  VERACORE_PASSWORD: optionalEnvString,
+  VERACORE_STORE_SLUG: optionalEnvString,
+  // Only needed when the warehouse's login asks for a system id.
+  VERACORE_SYSTEM_ID: optionalEnvString,
+  // Orders placed before this ISO time are never sent. Unset = no orders are sent.
+  VERACORE_ORDERS_SINCE: optionalEnvString,
+  // '1' sends orders to the warehouse / applies its tracking numbers; anything else (default) is a dry run that only logs.
+  VERACORE_ORDERS_APPLY: z.enum(['0', '1']).optional(),
+  VERACORE_TRACKING_APPLY: z.enum(['0', '1']).optional(),
+  // '1' includes unit prices and the shipping charge on orders sent to the warehouse (default: quantities only).
+  VERACORE_SEND_PRICES: z.enum(['0', '1']).optional(),
+  // JSON object: SellRight shipping method code -> VeraCore freight code, e.g. {"express":"U02"}.
+  VERACORE_FREIGHT_CODES: optionalEnvString,
   // purge-cancelled-orders job (#374): actually delete Cancelled, money-free orders (default: dry-run log only).
   JOBS_PURGE_CANCELLED_APPLY: z.enum(['0', '1']).optional(),
   // purge-cancelled-orders job: hours an order stays Cancelled before it is deleted. Default 24.

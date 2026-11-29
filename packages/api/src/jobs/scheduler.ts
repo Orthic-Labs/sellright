@@ -29,6 +29,8 @@ import { releaseStaleAllocations } from './release-stale-allocations.js';
 import { purgeCancelledOrders } from './purge-cancelled-orders.js';
 import { TRASH_ABANDONED_DEFAULT_MINUTES, trashAbandonedOrders } from './trash-abandoned-orders.js';
 import { capiConfig, openaiCapiPass } from '../ads/openai-capi.js';
+import { veracoreConfig } from '../integrations/veracore/client.js';
+import { veracoreOrdersPass, veracoreStockPass, veracoreTrackingPass } from '../integrations/veracore/sync.js';
 import { reservationReleaseSweep } from './reservation-release-sweep.js';
 import { reconcileGatewayEvents } from './reconcile-gateway-events.js';
 import { recoverGatewayAttempts, verifyReturnedSezzleAttempts } from './gateway-recovery.js';
@@ -199,6 +201,7 @@ export function startJobScheduler(extraJobs: ReadonlyArray<PluginJob & { plugin:
   const trashAbandonedApply = env.JOBS_TRASH_ABANDONED_APPLY === '1';
   const trashAbandonedMinutes = env.JOBS_TRASH_ABANDONED_MINUTES ?? TRASH_ABANDONED_DEFAULT_MINUTES;
   const capi = capiConfig();
+  const veracore = veracoreConfig();
 
   log.info('scheduler on', {
     autoDeliverApply,
@@ -210,6 +213,7 @@ export function startJobScheduler(extraJobs: ReadonlyArray<PluginJob & { plugin:
     trashAbandonedApply,
     trashAbandonedMinutes,
     openaiCapi: capi ? (capi.validateOnly ? 'validate_only' : 'live') : 'off',
+    veracore: veracore ? { store: veracore.storeSlug, orders: !veracore.ordersSince ? 'off' : veracore.ordersApply ? 'live' : 'dry_run', tracking: veracore.trackingApply ? 'live' : 'dry_run', stock: 'compare_only' } : 'off',
     cartAbandonHours: env.CART_ABANDON_HOURS,
     cartTtlDays: env.CART_TTL_DAYS,
     cartRetentionDays: env.CART_RETENTION_DAYS,
@@ -284,6 +288,12 @@ export function startJobScheduler(extraJobs: ReadonlyArray<PluginJob & { plugin:
   every(state, 15 * 60_000, 'trash-abandoned', 'trash-abandoned', () => trashAbandonedOrders({ apply: trashAbandonedApply, minutes: trashAbandonedMinutes, log: jobLog }));
   // #375: server-side OpenAI order_created for live-paid orders; registered only when the pixel id and key are configured.
   if (capi) every(state, 5 * 60_000, 'openai-capi', 'openai-capi', () => openaiCapiPass({ log: jobLog }));
+  // VeraCore warehouse sync: registered only when the base URL, web service user and store are configured.
+  if (veracore) {
+    every(state, 5 * 60_000, 'veracore-orders', 'veracore-orders', () => veracoreOrdersPass({ log: jobLog }));
+    every(state, 30 * 60_000, 'veracore-tracking', 'veracore-tracking', () => veracoreTrackingPass({ log: jobLog }));
+    every(state, 24 * HOUR, 'veracore-stock', 'veracore-stock', () => veracoreStockPass({ log: jobLog }));
+  }
   // PAYMENT-TIMING §5.2: safety net for release requests and R5 projections deferred by a failing policy hook.
   every(state, 15 * 60_000, 'reservation-release-sweep', 'reservation-release-sweep', () => reservationReleaseSweep({ log: jobLog }));
   // Cart lifecycle: flag inactive non-empty carts abandoned (emits cart.abandoned

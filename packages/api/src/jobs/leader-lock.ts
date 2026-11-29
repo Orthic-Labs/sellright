@@ -92,6 +92,10 @@ const JOB_KEYS = {
   'outbox-retention': NAMESPACE | 47n,
   // API-H1: durable edge-purge drain (cache/purge-queue.ts).
   'cache-purge-drain': NAMESPACE | 48n,
+  // VeraCore warehouse sync (integrations/veracore/sync.ts): order push, tracking pull, stock comparison.
+  'veracore-orders': NAMESPACE | 49n,
+  'veracore-tracking': NAMESPACE | 50n,
+  'veracore-stock': NAMESPACE | 51n,
 } as const satisfies Record<string, bigint>;
 
 export type EngineLeaderLockedJob = keyof typeof JOB_KEYS;

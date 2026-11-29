@@ -379,6 +379,96 @@ adminOrderOps.openapi(
   }),
 );
 
+/**
+ * Commit tracking rows: creates Shipped fulfilments, consumes stock, emits order.shipped and queues the customer email.
+ * Shared by the admin import route and the VeraCore tracking job (integrations/veracore/sync.ts), so a row means the
+ * same thing whoever supplies it. Rows that do not validate are skipped and reported, never partly applied.
+ */
+export async function applyTrackingImport(
+  st: Pick<import('../auth/admin-session.js').AdminStoreAccess, 'storeId' | 'slug' | 'name' | 'currency'>,
+  actor: string,
+  rowsIn: TrackingRowInput[],
+  meta: { source: string; fileName?: string | null },
+) {
+  const batchId = randomUUID();
+  // PERF V42: bounded transactions (<= TRACKING_IMPORT_CHUNK rows each) instead of one for up to 5,000 rows. Duplicate
+  // detection is file-wide (shared PlanState); each chunk re-plans under its own row locks. A failed chunk stops the
+  // import: earlier chunks stay committed and the response reports the rest as not imported (re-running is safe: shipped rows classify as already-shipped).
+  let stockChanged = false;
+  const planState: PlanState = { seen: new Set(), candidates: null };
+  const allPlanned: PlannedRow[] = [];
+  const imported = new Set<number>();
+  let updated = 0; let emailsQueued = 0;
+  const [storeRow] = await withStore(st.storeId, (tx) => tx.select({ config: s.store.config }).from(s.store).where(eq(s.store.id, st.storeId)).limit(1));
+  const storeCtx = { name: st.name, currency: st.currency, config: storeRow?.config ?? null };
+  for (let start = 0; start < rowsIn.length; start += TRACKING_IMPORT_CHUNK) {
+    const chunkRows = rowsIn.slice(start, start + TRACKING_IMPORT_CHUNK);
+    try {
+      const chunkResult = await withStore(st.storeId, async (tx) => {
+        // Re-plan under row locks: the preview was a snapshot, this is the truth.
+        const planned = await planTrackingRows(tx, chunkRows, true, planState, start);
+        let cUpdated = 0; let cEmails = 0; let cStock = false;
+        const cImported = new Set<number>();
+        for (const row of planned) {
+      if (!IMPORTABLE.has(row.status) || !row._order) continue;
+      const o = row._order;
+      let fulfillmentId: string;
+      let dedupe = `shipping_notification:${o.id}:Shipped`;
+      const shipNow = (row._lines ?? []).map((l) => ({ l, ship: l.quantity - l.fulfilledQty - l.cancelledQty })).filter((x) => x.ship > 0);
+      if (row.status === 'ready' && shipNow.length > 0) {
+        const [f] = await tx.insert(s.fulfillment).values({ storeId: st.storeId, orderId: o.id, state: 'Shipped', trackingCode: row.tracking, carrier: row.carrier, notifyCustomer: true }).returning({ id: s.fulfillment.id });
+        fulfillmentId = f!.id;
+        dedupe = `shipping_notification:${fulfillmentId}:Shipped`;
+        await tx.insert(s.fulfillmentLine).values(shipNow.map(({ l, ship }) => ({ storeId: st.storeId, fulfillmentId, orderLineId: l.id, quantity: ship })));
+        for (const { l, ship } of shipNow) {
+          await tx.update(s.orderLine).set({ fulfilledQty: l.quantity - l.cancelledQty }).where(eq(s.orderLine.id, l.id));
+          if (l.variantId) {
+            await consumeStockForShipment(tx, st.storeId, { variantId: l.variantId, sku: l.variantSku, quantity: ship });
+            await tx.insert(s.stockMovement).values({ storeId: st.storeId, variantId: l.variantId, delta: -ship, reason: 'fulfillment', refOrderId: o.id, actor: actor });
+            cStock = true;
+          }
+        }
+      } else {
+        // Pending fulfillment -> Shipped, or a tracking-number correction on a Shipped one.
+        const target = (row._fulfillments ?? []).find((f) => (row.status === 'ready' ? f.state === 'Pending' : f.state === 'Shipped'));
+        if (!target) continue;
+        fulfillmentId = target.id;
+        await tx.update(s.fulfillment).set({ state: 'Shipped', trackingCode: row.tracking, carrier: row.carrier, updatedAt: new Date() }).where(eq(s.fulfillment.id, target.id));
+      }
+      await tx.insert(s.auditLog).values({ storeId: st.storeId, actor: actor, entity: 'order', entityId: o.id, action: 'tracking_import', toState: 'Shipped', data: { tracking: row.tracking, carrier: row.carrier, batchId, fulfillmentId, notify: true } });
+      // WP2: emit order.shipped (same txn => atomic with the Shipped transition).
+      await emitEvent(tx, st.storeId, 'order.shipped', { code: o.code, trackingCode: row.tracking, carrier: row.carrier });
+      // SR-05/SR-12: durable outbox send inside the same txn — never an inline post-commit send.
+      // #380: every shipment emails the customer (guests by their checkout contact); the dedupe key keeps it to one.
+      if (row.customerEmail) {
+        const queued = await enqueueShippingNotification(tx, st.storeId, storeCtx, row.customerEmail, { code: o.code, trackingCode: row.tracking, carrier: row.carrier, dedupeKey: dedupe });
+        if (queued) cEmails++;
+      }
+      cImported.add(row.index);
+      cUpdated++;
+    }
+        return { planned, cUpdated, cEmails, cStock, cImported };
+      });
+      allPlanned.push(...chunkResult.planned); updated += chunkResult.cUpdated; emailsQueued += chunkResult.cEmails;
+      if (chunkResult.cStock) stockChanged = true;
+      for (const i of chunkResult.cImported) imported.add(i);
+    } catch (e) {
+      for (let i = start; i < rowsIn.length; i++) {
+        const raw = rowsIn[i]!;
+        allPlanned.push({ index: i, code: normalizeOrderCode(raw.code), tracking: normalizeTracking(raw.tracking), carrier: null, carrierSource: 'unknown', status: 'interrupted' as never, message: 'import stopped before this row (an earlier batch failed); re-run the import', items: [] });
+      }
+      console.error('tracking import chunk failed', e instanceof Error ? e.message : e);
+      break;
+    }
+  }
+  const skipped = allPlanned.length - updated;
+  const errors = allPlanned.filter((r) => !imported.has(r.index)).map((r) => ({ code: r.code || '(blank)', error: r.message }));
+  await withStore(st.storeId, (tx) => tx.insert(s.auditLog).values({ storeId: st.storeId, actor: actor, entity: 'tracking_import', entityId: batchId, action: 'batch', data: { source: meta.source, fileName: meta.fileName ?? null, total: allPlanned.length, shipped: updated, skipped, emailsQueued, notify: true, errors: errors.slice(0, 50) } }));
+  const result = { updated, errors, emailsQueued, skipped, rows: allPlanned.map((r) => ({ ...publicRow(r), imported: imported.has(r.index) })) };
+  if (stockChanged) onStockChanged(st.slug);
+  return { ...result, batchId };
+}
+
 adminOrderOps.openapi(
   createRoute({
     method: 'post', path: '/v1/admin/import-tracking', summary: 'Bulk import tracking numbers (creates Shipped fulfillments); only rows that validate are imported',
@@ -399,83 +489,8 @@ adminOrderOps.openapi(
     const { rows: rowsIn, info } = parsedBody(body);
     if (!rowsIn.length) throw new HttpError(400, 'no rows found');
     if (rowsIn.length > 5000) throw new HttpError(400, 'too many rows (max 5000)');
-    const batchId = randomUUID();
-    // PERF V42: bounded transactions (<= TRACKING_IMPORT_CHUNK rows each) instead of one for up to 5,000 rows. Duplicate
-    // detection is file-wide (shared PlanState); each chunk re-plans under its own row locks. A failed chunk stops the
-    // import: earlier chunks stay committed and the response reports the rest as not imported (re-running is safe: shipped rows classify as already-shipped).
-    let stockChanged = false;
-    const planState: PlanState = { seen: new Set(), candidates: null };
-    const allPlanned: PlannedRow[] = [];
-    const imported = new Set<number>();
-    let updated = 0; let emailsQueued = 0;
-    const [storeRow] = await withStore(st.storeId, (tx) => tx.select({ config: s.store.config }).from(s.store).where(eq(s.store.id, st.storeId)).limit(1));
-    const storeCtx = { name: st.name, currency: st.currency, config: storeRow?.config ?? null };
-    for (let start = 0; start < rowsIn.length; start += TRACKING_IMPORT_CHUNK) {
-      const chunkRows = rowsIn.slice(start, start + TRACKING_IMPORT_CHUNK);
-      try {
-        const chunkResult = await withStore(st.storeId, async (tx) => {
-          // Re-plan under row locks: the preview was a snapshot, this is the truth.
-          const planned = await planTrackingRows(tx, chunkRows, true, planState, start);
-          let cUpdated = 0; let cEmails = 0; let cStock = false;
-          const cImported = new Set<number>();
-          for (const row of planned) {
-        if (!IMPORTABLE.has(row.status) || !row._order) continue;
-        const o = row._order;
-        let fulfillmentId: string;
-        let dedupe = `shipping_notification:${o.id}:Shipped`;
-        const shipNow = (row._lines ?? []).map((l) => ({ l, ship: l.quantity - l.fulfilledQty - l.cancelledQty })).filter((x) => x.ship > 0);
-        if (row.status === 'ready' && shipNow.length > 0) {
-          const [f] = await tx.insert(s.fulfillment).values({ storeId: st.storeId, orderId: o.id, state: 'Shipped', trackingCode: row.tracking, carrier: row.carrier, notifyCustomer: true }).returning({ id: s.fulfillment.id });
-          fulfillmentId = f!.id;
-          dedupe = `shipping_notification:${fulfillmentId}:Shipped`;
-          await tx.insert(s.fulfillmentLine).values(shipNow.map(({ l, ship }) => ({ storeId: st.storeId, fulfillmentId, orderLineId: l.id, quantity: ship })));
-          for (const { l, ship } of shipNow) {
-            await tx.update(s.orderLine).set({ fulfilledQty: l.quantity - l.cancelledQty }).where(eq(s.orderLine.id, l.id));
-            if (l.variantId) {
-              await consumeStockForShipment(tx, st.storeId, { variantId: l.variantId, sku: l.variantSku, quantity: ship });
-              await tx.insert(s.stockMovement).values({ storeId: st.storeId, variantId: l.variantId, delta: -ship, reason: 'fulfillment', refOrderId: o.id, actor: admin.email });
-              cStock = true;
-            }
-          }
-        } else {
-          // Pending fulfillment -> Shipped, or a tracking-number correction on a Shipped one.
-          const target = (row._fulfillments ?? []).find((f) => (row.status === 'ready' ? f.state === 'Pending' : f.state === 'Shipped'));
-          if (!target) continue;
-          fulfillmentId = target.id;
-          await tx.update(s.fulfillment).set({ state: 'Shipped', trackingCode: row.tracking, carrier: row.carrier, updatedAt: new Date() }).where(eq(s.fulfillment.id, target.id));
-        }
-        await tx.insert(s.auditLog).values({ storeId: st.storeId, actor: admin.email, entity: 'order', entityId: o.id, action: 'tracking_import', toState: 'Shipped', data: { tracking: row.tracking, carrier: row.carrier, batchId, fulfillmentId, notify: true } });
-        // WP2: emit order.shipped (same txn => atomic with the Shipped transition).
-        await emitEvent(tx, st.storeId, 'order.shipped', { code: o.code, trackingCode: row.tracking, carrier: row.carrier });
-        // SR-05/SR-12: durable outbox send inside the same txn — never an inline post-commit send.
-        // #380: every shipment emails the customer (guests by their checkout contact); the dedupe key keeps it to one.
-        if (row.customerEmail) {
-          const queued = await enqueueShippingNotification(tx, st.storeId, storeCtx, row.customerEmail, { code: o.code, trackingCode: row.tracking, carrier: row.carrier, dedupeKey: dedupe });
-          if (queued) cEmails++;
-        }
-        cImported.add(row.index);
-        cUpdated++;
-      }
-          return { planned, cUpdated, cEmails, cStock, cImported };
-        });
-        allPlanned.push(...chunkResult.planned); updated += chunkResult.cUpdated; emailsQueued += chunkResult.cEmails;
-        if (chunkResult.cStock) stockChanged = true;
-        for (const i of chunkResult.cImported) imported.add(i);
-      } catch (e) {
-        for (let i = start; i < rowsIn.length; i++) {
-          const raw = rowsIn[i]!;
-          allPlanned.push({ index: i, code: normalizeOrderCode(raw.code), tracking: normalizeTracking(raw.tracking), carrier: null, carrierSource: 'unknown', status: 'interrupted' as never, message: 'import stopped before this row (an earlier batch failed); re-run the import', items: [] });
-        }
-        console.error('tracking import chunk failed', e instanceof Error ? e.message : e);
-        break;
-      }
-    }
-    const skipped = allPlanned.length - updated;
-    const errors = allPlanned.filter((r) => !imported.has(r.index)).map((r) => ({ code: r.code || '(blank)', error: r.message }));
-    await withStore(st.storeId, (tx) => tx.insert(s.auditLog).values({ storeId: st.storeId, actor: admin.email, entity: 'tracking_import', entityId: batchId, action: 'batch', data: { source: body.source, fileName: body.fileName ?? null, total: allPlanned.length, shipped: updated, skipped, emailsQueued, notify: true, errors: errors.slice(0, 50) } }));
-    const result = { updated, errors, emailsQueued, skipped, rows: allPlanned.map((r) => ({ ...publicRow(r), imported: imported.has(r.index) })) };
-    if (stockChanged) onStockChanged(st.slug);
-    return c.json({ ...result, batchId, parse: info } as never, 200);
+    const out = await applyTrackingImport(st, admin.email, rowsIn, { source: body.source, fileName: body.fileName });
+    return c.json({ ...out, parse: info } as never, 200);
   }),
 );
 
