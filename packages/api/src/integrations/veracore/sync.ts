@@ -182,7 +182,10 @@ export async function veracoreTrackingPass(opts: PassOpts & { batchLimit?: numbe
     out.checked++;
     const shipments = await getOrderShipments(cfg, o.warehouseOrderId, opts.fetchImpl);
     if (shipments.kind === 'error') { out.errors++; firstError ||= `${o.code}: ${shipments.detail}`; if (out.errors >= 5) break; continue; }
-    if (shipments.kind === 'missing') continue;
+    // #458: a mapped order is a person's claim about the warehouse, so say each pass what the warehouse answers for it.
+    const mapped = o.warehouseOrderId !== o.code;
+    if (shipments.kind === 'missing') { if (mapped) log(`[veracore-tracking] ${st.slug}: ${o.code} is mapped to warehouse order ${o.warehouseOrderId}, which the warehouse does not hold`); continue; }
+    if (mapped && !shipments.packages.length) log(`[veracore-tracking] ${st.slug}: ${o.code} is mapped to warehouse order ${o.warehouseOrderId}: found, nothing shipped yet`);
     // One row per order: the import ships everything left on the order with the first new tracking number.
     const fresh = shipments.packages.find((p) => !o.tracking.has(p.tracking));
     if (fresh) rows.push({ code: o.code, tracking: fresh.tracking, carrier: fresh.carrier });
