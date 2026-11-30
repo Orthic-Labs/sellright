@@ -12,6 +12,9 @@
  *
  * Hold (#455): an order with `metadata.warehouseHold = true` is skipped by the order push and the tracking pull, so a
  * person can deal with it by hand (a duplicate or wrong shipment at the warehouse).
+ * Mapping (#458): `metadata.warehouseOrderId` names the VeraCore order that really carries this order (a duplicate or
+ * re-entered order there). The tracking pull reads that order instead of the order code, and the order push never sends
+ * a mapped order.
  * No duplicates (#455): before any send the pass asks VeraCore whether it already holds the order (sent the old way, by
  * file, or by an earlier unanswered send). An order it holds is recorded as sent and never posted again.
  *
@@ -22,7 +25,7 @@ import { sql } from 'drizzle-orm';
 import { pool, withStore } from '../../db/client.js';
 import { applyTrackingImport } from '../../routes/admin-order-ops.js';
 import {
-  addOrder, buildAddOrder, getInventory, getOrderShipments, orderExists, sendDecision, veracoreConfig,
+  addOrder, buildAddOrder, getInventory, getOrderShipments, orderExists, sendDecision, veracoreConfig, warehouseOrderIdFor,
   type VeracoreConfig, type VeracoreFetch, type VeracoreOrderFacts,
 } from './client.js';
 
@@ -58,7 +61,7 @@ async function loadStore(slug: string): Promise<StoreRow | null> {
  *  has come. */
 function dueSql(storeId: string, since: Date, now: Date) {
   return sql`o.store_id = ${storeId} AND o.state IN ('Paid', 'PartiallyRefunded') AND o.deleted_at IS NULL AND NOT o.is_demo AND NOT o.is_pre_order
-    AND o.placed_at IS NOT NULL AND o.placed_at >= ${since} AND ${NOT_HELD}
+    AND o.placed_at IS NOT NULL AND o.placed_at >= ${since} AND ${NOT_HELD} AND nullif(btrim(o.metadata->>'warehouseOrderId'), '') IS NULL
     AND EXISTS (SELECT 1 FROM payment_attempt pa WHERE pa.order_id = o.id AND pa.status = 'settled' AND pa.mode = 'live')
     AND NOT EXISTS (SELECT 1 FROM payment_attempt pa WHERE pa.order_id = o.id AND pa.status = 'settled' AND pa.mode = 'test')
     AND NOT EXISTS (SELECT 1 FROM fulfillment f WHERE f.order_id = o.id)
@@ -155,14 +158,14 @@ const TRACKING_LOOKBACK_MS = 60 * 24 * 3_600_000;
 
 /** Orders that may have shipped at the warehouse: paid in the last 60 days with something left to ship, however they
  *  reached VeraCore (this sync, or a file sent the old way). Each comes with the tracking numbers already recorded here. */
-async function openOrders(storeId: string, now: Date, limit: number): Promise<Array<{ code: string; tracking: Set<string> }>> {
-  const res = await withStore(storeId, (tx) => tx.execute(sql`SELECT o.code,
+async function openOrders(storeId: string, now: Date, limit: number): Promise<Array<{ code: string; warehouseOrderId: string; tracking: Set<string> }>> {
+  const res = await withStore(storeId, (tx) => tx.execute(sql`SELECT o.code, nullif(btrim(o.metadata->>'warehouseOrderId'), '') AS wh,
       coalesce((SELECT array_agg(f.tracking_code) FROM fulfillment f WHERE f.order_id = o.id AND f.tracking_code IS NOT NULL), '{}') AS tracking
     FROM "order" o WHERE o.store_id = ${storeId} AND o.state IN ('Paid', 'PartiallyRefunded') AND o.deleted_at IS NULL AND NOT o.is_demo
       AND o.placed_at IS NOT NULL AND o.placed_at >= ${new Date(now.getTime() - TRACKING_LOOKBACK_MS)} AND ${NOT_HELD}
       AND EXISTS (SELECT 1 FROM order_line l WHERE l.order_id = o.id AND l.quantity - l.cancelled_qty - l.fulfilled_qty > 0)
     ORDER BY o.placed_at LIMIT ${limit}`));
-  return (res as unknown as Rows<{ code: string; tracking: string[] }>).rows.map((r) => ({ code: r.code, tracking: new Set(r.tracking) }));
+  return (res as unknown as Rows<{ code: string; wh: string | null; tracking: string[] }>).rows.map((r) => ({ code: r.code, warehouseOrderId: warehouseOrderIdFor(r.code, r.wh), tracking: new Set(r.tracking) }));
 }
 
 export async function veracoreTrackingPass(opts: PassOpts & { batchLimit?: number } = {}): Promise<{ checked: number; found: number; applied: number; wouldApply: number; errors: number }> {
@@ -177,7 +180,7 @@ export async function veracoreTrackingPass(opts: PassOpts & { batchLimit?: numbe
   let firstError = '';
   for (const o of await openOrders(st.id, now, opts.batchLimit ?? 300)) {
     out.checked++;
-    const shipments = await getOrderShipments(cfg, o.code, opts.fetchImpl);
+    const shipments = await getOrderShipments(cfg, o.warehouseOrderId, opts.fetchImpl);
     if (shipments.kind === 'error') { out.errors++; firstError ||= `${o.code}: ${shipments.detail}`; if (out.errors >= 5) break; continue; }
     if (shipments.kind === 'missing') continue;
     // One row per order: the import ships everything left on the order with the first new tracking number.

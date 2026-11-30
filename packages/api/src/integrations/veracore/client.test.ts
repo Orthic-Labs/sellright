@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  _clearVeracoreTokenForTest, addOrder, buildAddOrder, carrierLabel, detailOf, getInventory, getOrderShipments, orderExists, sendDecision,
+  _clearVeracoreTokenForTest, addOrder, buildAddOrder, carrierLabel, detailOf, getInventory, getOrderShipments, orderExists, sendDecision, warehouseOrderIdFor,
   parseFreightCodes, parseOrderPackages, splitName, xmlEscape, type VeracoreConfig, type VeracoreOrderFacts,
 } from './client.js';
 
@@ -92,6 +92,14 @@ describe('sendDecision (#455)', () => {
     expect(sendDecision('missing')).toBe('send');
     expect(sendDecision('exists')).toBe('already_held');
     expect(sendDecision('error')).toBe('retry_later');
+  });
+});
+
+describe('warehouseOrderIdFor (#458)', () => {
+  it('uses the mapped warehouse order when one is set, else the order code', () => {
+    expect(warehouseOrderIdFor('DD1', ' WH-77 ')).toBe('WH-77');
+    expect(warehouseOrderIdFor('DD1', '')).toBe('DD1');
+    expect(warehouseOrderIdFor('DD1', null)).toBe('DD1');
   });
 });
 

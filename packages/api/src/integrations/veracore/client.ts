@@ -203,6 +203,12 @@ export function sendDecision(exists: 'exists' | 'missing' | 'error'): 'send' | '
   return exists === 'missing' ? 'send' : exists === 'exists' ? 'already_held' : 'retry_later';
 }
 
+/** The VeraCore order to read for a store order: its mapped id when a person set one (#458), else the order code. */
+export function warehouseOrderIdFor(code: string, mapped: string | null | undefined): string {
+  const m = (mapped ?? '').trim();
+  return m || code;
+}
+
 // ── REST ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
 export class VeracoreApiError extends Error {
   constructor(message: string, readonly status: number | null) { super(message); this.name = 'VeracoreApiError'; }
