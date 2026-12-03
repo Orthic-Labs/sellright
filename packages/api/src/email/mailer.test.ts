@@ -64,6 +64,17 @@ describe('sendEmail SMTP configuration', () => {
   });
 });
 
+describe('sendEmail Reply-To (#460)', () => {
+  it('passes replyTo through to the SMTP message', async () => {
+    const sendMail = vi.fn().mockResolvedValue(undefined);
+    vi.doMock('nodemailer', () => ({ default: { createTransport: vi.fn(() => ({ sendMail })) } }));
+    process.env = { NODE_ENV: 'test', SMTP_HOST: 'smtp.example.test', SMTP_USER: 'mailer@example.test', SMTP_PASS: 'not-a-real-secret', SMTP_FROM: 'store@example.test' };
+    const { sendEmail } = await import('./mailer.js');
+    await sendEmail({ to: 'store@example.test', subject: 'Contact Form: SHIPPING', html: '<p>Q</p>', text: 'Q', replyTo: 'customer@example.com' });
+    expect(sendMail.mock.calls[0]![0]).toMatchObject({ to: 'store@example.test', from: 'store@example.test', replyTo: 'customer@example.com' });
+  });
+});
+
 describe('sendEmail sender fallback', () => {
   // Regression: the spread was `{ from, ...input }`, so a caller passing
   // `from: undefined` (key present) blanked the resolved sender. The resolved

@@ -27,8 +27,8 @@ export const contactConfirm = (store: StoreCtx, data: {
      <p>The link expires in 24 hours. If you didn't submit this form, ignore this email — nothing will be delivered.</p>`);
 
 // PAR-01: the team inbox copy, sent once on the first valid confirm click.
-// The submitter's email goes in the body — SendEmailInput has no replyTo
-// field, so the address must be visible in the message itself.
+// The submitter's email is also in the body; the delivery sets Reply-To to it
+// (routes/contact.ts, #460) so Reply in the team inbox answers the customer.
 export const contactTeamNotice = (store: StoreCtx, data: {
   name: string;
   email: string;

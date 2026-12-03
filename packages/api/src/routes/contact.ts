@@ -134,7 +134,7 @@ async function enqueueContactDelivery(tx: Tx, st: { id: string; name: string; cu
   const team = contactRecipient(st.config);
   await enqueueEmail(tx, st.id, {
     kind: 'contact_team', recipient: team,
-    payload: { to: team, from: ctx.fromEmail, ...contactTeamNotice(ctx, row) },
+    payload: { to: team, from: ctx.fromEmail, replyTo: row.email, ...contactTeamNotice(ctx, row) },
     ...(dedupePrefix ? { dedupeKey: `${dedupePrefix}:team` } : {}),
   });
   await enqueueEmail(tx, st.id, {

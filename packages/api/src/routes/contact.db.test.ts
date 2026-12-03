@@ -68,12 +68,12 @@ async function submit(body: Record<string, unknown>, slug = SLUG): Promise<Respo
 
 // NOTE: these helpers run through the owner pool (BYPASSRLS) — filter by
 // store_id explicitly, otherwise cross-tenant rows leak into assertions.
-async function outbox(kind: string, storeId = STORE): Promise<Array<{ recipient: string; payload: { html: string; to: string } }>> {
+async function outbox(kind: string, storeId = STORE): Promise<Array<{ recipient: string; payload: { html: string; to: string; replyTo?: string } }>> {
   return withStore(storeId, async (tx) => {
     const r = await tx.execute(
       sql`SELECT recipient, payload FROM email_outbox WHERE store_id = ${storeId} AND kind = ${kind} ORDER BY created_at`,
     );
-    return r.rows as Array<{ recipient: string; payload: { html: string; to: string } }>;
+    return r.rows as Array<{ recipient: string; payload: { html: string; to: string; replyTo?: string } }>;
   });
 }
 
@@ -242,6 +242,7 @@ describe('contact form (PAR-01) — signed confirm + delivery', () => {
     expect(team[0]!.recipient).toBe(TEAM);
     expect(team[0]!.payload.html).toContain('ada@example.com');
     expect(team[0]!.payload.html).toContain('Where is my order?');
+    expect(team[0]!.payload.replyTo).toBe('ada@example.com');
 
     const ack = await outbox('contact_ack');
     expect(ack).toHaveLength(1);

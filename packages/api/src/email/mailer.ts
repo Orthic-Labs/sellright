@@ -19,6 +19,8 @@ export interface SendEmailInput {
   html: string;
   text: string;
   from?: string;
+  /** Where the recipient's Reply goes (#460: the contact-form team copy replies to the customer). */
+  replyTo?: string;
 }
 
 // WP2: SMTP_ENABLED lets ops force the no-op path even when SMTP_HOST is set
