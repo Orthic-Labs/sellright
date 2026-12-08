@@ -159,6 +159,11 @@ test.describe('refund', () => {
     const dlg = page.getByRole('dialog', { name: `Refund ${code}` });
     const qty = dlg.getByLabel(/^Quantity to refund/);
     const go = dlg.getByRole('button', { name: /^Refund/ }).last();
+    await expect(qty).toHaveValue('3'); // #464: opens as a full refund
+    await dlg.getByRole('button', { name: 'Clear all' }).click();
+    await expect(qty).toHaveValue('0'); await expect(go).toBeDisabled();
+    await dlg.getByRole('button', { name: 'Full refund' }).click();
+    await expect(qty).toHaveValue('3');
     await qty.fill('1.5'); await expect(go).toBeDisabled();
     await qty.fill('4'); await expect(go).toBeDisabled();
     await qty.fill('1');

@@ -1,6 +1,8 @@
 /**
  * #406 refund dialog. Mirrors the server's limits (refundable units, shipping left, restock only for shipped
  * units); the server still has the last word and its message is shown in the dialog with the inputs kept.
+ * #464: opens as a full refund (every line at its refundable maximum, all shipping left) so the common case is one
+ * click; "Clear all" zeroes it for a partial refund, "Full refund" fills it again.
  */
 import { useRef, useState, type RefObject } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -38,9 +40,11 @@ function RefundForm({ o, busy, setBusy, onClose, onDone }: {
   const submitting = useRef(false);
   // One key per dialog open: a retry of the same submission replays instead of refunding twice.
   const [key, setKey] = useState(() => crypto.randomUUID());
-  const [qty, setQty] = useState<Record<string, string>>({});
+  const fullQty = () => Object.fromEntries(o.lines.map((l) => [l.id, String(refundable(l))]));
+  const fullShip = () => (shippingLeft(o) / 100).toFixed(2);
+  const [qty, setQty] = useState<Record<string, string>>(fullQty);
   const [rs, setRs] = useState<Record<string, boolean>>({});
-  const [ship, setShip] = useState('0.00');
+  const [ship, setShip] = useState(fullShip);
   const [why, setWhy] = useState<string>(REASONS[0]);
   const [whyOther, setWhyOther] = useState('');
   const [credit, setCredit] = useState(false);
@@ -100,12 +104,20 @@ function RefundForm({ o, busy, setBusy, onClose, onDone }: {
   };
 
   const firstOpen = checks.find((c) => c.max > 0)?.l.id;
+  const isFull = checks.every((c) => c.q === c.max) && shipCents === shipLeft;
+  const toggleAll = () => {
+    if (isFull) { setQty(Object.fromEntries(o.lines.map((l) => [l.id, '0']))); setShip('0.00'); }
+    else { setQty(fullQty()); setShip(fullShip()); }
+  };
   return (
     <form onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
       <div className="db">
         {error && <DialogError title="Nothing was refunded.">{error}</DialogError>}
         <div>
-          <div className="lbl">Items</div>
+          <div className="lbl" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            Items
+            <button type="button" className="btn sm" onClick={toggleAll} disabled={busy}>{isFull ? 'Clear all' : 'Full refund'}</button>
+          </div>
           <div className="fls">
             {checks.map(({ l, max, ok, q }, i) => {
               const sp = shippedPart(l, q), canRs = restockable(o, l, q) > 0, left = rsLeft(o, l);
