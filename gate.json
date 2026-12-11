@@ -9,6 +9,17 @@
         "packages/api/package.json",
         "packages/admin/package.json"
       ]
+    },
+    {
+      "id": "deploy-unit-tests",
+      "cmd": "node --test deploy/demo/policy.test.mjs deploy/demo/safety.test.mjs deploy/demo/visitors.test.mjs deploy/demo/interactive-policy.test.mjs deploy/demo/migration-gate.test.mjs deploy/demo/native-auth.test.mjs deploy/demo/admin-login-isolation.test.mjs",
+      "dir": ".",
+      "reads": [
+        "deploy/demo",
+        "packages/api/src",
+        "packages/admin/src",
+        "package.json"
+      ]
     }
   ],
   "workspaces": []
