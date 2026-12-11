@@ -18,7 +18,7 @@ function fixture(t) {
     mkdirSync(join(repo, local, '..'), { recursive: true });
     writeFileSync(join(repo, local), data);
   };
-  put('package.json', JSON.stringify({ private: true, packageManager: 'pnpm@11.25.0',
+  put('package.json', JSON.stringify({ private: true, packageManager: 'pnpm@12.29.0',
     scripts: { postinstall: 'must-not-run' }, devDependencies: { rootdev: '1.0.0' } }));
   put('pnpm-workspace.yaml', 'packages:\n  - packages/*\nblockExoticSubdeps: true\noverrides:\n  express: 5.3.0\nallowBuilds:\n  express: true\n');
   put('pnpm-lock.yaml', `lockfileVersion: '9.0'\noverrides:\n  express: 5.3.0\nimporters:\n  .:\n    devDependencies:\n      rootdev: {specifier: 1.0.0, version: 1.0.0}\n  packages/storefront:\n    dependencies:\n      express: {specifier: 5.3.0, version: 5.3.0}\n      '@sellright/storefront-client': {specifier: 'workspace:*', version: 'link:../storefront-client'}\n  packages/storefront-client:\n    dependencies:\n      openapi-fetch: {specifier: 0.17.0, version: 0.17.0}\n  packages/sample-plugin:\n    devDependencies:\n      '@sellright/api': {specifier: 'workspace:*', version: 'link:../api'}\n`);

@@ -14,11 +14,11 @@
 # time (there is no real request Host yet) and serve it to every visitor of
 # every host this image is later pointed at, see adapters/express/vite.config.mts.
 
-FROM node:26.13.0-bookworm-slim AS build
+FROM node:26.15.0-bookworm-slim AS build
 
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
-RUN npm install --global pnpm@11.25.0
+RUN npm install --global pnpm@12.29.0
 
 WORKDIR /workspace
 
@@ -45,7 +45,7 @@ RUN pnpm --filter @sellright/shared build \
 # inject-workspace-packages — see packages/api/Dockerfile for the same note).
 RUN pnpm --filter @sellright/storefront deploy --legacy --prod /runtime
 
-FROM node:26.13.0-bookworm-slim AS runtime
+FROM node:26.15.0-bookworm-slim AS runtime
 
 ENV NODE_ENV=production
 ENV PORT=4100

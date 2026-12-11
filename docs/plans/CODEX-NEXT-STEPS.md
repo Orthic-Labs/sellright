@@ -32,7 +32,7 @@ Current hardening includes:
 - BSL 1.1/source-available repository hygiene and contribution guidance;
 - successful backup/restore and persistent-volume reboot/idempotent-bootstrap CI receipts;
 - protected `main` with the five required GitHub checks;
-- Node 24.20.0 + pnpm 11.25.0 launch toolchain.
+- Node 26.15.0 + pnpm 12.29.0 launch toolchain.
 ## PAY-1 — the only 0.1.0 blocker
 
 Required receipt, against a disposable/test store using Stripe test mode:
@@ -95,7 +95,7 @@ When a trigger becomes true, extract only the minimum seam needed to support the
 
 ## Dependency policy
 
-- Preserve Node 24.20.0 and pnpm 11.25.0 for launch/runtime validation.
+- Preserve Node 26.15.0 and pnpm 12.29.0 for launch/runtime validation.
 - Do not move launch runtime to Node 26 Current.
 - Do not merge Dependabot majors indiscriminately.
 - Hold React, router, Tailwind, Vite, plugin-react, Stripe JS, Node type-line and Qwik behavioral majors unless a concrete security/compatibility requirement justifies the move and CI proves it.

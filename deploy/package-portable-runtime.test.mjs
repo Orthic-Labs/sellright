@@ -37,7 +37,7 @@ function workspaceFixture(t) {
     writeFileSync(join(repo, path), data);
   };
   put('package.json', JSON.stringify({
-    name: 'workspace', private: true, packageManager: 'pnpm@11.25.0',
+    name: 'workspace', private: true, packageManager: 'pnpm@12.29.0',
     devDependencies: { devonly: '1.0.0' }, scripts: { postinstall: 'must-not-run' },
   }));
   put('pnpm-workspace.yaml', 'packages:\n  - packages/*\nblockExoticSubdeps: true\noverrides:\n  fixture: 1.0.0\nallowBuilds:\n  fixture: true\n');

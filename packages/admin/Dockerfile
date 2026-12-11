@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
-FROM node:26.13.0-bookworm-slim AS build
-RUN npm install --global pnpm@11.25.0
+FROM node:26.15.0-bookworm-slim AS build
+RUN npm install --global pnpm@12.29.0
 WORKDIR /src
 
 # The admin is a standalone pnpm workspace. Its workspace file contains the

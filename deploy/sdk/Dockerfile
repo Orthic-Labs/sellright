@@ -5,7 +5,7 @@
 #
 # Build (from repo root, after scripts/build-sdk-artifacts.sh):
 #   docker build -f deploy/sdk/Dockerfile -t sellright-composed:<tag> .
-FROM node:26.13.0-bookworm-slim AS runtime
+FROM node:26.15.0-bookworm-slim AS runtime
 
 ENV NODE_ENV=production
 ENV PORT=3300

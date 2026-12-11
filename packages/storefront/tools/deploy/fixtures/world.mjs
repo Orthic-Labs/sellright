@@ -62,7 +62,7 @@ export function makeWorld({ production = false, adopted = true } = {}) {
 		tagTreeDiffers: false,
 		tagCommit: 'c'.repeat(40),
 		branch: 'main',
-		versions: { node: 'v24.0.0', pnpm: '11.0.0' },
+		versions: { node: 'v26.15.0', pnpm: '12.29.0' },
 		legacyFiles: { 'package.json': `${JSON.stringify({ name: 'legacy', dependencies: { [CLIENT_NAME]: DEV_LINK } })}\n`, 'pnpm-lock.yaml': `importers:\n  .:\n    dependencies:\n      ${CLIENT_NAME}:\n        specifier: ${DEV_LINK}\n        version: ${DEV_LINK}\n`, 'pnpm-workspace.yaml': 'packages: []\n', 'scripts/build-production.sh': '#!/bin/bash\n' },
 		serverCollision: false,
 		skipArtifact: null,
