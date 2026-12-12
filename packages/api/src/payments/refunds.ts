@@ -22,6 +22,7 @@ import { restoreRefundAfterSettlement, readCurrentCreditEvidence, anchorImported
 import { refundUnitBases, refundLineCashAmount, proveCreditMerchandiseReturn, refundCreditProjection, prepareCreditUnitReturns, availableCreditRefundUnits, type CreditUnitReturns } from './refund-credit.js';
 import { readCreditRefundEvidence } from '../account-credit/edit-funding.js';
 import { isImportedCreditOrigin, readCurrentOrderPricingSnapshot } from '../money/current-credit-pricing.js';
+import { loadOrderEmailDetails } from '../email/order-details.js';
 
 export class RefundError extends Error {
   constructor(public status: 400 | 404 | 409 | 503, message: string) { super(message); }
@@ -513,6 +514,7 @@ export async function enqueueRefundSettledEmail(
     recipient,
     { code: order.code, amount: refundRow.amount, currency: order.currency,
       refundedTotal: agg?.total ?? refundRow.amount, grandTotal: order.grandTotal,
+      details: await loadOrderEmailDetails(tx, order.id),
       dedupeKey: `refund_confirmation:${refundRow.id}` });
 }
 

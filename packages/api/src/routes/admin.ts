@@ -48,6 +48,7 @@ import { ORDER_TABS, orderTabFilterSql, orderTabSql, orderTabCountsSql, openQtyS
 import { fulfillmentStatusSql, paymentStatusWithBalanceSql } from '../orders/status-sql.js';
 import { orderAttribution } from '../orders/attribution.js';
 import { orderLineLabel } from '../orders/line-label.js';
+import { loadOrderEmailDetails } from '../email/order-details.js';
 
 export const admin = new OpenAPIHono();
 
@@ -678,7 +679,7 @@ admin.openapi(
           await enqueueShippingNotification(tx, st.storeId,
             { name: st.name, currency: st.currency, config: storeRow?.config ?? null },
             recipient,
-            { code, trackingCode: trackingCode ?? null, carrier: carrier ?? null, dedupeKey: `shipping_notification:${o.id}:Shipped` });
+            { code, trackingCode: trackingCode ?? null, carrier: carrier ?? null, details: await loadOrderEmailDetails(tx, o.id), dedupeKey: `shipping_notification:${o.id}:Shipped` });
         }
       }
       return { kind: 'ok' as const, fid, state };
@@ -798,7 +799,7 @@ admin.openapi(
         await enqueueShippingNotification(tx, st.storeId,
           { name: st.name, currency: st.currency, config: storeRow?.config ?? null },
           recipient,
-          { code, trackingCode: body.trackingCode ?? null, carrier: body.carrier ?? null, dedupeKey: `shipping_notification:${fulfillmentId}:Shipped` });
+          { code, trackingCode: body.trackingCode ?? null, carrier: body.carrier ?? null, details: await loadOrderEmailDetails(tx, o.id), dedupeKey: `shipping_notification:${fulfillmentId}:Shipped` });
       }
       return { kind: 'ok', fulfillmentId };
     });
@@ -900,7 +901,7 @@ admin.openapi(
             await enqueueShippingNotification(tx, st.storeId,
               { name: st.name, currency: st.currency, config: storeRow?.config ?? null },
               recipient,
-              { code: o.code, trackingCode: o.trackingCode ?? null, carrier: o.carrier ?? null, dedupeKey: `shipping_notification:${order.id}:Shipped` });
+              { code: o.code, trackingCode: o.trackingCode ?? null, carrier: o.carrier ?? null, details: await loadOrderEmailDetails(tx, order.id), dedupeKey: `shipping_notification:${order.id}:Shipped` });
           }
         }
         return { kind: 'ok', state: o.state };

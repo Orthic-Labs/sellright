@@ -33,6 +33,7 @@ import type { PolicyOrder } from '../policy/types.js';
 import { resolveHeldReviewTasks, validIssuanceApproval } from './issuance-approval.js';
 import { orderLineLabel } from '../../orders/line-label.js';
 import { recordOperationLicense, registerEffectHandler, backoffSeconds, runningInline, type EffectOutcome, type EffectRow, type LocalEffectHandler } from './effects.js';
+import { loadOrderEmailDetails } from '../../email/order-details.js';
 
 /** Mirror of email/dispatch.ts::parseAppMap (kept local: no internal export just for this path). */
 function parseAppFromMap(raw: string | undefined, appKey: string | null | undefined): string | undefined {
@@ -417,7 +418,8 @@ async function checkoutNotifications(tx: Tx, e: EffectRow, p: NotificationPayloa
   const storefrontUrl = env.STOREFRONT_URL_BY_APP ? parseAppFromMap(env.STOREFRONT_URL_BY_APP, appKey) ?? env.STOREFRONT_URL : env.STOREFRONT_URL;
   const rendered = orderConfirmationTpl(
     { name: store.name, currency: store.currency, storefrontUrl, fromEmail },
-    { code: order.code, grandTotal: order.grandTotal, currency: order.currency, lines: lines.map((line) => ({ name: orderLineLabel(line), quantity: line.quantity, lineTotal: line.lineTotal, ...backorderSnapshot(line.metadata) })) },
+    { code: order.code, grandTotal: order.grandTotal, currency: order.currency, lines: lines.map((line) => ({ name: orderLineLabel(line), quantity: line.quantity, lineTotal: line.lineTotal, ...backorderSnapshot(line.metadata) })),
+      details: await loadOrderEmailDetails(tx, order.id) },
   );
   await enqueueEmail(tx, e.storeId, {
     kind: 'order_confirmation', recipient,

@@ -19,7 +19,7 @@ export function textBody(html: string): string {
         const href = links.pop();
         if (href) text += ` (${href.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!))})`;
       }
-      if (tag === 'p') text += '\n\n';
+      if (tag === 'p' || /^h[1-6]$/.test(tag)) text += '\n\n';
     },
   });
   return text.replace(/\n{3,}/g, '\n\n').trim();

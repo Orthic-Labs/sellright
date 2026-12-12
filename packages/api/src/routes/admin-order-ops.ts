@@ -50,6 +50,7 @@ import { err as logErr } from '../lib/logger.js';
 import { onStockChanged } from '../manifest/stock-hook.js';
 import { orderLineLabel } from '../orders/line-label.js';
 import { orderContactSql, orderSearchSql } from '../orders/contact.js';
+import { loadOrderEmailDetails } from '../email/order-details.js';
 
 export const adminOrderOps = new OpenAPIHono();
 
@@ -441,7 +442,7 @@ export async function applyTrackingImport(
       // SR-05/SR-12: durable outbox send inside the same txn — never an inline post-commit send.
       // #380: every shipment emails the customer (guests by their checkout contact); the dedupe key keeps it to one.
       if (row.customerEmail) {
-        const queued = await enqueueShippingNotification(tx, st.storeId, storeCtx, row.customerEmail, { code: o.code, trackingCode: row.tracking, carrier: row.carrier, dedupeKey: dedupe });
+        const queued = await enqueueShippingNotification(tx, st.storeId, storeCtx, row.customerEmail, { code: o.code, trackingCode: row.tracking, carrier: row.carrier, details: await loadOrderEmailDetails(tx, o.id), dedupeKey: dedupe });
         if (queued) cEmails++;
       }
       cImported.add(row.index);

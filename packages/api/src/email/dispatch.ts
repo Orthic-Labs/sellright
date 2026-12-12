@@ -38,6 +38,7 @@ import {
   reviewRequest,
   trialLicenseKey,
 } from './templates.js';
+import type { OrderEmailDetails } from './order-details.js';
 import { enqueueEmail } from './outbox.js';
 import { afterCommit } from '../db/after-commit.js';
 import { wakeEmailDelivery } from './wake.js';
@@ -161,6 +162,7 @@ function emailCtx(store: StoreEmailCtx) {
 export async function enqueueOrderConfirmation(tx: Tx, storeId: string, store: StoreEmailCtx, to: string, data: {
   code: string; grandTotal: number; currency: string;
   lines: Array<{ name: string; quantity: number; lineTotal: number; backorder?: boolean; shipLabel?: string | null }>;
+  details?: OrderEmailDetails | null;
   dedupeKey?: string;
 }, canary = false): Promise<boolean> {
   const ctx = emailCtx(store);
@@ -178,6 +180,7 @@ export async function enqueueOrderConfirmation(tx: Tx, storeId: string, store: S
 
 export async function enqueueShippingNotification(tx: Tx, storeId: string, store: StoreEmailCtx, to: string, data: {
   code: string; trackingCode: string | null; carrier: string | null;
+  details?: OrderEmailDetails | null;
   dedupeKey?: string;
 }, canary = false): Promise<boolean> {
   const ctx = emailCtx(store);
@@ -306,6 +309,7 @@ export async function enqueueEmailAddressChangedNotice(tx: Tx, storeId: string, 
  *  id so a replayed settlement event can't send the customer a second mail. */
 export async function enqueueRefundConfirmation(tx: Tx, storeId: string, store: StoreEmailCtx, to: string, data: {
   code: string; amount: number; currency: string; refundedTotal: number; grandTotal: number;
+  details?: OrderEmailDetails | null;
   dedupeKey?: string;
 }): Promise<boolean> {
   const ctx = emailCtx(store);
@@ -372,7 +376,7 @@ export async function enqueueReviewApproved(tx: Tx, storeId: string, store: Stor
 /** Order editing (G13): customer "order updated" summary (diff + pay link when due). */
 export async function enqueueOrderUpdated(tx: Tx, storeId: string, store: StoreEmailCtx, to: string, data: {
   code: string; currency: string; beforeTotal: number; afterTotal: number; changes: string[];
-  balance: number; payUrl?: string; reason?: string | null; dedupeKey?: string;
+  balance: number; payUrl?: string; reason?: string | null; details?: OrderEmailDetails | null; dedupeKey?: string;
 }): Promise<boolean> {
   const ctx = emailCtx(store);
   const rendered = orderUpdated(ctx, data);

@@ -6,6 +6,8 @@
 import { renderEmailShell, escape, colorsOf, type StoreCtx } from './layout.js';
 
 export type { StoreCtx } from './layout.js';
+import { renderOrderItems, renderOrderParties, type OrderEmailDetails } from './order-details.js';
+export type { OrderEmailDetails } from './order-details.js';
 
 const wrap = (store: StoreCtx, title: string, body: string) => renderEmailShell(store, title, body);
 
@@ -15,20 +17,20 @@ const BACKORDER_LINE_FALLBACK = 'Ships later';
 // #446: a backordered line gets a notice under its name with the ship label the shopper was shown at checkout
 // (snapshot, order_line.metadata.shipLabel); the order gets ONE sentence that it ships together. Orders with no
 // backorder line render exactly as before.
-export const orderConfirmation = (store: StoreCtx, data: { code: string; grandTotal: number; currency: string; lines: Array<{ name: string; quantity: number; lineTotal: number; backorder?: boolean; shipLabel?: string | null }> }) => {
+export const orderConfirmation = (store: StoreCtx, data: { code: string; grandTotal: number; currency: string; lines: Array<{ name: string; quantity: number; lineTotal: number; backorder?: boolean; shipLabel?: string | null }>; details?: OrderEmailDetails | null }) => {
   const anyBackorder = data.lines.some((l) => l.backorder === true);
   const lineNotice = (l: { backorder?: boolean; shipLabel?: string | null }) => (l.backorder ? (l.shipLabel?.trim() || BACKORDER_LINE_FALLBACK) : null);
   return wrap(store, `Order confirmed — ${data.code}`,
     `<p>Thanks for your order. Here's the summary:</p>
-     <table style="width:100%;border-collapse:collapse;margin:12px 0">${data.lines.map((l) => { const n = lineNotice(l); return `<tr><td>${escape(l.name)} × ${l.quantity}${n ? `<br><span style="font-size:13px">${escape(n)}</span>` : ''}</td><td style="text-align:right">${(l.lineTotal / 100).toFixed(2)} ${escape(data.currency)}</td></tr>`; }).join('')}</table>
-     ${anyBackorder ? `<p>${escape(BACKORDER_ORDER_NOTICE)}</p>\n     ` : ''}<p><strong>Total: ${(data.grandTotal / 100).toFixed(2)} ${escape(data.currency)}</strong></p>
-     <p>Track your order at <a href="${escape(store.storefrontUrl)}/orders/${escape(data.code)}">${escape(store.storefrontUrl)}/orders/${escape(data.code)}</a></p>`);
+     ${data.details ? renderOrderItems(data.details) : `<table style="width:100%;border-collapse:collapse;margin:12px 0">${data.lines.map((l) => { const n = lineNotice(l); return `<tr><td>${escape(l.name)} × ${l.quantity}${n ? `<br><span style="font-size:13px">${escape(n)}</span>` : ''}</td><td style="text-align:right">${(l.lineTotal / 100).toFixed(2)} ${escape(data.currency)}</td></tr>`; }).join('')}</table>
+     <p><strong>Total: ${(data.grandTotal / 100).toFixed(2)} ${escape(data.currency)}</strong></p>`}
+     ${anyBackorder ? `<p>${escape(BACKORDER_ORDER_NOTICE)}</p>\n     ` : ''}${data.details ? `${renderOrderParties(data.details)}\n     ` : ''}<p>Track your order at <a href="${escape(store.storefrontUrl)}/orders/${escape(data.code)}">${escape(store.storefrontUrl)}/orders/${escape(data.code)}</a></p>`);
 };
 
-export const shippingNotification = (store: StoreCtx, data: { code: string; trackingCode: string | null; carrier: string | null }) =>
+export const shippingNotification = (store: StoreCtx, data: { code: string; trackingCode: string | null; carrier: string | null; details?: OrderEmailDetails | null }) =>
   wrap(store, `Your order ${data.code} is on the way`,
     `<p>${data.carrier ? `Carrier: <strong>${escape(data.carrier)}</strong><br>` : ''}${data.trackingCode ? `Tracking: <strong>${escape(data.trackingCode)}</strong>` : ''}</p>
-     <p>Track at <a href="${escape(store.storefrontUrl)}/orders/${escape(data.code)}">${escape(store.storefrontUrl)}/orders/${escape(data.code)}</a></p>`);
+     ${data.details ? `${renderOrderItems(data.details)}\n     ${renderOrderParties(data.details)}\n     ` : ''}     <p>Track at <a href="${escape(store.storefrontUrl)}/orders/${escape(data.code)}">${escape(store.storefrontUrl)}/orders/${escape(data.code)}</a></p>`);
 
 // PAR-03: refund confirmation. Enqueued ONLY at definitive settlement (the
 // caller's job — see payments/refunds finalize); the copy always describes a
@@ -41,6 +43,7 @@ export const orderRefundConfirmation = (store: StoreCtx, data: {
   currency: string;
   refundedTotal: number; // cumulative settled refunds on the order, cents
   grandTotal: number;    // order grand total, cents
+  details?: OrderEmailDetails | null;
 }) => {
   const full = data.refundedTotal >= data.grandTotal;
   return wrap(store, `Refund issued for order ${data.code}`,
@@ -48,7 +51,7 @@ export const orderRefundConfirmation = (store: StoreCtx, data: {
      <p>${full
        ? `This fully refunds the order total of ${(data.grandTotal / 100).toFixed(2)} ${escape(data.currency)}.`
        : `Total refunded so far: ${(data.refundedTotal / 100).toFixed(2)} ${escape(data.currency)} of ${(data.grandTotal / 100).toFixed(2)} ${escape(data.currency)}.`}</p>
-     <p>View your order at <a href="${escape(store.storefrontUrl)}/orders/${escape(data.code)}">${escape(store.storefrontUrl)}/orders/${escape(data.code)}</a></p>`);
+     ${data.details ? `${renderOrderItems(data.details)}\n     ${renderOrderParties(data.details)}\n     ` : ''}     <p>View your order at <a href="${escape(store.storefrontUrl)}/orders/${escape(data.code)}">${escape(store.storefrontUrl)}/orders/${escape(data.code)}</a></p>`);
 };
 
 // emailAddressChangeHandler parity: the verification link goes to the NEW
@@ -211,7 +214,7 @@ export const reviewRequest = (store: StoreCtx, data: { code: string; items: Arra
 const money2 = (cents: number, currency: string) => `${(Math.abs(cents) / 100).toFixed(2)} ${currency}`;
 export const orderUpdated = (store: StoreCtx, data: {
   code: string; currency: string; beforeTotal: number; afterTotal: number;
-  changes: string[]; balance: number; payUrl?: string; reason?: string | null;
+  changes: string[]; balance: number; payUrl?: string; reason?: string | null; details?: OrderEmailDetails | null;
 }) =>
   wrap(store, `Your order ${data.code} was updated`,
     `<p>We made changes to your order <strong>${escape(data.code)}</strong>.</p>
@@ -221,7 +224,7 @@ export const orderUpdated = (store: StoreCtx, data: {
      ${data.balance > 0
        ? `<p><strong>Amount due: ${money2(data.balance, data.currency)}</strong></p>${data.payUrl ? `<p><a href="${escape(data.payUrl)}" style="display:inline-block;padding:10px 16px;background:${colorsOf(store).button};color:${colorsOf(store).buttonText};text-decoration:none;border-radius:6px">Pay the balance</a></p><p style="color:${colorsOf(store).muted};font-size:12px;word-break:break-all">${escape(data.payUrl)}</p>` : ''}`
        : data.balance < 0 ? `<p>The difference of ${money2(data.balance, data.currency)} is being returned to you.</p>` : ''}
-     <p>View your order at <a href="${escape(store.storefrontUrl)}/orders/${escape(data.code)}">${escape(store.storefrontUrl)}/orders/${escape(data.code)}</a></p>`);
+     ${data.details ? `${renderOrderItems(data.details)}\n     ${renderOrderParties(data.details)}\n     ` : ''}     <p>View your order at <a href="${escape(store.storefrontUrl)}/orders/${escape(data.code)}">${escape(store.storefrontUrl)}/orders/${escape(data.code)}</a></p>`);
 
 // Order editing (G13): pay link for a balance, sent on its own when the
 // customer is not also getting the "order updated" summary.

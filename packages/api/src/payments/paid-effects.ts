@@ -10,6 +10,7 @@ import { orderLineLabel } from '../orders/line-label.js';
 import { enrollOnPaidOrder } from '../jobs/listmonk-sync.js';
 import { bootstrapAccountAndQueueAccessMail } from '../licensing/account-bootstrap.js';
 import { postPaidOrderRewards } from '../loyalty/bonus.js';
+import { loadOrderEmailDetails } from '../email/order-details.js';
 
 /** The `order.paid` webhook event. */
 export async function emitOrderPaidEvent(
@@ -53,6 +54,7 @@ export async function sendOrderConfirmationAndEnrol(tx: Tx, storeId: string, ord
     recipient,
     { code: order.code, grandTotal: order.grandTotal, currency: order.currency,
       lines: lines.map((line) => ({ name: orderLineLabel(line), quantity: line.quantity, lineTotal: line.lineTotal, ...backorderSnapshot(line.metadata) })),
+      details: await loadOrderEmailDetails(tx, order.id),
       dedupeKey: `order_confirmation:${order.id}` });
 
   // Listmonk parity: a paid order enrolls the customer as a confirmed 'order'

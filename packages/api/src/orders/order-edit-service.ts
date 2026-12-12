@@ -65,6 +65,7 @@ import {
 } from './order-edit.js';
 
 import { billedLines, billedQty, reconcileLineQuantities } from './line-quantity.js';
+import { loadOrderEmailDetails } from '../email/order-details.js';
 
 export { OrderEditError } from './order-edit.js';
 
@@ -1064,7 +1065,7 @@ export async function activatePreparedOrderEdit(tx: Tx, input: { storeId: string
         mutations: [{ type: 'order_paid', orderId: order.id, placedAt: paidAt }], effects: paidOrderEffects({ orderId: order.id, customerId: order.customerId, paidAt, variant: 'settle' }) });
       finalState = 'Paid';
     } else if ((order.state === 'Paid' || order.state === 'PartiallyRefunded') && due <= 0) await recordSettlementOperation(tx, { storeId: input.storeId, kind: 'order_edit_balance_settled', operationId: stage.row.id, mutations: [], effects: editBalanceEffects({ orderId: order.id, customerId: order.customerId, deferredEarn: false, actorKind: a.principalKind }) });
-    if (a.notifyCustomer && a.recipient) await enqueueOrderUpdated(tx, input.storeId, a.storeCtx, a.recipient, { code: order.code, currency: order.currency, beforeTotal: a.beforeOrder.grandTotal, afterTotal: pricing.totals.grandTotal, changes: a.changes, balance: stage.row.balance, reason: a.reason, dedupeKey: `order_updated:${stage.row.id}` });
+    if (a.notifyCustomer && a.recipient) await enqueueOrderUpdated(tx, input.storeId, a.storeCtx, a.recipient, { code: order.code, currency: order.currency, beforeTotal: a.beforeOrder.grandTotal, afterTotal: pricing.totals.grandTotal, changes: a.changes, balance: stage.row.balance, reason: a.reason, details: await loadOrderEmailDetails(tx, order.id), dedupeKey: `order_updated:${stage.row.id}` });
     await tx.insert(s.auditLog).values({ storeId: input.storeId, actor: a.actor, entity: 'order', entityId: input.orderId, action: 'edit', fromState: a.beforeOrder.state, toState: finalState, data: { editId: stage.row.id, proposalDigest: stage.proposal.proposalDigest, previousGrandTotal: a.beforeOrder.grandTotal, grandTotal: pricing.totals.grandTotal, balance: stage.row.balance } });
     await emitEvent(tx, input.storeId, 'order.updated', { code: order.code, editId: stage.row.id, previousGrandTotal: a.beforeOrder.grandTotal, grandTotal: pricing.totals.grandTotal, balance: stage.row.balance, currency: order.currency, reason: a.reason });
     await tx.execute(sql`RELEASE SAVEPOINT order_edit_activation`);
@@ -1445,7 +1446,7 @@ export async function commitOrderEdit(input: CommitInput): Promise<CommitResult>
         if (input.notifyCustomer) {
           emailQueued = await enqueueOrderUpdated(tx, storeId, plan.storeCtx, plan.recipient, {
             code: o.code, currency: o.currency, beforeTotal: o.grandTotal, afterTotal: t.grandTotal, changes, balance,
-            payUrl, reason: input.reason ?? null, dedupeKey: `order_updated:${editId}`,
+            payUrl, reason: input.reason ?? null, details: await loadOrderEmailDetails(tx, o.id), dedupeKey: `order_updated:${editId}`,
           });
         } else if (payUrl) {
           emailQueued = await enqueueOrderBalanceDue(tx, storeId, plan.storeCtx, plan.recipient, {
