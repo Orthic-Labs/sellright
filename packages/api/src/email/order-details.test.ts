@@ -14,7 +14,7 @@ const details: OrderEmailDetails = {
 };
 
 const mustShow = ['12 Example Rd', 'Unit 3', 'Cordele, GA 31015', 'Phone: 5550100', '9 Billing St', 'buyer@example.test', 'Visa ending 4242',
-  'SKU PFBBASWHT', '2 × 45.00 USD', 'Ships in 3 weeks', 'Subtotal: 90.00 USD', 'Discount (SAVE10): -10.00 USD', 'Shipping (USPS Ground): Free', 'Tax: 6.50 USD', 'Total: 86.50 USD', '2026-11-25'];
+  'SKU PFBBASWHT', '2 × $45.00', 'Ships in 3 weeks', 'Subtotal', '$90.00', 'Discount (SAVE10)', '-$10.00', 'USPS Ground', 'Free', 'Tax', '$6.50', 'Total', '$86.50', 'November 25, 2026'];
 
 describe('order emails carry the full order (#466)', () => {
   const rendered = {
@@ -39,7 +39,7 @@ describe('order emails carry the full order (#466)', () => {
 
   it('names points/credit the columns do not cover', () => {
     const r = orderConfirmation(store, { code: 'DD1', grandTotal: 8150, currency: 'USD', lines: [], details: { ...details, grandTotal: 8150 } });
-    expect(r.text).toContain('Rewards / credit: -5.00 USD');
+    expect(r.text).toContain('Rewards / credit  -$5.00');
   });
 
   it('payment labels', () => {

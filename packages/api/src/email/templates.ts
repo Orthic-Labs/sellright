@@ -1,36 +1,85 @@
 /**
- * Email templates (WP2b). Plain TS functions — no template engine dep. Each
- * returns {subject, html, text} so the mailer stays dumb. Shell + theme tokens
- * live in layout.ts / theme.ts.
+ * Email templates (WP2b; design pass #468). Plain TS functions — no template engine dep. Each returns
+ * {subject, html, text} so the mailer stays dumb. Shell, helpers and theme tokens live in layout.ts / theme.ts; the
+ * full order block (items, totals, addresses, payment) in order-details.ts.
  */
-import { renderEmailShell, escape, colorsOf, type StoreCtx } from './layout.js';
+import { renderEmailShell, escape, colorsOf, button, linkFallback, panel, codeBox, note, detailRows, sectionHeading, type StoreCtx } from './layout.js';
 
 export type { StoreCtx } from './layout.js';
-import { renderOrderItems, renderOrderParties, type OrderEmailDetails } from './order-details.js';
+import { renderOrderItems, renderOrderParties, formatMoney, type OrderEmailDetails } from './order-details.js';
 export type { OrderEmailDetails } from './order-details.js';
 
-const wrap = (store: StoreCtx, title: string, body: string) => renderEmailShell(store, title, body);
+const wrap = (store: StoreCtx, title: string, body: string, preheader?: string, subject?: string) => renderEmailShell(store, title, body, { preheader, subject });
+const money = (cents: number, currency: string) => escape(formatMoney(cents, currency));
+const orderUrl = (store: StoreCtx, code: string) => `${store.storefrontUrl}/orders/${encodeURIComponent(code)}`;
+const firstName = (d?: OrderEmailDetails | null) => d?.shippingAddress?.fullName?.trim().split(/\s+/)[0] || '';
+const hi = (d?: OrderEmailDetails | null) => (firstName(d) ? `, ${escape(firstName(d))}` : '');
+
+/** Order number + date strip at the top of every order email. */
+const orderStrip = (store: StoreCtx, code: string, d?: OrderEmailDetails | null) => {
+  const c = colorsOf(store);
+  const date = d?.placedAt ? escape(d.placedAt.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' })) : '';
+  return panel(store, `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
+<td style="vertical-align:top"><p style="margin:0;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${c.muted}">Order</p><p style="margin:2px 0 0;font-size:17px;font-weight:700;color:${c.text}">${escape(code)}</p></td>
+${date ? `<td align="right" style="vertical-align:top"><p style="margin:0;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${c.muted}">Date</p><p style="margin:2px 0 0;font-size:15px;color:${c.text}">${date}</p></td>` : ''}
+</tr></table>`);
+};
 
 export const BACKORDER_ORDER_NOTICE = 'Your whole order ships together when these items arrive.';
 const BACKORDER_LINE_FALLBACK = 'Ships later';
 
 // #446: a backordered line gets a notice under its name with the ship label the shopper was shown at checkout
-// (snapshot, order_line.metadata.shipLabel); the order gets ONE sentence that it ships together. Orders with no
-// backorder line render exactly as before.
+// (snapshot, order_line.metadata.shipLabel); the order gets ONE sentence that it ships together.
 export const orderConfirmation = (store: StoreCtx, data: { code: string; grandTotal: number; currency: string; lines: Array<{ name: string; quantity: number; lineTotal: number; backorder?: boolean; shipLabel?: string | null }>; details?: OrderEmailDetails | null }) => {
-  const anyBackorder = data.lines.some((l) => l.backorder === true);
+  const c = colorsOf(store);
+  const anyBackorder = data.lines.some((l) => l.backorder === true) || !!data.details?.lines.some((l) => l.notice);
   const lineNotice = (l: { backorder?: boolean; shipLabel?: string | null }) => (l.backorder ? (l.shipLabel?.trim() || BACKORDER_LINE_FALLBACK) : null);
-  return wrap(store, `Order confirmed — ${data.code}`,
-    `<p>Thanks for your order. Here's the summary:</p>
-     ${data.details ? renderOrderItems(data.details) : `<table style="width:100%;border-collapse:collapse;margin:12px 0">${data.lines.map((l) => { const n = lineNotice(l); return `<tr><td>${escape(l.name)} × ${l.quantity}${n ? `<br><span style="font-size:13px">${escape(n)}</span>` : ''}</td><td style="text-align:right">${(l.lineTotal / 100).toFixed(2)} ${escape(data.currency)}</td></tr>`; }).join('')}</table>
-     <p><strong>Total: ${(data.grandTotal / 100).toFixed(2)} ${escape(data.currency)}</strong></p>`}
-     ${anyBackorder ? `<p>${escape(BACKORDER_ORDER_NOTICE)}</p>\n     ` : ''}${data.details ? `${renderOrderParties(data.details)}\n     ` : ''}<p>Track your order at <a href="${escape(store.storefrontUrl)}/orders/${escape(data.code)}">${escape(store.storefrontUrl)}/orders/${escape(data.code)}</a></p>`);
+  // Without the order details (canary fixtures, legacy callers) the lines and total still render.
+  const simpleItems = `${sectionHeading(store, 'Items')}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${data.lines.map((l) => { const n = lineNotice(l); return `<tr><td style="padding:12px 12px 12px 0;border-bottom:1px solid ${c.rule}"><strong>${escape(l.name)}</strong> × ${l.quantity}${n ? `<br><span style="font-size:13px;color:${c.muted}">${escape(n)}</span>` : ''}</td><td align="right" style="padding:12px 0;border-bottom:1px solid ${c.rule};white-space:nowrap">${money(l.lineTotal, data.currency)}</td></tr>`; }).join('')}
+<tr><td style="padding:12px 12px 0 0;font-weight:700">Total</td><td align="right" style="padding:12px 0 0;font-weight:700;font-size:17px">${money(data.grandTotal, data.currency)}</td></tr></table>`;
+  return wrap(store, 'Thanks for your order',
+    `<p>${firstName(data.details) ? `Hi ${escape(firstName(data.details))}, w` : 'W'}e've received your order and we'll email you again as soon as it ships.</p>
+${orderStrip(store, data.code, data.details)}
+${data.details ? renderOrderItems(store, data.details) : simpleItems}
+${anyBackorder ? panel(store, `<p style="margin:0;font-size:14px"><strong>Ships later:</strong> ${escape(BACKORDER_ORDER_NOTICE)}</p>`) : ''}
+${data.details ? renderOrderParties(store, data.details) : ''}
+${button(store, orderUrl(store, data.code), 'View your order')}`,
+    `Order ${data.code} confirmed · ${formatMoney(data.grandTotal, data.currency)}`, `Order confirmed — ${data.code}`);
 };
 
-export const shippingNotification = (store: StoreCtx, data: { code: string; trackingCode: string | null; carrier: string | null; details?: OrderEmailDetails | null }) =>
-  wrap(store, `Your order ${data.code} is on the way`,
-    `<p>${data.carrier ? `Carrier: <strong>${escape(data.carrier)}</strong><br>` : ''}${data.trackingCode ? `Tracking: <strong>${escape(data.trackingCode)}</strong>` : ''}</p>
-     ${data.details ? `${renderOrderItems(data.details)}\n     ${renderOrderParties(data.details)}\n     ` : ''}     <p>Track at <a href="${escape(store.storefrontUrl)}/orders/${escape(data.code)}">${escape(store.storefrontUrl)}/orders/${escape(data.code)}</a></p>`);
+const CARRIER_TRACK: Array<{ name: string; match: RegExp; url: (n: string) => string }> = [
+  { name: 'USPS', match: /usps|postal/i, url: (n) => `https://tools.usps.com/go/TrackConfirmAction?tLabels=${encodeURIComponent(n)}` },
+  { name: 'UPS', match: /^ups$|united parcel/i, url: (n) => `https://www.ups.com/track?tracknum=${encodeURIComponent(n)}` },
+  { name: 'FedEx', match: /fedex/i, url: (n) => `https://www.fedex.com/fedextrack/?trknbr=${encodeURIComponent(n)}` },
+  { name: 'DHL', match: /dhl/i, url: (n) => `https://www.dhl.com/global-en/home/tracking/tracking-express.html?tracking-id=${encodeURIComponent(n)}` },
+];
+/** The carrier's own tracking page: by the carrier name, else by the number's well-known shape (USPS 9x… 20-22 digits, UPS 1Z…). */
+export const trackingUrl = (carrier: string | null, tracking: string | null): string | null => {
+  if (!tracking) return null;
+  const n = tracking.replace(/\s+/g, '');
+  const byName = carrier ? CARRIER_TRACK.find((x) => x.match.test(carrier.trim())) : undefined;
+  if (byName) return byName.url(n);
+  if (/^9\d{19,21}$/.test(n)) return CARRIER_TRACK[0]!.url(n);
+  if (/^1Z[0-9A-Z]{16}$/i.test(n)) return CARRIER_TRACK[1]!.url(n);
+  return null;
+};
+
+export const shippingNotification = (store: StoreCtx, data: { code: string; trackingCode: string | null; carrier: string | null; details?: OrderEmailDetails | null }) => {
+  const c = colorsOf(store);
+  const track = trackingUrl(data.carrier, data.trackingCode);
+  const trackBox = data.trackingCode || data.carrier
+    ? panel(store, `${data.carrier ? `<p style="margin:0;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${c.muted}">${escape(data.carrier)} tracking number</p>` : `<p style="margin:0;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${c.muted}">Tracking number</p>`}
+${data.trackingCode ? `<p style="margin:4px 0 0;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:17px;font-weight:700;letter-spacing:.5px;word-break:break-all;color:${c.text}">${escape(data.trackingCode)}</p>` : ''}`)
+    : '';
+  return wrap(store, 'Your order is on the way',
+    `<p>Good news${hi(data.details)}: your order <strong>${escape(data.code)}</strong> has shipped.</p>
+${trackBox}
+${button(store, track ?? orderUrl(store, data.code), track ? 'Track your package' : 'View your order')}
+${note(store, 'If tracking shows no update yet, check back later: the first scan can take a little while after the label is created.')}
+${data.details ? `${renderOrderParties(store, data.details, { addressNote: false })}\n${renderOrderItems(store, data.details)}` : ''}
+${track ? `<p style="font-size:14px"><a href="${escape(orderUrl(store, data.code))}">View your order</a></p>` : ''}`,
+    `Order ${data.code} has shipped${data.trackingCode ? ` · tracking ${data.trackingCode}` : ''}`, `Your order ${data.code} is on the way`);
+};
 
 // PAR-03: refund confirmation. Enqueued ONLY at definitive settlement (the
 // caller's job — see payments/refunds finalize); the copy always describes a
@@ -45,22 +94,32 @@ export const orderRefundConfirmation = (store: StoreCtx, data: {
   grandTotal: number;    // order grand total, cents
   details?: OrderEmailDetails | null;
 }) => {
+  const c = colorsOf(store);
   const full = data.refundedTotal >= data.grandTotal;
-  return wrap(store, `Refund issued for order ${data.code}`,
-    `<p>A refund of <strong>${(data.amount / 100).toFixed(2)} ${escape(data.currency)}</strong> has been issued for your order <strong>${escape(data.code)}</strong>.</p>
-     <p>${full
-       ? `This fully refunds the order total of ${(data.grandTotal / 100).toFixed(2)} ${escape(data.currency)}.`
-       : `Total refunded so far: ${(data.refundedTotal / 100).toFixed(2)} ${escape(data.currency)} of ${(data.grandTotal / 100).toFixed(2)} ${escape(data.currency)}.`}</p>
-     ${data.details ? `${renderOrderItems(data.details)}\n     ${renderOrderParties(data.details)}\n     ` : ''}     <p>View your order at <a href="${escape(store.storefrontUrl)}/orders/${escape(data.code)}">${escape(store.storefrontUrl)}/orders/${escape(data.code)}</a></p>`);
+  const to = data.details?.payment ? ` to your ${escape(data.details.payment)}` : '';
+  return wrap(store, 'Your refund is on its way',
+    `<p>We've issued a refund${to} for order <strong>${escape(data.code)}</strong>.</p>
+${panel(store, `<p style="margin:0;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${c.muted}">Refund amount</p>
+<p style="margin:4px 0 0;font-size:28px;font-weight:700;color:${c.text}">${money(data.amount, data.currency)}</p>
+<p style="margin:6px 0 0;font-size:14px;color:${c.muted}">${full
+      ? `This fully refunds your order total of ${money(data.grandTotal, data.currency)}.`
+      : `Refunded so far: ${money(data.refundedTotal, data.currency)} of ${money(data.grandTotal, data.currency)}.`}</p>`)}
+${note(store, 'Depending on your bank, it can take a few business days for the refund to show on your statement.')}
+${data.details ? `${orderStrip(store, data.code, data.details)}\n${renderOrderItems(store, data.details)}\n${renderOrderParties(store, data.details, { addressNote: false })}` : ''}
+${button(store, orderUrl(store, data.code), 'View your order')}`,
+    `${formatMoney(data.amount, data.currency)} refunded for order ${data.code}`, `Refund issued for order ${data.code}`);
 };
 
 // emailAddressChangeHandler parity: the verification link goes to the NEW
 // address (proving the customer controls it) and is single-use + TTL'd.
 export const emailAddressChange = (store: StoreCtx, data: { url: string; newEmail: string; ttlHours: number }) =>
   wrap(store, 'Confirm your new email address',
-    `<p>You asked to change the email address on your ${escape(store.name)} account to <strong>${escape(data.newEmail)}</strong>. Confirm within ${data.ttlHours} hours:</p>
-     <p><a href="${escape(data.url)}" style="display:inline-block;padding:10px 16px;background:${colorsOf(store).button};color:${colorsOf(store).buttonText};text-decoration:none;border-radius:6px">Confirm new email</a></p>
-     <p>If you didn't request this, ignore this email — your sign-in address stays the same.</p>`);
+    `<p>You asked to change the email address on your ${escape(store.name)} account to <strong>${escape(data.newEmail)}</strong>.</p>
+<p>Confirm the change within ${data.ttlHours} hours:</p>
+${button(store, data.url, 'Confirm new email')}
+${linkFallback(store, data.url)}
+${note(store, "If you didn't request this, ignore this email — your sign-in address stays the same.")}`,
+    'Confirm the change to your sign-in email');
 
 // Security notice sent to the OLD address once an email-address change is
 // CONFIRMED (not on request — only after the new address proved control).
@@ -70,19 +129,24 @@ export const emailAddressChange = (store: StoreCtx, data: { url: string; newEmai
 export const emailAddressChangedNotice = (store: StoreCtx, data: { newEmail: string }) =>
   wrap(store, 'Your account email address was changed',
     `<p>The sign-in email address on your ${escape(store.name)} account was changed to <strong>${escape(data.newEmail)}</strong>.</p>
-     <p>If you made this change, no action is needed.</p>
-     <p><strong>If you did not make this change</strong>, someone else may have access to your account — contact support immediately.</p>`);
+<p>If you made this change, no action is needed.</p>
+${panel(store, `<p style="margin:0"><strong>Didn't make this change?</strong> Someone else may have access to your account. Reply to this email right away and we'll secure it.</p>`)}`,
+    'Security notice: your sign-in email changed');
 
 export const passwordReset = (store: StoreCtx, data: { url: string; ttlHours: number }) =>
   wrap(store, 'Reset your password',
-    `<p>Someone (hopefully you) asked to reset your password. Click below within ${data.ttlHours} hours:</p>
-     <p><a href="${escape(data.url)}" style="display:inline-block;padding:10px 16px;background:${colorsOf(store).button};color:${colorsOf(store).buttonText};text-decoration:none;border-radius:6px">Reset password</a></p>
-     <p>If you didn't ask, ignore this email — your password stays the same.</p>`);
+    `<p>Someone (hopefully you) asked to reset the password for your ${escape(store.name)} account. The link works for ${data.ttlHours} hours:</p>
+${button(store, data.url, 'Reset password')}
+${linkFallback(store, data.url)}
+${note(store, "If you didn't ask, ignore this email — your password stays the same.")}`,
+    'Use this link to choose a new password');
 
 export const emailVerify = (store: StoreCtx, data: { url: string }) =>
   wrap(store, 'Verify your email',
-    `<p>Welcome! Please confirm your email address:</p>
-     <p><a href="${escape(data.url)}" style="display:inline-block;padding:10px 16px;background:${colorsOf(store).button};color:${colorsOf(store).buttonText};text-decoration:none;border-radius:6px">Verify email</a></p>`);
+    `<p>Welcome to ${escape(store.name)}! Please confirm this is your email address:</p>
+${button(store, data.url, 'Verify email')}
+${linkFallback(store, data.url)}`,
+    'One click to confirm your email address');
 
 // Passwordless sign-in (ported from RightSites). Sent when a customer asks for
 // a sign-in link — and downstream flows may pass isNewAccount when the account
@@ -91,13 +155,14 @@ export const emailVerify = (store: StoreCtx, data: { url: string }) =>
 export const magicLinkAccess = (store: StoreCtx, data: { url: string; ttlMinutes: number; isNewAccount: boolean; code?: string }) =>
   wrap(store, data.isNewAccount ? `Your ${store.name} account is ready` : 'Sign in to your account',
     `<p>${data.isNewAccount
-      ? `Your ${escape(store.name)} account is ready — no password needed. Use the link below within ${data.ttlMinutes} minutes to access your account.`
+      ? `Your ${escape(store.name)} account is ready — no password needed. Use the button below within ${data.ttlMinutes} minutes to open your account.`
       : `Use this link within ${data.ttlMinutes} minutes to sign in to your ${escape(store.name)} account. No password needed.`}</p>
-     <p><a href="${escape(data.url)}" style="display:inline-block;padding:10px 16px;background:${colorsOf(store).button};color:${colorsOf(store).buttonText};text-decoration:none;border-radius:6px">Sign in</a></p>${data.code ? `
-     <p>Or type this code on the sign-in page, with this email address, within ${data.ttlMinutes} minutes:</p>
-     <p style="margin:12px 0;padding:12px 16px;background:${colorsOf(store).surface};border-radius:6px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:24px;letter-spacing:4px;text-align:center">${escape(data.code)}</p>
-     <p>The link and the code work once, and using either one cancels the other.</p>` : ''}
-     <p>If you didn't request this, you can ignore this email.</p>`);
+${button(store, data.url, data.isNewAccount ? 'Open my account' : 'Sign in')}${data.code ? `
+<p>Or type this code on the sign-in page, with this email address, within ${data.ttlMinutes} minutes:</p>
+${codeBox(store, data.code)}
+${note(store, 'The link and the code work once, and using either one cancels the other.')}` : ''}
+${note(store, "If you didn't request this, you can ignore this email.")}`,
+    data.code ? `Your sign-in code: ${data.code}` : `Your sign-in link for ${store.name}`);
 
 // Confirmation link for a federated (Google/Apple) sign-in the provider could not vouch for. Names the provider and the
 // account email it presented. Identical whether or not a customer already exists for the address — it says nothing
@@ -105,33 +170,39 @@ export const magicLinkAccess = (store: StoreCtx, data: { url: string; ttlMinutes
 export const federatedLinkConfirm = (store: StoreCtx, data: { url: string; providerName: string; providerEmail: string; ttlMinutes: number }) =>
   wrap(store, `Confirm your ${data.providerName} sign-in`,
     `<p>Someone asked to sign in to ${escape(store.name)} with the ${escape(data.providerName)} account <strong>${escape(data.providerEmail)}</strong>. To continue, confirm within ${data.ttlMinutes} minutes:</p>
-     <p><a href="${escape(data.url)}" style="display:inline-block;padding:10px 16px;background:${colorsOf(store).button};color:${colorsOf(store).buttonText};text-decoration:none;border-radius:6px">Review and confirm</a></p>
-     <p>Open this link in the same browser where you started signing in. If you're reading this on a different device, open this email in the browser where you started. Starting again sends a new link and replaces this one.</p>
-     <p>If you didn't try to sign in with ${escape(data.providerName)}, ignore this email — nothing happens unless the link is confirmed.</p>`);
+${button(store, data.url, 'Review and confirm')}
+<p>Open this link in the same browser where you started signing in. If you're reading this on a different device, open this email in the browser where you started. Starting again sends a new link and replaces this one.</p>
+${note(store, `If you didn't try to sign in with ${escape(data.providerName)}, ignore this email — nothing happens unless the link is confirmed.`)}`,
+    `Confirm your ${data.providerName} sign-in`);
 
 // Passkeys (0108): mailbox proof for managing passkeys on an account with neither a password nor a passkey
 // (auth/passkeys-shop.ts branch D). Browser-bound exactly like the federated confirmation link.
 export const passkeyManageConfirm = (store: StoreCtx, data: { url: string; ttlMinutes: number }) =>
   wrap(store, `Confirm passkey changes on ${store.name}`,
     `<p>Someone signed in to your ${escape(store.name)} account asked to add or remove a passkey. To allow it, confirm from the same browser:</p>
-     <p><a href="${escape(data.url)}" style="display:inline-block;padding:10px 16px;background:${colorsOf(store).button};color:${colorsOf(store).buttonText};text-decoration:none;border-radius:6px">Confirm passkey changes</a></p>
-     <p>Open this link in the same browser where you asked, within ${data.ttlMinutes} minutes. It works once.</p>
-     <p>If you didn't ask for this, ignore this email — nothing changes unless the link is confirmed, and you can sign out everywhere from your account page.</p>`);
+${button(store, data.url, 'Confirm passkey changes')}
+<p>Open this link in the same browser where you asked, within ${data.ttlMinutes} minutes. It works once.</p>
+${note(store, "If you didn't ask for this, ignore this email — nothing changes unless the link is confirmed, and you can sign out everywhere from your account page.")}`,
+    'Confirm the passkey change on your account');
 
 export const staffInvite = (store: StoreCtx, data: { acceptUrl: string; role: string; inviterEmail: string }) =>
   wrap(store, `${data.inviterEmail} invited you to ${store.name}`,
     `<p>You've been invited to help manage <strong>${escape(store.name)}</strong> as a <strong>${escape(data.role)}</strong>.</p>
-     <p><a href="${escape(data.acceptUrl)}" style="display:inline-block;padding:10px 16px;background:${colorsOf(store).button};color:${colorsOf(store).buttonText};text-decoration:none;border-radius:6px">Accept invite</a></p>`);
+${button(store, data.acceptUrl, 'Accept invite')}
+${linkFallback(store, data.acceptUrl)}`,
+    `Join ${store.name} as ${data.role}`);
 
 // Issue #333: admin "Forgot password?" link. The reset changes only the password; 2FA still applies at the next sign-in.
 export const adminPasswordReset = (store: StoreCtx, data: { url: string; ttlMinutes: number; passkeys: { label: string; createdAt: Date }[] }) =>
   wrap(store, `Reset your ${store.name} admin password`,
     `<p>Someone asked to reset the password for your ${escape(store.name)} admin account.</p>
-     <p><a href="${escape(data.url)}" style="display:inline-block;padding:10px 16px;background:${colorsOf(store).button};color:${colorsOf(store).buttonText};text-decoration:none;border-radius:6px">Choose a new password</a></p>
-     <p>The link works once, for ${data.ttlMinutes} minutes. Resetting signs out every session; two-factor authentication stays on.</p>
-     ${data.passkeys.length ? `<p>Passkeys on this account:</p><ul>${data.passkeys.map((p) => `<li>${escape(p.label)} — added ${escape(p.createdAt.toISOString().slice(0, 10))}</li>`).join('')}</ul>
-     <p>After the reset, the next sign-in asks you to confirm which of these to keep. Remove any you don't recognise.</p>` : ''}
-     <p>If you didn't ask for this, ignore this email — your password stays the same.</p>`);
+${button(store, data.url, 'Choose a new password')}
+<p>The link works once, for ${data.ttlMinutes} minutes. Resetting signs out every session; two-factor authentication stays on.</p>
+${data.passkeys.length ? `${sectionHeading(store, 'Passkeys on this account')}
+${detailRows(store, data.passkeys.map((p) => [p.label, `added ${escape(p.createdAt.toISOString().slice(0, 10))}`]))}
+<p>After the reset, the next sign-in asks you to confirm which of these to keep. Remove any you don't recognise.</p>` : ''}
+${note(store, "If you didn't ask for this, ignore this email — your password stays the same.")}`,
+    'Admin password reset link');
 
 // Free-trial license key delivery (licensing/trial.ts). The key is emailed,
 // never returned in the API response, so an unreceived/throwaway address
@@ -139,9 +210,10 @@ export const adminPasswordReset = (store: StoreCtx, data: { url: string; ttlMinu
 export const trialLicenseKey = (store: StoreCtx, data: { key: string; days: number; pricingUrl: string }) =>
   wrap(store, `Your ${data.days}-day Pro key`,
     `<p>Here's your ${data.days}-day Pro trial key. Paste it into ${escape(store.name)} to activate. No card, no auto-renewal.</p>
-     <p style="margin:16px 0;padding:12px 16px;background:${colorsOf(store).surface};border-radius:6px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:16px;word-break:break-all">${escape(data.key)}</p>
-     <p>When the ${data.days} days are up, the app stays free at its base tier.</p>
-     <p><a href="${escape(data.pricingUrl)}" style="display:inline-block;padding:10px 16px;background:${colorsOf(store).button};color:${colorsOf(store).buttonText};text-decoration:none;border-radius:6px">See Pro</a></p>`);
+${codeBox(store, data.key, 16)}
+<p>When the ${data.days} days are up, the app stays free at its base tier.</p>
+${button(store, data.pricingUrl, 'See Pro')}`,
+    `Your ${data.days}-day Pro trial key`);
 
 // SUBSCRIBER-1: double opt-in confirmation. Topic-aware copy so the waitlist
 // template can read "you're on the ScrapeRight waitlist" without inventing a
@@ -156,9 +228,10 @@ export const subscriberConfirm = (store: StoreCtx, data: {
   const label = data.topicLabel ?? (data.topic ? `the ${data.topic} waitlist` : 'the newsletter');
   return wrap(store, `Confirm your subscription`,
     `<p>Thanks for signing up for <strong>${escape(label)}</strong> from ${escape(store.name)}. Please confirm your email to finish subscribing:</p>
-     <p><a href="${escape(data.confirmUrl)}" style="display:inline-block;padding:10px 16px;background:${colorsOf(store).button};color:${colorsOf(store).buttonText};text-decoration:none;border-radius:6px">Confirm subscription</a></p>
-     <p>Or paste this link into your browser:<br><span style="color:${colorsOf(store).muted};font-size:12px;word-break:break-all">${escape(data.confirmUrl)}</span></p>
-     <p>If you didn't sign up, you can safely ignore this email — no subscription will be created. Or <a href="${escape(data.unsubscribeUrl)}">unsubscribe</a>.</p>`);
+${button(store, data.confirmUrl, 'Confirm subscription')}
+${linkFallback(store, data.confirmUrl)}
+${note(store, `If you didn't sign up, you can safely ignore this email — no subscription will be created. Or <a href="${escape(data.unsubscribeUrl)}">unsubscribe</a>.`)}`,
+    'One click to confirm your subscription');
 };
 
 // SUBSCRIBER-1: a separate template for the waitlist to make the marketing copy
@@ -172,21 +245,25 @@ export const waitlistConfirm = (store: StoreCtx, data: {
 }) =>
   wrap(store, `Confirm your spot on the ${data.productName} waitlist`,
     `<p>Thanks for joining the <strong>${escape(data.productName)}</strong> waitlist at ${escape(store.name)}. We'll email you the moment it's ready.</p>
-     <p><a href="${escape(data.confirmUrl)}" style="display:inline-block;padding:10px 16px;background:${colorsOf(store).button};color:${colorsOf(store).buttonText};text-decoration:none;border-radius:6px">Confirm my spot</a></p>
-     <p>Or paste this link into your browser:<br><span style="color:${colorsOf(store).muted};font-size:12px;word-break:break-all">${escape(data.confirmUrl)}</span></p>
-     <p>Changed your mind? <a href="${escape(data.unsubscribeUrl)}">Unsubscribe</a>.</p>`);
+${button(store, data.confirmUrl, 'Confirm my spot')}
+${linkFallback(store, data.confirmUrl)}
+${note(store, `Changed your mind? <a href="${escape(data.unsubscribeUrl)}">Unsubscribe</a>.`)}`,
+    `Confirm your ${data.productName} waitlist spot`);
 
 // REWARDS-1: points earned. `lines` itemizes this posting (e.g. order points +
 // first-order bonus); `balance` is the spendable balance AFTER it. Copy states
 // only facts from the ledger — no promises beyond the program's own rules.
 export const pointsEarned = (store: StoreCtx, data: {
   points: number; balance: number; lines: Array<{ label: string; points: number }>; accountUrl?: string;
-}) =>
-  wrap(store, `You earned ${data.points.toLocaleString('en-US')} points`,
+}) => {
+  const c = colorsOf(store);
+  return wrap(store, `You earned ${data.points.toLocaleString('en-US')} points`,
     `<p>Your points balance was updated.</p>
-     <table style="width:100%;border-collapse:collapse;margin:12px 0">${data.lines.map((l) => `<tr><td>${escape(l.label)}</td><td style="text-align:right">+${l.points.toLocaleString('en-US')}</td></tr>`).join('')}</table>
-     <p><strong>New balance: ${data.balance.toLocaleString('en-US')} points</strong></p>
-     ${data.accountUrl ? `<p>See your points at <a href="${escape(data.accountUrl)}">${escape(data.accountUrl)}</a></p>` : ''}`);
+${detailRows(store, data.lines.map((l) => [l.label, `<strong>+${l.points.toLocaleString('en-US')}</strong>`]))}
+${panel(store, `<p style="margin:0;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${c.muted}">New balance</p><p style="margin:4px 0 0;font-size:26px;font-weight:700;color:${c.text}">${data.balance.toLocaleString('en-US')} points</p>`)}
+${data.accountUrl ? button(store, data.accountUrl, 'See your points') : ''}`,
+    `+${data.points.toLocaleString('en-US')} points · balance ${data.balance.toLocaleString('en-US')}`);
+};
 
 // REWARDS-1: review approved. `points` is 0 when no bonus applied (program
 // off, guest review, or verified-buyer-only rule) — then no points copy.
@@ -197,39 +274,50 @@ export const reviewApproved = (store: StoreCtx, data: {
 }) =>
   wrap(store, 'Your review is live',
     `<p>Thanks for reviewing <strong>${escape(data.productName)}</strong>. Your review has been approved and is now published.</p>
-     ${data.points > 0 ? `<p>We added <strong>${data.points.toLocaleString('en-US')} points</strong> to your account${data.balance != null ? ` (balance: ${data.balance.toLocaleString('en-US')} points)` : ''}.</p>` : ''}
-     ${data.productUrl ? `<p><a href="${escape(data.reviewsVisible ? `${data.productUrl}#reviews` : data.productUrl)}">View your review</a></p>` : ''}`);
+${data.points > 0 ? panel(store, `<p style="margin:0">We added <strong>${data.points.toLocaleString('en-US')} points</strong> to your account${data.balance != null ? ` (balance: ${data.balance.toLocaleString('en-US')} points)` : ''}.</p>`) : ''}
+${data.productUrl ? button(store, data.reviewsVisible ? `${data.productUrl}#reviews` : data.productUrl, 'View your review') : ''}`,
+    `Your review of ${data.productName} is published`);
 
 // #315: ask for a review after an order is delivered. Each link opens the product page's write-review entry
 // (`?review=1`), which works under the public-reviews threshold too.
-export const reviewRequest = (store: StoreCtx, data: { code: string; items: Array<{ name: string; url: string }> }) =>
-  wrap(store, `How was your order ${data.code}?`,
+export const reviewRequest = (store: StoreCtx, data: { code: string; items: Array<{ name: string; url: string }> }) => {
+  const c = colorsOf(store);
+  return wrap(store, 'How was your order?',
     `<p>Your order <strong>${escape(data.code)}</strong> has been delivered. If you have a minute, tell other shoppers what you thought:</p>
-     <ul style="padding-left:18px">${data.items.map((i) => `<li><a href="${escape(i.url)}">Review ${escape(i.name)}</a></li>`).join('')}</ul>
-     <p>Thanks for shopping with ${escape(store.name)}.</p>`);
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:16px 0">${data.items.map((i) => `<tr><td style="padding:14px 12px 14px 0;border-bottom:1px solid ${c.rule};font-size:15px;font-weight:600">${escape(i.name)}</td><td align="right" style="padding:14px 0;border-bottom:1px solid ${c.rule};white-space:nowrap"><a href="${escape(i.url)}" style="font-weight:600;color:${c.accent}">Write a review</a></td></tr>`).join('')}</table>
+<p>Thanks for shopping with ${escape(store.name)}.</p>`,
+    `Tell us what you think of your order ${data.code}`, `How was your order ${data.code}?`);
+};
 
 // Order editing (G13): "your order was updated". `changes` is a pre-rendered,
 // human list of what changed (the server builds it from the line diff). When a
 // balance is owed the pay link is included; a credit is described as such.
-const money2 = (cents: number, currency: string) => `${(Math.abs(cents) / 100).toFixed(2)} ${currency}`;
 export const orderUpdated = (store: StoreCtx, data: {
   code: string; currency: string; beforeTotal: number; afterTotal: number;
   changes: string[]; balance: number; payUrl?: string; reason?: string | null; details?: OrderEmailDetails | null;
-}) =>
-  wrap(store, `Your order ${data.code} was updated`,
-    `<p>We made changes to your order <strong>${escape(data.code)}</strong>.</p>
-     ${data.reason ? `<p>${escape(data.reason)}</p>` : ''}
-     ${data.changes.length ? `<ul style="padding-left:18px">${data.changes.map((c) => `<li>${escape(c)}</li>`).join('')}</ul>` : ''}
-     <p>Previous total: ${money2(data.beforeTotal, data.currency)}<br><strong>New total: ${money2(data.afterTotal, data.currency)}</strong></p>
-     ${data.balance > 0
-       ? `<p><strong>Amount due: ${money2(data.balance, data.currency)}</strong></p>${data.payUrl ? `<p><a href="${escape(data.payUrl)}" style="display:inline-block;padding:10px 16px;background:${colorsOf(store).button};color:${colorsOf(store).buttonText};text-decoration:none;border-radius:6px">Pay the balance</a></p><p style="color:${colorsOf(store).muted};font-size:12px;word-break:break-all">${escape(data.payUrl)}</p>` : ''}`
-       : data.balance < 0 ? `<p>The difference of ${money2(data.balance, data.currency)} is being returned to you.</p>` : ''}
-     ${data.details ? `${renderOrderItems(data.details)}\n     ${renderOrderParties(data.details)}\n     ` : ''}     <p>View your order at <a href="${escape(store.storefrontUrl)}/orders/${escape(data.code)}">${escape(store.storefrontUrl)}/orders/${escape(data.code)}</a></p>`);
+}) => {
+  const c = colorsOf(store);
+  return wrap(store, 'Your order was updated',
+    `<p>We made changes to your order <strong>${escape(data.code)}</strong>${hi(data.details)}.</p>
+${data.reason ? `<p>${escape(data.reason)}</p>` : ''}
+${data.changes.length ? `${sectionHeading(store, 'What changed')}<ul>${data.changes.map((ch) => `<li>${escape(ch)}</li>`).join('')}</ul>` : ''}
+${detailRows(store, [['Previous total', money(data.beforeTotal, data.currency)], ['New total', `<strong>${money(data.afterTotal, data.currency)}</strong>`]])}
+${data.balance > 0
+      ? `${panel(store, `<p style="margin:0;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${c.muted}">Amount due</p><p style="margin:4px 0 0;font-size:26px;font-weight:700;color:${c.text}">${money(data.balance, data.currency)}</p>`)}${data.payUrl ? `${button(store, data.payUrl, 'Pay the balance')}${linkFallback(store, data.payUrl)}` : ''}`
+      : data.balance < 0 ? panel(store, `<p style="margin:0">The difference of <strong>${money(Math.abs(data.balance), data.currency)}</strong> is being returned to you.</p>`) : ''}
+${data.details ? `${renderOrderItems(store, data.details)}\n${renderOrderParties(store, data.details)}` : ''}
+${button(store, orderUrl(store, data.code), 'View your order')}`,
+    `Order ${data.code} updated · new total ${formatMoney(data.afterTotal, data.currency)}`, `Your order ${data.code} was updated`);
+};
 
 // Order editing (G13): pay link for a balance, sent on its own when the
 // customer is not also getting the "order updated" summary.
-export const orderBalanceDue = (store: StoreCtx, data: { code: string; currency: string; amountDue: number; payUrl: string }) =>
-  wrap(store, `Balance due on order ${data.code}`,
-    `<p>There is a balance of <strong>${money2(data.amountDue, data.currency)}</strong> due on your order <strong>${escape(data.code)}</strong>.</p>
-     <p><a href="${escape(data.payUrl)}" style="display:inline-block;padding:10px 16px;background:${colorsOf(store).button};color:${colorsOf(store).buttonText};text-decoration:none;border-radius:6px">Pay the balance</a></p>
-     <p style="color:${colorsOf(store).muted};font-size:12px;word-break:break-all">${escape(data.payUrl)}</p>`);
+export const orderBalanceDue = (store: StoreCtx, data: { code: string; currency: string; amountDue: number; payUrl: string }) => {
+  const c = colorsOf(store);
+  return wrap(store, `Balance due on order ${data.code}`,
+    `<p>There is a balance due on your order <strong>${escape(data.code)}</strong>.</p>
+${panel(store, `<p style="margin:0;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${c.muted}">Amount due</p><p style="margin:4px 0 0;font-size:26px;font-weight:700;color:${c.text}">${money(data.amountDue, data.currency)}</p>`)}
+${button(store, data.payUrl, 'Pay the balance')}
+${linkFallback(store, data.payUrl)}`,
+    `${formatMoney(data.amountDue, data.currency)} due on order ${data.code}`);
+};

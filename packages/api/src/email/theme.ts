@@ -7,9 +7,11 @@
  * Config shape (all keys optional):
  *   emailTheme: {
  *     fontFamily?: string,           // CSS font stack, [A-Za-z0-9 ,'-] only
+ *     headingFont?: string,          // heading/wordmark font stack, same rule; default = fontFamily
  *     logoUrl?: string,              // absolute http(s) URL, rendered above the title
  *     footerText?: string,           // footer line; default = store name
- *     colors?: { text?, muted?, footer?, rule?, button?, buttonText?, surface? } // #rgb or #rrggbb
+ *     colors?: { text?, muted?, footer?, rule?, button?, buttonText?, surface?, background?, card?, accent? } // #rgb or #rrggbb
+ *       surface = panels inside the card, background = behind the card, card = the card, accent = links
  *   }
  *
  * Invalid values are ignored (per key, falling back to the default) so admin-entered
@@ -24,25 +26,34 @@ export interface EmailThemeColors {
   button: string;
   buttonText: string;
   surface: string;
+  background: string;
+  card: string;
+  accent: string;
 }
 
 export interface EmailTheme {
   fontFamily: string;
+  headingFont: string;
   colors: EmailThemeColors;
   logoUrl: string | null;
   footerText: string | null;
 }
 
+// #467 design pass: neutral, high-contrast defaults (WCAG AA for muted text on the card and on the background).
 export const DEFAULT_EMAIL_THEME: EmailTheme = Object.freeze({
-  fontFamily: '-apple-system,Segoe UI,Roboto,sans-serif',
+  fontFamily: "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif",
+  headingFont: "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif",
   colors: Object.freeze({
-    text: '#222',
-    muted: '#666',
-    footer: '#888',
-    rule: '#eee',
-    button: '#222',
-    buttonText: '#fff',
-    surface: '#f6f6f6',
+    text: '#1d1f23',
+    muted: '#5f636b',
+    footer: '#6b6f77',
+    rule: '#e6e6e9',
+    button: '#1d1f23',
+    buttonText: '#ffffff',
+    surface: '#f5f5f7',
+    background: '#efeff2',
+    card: '#ffffff',
+    accent: '#1d1f23',
   }),
   logoUrl: null,
   footerText: null,
@@ -79,10 +90,12 @@ export function resolveEmailTheme(config: unknown): EmailTheme {
     return typeof v === 'string' && HEX.test(v.trim()) ? v.trim() : d[key];
   };
   const font = typeof raw.fontFamily === 'string' && FONT.test(raw.fontFamily.trim()) ? raw.fontFamily.trim() : DEFAULT_EMAIL_THEME.fontFamily;
+  const headingFont = typeof raw.headingFont === 'string' && FONT.test(raw.headingFont.trim()) ? raw.headingFont.trim() : font;
   const footer = typeof raw.footerText === 'string' ? raw.footerText.trim() : '';
   const footerText = footer && footer.length <= MAX_FOOTER && !/[\r\n]/.test(footer) ? footer : null;
   return Object.freeze({
     fontFamily: font,
+    headingFont,
     colors: Object.freeze({
       text: color('text'),
       muted: color('muted'),
@@ -91,6 +104,10 @@ export function resolveEmailTheme(config: unknown): EmailTheme {
       button: color('button'),
       buttonText: color('buttonText'),
       surface: color('surface'),
+      background: color('background'),
+      card: color('card'),
+      // Links follow the button colour unless set: one brand colour themes the whole message.
+      accent: typeof rawColors.accent === 'string' && HEX.test(rawColors.accent.trim()) ? rawColors.accent.trim() : color('button'),
     }),
     logoUrl: validLogoUrl(raw.logoUrl),
     footerText,

@@ -6,7 +6,7 @@
  * text}. The shell (wrap) is the shared renderEmailShell in layout.ts, so the
  * per-store theme tokens apply here too.
  */
-import { renderEmailShell, colorsOf, type StoreCtx } from './layout.js';
+import { renderEmailShell, colorsOf, button, linkFallback, note, panel, detailRows, type StoreCtx } from './layout.js';
 
 const wrap = (store: StoreCtx, title: string, body: string) => renderEmailShell(store, title, body);
 
@@ -22,8 +22,8 @@ export const contactConfirm = (store: StoreCtx, data: {
   wrap(store, 'Confirm your submission',
     `<p>Hi ${escape(data.name)}, you submitted a message to ${escape(store.name)} about <strong>${escape(data.subject)}</strong>.</p>
      <p>Please confirm your email address to deliver it to our team:</p>
-     <p><a href="${escape(data.confirmUrl)}" style="display:inline-block;padding:10px 16px;background:${colorsOf(store).button};color:${colorsOf(store).buttonText};text-decoration:none;border-radius:6px">Confirm my submission</a></p>
-     <p>Or paste this link into your browser:<br><span style="color:${colorsOf(store).muted};font-size:12px;word-break:break-all">${escape(data.confirmUrl)}</span></p>
+     ${button(store, data.confirmUrl, 'Confirm my submission')}
+     ${linkFallback(store, data.confirmUrl)}
      <p>The link expires in 24 hours. If you didn't submit this form, ignore this email — nothing will be delivered.</p>`);
 
 // PAR-01: the team inbox copy, sent once on the first valid confirm click.
@@ -36,9 +36,9 @@ export const contactTeamNotice = (store: StoreCtx, data: {
   message: string;
 }) =>
   wrap(store, `Contact Form: ${data.subject}`,
-    `<p><strong>From:</strong> ${escape(data.name)} &lt;${escape(data.email)}&gt;</p>
-     <p><strong>Subject:</strong> ${escape(data.subject)}</p>
-     <p style="white-space:pre-wrap">${escape(data.message)}</p>`);
+    `${detailRows(store, [['From', escape(data.name)], ['Email', `<a href="mailto:${escape(data.email)}">${escape(data.email)}</a>`], ['Subject', escape(data.subject)]])}
+     ${panel(store, `<p style="margin:0;white-space:pre-wrap">${escape(data.message)}</p>`)}
+     ${note(store, 'Reply to this email to answer the customer directly.')}`);
 
 // PAR-01: customer acknowledgment, enqueued with the team delivery.
 export const contactAck = (store: StoreCtx, data: { name: string; subject: string }) =>
@@ -56,5 +56,5 @@ export const restockNotify = (store: StoreCtx, data: {
 }) =>
   wrap(store, `Back in stock: ${data.productName}`,
     `<p>Good news — <strong>${escape(data.productName)}</strong> (${escape(data.variantName)}) is back in stock at ${escape(store.name)}.</p>
-     <p><a href="${escape(data.productUrl)}" style="display:inline-block;padding:10px 16px;background:${colorsOf(store).button};color:${colorsOf(store).buttonText};text-decoration:none;border-radius:6px">View product</a></p>
+     ${button(store, data.productUrl, 'View product')}
      <p style="color:${colorsOf(store).footer};font-size:12px">You asked to be notified once when this came back. This is that one email — or <a href="${escape(data.cancelUrl)}">cancel the request</a> if it already landed twice.</p>`);

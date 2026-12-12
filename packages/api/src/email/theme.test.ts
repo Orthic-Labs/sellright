@@ -66,17 +66,18 @@ describe('theme tokens reach templates', () => {
 
   it('uses the store button colour, logo and footer text in html', () => {
     const m = passwordReset(themed, { url: 'https://b.example/reset', ttlHours: 2 });
-    expect(m.html).toContain('background:#ff5630;color:#ffffff');
+    expect(m.html).toContain('background:#ff5630"><a');
+    expect(m.html).toContain('color:#ffffff;text-decoration:none');
     expect(m.html).not.toContain('background:#222');
-    expect(m.html).toContain('<img src="https://cdn.example/logo.png" alt="Brand B"');
-    expect(m.html).toContain('<p style="color:#888;font-size:12px">Brand B Shop</p>');
-    expect(m.text.endsWith('— Brand B Shop')).toBe(true);
+    expect(m.html).toContain('<img src="https://cdn.example/logo.png"');
+    expect(m.html).toContain('Brand B Shop · <a');
+    expect(m.text).toContain('— Brand B Shop');
     expect(m.subject).toBe('[Brand B] Reset your password'); // subject keeps store name
   });
 
   it('applies the muted colour and surface token to the trial key box', () => {
     const m = trialLicenseKey(themed, { key: 'HR-1', days: 14, pricingUrl: 'https://b.example/pricing' });
-    expect(m.html).toContain('background:#f6f6f6'); // surface not overridden
+    expect(m.html).toContain('background:#f5f5f7'); // surface not overridden
     expect(m.html).toContain('background:#ff5630');
   });
 });

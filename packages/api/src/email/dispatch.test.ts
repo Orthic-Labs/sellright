@@ -85,14 +85,14 @@ describe('email dispatch app routing', () => {
     );
 
     expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({
-      html: expect.stringContaining('background:#ff5630;color:#fff'),
+      html: expect.stringMatching(/background:#ff5630">[^]*color:#ffffff/),
     }), undefined);
     expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({
-      html: expect.stringContaining('>Theme Shop Support</p>'),
+      html: expect.stringContaining('>Theme Shop Support · <a'),
       text: expect.stringContaining('— Theme Shop Support'),
     }), undefined);
     expect(sendEmail).toHaveBeenCalledWith(expect.objectContaining({
-      html: expect.stringContaining('background:#f6f6f6'), // surface default kept
+      html: expect.stringContaining('background:#f5f5f7'), // surface default kept
     }), undefined);
   });
 });

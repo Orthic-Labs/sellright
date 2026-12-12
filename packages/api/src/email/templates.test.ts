@@ -17,8 +17,8 @@ describe('orderRefundConfirmation (PAR-03)', () => {
   it('renders a partial refund with cumulative vs order totals', () => {
     const m = orderRefundConfirmation(store, { code: 'B-1', amount: 1000, currency: 'EUR', refundedTotal: 1500, grandTotal: 4200 });
     expect(m.subject).toContain('B-1');
-    expect(m.html).toContain('10.00 EUR');
-    expect(m.html).toContain('Total refunded so far: 15.00 EUR of 42.00 EUR');
+    expect(m.html).toContain('€10.00');
+    expect(m.html).toContain('Refunded so far: €15.00 of €42.00');
     expect(m.html).not.toContain('fully refunds');
     expect(m.html).toContain('https://b-brand.example/orders/B-1');
     expect(m.text).toContain('b-brand.example');
@@ -26,8 +26,8 @@ describe('orderRefundConfirmation (PAR-03)', () => {
 
   it('renders a full refund when cumulative refunded covers the order total', () => {
     const m = orderRefundConfirmation(store, { code: 'B-2', amount: 4200, currency: 'EUR', refundedTotal: 4200, grandTotal: 4200 });
-    expect(m.html).toContain('42.00 EUR');
-    expect(m.html).toContain('fully refunds the order total of 42.00 EUR');
+    expect(m.html).toContain('€42.00');
+    expect(m.html).toContain('fully refunds your order total of €42.00');
   });
 
   it('escapes store name and order code in html/subject', () => {
@@ -54,7 +54,7 @@ describe('REWARDS-1 templates', () => {
     const m = pointsEarned(store, { points: 600, balance: 1234, lines: [{ label: 'Order B-1', points: 100 }, { label: 'First order bonus', points: 500 }], accountUrl: 'https://b-brand.example/account/rewards' });
     expect(m.subject).toContain('You earned 600 points');
     expect(m.html).toContain('First order bonus');
-    expect(m.text).toContain('New balance: 1,234 points');
+    expect(m.text).toMatch(/New balance\s+1,234 points/);
     expect(m.html).toContain('/account/rewards');
   });
   it('pointsEarned escapes caller-supplied labels', () => {
@@ -97,7 +97,7 @@ describe('magicLinkAccess one-time code (#350)', () => {
   it('renders exactly as before when there is no code', () => {
     const m = magicLinkAccess(store, base);
     expect(m.html).not.toContain('code');
-    expect(m.html).not.toContain('letter-spacing');
+    expect(m.html).not.toContain('ui-monospace'); // no code box
   });
 });
 

@@ -9,7 +9,7 @@ import type { Tx } from '../db/client.js';
 import * as s from '../db/schema.js';
 import { billedQuantitySql } from '../orders/line-quantity-sql.js';
 import { orderLineLabel } from '../orders/line-label.js';
-import { escape } from './layout.js';
+import { escape, colorsOf, sectionHeading, type StoreCtx } from './layout.js';
 import { backorderSnapshot } from '../routes/order-facts.js';
 
 export interface EmailAddress {
@@ -78,7 +78,15 @@ export async function loadOrderEmailDetails(tx: Tx, orderId: string): Promise<Or
   };
 }
 
-const money = (cents: number, currency: string) => `${(cents / 100).toFixed(2)} ${escape(currency)}`;
+/** "$38.00" (or "38.00 XYZ" for a currency Intl does not know). */
+export const formatMoney = (cents: number, currency: string): string => {
+  try {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(cents / 100);
+  } catch {
+    return `${(cents / 100).toFixed(2)} ${currency}`;
+  }
+};
+const money = (cents: number, currency: string) => escape(formatMoney(cents, currency));
 
 export function renderAddress(a: EmailAddress): string {
   const cityLine = [a.city, [a.province, a.postalCode].filter(Boolean).join(' ')].filter(Boolean).join(', ');
@@ -86,36 +94,47 @@ export function renderAddress(a: EmailAddress): string {
     .filter((x) => x && String(x).trim()).map((x) => escape(String(x).trim())).join('<br>');
 }
 
-const H = 'margin:20px 0 6px;font-size:15px';
-
-/** The items table (with unit prices) and the totals breakdown. */
-export function renderOrderItems(d: OrderEmailDetails): string {
-  const c = d.currency;
-  // Points, store credit or anything else the order total includes that the columns above do not name.
+/** The items (name, SKU, quantity × unit price, ship label) and the totals breakdown. */
+export function renderOrderItems(store: StoreCtx, d: OrderEmailDetails): string {
+  const c = colorsOf(store);
+  const cur = d.currency;
+  // Points, store credit or anything else the order total includes that the columns below do not name.
   const adj = d.grandTotal - (d.subtotal - Math.abs(d.discountTotal) + d.shippingTotal + d.taxTotal);
-  const rows = d.lines.map((l) => `<tr><td style="padding:4px 0">${escape(l.name)}<br><span style="font-size:12px">SKU ${escape(l.sku)} · ${l.quantity} × ${money(l.unitPrice, c)}${l.notice ? ` · ${escape(l.notice)}` : ''}</span><br></td><td style="padding:4px 0;text-align:right;vertical-align:top">${money(l.lineTotal, c)}<br></td></tr>`).join('');
-  const tot = [
-    `Subtotal: ${money(d.subtotal, c)}`,
-    d.discountTotal ? `Discount${d.couponCodes.length ? ` (${escape(d.couponCodes.join(', '))})` : ''}: -${money(Math.abs(d.discountTotal), c)}` : null,
-    `Shipping${d.shippingMethod ? ` (${escape(d.shippingMethod)})` : ''}: ${d.shippingTotal ? money(d.shippingTotal, c) : 'Free'}`,
-    d.taxTotal ? `Tax: ${money(d.taxTotal, c)}` : null,
-    adj ? `${adj < 0 ? 'Rewards / credit' : 'Adjustment'}: ${adj < 0 ? '-' : ''}${money(Math.abs(adj), c)}` : null,
-    `<strong>Total: ${money(d.grandTotal, c)}</strong>`,
-  ].filter(Boolean).join('<br>');
-  return `<table style="width:100%;border-collapse:collapse;margin:12px 0">${rows}</table><p style="text-align:right">${tot}</p>`;
+  const rows = d.lines.map((l) => `<tr>
+<td style="padding:14px 12px 14px 0;border-bottom:1px solid ${c.rule};vertical-align:top"><span style="font-size:15px;font-weight:600;color:${c.text}">${escape(l.name)}</span><br><span style="font-size:13px;color:${c.muted}">SKU ${escape(l.sku)} · ${l.quantity} × ${money(l.unitPrice, cur)}</span>${l.notice ? `<br><span style="display:inline-block;margin-top:6px;padding:2px 8px;border-radius:4px;background:${c.surface};font-size:12px;font-weight:600;color:${c.text}">${escape(l.notice)}</span>` : ''}</td>
+<td align="right" style="padding:14px 0;border-bottom:1px solid ${c.rule};vertical-align:top;font-size:15px;font-weight:600;white-space:nowrap;color:${c.text}">${money(l.lineTotal, cur)}</td></tr>`).join('');
+  const sum = (label: string, value: string, strong = false) => strong
+    ? `<tr><td style="padding:12px 12px 0 0;border-top:2px solid ${c.text};font-size:16px;font-weight:700;color:${c.text}">${label}</td><td align="right" style="padding:12px 0 0;border-top:2px solid ${c.text};font-size:18px;font-weight:700;white-space:nowrap;color:${c.text}">${value}</td></tr>`
+    : `<tr><td style="padding:4px 12px 4px 0;font-size:14px;color:${c.muted}">${label}</td><td align="right" style="padding:4px 0;font-size:14px;white-space:nowrap;color:${c.text}">${value}</td></tr>`;
+  const totals = [
+    sum('Subtotal', money(d.subtotal, cur)),
+    d.discountTotal ? sum(`Discount${d.couponCodes.length ? ` (${escape(d.couponCodes.join(', '))})` : ''}`, `-${money(Math.abs(d.discountTotal), cur)}`) : '',
+    sum(`Shipping${d.shippingMethod ? ` · ${escape(d.shippingMethod)}` : ''}`, d.shippingTotal ? money(d.shippingTotal, cur) : 'Free'),
+    d.taxTotal ? sum('Tax', money(d.taxTotal, cur)) : '',
+    adj ? sum(adj < 0 ? 'Rewards / credit' : 'Adjustment', `${adj < 0 ? '-' : ''}${money(Math.abs(adj), cur)}`) : '',
+    sum('Total', money(d.grandTotal, cur), true),
+  ].join('');
+  return `${sectionHeading(store, 'Items')}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0">${rows}</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:12px 0 8px">${totals}</table>`;
 }
 
-/** Ship-to, bill-to, contact, payment and order date. */
-export function renderOrderParties(d: OrderEmailDetails): string {
-  const parts: string[] = [];
-  parts.push(`<h3 style="${H}">Shipping address</h3><p>${d.shippingAddress ? renderAddress(d.shippingAddress) : 'No shipping address on this order.'}</p>`);
-  if (d.shippingAddress) parts.push(`<p style="font-size:13px">If this address is wrong, reply to this email right away so we can fix it before your order ships.</p>`);
-  if (d.billingAddress) parts.push(`<h3 style="${H}">Billing address</h3><p>${renderAddress(d.billingAddress)}</p>`);
-  const info = [
-    d.email ? `Email: ${escape(d.email)}` : null,
-    d.payment ? `Payment: ${escape(d.payment)}` : null,
-    d.placedAt ? `Order date: ${escape(d.placedAt.toISOString().slice(0, 10))}` : null,
-  ].filter(Boolean);
-  if (info.length) parts.push(`<h3 style="${H}">Order details</h3><p>${info.join('<br>')}</p>`);
-  return parts.join('\n     ');
+const card = (store: StoreCtx, heading: string, inner: string, side: 'left' | 'right') =>
+  `<td class="sr-col" width="50%" style="width:50%;padding:${side === 'left' ? '0 8px 0 0' : '0 0 0 8px'};vertical-align:top"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="background:${colorsOf(store).surface};border-radius:8px;padding:16px 18px;font-size:14px;line-height:1.55;color:${colorsOf(store).text}"><p style="margin:0 0 6px;font-size:12px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${colorsOf(store).muted}">${escape(heading)}</p><p style="margin:0">${inner}</p></td></tr></table></td>`;
+
+/** Ship-to and bill-to/payment cards side by side (stacked on a phone), then a check-your-address line. */
+export function renderOrderParties(store: StoreCtx, d: OrderEmailDetails, opts: { addressNote?: boolean } = {}): string {
+  const c = colorsOf(store);
+  const ship = d.shippingAddress ? renderAddress(d.shippingAddress) : 'No shipping address on this order.';
+  const payLines = [
+    d.payment ? `Paid with ${escape(d.payment)}` : null,
+    d.email ? escape(d.email) : null,
+    d.placedAt ? `Ordered ${escape(d.placedAt.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' }))}` : null,
+  ].filter(Boolean).join('<br>');
+  const second = d.billingAddress
+    ? card(store, 'Billing address', `${renderAddress(d.billingAddress)}${payLines ? `<br><br>${payLines}` : ''}`, 'right')
+    : card(store, 'Payment and contact', payLines || 'Not recorded', 'right');
+  const note = opts.addressNote !== false && d.shippingAddress
+    ? `<p style="font-size:13px;color:${c.muted}">Something wrong with the shipping address? Reply to this email right away so we can fix it before your order ships.</p>`
+    : '';
+  return `${sectionHeading(store, 'Delivery')}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 16px"><tr>${card(store, 'Shipping address', ship, 'left')}${second}</tr></table>${note}`;
 }
