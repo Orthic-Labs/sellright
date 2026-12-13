@@ -33,11 +33,11 @@
   },
   "devDependencies": {
     "@rightkit/release": "0.6.100",
-    "@typescript-eslint/parser": "8.72.1",
+    "@typescript-eslint/parser": "8.75.0",
     "@typescript/native": "npm:typescript@^7.0.2",
-    "eslint": "10.14.0",
-    "jscpd": "^5.4.2",
-    "knip": "^6.44.1",
+    "eslint": "10.16.0",
+    "jscpd": "^5.4.3",
+    "knip": "^6.55.0",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   }
 }
