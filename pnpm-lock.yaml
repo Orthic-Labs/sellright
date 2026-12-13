@@ -200,8 +200,8 @@ importers:
   .:
     devDependencies:
       '@rightkit/release':
-        specifier: 0.6.29
-        version: 0.6.29
+        specifier: 0.6.99
+        version: 0.6.99
       '@typescript-eslint/parser':
         specifier: 8.72.1
         version: 8.72.1(@typescript/typescript6@6.0.2)(eslint@10.14.0)
@@ -233,8 +233,8 @@ importers:
         specifier: ^1.6.3
         version: 1.6.3(hono@4.13.16)(zod@4.6.7)
       '@rightkit/legal':
-        specifier: 0.6.3
-        version: 0.6.3
+        specifier: 0.6.4
+        version: 0.6.4
       '@simplewebauthn/server':
         specifier: 14.0.3
         version: 14.0.3
@@ -1661,8 +1661,8 @@ packages:
     resolution: {integrity: sha512-XZ+kvBRB8JSWVBpcqKQ0rr1WXCqK2q2g0Q4sYj/Nlp0HKhet3SZ35CJ0OvHCLi7Drj7EcmMdmMJNJ7cDwXSBfw==}
     hasBin: true
 
-  '@rightkit/legal@0.6.3':
-    resolution: {integrity: sha512-GZDGl0BGAjsvJc+ncUTFlaEoCTL7wVeIWXzWTl0MdaNx7gO86HM3wKELLy789RAt6+GlVyhOOM2ACkVmGrauvw==}
+  '@rightkit/legal@0.6.4':
+    resolution: {integrity: sha512-uKIOah1VfYRCjGMIiR324kq939OQ3FaOc2C6cZJgC7NsDOn4AnCWYrJpPmxXR1qftDxUepVHMj35kV/EuoUr9g==}
     hasBin: true
     peerDependencies:
       '@rightkit/release': ^0.4.1 || ^0.5.0 || ^0.6.0
@@ -1675,8 +1675,8 @@ packages:
     engines: {node: '>=26.8.0'}
     hasBin: true
 
-  '@rightkit/release@0.6.29':
-    resolution: {integrity: sha512-L7VFBHCSba/UfXu3l1UmgNUgyym9+5XnVA+NK+KoKAQftLzLYjLlc97FZM2fV39yC15uoz0EV5rdWz5FaBXdpg==}
+  '@rightkit/release@0.6.99':
+    resolution: {integrity: sha512-qCcox/zGEB7u2AUYYbc22GMC8+apKDw+0witBFbfG4loCBWBojlL1bMcQ/SJPPUvBz7cM1hZNLQ9KitfBQtVdQ==}
     hasBin: true
 
   '@rolldown/binding-android-arm-eabi@1.2.16':
@@ -5917,14 +5917,14 @@ snapshots:
 
   '@rightkit/ci@0.3.2': {}
 
-  '@rightkit/legal@0.6.3': {}
+  '@rightkit/legal@0.6.4': {}
 
   '@rightkit/outdated@0.3.0':
     dependencies:
       '@rightkit/ci': 0.3.2
       smol-toml: 1.9.1
 
-  '@rightkit/release@0.6.29':
+  '@rightkit/release@0.6.99':
     dependencies:
       '@rightkit/outdated': 0.3.0
       smol-toml: 1.9.1
