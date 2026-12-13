@@ -200,8 +200,8 @@ importers:
   .:
     devDependencies:
       '@rightkit/release':
-        specifier: 0.6.99
-        version: 0.6.99
+        specifier: 0.6.100
+        version: 0.6.100
       '@typescript-eslint/parser':
         specifier: 8.72.1
         version: 8.72.1(@typescript/typescript6@6.0.2)(eslint@10.14.0)
@@ -1675,8 +1675,8 @@ packages:
     engines: {node: '>=26.8.0'}
     hasBin: true
 
-  '@rightkit/release@0.6.99':
-    resolution: {integrity: sha512-qCcox/zGEB7u2AUYYbc22GMC8+apKDw+0witBFbfG4loCBWBojlL1bMcQ/SJPPUvBz7cM1hZNLQ9KitfBQtVdQ==}
+  '@rightkit/release@0.6.100':
+    resolution: {integrity: sha512-3A7YVIew0jiMTqhyQZBH4YKQBGnSRF+B5CcBdtS9kcwWoZ8KbAC2smVttawdqaDqZyaD70mgdiU1YVtVFlDtSw==}
     hasBin: true
 
   '@rolldown/binding-android-arm-eabi@1.2.16':
@@ -5924,7 +5924,7 @@ snapshots:
       '@rightkit/ci': 0.3.2
       smol-toml: 1.9.1
 
-  '@rightkit/release@0.6.99':
+  '@rightkit/release@0.6.100':
     dependencies:
       '@rightkit/outdated': 0.3.0
       smol-toml: 1.9.1
