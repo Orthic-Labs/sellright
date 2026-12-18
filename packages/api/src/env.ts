@@ -368,6 +368,8 @@ const EnvSchema = z.object({
   // '1' sends orders to the warehouse / applies its tracking numbers; anything else (default) is a dry run that only logs.
   VERACORE_ORDERS_APPLY: z.enum(['0', '1']).optional(),
   VERACORE_TRACKING_APPLY: z.enum(['0', '1']).optional(),
+  // #473: '1' writes the warehouse's on-hand counts to stock every pass (default: compare and report only).
+  VERACORE_STOCK_APPLY: z.enum(['0', '1']).optional(),
   // '1' includes unit prices and the shipping charge on orders sent to the warehouse (default: quantities only).
   VERACORE_SEND_PRICES: z.enum(['0', '1']).optional(),
   // JSON object: SellRight shipping method code -> VeraCore freight code, e.g. {"express":"U02"}.

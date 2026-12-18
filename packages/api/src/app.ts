@@ -21,6 +21,7 @@ import { setup } from './routes/setup.js';
 import { adminSystem } from './routes/admin-system.js';
 import { adminSystemInfo } from './routes/admin-system-info.js';
 import { adminDashboard } from './routes/admin-dashboard.js';
+import { adminWarehouse } from './routes/admin-warehouse.js';
 import { adminCatalog } from './routes/admin-catalog.js';
 import { adminProducts } from './routes/admin-products.js';
 import { adminOrders } from './routes/admin-orders.js';
@@ -639,6 +640,7 @@ export function buildHttpApp(options: HttpAppOptions = {}): OpenAPIHono {
   app.route('/', adminSystem); // one-click install: setup checklist, Publish readiness, recovery-kit download
   app.route('/', adminSystemInfo); // read-only build-info + effective-config (config/v1) — owner only
   app.route('/', adminDashboard); // store dashboard KPIs
+  app.route('/', adminWarehouse); // #473 warehouse sync status
   app.route('/', adminProducts); // product list/detail/edit + variant pricing/stock
   app.route('/', adminCatalog); // catalog mgmt: product/variant create+delete, collections, inventory
   app.route('/', adminOrders); // orders++: refunds, draft orders, abandoned carts

@@ -157,6 +157,9 @@ export function createReadCases(fixture: MatrixReadFixture): MatrixCase[] {
       fields(store, { name: 'string', currency: 'string', published: 'boolean' }, proof);
       fields(body, { revenue: 'number', orders: 'number', aov: 'number', pendingFulfillment: 'number', customers: 'number', lowStock: 'number', recentOrders: 'array' }, proof);
     } },
+    { path: '/v1/admin/warehouse', verify(body: Json, proof: MatrixProof) {
+      fields(body, { enabled: 'boolean', stockApplied: 'boolean', orders: 'array' }, proof);
+    } },
     { path: '/v1/admin/settings/store', verify(body: Json, proof: MatrixProof) {
       proof.equal(body.slug, fixture.storeSlug, 'settings selected store');
       fields(body, { name: 'string', currency: 'string', taxRate: 'number', taxInclusive: 'boolean', shippingTaxable: 'boolean', stripeMode: 'string' }, proof);

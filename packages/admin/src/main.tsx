@@ -41,6 +41,7 @@ const ProductCreate = lazy(() => import('./pages/ProductCreate'));
 const Collections = lazy(() => import('./pages/Collections'));
 const CollectionDetail = lazy(() => import('./pages/CollectionDetail'));
 const Inventory = lazy(() => import('./pages/Inventory'));
+const Warehouse = lazy(() => import('./pages/Warehouse'));
 const Customers = lazy(() => import('./pages/Customers'));
 const CustomerDetail = lazy(() => import('./pages/CustomerDetail'));
 const DraftOrder = lazy(() => import('./pages/DraftOrder'));
@@ -160,6 +161,7 @@ function App() {
         <Route path="/collections" element={<Collections />} />
         <Route path="/collections/:id" element={<CollectionDetail />} />
         <Route path="/inventory" element={<Inventory />} />
+        <Route path="/warehouse" element={<Warehouse />} />
         <Route path="/bulk-stock" element={<BulkStock />} />
         <Route path="/customers" element={<Customers />} />
         <Route path="/customers/:id" element={<CustomerDetail />} />

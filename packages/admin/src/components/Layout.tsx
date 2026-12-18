@@ -92,6 +92,7 @@ const SECTION_PREFIXES: ReadonlyArray<readonly [string, string]> = [
   ['/products', 'Products'],
   ['/collections', 'Collections'],
   ['/inventory', 'Inventory'],
+  ['/warehouse', 'Warehouse'],
   ['/bulk-stock', 'Bulk stock'],
   ['/locations', 'Locations'],
   ['/discounts', 'Discounts'],

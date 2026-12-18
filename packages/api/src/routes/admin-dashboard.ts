@@ -6,6 +6,7 @@ import { J, errBody, money, PAID_STATES, requireAdmin, requireStore, guard } fro
 import { isStorePublished } from '../store-publish.js';
 import { pendingFulfillmentCountSql } from '../orders/tabs-sql.js';
 import { orderContactSql } from '../orders/contact.js';
+import { warehouseIssueCount } from './admin-warehouse.js';
 
 export const adminDashboard = new OpenAPIHono();
 
@@ -18,6 +19,7 @@ adminDashboard.openapi(
         store: z.object({ slug: z.string(), name: z.string(), currency: z.string(), published: z.boolean() }),
         revenue: money, orders: z.number().int(), aov: money,
         pendingFulfillment: z.number().int(), customers: z.number().int(), lowStock: z.number().int(),
+        warehouseIssues: z.number().int().nullable(),
         recentOrders: z.array(z.unknown()),
       })) },
       401: { description: 'Unauthorized', ...errBody }, 403: { description: 'Forbidden', ...errBody },
@@ -59,7 +61,8 @@ adminDashboard.openapi(
       };
     });
     const { published, ...rest } = out;
-    return c.json({ store: { slug: st.slug, name: st.name, currency: st.currency, published }, ...rest }, 200);
+    const warehouseIssues = await warehouseIssueCount(st.storeId, st.slug);
+    return c.json({ store: { slug: st.slug, name: st.name, currency: st.currency, published }, ...rest, warehouseIssues }, 200);
   }),
 );
 

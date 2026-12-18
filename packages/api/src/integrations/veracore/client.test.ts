@@ -6,7 +6,7 @@ import {
 
 const cfg: VeracoreConfig = {
   baseUrl: 'https://wh.example.test', username: 'ws-user', password: 'p<ss&word', systemId: null, storeSlug: 'demo',
-  ordersSince: new Date('2026-12-01T00:00:00Z'), ordersApply: true, trackingApply: true, sendPrices: false, freightCodes: { express: 'U02' },
+  ordersSince: new Date('2026-12-01T00:00:00Z'), ordersApply: true, trackingApply: true, stockApply: false, sendPrices: false, freightCodes: { express: 'U02' },
 };
 
 const order = (over: Partial<VeracoreOrderFacts> = {}): VeracoreOrderFacts => ({

@@ -7,8 +7,8 @@
  *   - tracking (every 30 min): each open order is looked up in VeraCore (GetOrderInfo) and a new tracking number is
  *     applied through the same code path as the admin's tracking import (fulfilment, stock, order.shipped event,
  *     customer email).
- *   - stock    (daily):        VeraCore's available balances are compared with SellRight's stock and the differences are
- *     logged. It never writes stock.
+ *   - stock    (after each tracking pass, #473): VeraCore's on-hand count per SKU becomes SellRight's on_hand (with
+ *     VERACORE_STOCK_APPLY=1; else compare and report). SKUs VeraCore does not know are reported for a person.
  *
  * Hold (#455): an order with `metadata.warehouseHold = true` is skipped by the order push and the tracking pull, so a
  * person can deal with it by hand (a duplicate or wrong shipment at the warehouse).
@@ -24,8 +24,10 @@
 import { sql } from 'drizzle-orm';
 import { pool, withStore } from '../../db/client.js';
 import { applyTrackingImport } from '../../routes/admin-order-ops.js';
+import { onStockChanged } from '../../manifest/stock-hook.js';
+import { emitVariantProductChanged } from '../../webhooks/catalog.js';
 import {
-  addOrder, buildAddOrder, getInventory, getOrderShipments, orderExists, sendDecision, veracoreConfig, warehouseOrderIdFor,
+  addOrder, buildAddOrder, getOrderShipments, getPartStock, orderExists, sendDecision, veracoreConfig, warehouseOrderIdFor,
   type VeracoreConfig, type VeracoreFetch, type VeracoreOrderFacts,
 } from './client.js';
 
@@ -201,32 +203,152 @@ export async function veracoreTrackingPass(opts: PassOpts & { batchLimit?: numbe
   const result = await applyTrackingImport({ storeId: st.id, slug: st.slug, name: st.name, currency: st.currency }, 'veracore-sync', rows, { source: 'veracore', fileName: null });
   out.applied = result.updated;
   const refused = result.errors.filter((e) => e.error.startsWith('not shipped:') || e.error.startsWith('import stopped'));
+  // #473: the warehouse shipped these but this store refused the tracking; keep why on the order so admin flags it.
+  for (const e of refused) {
+    await withStore(st.id, (tx) => tx.execute(sql`UPDATE "order" SET metadata = jsonb_set(coalesce(metadata, '{}'::jsonb), '{veracoreTracking}',
+      ${JSON.stringify({ status: 'refused', at: now.toISOString(), detail: e.error })}::jsonb) WHERE store_id = ${st.id} AND code = ${e.code}`));
+  }
   log(`[veracore-tracking] ${st.slug}: shipped=${result.updated} skipped=${result.skipped} emails=${result.emailsQueued}${refused.length ? `; not shipped: ${refused.slice(0, 5).map((e) => `${e.code} (${e.error})`).join('; ')}${refused.length > 5 ? '; ...' : ''}` : ''}`);
   return out;
 }
 
-export async function veracoreStockPass(opts: PassOpts = {}): Promise<{ compared: number; different: number; onlyInVeracore: number; onlyHere: number }> {
+/** #473: what the last stock pass found, kept as the newest `audit_log` row (entity `warehouse_sync`, action `stock`). */
+export interface WarehouseStockReport {
+  at: string;
+  applied: boolean;
+  checked: number;
+  /** Stock rows set to the warehouse's on-hand count (or that would be, when not applied). */
+  changes: Array<{ sku: string; onHandFrom: number; onHandTo: number; incomingFrom: number; incomingTo: number }>;
+  /** Active products whose SKU the warehouse does not know as-is. `warehouseId` = the warehouse's ID when it only
+   *  differs by surrounding spaces (the " montibb" case, 2026-12-18). */
+  skuIssues: Array<{ sku: string; problem: 'not_in_warehouse' | 'id_mismatch'; warehouseId?: string }>;
+  /** SKUs left alone this pass: lookup failed, or an order holding them shipped at the warehouse mid-pass. */
+  skipped: Array<{ sku: string; reason: string }>;
+  stopped?: string;
+}
+
+const STOCK_REPORT = { entity: 'warehouse_sync', action: 'stock' } as const;
+const MAX_LOOKUP_ERRORS = 5;
+
+/** Orders the warehouse holds that are not shipped here yet, with the SKUs left to ship and the tracking recorded here. */
+async function ordersAtWarehouse(storeId: string): Promise<Array<{ code: string; warehouseOrderId: string; skus: string[]; tracking: Set<string> }>> {
+  const res = await withStore(storeId, (tx) => tx.execute(sql`SELECT o.code, nullif(btrim(o.metadata->>'warehouseOrderId'), '') AS wh,
+      (SELECT array_agg(DISTINCT l.variant_sku) FROM order_line l WHERE l.order_id = o.id AND l.quantity - l.cancelled_qty - l.fulfilled_qty > 0) AS skus,
+      coalesce((SELECT array_agg(f.tracking_code) FROM fulfillment f WHERE f.order_id = o.id AND f.tracking_code IS NOT NULL), '{}') AS tracking
+    FROM "order" o WHERE o.store_id = ${storeId} AND o.state IN ('Paid', 'PartiallyRefunded') AND o.deleted_at IS NULL AND NOT o.is_demo
+      AND (o.metadata->'veracore'->>'status' = 'sent' OR nullif(btrim(o.metadata->>'warehouseOrderId'), '') IS NOT NULL)
+      AND EXISTS (SELECT 1 FROM order_line l WHERE l.order_id = o.id AND l.quantity - l.cancelled_qty - l.fulfilled_qty > 0)`));
+  return (res as unknown as Rows<{ code: string; wh: string | null; skus: string[] | null; tracking: string[] }>).rows
+    .map((r) => ({ code: r.code, warehouseOrderId: warehouseOrderIdFor(r.code, r.wh), skus: r.skus ?? [], tracking: new Set(r.tracking) }));
+}
+
+/**
+ * #473 stock sync: the warehouse's on-hand count becomes the store's on_hand for every active, physical, non-pre-order
+ * variant (on_hand = units at the fulfilment centre). Runs right after the tracking pass, so shipments the warehouse
+ * has made are already recorded here; an order that ships at the warehouse during the pass keeps its SKUs out of this
+ * write (the next pass picks them up), so a shipment is never subtracted twice.
+ *
+ * A rise is first taken as incoming units arriving (incoming -= the rise, up to what is incoming; sellable unchanged)
+ * and only the rest adds sellable stock. Each write is compare-and-set against the counts read, with a stock_movement
+ * row (reason `warehouse_sync`). SKUs the warehouse does not know are reported, never written.
+ */
+export async function veracoreStockPass(opts: PassOpts = {}): Promise<WarehouseStockReport | null> {
   const cfg = opts.config === undefined ? veracoreConfig() : opts.config;
-  const out = { compared: 0, different: 0, onlyInVeracore: 0, onlyHere: 0 };
-  if (!cfg) return out;
+  if (!cfg) return null;
   const log = opts.log ?? (() => {});
+  const now = opts.now ?? new Date();
   const st = await loadStore(cfg.storeSlug);
-  if (!st) { log(`[veracore-stock] store "${cfg.storeSlug}" not found`); return out; }
-  const theirs = new Map((await getInventory(cfg, opts.fetchImpl, (opts.now ?? new Date()).getTime())).map((i) => [i.sku.toUpperCase(), i.available]));
-  const res = await withStore(st.id, (tx) => tx.execute(sql`SELECT v.sku, s.on_hand, s.allocated FROM stock s JOIN product_variant v ON v.id = s.variant_id WHERE s.store_id = ${st.id} AND v.deleted_at IS NULL`));
-  const ours = (res as unknown as Rows<{ sku: string; on_hand: number; allocated: number }>).rows;
-  const diffs: string[] = [];
-  const seen = new Set<string>();
+  if (!st) { log(`[veracore-stock] store "${cfg.storeSlug}" not found`); return null; }
+  const report: WarehouseStockReport = { at: now.toISOString(), applied: cfg.stockApply, checked: 0, changes: [], skuIssues: [], skipped: [] };
+
+  const res = await withStore(st.id, (tx) => tx.execute(sql`SELECT v.id, v.sku, s.on_hand, s.incoming
+    FROM stock s JOIN product_variant v ON v.id = s.variant_id JOIN product p ON p.id = v.product_id
+    WHERE s.store_id = ${st.id} AND v.deleted_at IS NULL AND p.deleted_at IS NULL AND p.status = 'active'
+      AND v.fulfillment_type = 'physical' AND NOT v.is_pre_order AND btrim(coalesce(v.sku, '')) <> ''
+    ORDER BY v.sku`));
+  const ours = (res as unknown as Rows<{ id: string; sku: string; on_hand: number; incoming: number }>).rows;
+
+  const found: Array<{ id: string; sku: string; onHand: number; incoming: number; theirs: number }> = [];
+  let errors = 0;
   for (const o of ours) {
-    const key = o.sku.toUpperCase();
-    seen.add(key);
-    const available = theirs.get(key);
-    if (available === undefined) { out.onlyHere++; continue; }
-    out.compared++;
-    const here = Number(o.on_hand) - Number(o.allocated);
-    if (available !== here) { out.different++; diffs.push(`${o.sku}: veracore=${available} here=${here}`); }
+    const r = await getPartStock(cfg, o.sku, opts.fetchImpl);
+    if (r.kind === 'error') {
+      report.skipped.push({ sku: o.sku, reason: `lookup failed: ${r.detail}` });
+      if (++errors >= MAX_LOOKUP_ERRORS) { report.stopped = `${errors} lookups failed; no stock written`; break; }
+      continue;
+    }
+    report.checked++;
+    if (r.kind === 'missing') {
+      let warehouseId: string | undefined;
+      for (const v of [` ${o.sku}`, `${o.sku} `]) {
+        const alt = await getPartStock(cfg, v, opts.fetchImpl);
+        if (alt.kind === 'found') { warehouseId = v; break; }
+      }
+      report.skuIssues.push(warehouseId !== undefined ? { sku: o.sku, problem: 'id_mismatch', warehouseId } : { sku: o.sku, problem: 'not_in_warehouse' });
+      continue;
+    }
+    found.push({ id: o.id, sku: o.sku, onHand: Number(o.on_hand), incoming: Number(o.incoming), theirs: r.onHand });
   }
-  for (const key of theirs.keys()) if (!seen.has(key)) out.onlyInVeracore++;
-  log(`[veracore-stock] ${st.slug}: compared=${out.compared} different=${out.different} only_in_veracore=${out.onlyInVeracore} only_here=${out.onlyHere}${diffs.length ? ` | ${diffs.slice(0, 25).join('; ')}${diffs.length > 25 ? '; ...' : ''}` : ''}`);
-  return out;
+
+  if (!report.stopped) {
+    // Shipped at the warehouse during this pass but not recorded here yet: leave those SKUs for the next pass.
+    const busy = new Set<string>();
+    for (const o of await ordersAtWarehouse(st.id)) {
+      const sh = await getOrderShipments(cfg, o.warehouseOrderId, opts.fetchImpl);
+      if (sh.kind === 'error' || (sh.kind === 'found' && sh.packages.some((p) => !o.tracking.has(p.tracking)))) for (const s of o.skus) busy.add(s);
+    }
+    const changedIds: string[] = [];
+    for (const f of found) {
+      if (f.theirs === f.onHand) continue;
+      if (busy.has(f.sku)) { report.skipped.push({ sku: f.sku, reason: 'an order with this SKU shipped at the warehouse during the pass' }); continue; }
+      const received = f.theirs > f.onHand ? Math.min(f.incoming, f.theirs - f.onHand) : 0;
+      const change = { sku: f.sku, onHandFrom: f.onHand, onHandTo: f.theirs, incomingFrom: f.incoming, incomingTo: f.incoming - received };
+      if (!cfg.stockApply) { report.changes.push(change); continue; }
+      const wrote = await withStore(st.id, async (tx) => {
+        const u = await tx.execute(sql`UPDATE stock SET on_hand = ${change.onHandTo}, incoming = ${change.incomingTo}, updated_at = now()
+          WHERE variant_id = ${f.id} AND store_id = ${st.id} AND on_hand = ${f.onHand} AND incoming = ${f.incoming}`);
+        if ((u as { rowCount?: number | null }).rowCount !== 1) return false;
+        await tx.execute(sql`INSERT INTO stock_movement (store_id, variant_id, delta, reason, actor)
+          VALUES (${st.id}, ${f.id}, ${change.onHandTo - change.onHandFrom}, 'warehouse_sync', 'veracore-sync')`);
+        await emitVariantProductChanged(tx, st.id, f.id);
+        return true;
+      });
+      if (wrote) { report.changes.push(change); changedIds.push(f.id); }
+      else report.skipped.push({ sku: f.sku, reason: 'stock changed here during the pass' });
+    }
+    if (changedIds.length) onStockChanged(st.slug, changedIds);
+  }
+
+  await saveStockReport(st.id, report);
+  const fmt = (c: WarehouseStockReport['changes'][number]) => `${c.sku} ${c.onHandFrom}->${c.onHandTo}${c.incomingTo !== c.incomingFrom ? ` (incoming ${c.incomingFrom}->${c.incomingTo})` : ''}`;
+  log(`[veracore-stock] ${st.slug}: ${cfg.stockApply ? 'set' : 'dry run, would set'} ${report.changes.length} of ${report.checked}${report.changes.length ? `: ${report.changes.slice(0, 25).map(fmt).join(', ')}` : ''}`
+    + `${report.skuIssues.length ? `; not matched at the warehouse: ${report.skuIssues.map((i) => i.problem === 'id_mismatch' ? `${i.sku} (warehouse has "${i.warehouseId}")` : i.sku).join(', ')}` : ''}`
+    + `${report.skipped.length ? `; skipped ${report.skipped.length}` : ''}${report.stopped ? `; STOPPED: ${report.stopped}` : ''}`);
+  return report;
+}
+
+/** Keep the newest report; a pass that changes nothing and finds the same issues as the last one adds no row. */
+async function saveStockReport(storeId: string, report: WarehouseStockReport): Promise<void> {
+  await withStore(storeId, async (tx) => {
+    const last = await tx.execute(sql`SELECT data FROM audit_log WHERE store_id = ${storeId} AND entity = ${STOCK_REPORT.entity} AND action = ${STOCK_REPORT.action} ORDER BY at DESC LIMIT 1`);
+    const prev = (last as unknown as Rows<{ data: WarehouseStockReport }>).rows[0]?.data;
+    const same = prev && !report.changes.length && !report.stopped && prev.applied === report.applied
+      && JSON.stringify(prev.skuIssues) === JSON.stringify(report.skuIssues) && JSON.stringify(prev.skipped) === JSON.stringify(report.skipped)
+      && !prev.changes?.length;
+    if (same) {
+      await tx.execute(sql`UPDATE audit_log SET data = jsonb_set(data, '{at}', ${JSON.stringify(report.at)}::jsonb)
+        WHERE id = (SELECT id FROM audit_log WHERE store_id = ${storeId} AND entity = ${STOCK_REPORT.entity} AND action = ${STOCK_REPORT.action} ORDER BY at DESC LIMIT 1)`);
+      return;
+    }
+    await tx.execute(sql`INSERT INTO audit_log (store_id, actor, entity, entity_id, action, data)
+      VALUES (${storeId}, 'veracore-sync', ${STOCK_REPORT.entity}, ${storeId}, ${STOCK_REPORT.action}, ${JSON.stringify(report)}::jsonb)`);
+  });
+}
+
+/** The newest stock report for a store (admin warehouse page). */
+export async function latestStockReport(storeId: string): Promise<WarehouseStockReport | null> {
+  return withStore(storeId, async (tx) => {
+    const r = await tx.execute(sql`SELECT data FROM audit_log WHERE store_id = ${storeId} AND entity = ${STOCK_REPORT.entity} AND action = ${STOCK_REPORT.action} ORDER BY at DESC LIMIT 1`);
+    return (r as unknown as Rows<{ data: WarehouseStockReport }>).rows[0]?.data ?? null;
+  });
 }

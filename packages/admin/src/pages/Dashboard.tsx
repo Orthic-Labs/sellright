@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { Package, CreditCard, Mail, ArrowRight, Truck, AlertTriangle, Users, CheckCircle2, TrendingUp } from 'lucide-react';
+import { Package, CreditCard, Mail, ArrowRight, Truck, AlertTriangle, Users, CheckCircle2, TrendingUp, Warehouse } from 'lucide-react';
 import { api, type Dashboard } from '../api';
 import { useAuth } from '../auth';
 import { money, dateTime } from '../lib/format';
@@ -106,6 +106,7 @@ export default function Dashboard() {
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
             <OpCard label="To fulfill" count={data.pendingFulfillment} hint="paid, awaiting shipment" to={DASHBOARD_TO_FULFILL_HREF} icon={<Truck size={14} />} />
             <OpCard label="Low stock" count={data.lowStock} hint="≤ 3 available" to="/inventory" icon={<AlertTriangle size={14} />} danger />
+            {data.warehouseIssues != null && <OpCard label="Warehouse" count={data.warehouseIssues} hint="orders or SKUs not synced" to="/warehouse" icon={<Warehouse size={14} />} danger />}
             <KpiCard label="Customers" value={<span>{data.customers}</span>} hint="total" icon={<Users size={16} />} to="/customers" />
             <KpiCard label="Avg order value" value={money(data.aov, cur)} hint="paid orders" icon={<CheckCircle2 size={16} />} />
           </div>

@@ -200,6 +200,8 @@ export interface OrderRow { code: string; state: string; status?: string; paymen
 export interface Dashboard {
   store: { slug: string; name: string; currency: string; published: boolean };
   revenue: number; orders: number; aov: number; pendingFulfillment: number; customers: number; lowStock: number;
+  /** #473: warehouse sync issues; null when the store has no warehouse sync. */
+  warehouseIssues?: number | null;
   recentOrders: OrderRow[];
 }
 export interface OrderDetail {

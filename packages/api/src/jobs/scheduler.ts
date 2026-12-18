@@ -213,7 +213,7 @@ export function startJobScheduler(extraJobs: ReadonlyArray<PluginJob & { plugin:
     trashAbandonedApply,
     trashAbandonedMinutes,
     openaiCapi: capi ? (capi.validateOnly ? 'validate_only' : 'live') : 'off',
-    veracore: veracore ? { store: veracore.storeSlug, orders: !veracore.ordersSince ? 'off' : veracore.ordersApply ? 'live' : 'dry_run', tracking: veracore.trackingApply ? 'live' : 'dry_run', stock: 'compare_only' } : 'off',
+    veracore: veracore ? { store: veracore.storeSlug, orders: !veracore.ordersSince ? 'off' : veracore.ordersApply ? 'live' : 'dry_run', tracking: veracore.trackingApply ? 'live' : 'dry_run', stock: veracore.stockApply ? 'live' : 'dry_run' } : 'off',
     cartAbandonHours: env.CART_ABANDON_HOURS,
     cartTtlDays: env.CART_TTL_DAYS,
     cartRetentionDays: env.CART_RETENTION_DAYS,
@@ -291,8 +291,8 @@ export function startJobScheduler(extraJobs: ReadonlyArray<PluginJob & { plugin:
   // VeraCore warehouse sync: registered only when the base URL, web service user and store are configured.
   if (veracore) {
     every(state, 5 * 60_000, 'veracore-orders', 'veracore-orders', () => veracoreOrdersPass({ log: jobLog }));
-    every(state, 30 * 60_000, 'veracore-tracking', 'veracore-tracking', () => veracoreTrackingPass({ log: jobLog }));
-    every(state, 24 * HOUR, 'veracore-stock', 'veracore-stock', () => veracoreStockPass({ log: jobLog }));
+    // #473: stock right after tracking in the same pass, so warehouse shipments are recorded here before counts are copied.
+    every(state, 15 * 60_000, 'veracore-tracking', 'veracore-tracking', async () => { await veracoreTrackingPass({ log: jobLog }); await veracoreStockPass({ log: jobLog }); });
   }
   // PAYMENT-TIMING §5.2: safety net for release requests and R5 projections deferred by a failing policy hook.
   every(state, 15 * 60_000, 'reservation-release-sweep', 'reservation-release-sweep', () => reservationReleaseSweep({ log: jobLog }));

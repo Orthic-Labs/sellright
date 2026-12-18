@@ -18407,6 +18407,10 @@
                     "lowStock": {
                       "type": "integer"
                     },
+                    "warehouseIssues": {
+                      "type": "integer",
+                      "nullable": true
+                    },
                     "recentOrders": {
                       "type": "array",
                       "items": {
@@ -18422,7 +18426,89 @@
                     "pendingFulfillment",
                     "customers",
                     "lowStock",
+                    "warehouseIssues",
                     "recentOrders"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/warehouse": {
+      "get": {
+        "summary": "Warehouse (VeraCore) sync status: unsynced orders, unmatched SKUs, last stock pass",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    },
+                    "stockApplied": {
+                      "type": "boolean"
+                    },
+                    "orders": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "placedAt": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "problem": {
+                            "type": "string"
+                          },
+                          "detail": {
+                            "type": "string",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "placedAt",
+                          "problem",
+                          "detail"
+                        ]
+                      }
+                    },
+                    "stock": {
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "enabled",
+                    "stockApplied",
+                    "orders"
                   ]
                 }
               }
