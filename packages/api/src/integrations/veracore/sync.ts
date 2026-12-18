@@ -200,7 +200,8 @@ export async function veracoreTrackingPass(opts: PassOpts & { batchLimit?: numbe
   }
   const result = await applyTrackingImport({ storeId: st.id, slug: st.slug, name: st.name, currency: st.currency }, 'veracore-sync', rows, { source: 'veracore', fileName: null });
   out.applied = result.updated;
-  log(`[veracore-tracking] ${st.slug}: shipped=${result.updated} skipped=${result.skipped} emails=${result.emailsQueued}`);
+  const refused = result.errors.filter((e) => e.error.startsWith('not shipped:') || e.error.startsWith('import stopped'));
+  log(`[veracore-tracking] ${st.slug}: shipped=${result.updated} skipped=${result.skipped} emails=${result.emailsQueued}${refused.length ? `; not shipped: ${refused.slice(0, 5).map((e) => `${e.code} (${e.error})`).join('; ')}${refused.length > 5 ? '; ...' : ''}` : ''}`);
   return out;
 }
 

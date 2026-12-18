@@ -9,6 +9,7 @@ import { OrderEditError } from '../orders/order-edit.js';
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { withAdvisoryLock, withStore } from '../db/client.js';
+import { withSavepoint } from '../db/savepoint.js';
 import { withLockedSet, orderIdByCode } from '../db/locks.js';
 import * as s from '../db/schema.js';
 import { cancelOrderStripeIntents } from '../payments/stripe-reconcile.js';
@@ -412,7 +413,12 @@ export async function applyTrackingImport(
         const cImported = new Set<number>();
         for (const row of planned) {
       if (!IMPORTABLE.has(row.status) || !row._order) continue;
-      const o = row._order;
+      // One order's refusal (e.g. INSUFFICIENT_ON_HAND: a backordered line whose stock was never received) rolls back
+      // only that order's savepoint; the other rows still ship. Before this one stuck order stopped every VeraCore
+      // tracking pass for two days (DD30370 blocked 6 other orders, 2026-12-16..18). Non-HttpError failures still stop
+      // the chunk.
+      try { await withSavepoint(tx, async () => {
+      const o = row._order!;
       let fulfillmentId: string;
       let dedupe = `shipping_notification:${o.id}:Shipped`;
       const shipNow = (row._lines ?? []).map((l) => ({ l, ship: l.quantity - l.fulfilledQty - l.cancelledQty })).filter((x) => x.ship > 0);
@@ -432,7 +438,7 @@ export async function applyTrackingImport(
       } else {
         // Pending fulfillment -> Shipped, or a tracking-number correction on a Shipped one.
         const target = (row._fulfillments ?? []).find((f) => (row.status === 'ready' ? f.state === 'Pending' : f.state === 'Shipped'));
-        if (!target) continue;
+        if (!target) return;
         fulfillmentId = target.id;
         await tx.update(s.fulfillment).set({ state: 'Shipped', trackingCode: row.tracking, carrier: row.carrier, updatedAt: new Date() }).where(eq(s.fulfillment.id, target.id));
       }
@@ -447,6 +453,11 @@ export async function applyTrackingImport(
       }
       cImported.add(row.index);
       cUpdated++;
+      }); } catch (e) {
+        if (!(e instanceof HttpError)) throw e;
+        row.message = `not shipped: ${e.message}`;
+        console.error(`tracking import row refused ${row.code}: ${e.message}`);
+      }
     }
         return { planned, cUpdated, cEmails, cStock, cImported };
       });
