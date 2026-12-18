@@ -28,11 +28,14 @@ Resolve workspace paths from `/Volumes/D/claude` or `D:\claude`. Read matching r
 
 ## Builds and release
 - Run Rust/Go locks, fetches, preflight, compiles & tests only via Go `gate` (`gate lock|fetch|preflight|build|ci|remote`), never raw `cargo` or retired wrappers.
-- Keep `gate standard` green via native discovery & minimal `.gate.toml` overrides, using `gate.json` only where required (such as Go or Python repos).
+- Keep `gate standard` green via native discovery & minimal `.gate.toml` overrides (`gate.json` is retired everywhere).
 - Keep signing, notarization, SBOM, provenance, manifests & installers in `@rightkit/release` (`github-releases` public, `r2` private), adding new formats there & keeping release scripts out of apps.
 - Sign every locally installed binary with a stable identity (`6KLGD3LLKF` on Mac, `right-release sign-windows` on Windows) & verify its signature.
 - Build shared capabilities in `rightkit/` while keeping app-specific copy, theme, screens & composition in the app.
 - Execute needed `rightkit/` edits, tool enrollments, PRs & publishes directly by default unless an assigned RightKit coordinator on Pulse serializes concurrent `main` work.
+- Build, test & publish locally on the Mac or Dell, where npm & crates.io logins exist; run CI only when Adrian requests it.
+- Compile locally before any CI run; dispatch CI directly without a local compile only in exceptional cases when the machine is busy with other builds.
+- Build, test & publish only the packages named; nothing is built or published unless listed.
 - Trace failures to root cause without mocks or test weakening; report cache or gate bugs to the gate owner instead of re-architecting the gate mid-task.
 
 ## Coding principles
@@ -50,6 +53,7 @@ Resolve workspace paths from `/Volumes/D/claude` or `D:\claude`. Read matching r
 
 ## Evidence and reporting
 - Claim only what output from the real target shows this turn; report every check as pass, fail, blocked, or not run; run UI QA headless against the real installed build.
+- Finish & verify requested work before reporting; resolve blockers within scope, complete everything unblocked & state exactly what still needs Adrian's input & why.
 - Lead with the answer briefly, include exact evidence, and end with the next step; show times as `HH:MM IST` and deliver reports as Markdown.
 
 ## Machines and access
