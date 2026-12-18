@@ -430,7 +430,7 @@ export async function applyTrackingImport(
         for (const { l, ship } of shipNow) {
           await tx.update(s.orderLine).set({ fulfilledQty: l.quantity - l.cancelledQty }).where(eq(s.orderLine.id, l.id));
           if (l.variantId) {
-            await consumeStockForShipment(tx, st.storeId, { variantId: l.variantId, sku: l.variantSku, quantity: ship });
+            await consumeStockForShipment(tx, st.storeId, { variantId: l.variantId, sku: l.variantSku, quantity: ship }, { carrierShipped: true });
             await tx.insert(s.stockMovement).values({ storeId: st.storeId, variantId: l.variantId, delta: -ship, reason: 'fulfillment', refOrderId: o.id, actor: actor });
             cStock = true;
           }

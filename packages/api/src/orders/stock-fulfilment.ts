@@ -15,12 +15,24 @@ import { HttpError } from '../routes/admin-helpers.js';
 
 type ExecTx = { execute: (query: any) => PromiseLike<{ rowCount?: number | null; rows?: unknown[] }> };
 
-export async function consumeStockForShipment(tx: ExecTx, storeId: string, line: { variantId: string; sku: string; quantity: number }): Promise<void> {
+export async function consumeStockForShipment(
+  tx: ExecTx, storeId: string, line: { variantId: string; sku: string; quantity: number },
+  opts: { carrierShipped?: boolean } = {},
+): Promise<void> {
   const q = line.quantity;
   if (q <= 0) return;
   const ok = await tx.execute(sql`UPDATE "stock" SET on_hand = on_hand - ${q}, allocated = greatest(allocated - ${q}, 0)
     WHERE variant_id = ${line.variantId} AND store_id = ${storeId} AND on_hand >= ${q}`);
   if (ok.rowCount === 1) return;
+  // #472: a carrier tracking number (tracking import / VeraCore) proves the units left the warehouse, so a backordered
+  // unit that was never received here is taken off on_hand first and then off incoming. Nothing is added: on_hand,
+  // incoming and allocated only go down, and sellable (on_hand + incoming - allocated) is unchanged.
+  if (opts.carrierShipped) {
+    const viaIncoming = await tx.execute(sql`UPDATE "stock" SET incoming = incoming - (${q} - on_hand), on_hand = 0,
+      allocated = greatest(allocated - ${q}, 0)
+      WHERE variant_id = ${line.variantId} AND store_id = ${storeId} AND on_hand >= 0 AND on_hand < ${q} AND on_hand + incoming >= ${q}`);
+    if (viaIncoming.rowCount === 1) return;
+  }
   const probe = await tx.execute(sql`SELECT stk.on_hand, stk.incoming, pv.is_pre_order, pv.fulfillment_type
     FROM "stock" stk JOIN product_variant pv ON pv.id = stk.variant_id
     WHERE stk.variant_id = ${line.variantId} AND stk.store_id = ${storeId}`);
