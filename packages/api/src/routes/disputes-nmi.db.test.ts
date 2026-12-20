@@ -40,7 +40,7 @@ const EVENT = {
 };
 
 function signedRequest(body: string, key = SIGNING_KEY, accountId = ACCT) {
-  const t = '1700000000';
+  const t = Math.floor(Date.now() / 1000); // the signature timestamp must be fresh (5 minute tolerance)
   const s = createHmac('sha256', key).update(`${t}.${body}`).digest('hex');
   return new Request(`http://test/v1/webhooks/nmi/${STORE}/${accountId}`, {
     method: 'POST',
