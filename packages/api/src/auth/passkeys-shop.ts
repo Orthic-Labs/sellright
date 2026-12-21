@@ -35,7 +35,7 @@ const refuse = (code: ShopRefusal['code'], retry?: number): ShopRefusal => ({ ok
 async function lockCustomer(tx: Tx, customerId: string) {
   const [row] = await tx.select({
     id: s.customer.id, epoch: s.customer.securityEpoch, email: s.customer.email, emailVerified: s.customer.emailVerified, passwordHash: s.customer.passwordHash,
-    googleSub: s.customer.googleSub, appleUserId: s.customer.appleUserId, firstName: s.customer.firstName, lastName: s.customer.lastName, phone: s.customer.phone,
+    googleSub: s.customer.googleSub, appleUserId: s.customer.appleUserId, title: s.customer.title, firstName: s.customer.firstName, lastName: s.customer.lastName, phone: s.customer.phone,
   }).from(s.customer).where(eq(s.customer.id, customerId)).for('update').limit(1);
   return row ?? null;
 }
@@ -133,7 +133,7 @@ export async function shopLoginOptions(i: { rp: RelyingParty; storeId: string })
   return { options, nonce };
 }
 
-export type CustomerRow = { id: string; email: string; firstName: string | null; lastName: string | null; phone: string | null; emailVerified: boolean; isMigrated: boolean };
+export type CustomerRow = { id: string; email: string; title: string | null; firstName: string | null; lastName: string | null; phone: string | null; emailVerified: boolean; isMigrated: boolean };
 
 export async function shopLoginVerify(i: { rp: RelyingParty; storeId: string; storeConfig: unknown; response: AuthenticationResponseJSON; nonce: string | undefined; ip: string }): Promise<{ ok: true; token: string; customer: CustomerRow } | ShopRefusal> {
   const retry = await budgets.shopVerify(i.storeId, i.ip);
@@ -157,7 +157,7 @@ export async function shopLoginVerify(i: { rp: RelyingParty; storeId: string; st
     // so this is never an account-existence oracle).
     if (!owner.emailVerified) return refuse('PASSKEY_INVALID');
     const token = await createSession(tx, i.storeId, owner.id, sessionPolicy(i.storeConfig));
-    return { ok: true as const, token, customer: { id: owner.id, email: owner.email, firstName: owner.firstName, lastName: owner.lastName, phone: owner.phone, emailVerified: owner.emailVerified, isMigrated: owner.passwordHash == null } };
+    return { ok: true as const, token, customer: { id: owner.id, email: owner.email, title: owner.title ?? null, firstName: owner.firstName, lastName: owner.lastName, phone: owner.phone, emailVerified: owner.emailVerified, isMigrated: owner.passwordHash == null } };
   });
 }
 

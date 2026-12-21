@@ -41,7 +41,7 @@ const Grant = z.string().min(20).max(256);
 const Summary = z.object({ id: z.string(), label: z.string(), deviceType: z.string(), backedUp: z.boolean(), createdAt: z.string(), lastUsedAt: z.string().nullable() });
 const Options = z.object({ options: z.record(z.string(), z.unknown()) });
 const GrantOut = z.object({ grant: z.string() });
-const CustomerOut = z.object({ id: z.string(), email: z.string(), firstName: z.string().nullable(), lastName: z.string().nullable(), phone: z.string().nullable(), emailVerified: z.boolean(), isMigrated: z.boolean() });
+const CustomerOut = z.object({ id: z.string(), email: z.string(), title: z.string().nullable(), firstName: z.string().nullable(), lastName: z.string().nullable(), phone: z.string().nullable(), emailVerified: z.boolean(), isMigrated: z.boolean() });
 
 const emailStoreCtx = (st: StoreCtx) => ({ name: st.name, currency: st.currency, config: st.config });
 const storeRp = (st: StoreCtx): RelyingParty => relyingPartyFor(resolveStorefrontUrl(emailStoreCtx(st)), st.name);

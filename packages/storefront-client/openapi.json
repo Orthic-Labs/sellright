@@ -102,6 +102,7 @@
           "REVIEWS_DISABLED",
           "SEAT_LIMIT_REACHED",
           "SECURITY_CHECK_FAILED",
+          "SERVICE_BUSY",
           "SHEERID_NOT_CONFIGURED",
           "SHIPPING_UNAVAILABLE",
           "SIGN_IN_REQUIRED",
@@ -8362,6 +8363,10 @@
                         "email": {
                           "type": "string"
                         },
+                        "title": {
+                          "type": "string",
+                          "nullable": true
+                        },
                         "firstName": {
                           "type": "string",
                           "nullable": true
@@ -8384,6 +8389,7 @@
                       "required": [
                         "id",
                         "email",
+                        "title",
                         "firstName",
                         "lastName",
                         "phone",

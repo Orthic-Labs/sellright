@@ -483,6 +483,8 @@ account.openapi(
     // Authenticate BEFORE CSRF so an unauthenticated request gets 401 (not 403).
     if (!tok) return errJson(c, 401, 'NOT_AUTHENTICATED', 'not authenticated');
     if (!customerCsrfValid(c)) return errJson(c, 403, 'CSRF_INVALID', 'invalid CSRF token');
+    // An invalid or expired session answers 401 before anything about the store's Apple setup or the identity token.
+    if (!(await withStore(st.id, (tx) => resolveCustomer(tx, tok, false, { renew: false })))) return errJson(c, 401, 'NOT_AUTHENTICATED', 'not authenticated');
     const audiences = appleClientIds(st.config);
     if (!audiences.length) return errJson(c, 409, 'APPLE_SIGNIN_NOT_CONFIGURED', 'Sign in with Apple is not configured for this store');
     const { identityToken } = c.req.valid('json');
