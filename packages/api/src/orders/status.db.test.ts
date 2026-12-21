@@ -230,4 +230,27 @@ describe('balance_due (order edit left money owed) — shared by list SQL, detai
       SELECT ${STORE}, ${id}, p.id, 600, 'Settled', '{"source":"order_edit"}'::jsonb FROM payment p WHERE p.order_id = ${id}`));
     expect(await read()).toEqual(['paid', 'paid', 'paid']); // 400 - 1000 + 600 = 0 owed
   });
+
+  it.each(['prepared', 'awaiting_refund', 'ready', 'failed', 'activated'])('charge, detail, batch, list and tabs agree while the linked edit is %s (#485)', async phase => {
+    const { loadOrderStatusFacts, loadOrderStatusFactsBatch } = await import('../routes/order-facts.js');
+    const { paymentStatusWithBalanceSql, balanceDueSql } = await import('./status-sql.js');
+    const { amountDueForOrder } = await import('../payments/settle.js');
+    const { orderTabCountsSql } = await import('./tabs-sql.js');
+    const id = await seedOrder({ code: 'STAGED', state: 'Paid', payments: ['Settled'] }); // captured 1000
+    // The order keeps its old total until the edit activates; the refund of 100 is already in flight.
+    const total = phase === 'activated' ? 900 : 1000;
+    const got = await withStore(STORE, async tx => {
+      await tx.execute(sql`UPDATE "order" SET grand_total = ${total} WHERE id = ${id}`);
+      const refund = (await tx.execute(sql`INSERT INTO refund (store_id, order_id, payment_id, amount, state, metadata)
+        SELECT ${STORE}, ${id}, p.id, 100, 'Pending', '{"source":"order_edit"}'::jsonb FROM payment p WHERE p.order_id = ${id} RETURNING id`)).rows[0] as { id: string };
+      await tx.execute(sql`INSERT INTO order_edit (store_id, order_id, before, after, balance, settlement)
+        VALUES (${STORE}, ${id}, '{}'::jsonb, '{}'::jsonb, -100, ${JSON.stringify({ phase, type: 'refund_now', status: 'pending', refundId: refund.id })}::jsonb)`);
+      const o = { id, state: 'Paid' as const, status: 'completed' };
+      const [row] = await tx.select({ status: paymentStatusWithBalanceSql(), due: balanceDueSql() }).from(s.order).where(sql`${s.order.id} = ${id}`);
+      const tabs = (await tx.execute(orderTabCountsSql({ excludeDemo: false }))).rows[0] as { unpaid: number };
+      return { charge: await amountDueForOrder(tx, STORE, id, total), list: Number(row!.due), listStatus: row!.status,
+        detail: (await loadOrderStatusFacts(tx, o)).paymentStatus, batch: (await loadOrderStatusFactsBatch(tx, [o])).get(id)!.paymentStatus, unpaidTab: Number(tabs.unpaid) };
+    });
+    expect(got).toEqual({ charge: 0, list: 0, listStatus: 'paid', detail: 'paid', batch: 'paid', unpaidTab: 0 });
+  });
 });

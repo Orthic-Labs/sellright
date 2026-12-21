@@ -14,7 +14,7 @@ import { desc, eq, inArray, sql, type SQL } from 'drizzle-orm';
 import type { Tx } from '../db/client.js';
 import * as s from '../db/schema.js';
 import { usableTenderRawSql } from '../payments/tender.js';
-import { EDIT_REFUND_SOURCE } from '../payments/edit-refund.js';
+import { countedEditRefundRawSql } from '../payments/edit-refund.js';
 import { deriveFulfillmentStatus, derivePaymentStatus, wirePaymentState, type OrderFulfillmentStatus, type OrderPaymentStatusWithBalance, type OrderStatus } from '../orders/status.js';
 
 export interface OrderPaymentFact {
@@ -96,7 +96,7 @@ async function amountDueByOrder(tx: Tx, ids: string[]): Promise<Map<string, numb
   const r = await tx.execute(sql`
     select o.id as id, o.metadata as metadata, (o.grand_total
       - coalesce((select sum(p.amount) from payment p where p.order_id = o.id and ${usableTenderRawSql('p')}), 0)
-      + coalesce((select sum(rf.amount) from refund rf where rf.order_id = o.id and rf.state <> 'Failed' and rf.metadata->>'source' = ${EDIT_REFUND_SOURCE}), 0))::bigint as due
+      + coalesce((select sum(rf.amount) from refund rf where rf.order_id = o.id and ${countedEditRefundRawSql('rf')}), 0))::bigint as due
     from "order" o where o.id in (${idList})`);
   for (const row of (r as unknown as { rows: Array<{ id: string; due: string | number; metadata: unknown }> }).rows) out.set(row.id, importedFinancialReconciliationRequired(row.metadata) ? null : Number(row.due));
   return out;

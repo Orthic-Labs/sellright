@@ -22,7 +22,7 @@ import { enqueueEmail } from '../email/outbox.js';
 import { paymentAfterCancelAlert } from '../email/templates-ops.js';
 import { operatorRecipients } from '../disputes/disputes.js';
 import { env } from '../env.js';
-import { EDIT_REFUND_SOURCE } from './edit-refund.js';
+import { countedEditRefundRawSql } from './edit-refund.js';
 import { usableTenderSql } from './tender.js';
 import { isPendingEditStage } from '../orders/edit-stage.js';
 
@@ -58,14 +58,7 @@ export async function editRefundedTotal(tx: Tx, storeId: string, orderId: string
   const res = await tx.execute(sql`
     SELECT coalesce(sum(r.amount), 0)::bigint AS total
     FROM refund r
-    WHERE r.store_id = ${storeId} AND r.order_id = ${orderId} AND r.state <> 'Failed'
-      AND r.metadata->>'source' = ${EDIT_REFUND_SOURCE}
-      AND NOT EXISTS (
-        SELECT 1 FROM order_edit e
-        WHERE e.store_id = r.store_id AND e.order_id = r.order_id
-          AND e.settlement->>'refundId' = r.id::text AND e.settlement ? 'phase'
-          AND e.settlement->>'phase' <> 'activated'
-      )`);
+    WHERE r.store_id = ${storeId} AND r.order_id = ${orderId} AND ${countedEditRefundRawSql('r')}`);
   return Number((res.rows[0] as { total?: string } | undefined)?.total ?? 0);
 }
 

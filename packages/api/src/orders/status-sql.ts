@@ -32,7 +32,7 @@ import { importedFinancialReconciliationPath } from '../import/source-compatibil
  */
 import { sql, type SQL } from 'drizzle-orm';
 import { usableTenderRawSql } from '../payments/tender.js';
-import { EDIT_REFUND_SOURCE } from '../payments/edit-refund.js';
+import { countedEditRefundRawSql } from '../payments/edit-refund.js';
 
 const orderId = sql.raw('"order"."id"');
 const orderState = sql.raw('"order"."state"');
@@ -79,7 +79,7 @@ export function fulfillmentStatusSql(): SQL<string> {
 export function balanceDueSql(): SQL<number> {
   return sql<number>`("order"."grand_total"
     - coalesce((select sum(p.amount) from payment p where p.order_id = ${orderId} and ${usableTenderRawSql('p')}), 0)
-    + coalesce((select sum(r.amount) from refund r where r.order_id = ${orderId} and r.state <> 'Failed' and r.metadata->>'source' = ${EDIT_REFUND_SOURCE}), 0))::bigint`;
+    + coalesce((select sum(r.amount) from refund r where r.order_id = ${orderId} and ${countedEditRefundRawSql('r')}), 0))::bigint`;
 }
 
 /** `paymentStatusSql()` plus `balance_due` (Paid/PartiallyRefunded orders that an

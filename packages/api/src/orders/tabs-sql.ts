@@ -11,7 +11,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { paymentStatusWithBalanceSql } from './status-sql.js';
 import { usableTenderRawSql } from '../payments/tender.js';
-import { EDIT_REFUND_SOURCE } from '../payments/edit-refund.js';
+import { countedEditRefundRawSql } from '../payments/edit-refund.js';
 import { importedFinancialReconciliationPath } from '../import/source-compatibility.js';
 
 export const ORDER_TABS = ['tofulfil', 'pre', 'partial', 'unpaid', 'shipped', 'refunded', 'cancelled'] as const;
@@ -88,7 +88,7 @@ function orderAggregatesSql(where: SQL, scope: 'all' | 'tab-counts' = 'all'): SQ
       from payment p where ${paymentScope('p')} group by p.order_id),
     ref as (
       select r.order_id, sum(r.amount) as edit_ref from refund r
-      where r.state <> 'Failed' and r.metadata->>'source' = ${EDIT_REFUND_SOURCE} and ${paymentScope('r')} group by r.order_id),
+      where ${countedEditRefundRawSql('r')} and ${paymentScope('r')} group by r.order_id),
     t as (
       select "order"."id" as id, "order"."state" as state, coalesce(ol.open_qty, 0) as open_qty, coalesce(ol.open_pre, 0) as open_pre,
         coalesce(ol.shipped, 0) as shipped, coalesce(ol.ordered_net, 0) as ordered_net,
