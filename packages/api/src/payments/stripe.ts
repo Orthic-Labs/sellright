@@ -82,9 +82,12 @@ export async function resolveStripeCreds(storeId: string, mode: StripeMode): Pro
   });
 }
 
+/** The store has no usable Stripe key. Distinct from an outage while reading it, which leaves the outcome unknown (#488). */
+export class StripeNotConfiguredError extends Error {}
+
 export async function resolveStripeClient(storeId: string, mode: StripeMode): Promise<Stripe> {
   const key = (await resolveStripeCreds(storeId, mode)).secretKey;
-  if (!key) throw new Error(`Stripe secret key is not configured for this store (${mode} mode)`);
+  if (!key) throw new StripeNotConfiguredError(`Stripe secret key is not configured for this store (${mode} mode)`);
   let client = _clients.get(key);
   if (!client) { client = newStripeClient(key); _clients.set(key, client); }
   return client;
@@ -223,13 +226,25 @@ export const stripeProvider: PaymentProvider = {
     // vice-versa) must fail loudly, not silently mis-charge.
     if (!input.stripeMode) return { state: 'Failed', providerRef: null, errorMessage: 'stripeMode is required for Stripe payments' };
     if (!input.storeId) return { state: 'Failed', providerRef: null, errorMessage: 'storeId is required for Stripe payments' };
+    const unknownOutcome = (): PaymentResult => ({ state: 'Pending', providerRef: intentId, errorMessage: 'Stripe payment outcome requires reconciliation', metadata: { gateway: { mode: input.stripeMode } } });
     let pi: Stripe.PaymentIntent;
     try {
       const client = await resolveStripeClient(input.storeId, input.stripeMode);
       pi = await client.paymentIntents.retrieve(intentId, { expand: ['latest_charge'] });
     } catch (e) {
-      return { state: 'Failed', providerRef: intentId, errorMessage: e instanceof Error ? e.message : 'retrieve failed' };
+      // #488: this only READS an intent the shopper already confirmed, so an error says nothing about whether the card was
+      // charged. Definite failures: Stripe's own answer that the request is invalid (no such intent), and a store with no key,
+      // which cannot have created the intent. A timeout, a
+      // dropped connection, a 5xx or a key problem is unknown and stays Pending for the webhook or reconcile to resolve.
+      if (e instanceof StripeNotConfiguredError || (e as { type?: unknown } | null)?.type === 'StripeInvalidRequestError') {
+        return { state: 'Failed', providerRef: intentId, errorMessage: e instanceof Error ? e.message : 'retrieve failed' };
+      }
+      return unknownOutcome();
     }
+    // An answer that is not a readable intent for this id (an error body the SDK let through, a truncated object) proves
+    // neither payment nor failure.
+    const got = pi as Partial<IntentLike> | null | undefined;
+    if (got?.id !== intentId || typeof got.amount !== 'number' || !got.currency || !got.status) return unknownOutcome();
     return verifyIntent(pi as unknown as IntentLike, input);
   },
   async refundPayment(input: RefundInput): Promise<RefundResult> {

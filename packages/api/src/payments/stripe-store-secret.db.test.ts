@@ -37,10 +37,11 @@ vi.mock('stripe', () => {
         constructedWithKeys.push(key);
       }
       paymentIntents = {
-        retrieve: vi.fn(async (id: string) => ({
-          id, amount: 1500, currency: 'usd', status: 'succeeded',
-          metadata: { orderCode: 'SR-A-1' }, latest_charge: 'ch_fake',
-        })),
+        retrieve: vi.fn(async (id: string) => {
+          if (id.startsWith('pi_error_')) throw Object.assign(new Error('raw provider text'), { type: id.slice('pi_error_'.length) });
+          if (id.startsWith('pi_unreadable_')) return { pi_unreadable_empty: {}, pi_unreadable_array: [], pi_unreadable_nocurrency: { id, amount: 1500, status: 'succeeded' }, pi_unreadable_other: { id: 'pi_someone_else', amount: 1500, currency: 'usd', status: 'succeeded' } }[id];
+          return { id, amount: 1500, currency: 'usd', status: 'succeeded', metadata: { orderCode: 'SR-A-1' }, latest_charge: 'ch_fake' };
+        }),
       };
     },
   };
@@ -115,6 +116,20 @@ describe('Stripe checkout resolves per-store, DB-backed credentials (env unset)'
     expect(result.errorMessage).toMatch(/not configured/);
     // The Stripe client was never even constructed for store B's attempt.
     expect(constructedWithKeys).toEqual([]);
+  });
+
+  it.each([
+    ['StripeConnectionError', 'Pending'], ['StripeAPIError', 'Pending'], ['StripeRateLimitError', 'Pending'], ['StripeAuthenticationError', 'Pending'],
+    ['StripeInvalidRequestError', 'Failed'],
+  ])('#488: %s while confirming an intent the shopper already paid is %s', async (type, state) => {
+    const result = await stripeProvider.createPayment({ orderCode: 'SR-A-1', storeId: STORE_A, amount: 1500, currency: 'USD', token: 'pi_error_' + type, stripeMode: 'test' });
+    expect(result).toMatchObject({ state, providerRef: 'pi_error_' + type }); // the intent id is kept so reconcile can find it
+    if (state === 'Pending') expect(result.errorMessage).not.toContain('raw provider text');
+  });
+
+  it.each(['empty', 'array', 'nocurrency', 'other'])('#488: an unreadable answer (%s) is Pending, never Failed or a throw', async kind => {
+    const result = await stripeProvider.createPayment({ orderCode: 'SR-A-1', storeId: STORE_A, amount: 1500, currency: 'USD', token: 'pi_unreadable_' + kind, stripeMode: 'test' });
+    expect(result).toMatchObject({ state: 'Pending', providerRef: 'pi_unreadable_' + kind });
   });
 
   it('the DB row holds ciphertext, never the plaintext key', async () => {
