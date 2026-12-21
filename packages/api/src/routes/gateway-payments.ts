@@ -7,7 +7,8 @@ import { clientIp, attemptRetryAfter } from '../auth/rate-limit.js';
 import { withStore } from '../db/client.js';
 import * as s from '../db/schema.js';
 import { resolveStoreFromCtx } from './store-context.js';
-import { DB_ACCOUNT_ID, resolveGatewayAccount, type GatewayAccount } from '../payments/gateway-account.js';
+import { DB_ACCOUNT_ID, GatewayNotConfiguredError, resolveGatewayAccount, type GatewayAccount } from '../payments/gateway-account.js';
+import { err as logErr } from '../lib/logger.js';
 import { normalizeSezzleEvent, verifySezzleSignature } from '../payments/sezzle.js';
 import { recordDispute } from '../disputes/disputes.js';
 import {
@@ -183,13 +184,19 @@ gatewayPayments.post('/v1/webhooks/sezzle/:storeId/:accountId', async c => {
   // A DB-backed account holds one credential set per mode; the signature
   // selects the mode (same rule as the NMI chargeback webhook).
   const candidates: GatewayAccount[] = [];
+  let lookupFailed = false;
   for (const mode of accountId === DB_ACCOUNT_ID ? (['live', 'test'] as const) : [undefined]) {
-    try { candidates.push(await resolveGatewayAccount(storeId, 'sezzle', accountId, mode)); } catch { /* not configured */ }
+    try { candidates.push(await resolveGatewayAccount(storeId, 'sezzle', accountId, mode)); }
+    catch (e) { if (!(e instanceof GatewayNotConfiguredError)) { lookupFailed = true; logErr.error('Sezzle webhook: account lookup failed', e, { storeId, mode }); } }
   }
+  // #489: an account that could not be read may be the one that signed this. Ask Sezzle to retry instead of refusing it.
+  const retry = () => errJson(c, 503, 'SERVICE_BUSY', 'account lookup unavailable; retry');
+  if (!candidates.length && lookupFailed) return retry();
   if (!candidates.length) return errJson(c, 404, 'UNKNOWN_ACCOUNT', 'Unknown account');
   const raw = await c.req.text();
   if (Buffer.byteLength(raw) > 262144) return errJson(c, 413, 'PAYLOAD_TOO_LARGE', 'Payload too large');
   const account = candidates.find((a) => verifySezzleSignature(raw, c.req.header('sezzle-signature'), a.privateKey ?? ''));
+  if (!account && lookupFailed) return retry();
   if (!account) return errJson(c, 401, 'INVALID_SIGNATURE', 'Invalid signature');
   let payload: unknown;
   try { payload = JSON.parse(raw); } catch { return errJson(c, 400, 'INVALID_EVENT', 'Invalid event'); }

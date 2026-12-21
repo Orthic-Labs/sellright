@@ -36,7 +36,10 @@ vi.mock('../payments/gateway-account.js', async (orig) => {
     ...actual,
     gatewayAccount: lookup,
     // WS-A: the route now calls the async resolver — mirror the same fixture lookup.
-    resolveGatewayAccount: async (storeId: string, method: string, accountId: string, mode?: string) => lookup(storeId, method, accountId, mode),
+    resolveGatewayAccount: async (storeId: string, method: string, accountId: string, mode?: string) => {
+      if (accountId === 'outage') throw new Error('connection terminated');
+      return lookup(storeId, method, accountId, mode);
+    },
   };
 });
 
@@ -230,6 +233,12 @@ describe('POST /v1/webhooks/sezzle — SR-06 dispute shape', () => {
     const res = await post({ uuid: 'evt_bad', event: 'order.captured', data: { uuid: 'sz_order_1' } }, 'wrong_key');
     expect(res.status).toBe(401);
     expect(await gatewayEvents()).toHaveLength(0);
+  });
+
+  it('#489: an outage while reading the account asks Sezzle to retry; an unknown account is still 404', async () => {
+    const call = async (account: string) => (await app.request(`/v1/webhooks/sezzle/${STORE}/${account}`, { method: 'POST', headers: { 'sezzle-signature': sign('{}') }, body: '{}' })).status;
+    expect(await call('outage')).toBe(503);
+    expect(await call('no-such-account')).toBe(404);
   });
 
   it('rejects a non-envelope payload with 400', async () => {

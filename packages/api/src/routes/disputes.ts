@@ -23,7 +23,7 @@ import { and, desc, eq } from 'drizzle-orm';
 import { withStore } from '../db/client.js';
 import * as s from '../db/schema.js';
 import { dispute } from '../db/schema-ops.js';
-import { resolveGatewayAccount, type GatewayAccount } from '../payments/gateway-account.js';
+import { GatewayNotConfiguredError, resolveGatewayAccount, type GatewayAccount } from '../payments/gateway-account.js';
 import { recordDispute } from '../disputes/disputes.js';
 import { applyNmiChargebackToOrder } from '../disputes/nmi-chargeback.js';
 import { onStockChanged } from '../manifest/stock-hook.js';
@@ -73,12 +73,18 @@ disputeRoutes.post('/v1/webhooks/nmi/:storeId/:accountId', async (c) => {
   // Every named or DB-backed account can have distinct mode credentials.
   // Exactly one authenticated identity must own this callback.
   const candidates: GatewayAccount[] = [];
+  let lookupFailed = false;
   for (const mode of ['live', 'test'] as const) {
-    try { candidates.push(await resolveGatewayAccount(storeId, 'nmi', accountId, mode)); } catch { /* not configured */ }
+    try { candidates.push(await resolveGatewayAccount(storeId, 'nmi', accountId, mode)); }
+    catch (e) { if (!(e instanceof GatewayNotConfiguredError)) { lookupFailed = true; logErr.error('NMI webhook: account lookup failed', e, { storeId, mode }); } }
   }
+  // #489: an account that could not be read may be the one that signed this. Ask NMI to retry instead of refusing it.
+  const retry = () => errJson(c, 503, 'SERVICE_BUSY', 'account lookup unavailable; retry');
+  if (!candidates.length && lookupFailed) return retry();
   if (!candidates.length) return errJson(c, 401, 'INVALID_SIGNATURE', 'invalid signature');
   const raw = await c.req.text();
   const verified = candidates.filter((a) => verifyNmiSignature(raw, c.req.header('webhook-signature'), a.privateKey ?? ''));
+  if (!verified.length && lookupFailed) return retry();
   if (verified.length !== 1) {
     return errJson(c, 401, 'INVALID_SIGNATURE', 'invalid signature');
   }

@@ -22,6 +22,10 @@ export interface GatewayIdentity {
   nmiEnvironment?: 'sandbox' | 'production';
 }
 
+/** The account or its keys do not exist. Any other error while resolving one (database, decryption, malformed config) is an
+ *  outage: a webhook must answer it with a retryable status, never as an unknown account or a bad signature (#489). */
+export class GatewayNotConfiguredError extends Error {}
+
 const GatewayAccountSchema = z.object({
   accountId: z.string().trim().min(1).max(128),
   storeId: z.string().uuid(),
@@ -89,10 +93,10 @@ export function gatewayAccount(
   const matches = profiles.filter((p): p is GatewayAccount =>
     !!p && p.accountId === accountId && p.storeId === storeId && p.method === method &&
     (p.mode === 'test' || p.mode === 'live') && (!mode || p.mode === mode));
-  if (matches.length !== 1) throw new Error('Gateway account is not configured for this store and mode');
+  if (matches.length !== 1) throw new GatewayNotConfiguredError('Gateway account is not configured for this store and mode');
   const profile = matches[0]!;
-  if (method === 'nmi' && !profile.securityKey) throw new Error('NMI security key is not configured');
-  if (method === 'sezzle' && (!profile.publicKey || !profile.privateKey)) throw new Error('Sezzle keys are not configured');
+  if (method === 'nmi' && !profile.securityKey) throw new GatewayNotConfiguredError('NMI security key is not configured');
+  if (method === 'sezzle' && (!profile.publicKey || !profile.privateKey)) throw new GatewayNotConfiguredError('Sezzle keys are not configured');
   return profile;
 }
 
@@ -150,7 +154,7 @@ async function dbGatewayAccount(tx: Tx, storeId: string, method: GatewayMethod, 
     // the shared `privateKey` field, same as Sezzle's HMAC key — see that
     // route's doc comment. Optional: absence just means chargebacks aren't wired.
     const privateKey = await resolveField(tx, { storeId, provider: 'nmi', mode, field: 'privateKey' }, undefined);
-    if (!securityKey.value) throw new Error('NMI security key is not configured');
+    if (!securityKey.value) throw new GatewayNotConfiguredError('NMI security key is not configured');
     return {
       accountId: DB_ACCOUNT_ID, storeId, method: 'nmi', mode,
       securityKey: securityKey.value,
@@ -160,7 +164,7 @@ async function dbGatewayAccount(tx: Tx, storeId: string, method: GatewayMethod, 
   }
   const publicKey = await resolveSezzleField(tx, storeId, mode, 'publicKey');
   const privateKey = await resolveSezzleField(tx, storeId, mode, 'privateKey');
-  if (!publicKey.value || !privateKey.value) throw new Error('Sezzle keys are not configured');
+  if (!publicKey.value || !privateKey.value) throw new GatewayNotConfiguredError('Sezzle keys are not configured');
   return { accountId: DB_ACCOUNT_ID, storeId, method: 'sezzle', mode, publicKey: publicKey.value, privateKey: privateKey.value };
 }
 

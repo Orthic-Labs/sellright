@@ -11,17 +11,19 @@ import { pool, withStore } from '../db/client.js';
 import { assertTestDatabase } from '../db/rls-test-utils.js';
 import { env } from '../env.js';
 
-vi.mock('../payments/gateway-account.js', async (orig) => ({
-  ...await orig<typeof import('../payments/gateway-account.js')>(),
+vi.mock('../payments/gateway-account.js', async (orig) => {
+  const actual = await orig<typeof import('../payments/gateway-account.js')>();
+  return { ...actual,
   resolveGatewayAccount: async (storeId: string, method: string, accountId: string, mode?: string) => {
-    if (storeId !== STORE || method !== 'nmi') throw new Error('not configured');
+    if (storeId !== STORE || method !== 'nmi') throw new actual.GatewayNotConfiguredError('not configured');
     if (['db', ACCT, 'nmi-acct-2'].includes(accountId) && (mode === 'live' || mode === 'test')) {
       return { storeId, method: 'nmi', accountId, mode, securityKey: 'synthetic',
         privateKey: mode === 'live' ? SIGNING_KEY : TEST_SIGNING_KEY };
     }
-    throw new Error('not configured');
+    throw new actual.GatewayNotConfiguredError('not configured');
   },
-}));
+  };
+});
 
 assertTestDatabase(process.env.DATABASE_URL ?? env.DATABASE_URL, 'disputes-nmi.db.test.ts');
 
