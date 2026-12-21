@@ -5,7 +5,7 @@
  */
 import { eq, sql } from 'drizzle-orm';
 import type { Tx } from '../db/client.js';
-import type { HeldLocks } from '../db/locks.js';
+import { lockStockRowsInOrder, type HeldLocks } from '../db/locks.js';
 import * as s from '../db/schema.js';
 import { releaseOrderLoyalty } from '../loyalty/ledger.js';
 import { release } from '../payments/reservation.js';
@@ -78,6 +78,7 @@ export async function cancelUnpaidOrderInSet(tx: Tx, held: HeldLocks, input: Can
   if (byVariant.size) {
     const variantIds = [...byVariant.keys()];
     const amounts = variantIds.map((id) => byVariant.get(id)!);
+    await lockStockRowsInOrder(tx, storeId, variantIds); // #496: the shared lock order of every multi-row stock writer
     // sql.param() is required (drizzle would otherwise expand the array into a
     // row expression): one array-valued parameter per column for unnest().
     await tx.execute(
