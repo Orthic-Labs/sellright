@@ -22,6 +22,13 @@ export const OrderAttributionIn = z
   .strict()
   .openapi({ description: 'Landing-URL attribution (UTM parameters and oppref) to store on the order. Allowlisted keys only; each value at most 256 printable characters.' });
 
+/** At most `max` UTF-16 units, never ending on half of a surrogate pair: Postgres refuses a lone surrogate in jsonb, which
+ *  would fail the whole checkout over a marketing link. */
+export function cutText(v: string, max: number): string {
+  const cut = v.slice(0, max);
+  return /[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut;
+}
+
 /** Trimmed, non-empty allowlisted values only; null when nothing remains. Used on write and on every read-back. */
 export function normalizeAttribution(raw: unknown): OrderAttribution | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -29,7 +36,7 @@ export function normalizeAttribution(raw: unknown): OrderAttribution | null {
   for (const key of ATTRIBUTION_KEYS) {
     const v = (raw as Record<string, unknown>)[key];
     if (typeof v !== 'string' || !PRINTABLE.test(v)) continue;
-    const trimmed = v.trim().slice(0, ATTRIBUTION_MAX_CHARS);
+    const trimmed = cutText(v.trim(), ATTRIBUTION_MAX_CHARS);
     if (trimmed) out[key] = trimmed;
   }
   return Object.keys(out).length ? out : null;

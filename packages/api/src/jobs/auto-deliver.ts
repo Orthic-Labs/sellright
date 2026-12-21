@@ -50,6 +50,8 @@ const SAMPLE_LIMIT = 25;
 export type AutoDeliverSample = { code: string; trackingCode: string | null; carrier: string | null; shippedAt: string };
 export type AutoDeliverStoreResult = { count: number; sample: AutoDeliverSample[]; days: number; cutoff: string; apply: boolean };
 
+type DueOrder = { id: string; code: string; shipped_at: Date | string; tracking_codes: string | null; carriers: string | null };
+
 function assertDays(days: number): void {
   if (!Number.isFinite(days) || days <= 0) throw new Error('days must be a positive number');
 }
@@ -103,7 +105,7 @@ export async function autoDeliverStore(
 
   for (let batch = 0; batch < maxBatches && count < maxOrders; batch++) {
     const limit = Math.min(batchLimit, maxOrders - count);
-    const n = await withStore(storeId, async (tx) => {
+    const { claimed: n, done } = await withStore(storeId, async (tx) => {
       // Claim a batch of candidate orders, holding the row-level lock on the
       // order row for the txn (the fulfil routes lock the same row, so a
       // concurrent ship/fulfil waits and a concurrent pass skips it). LIMIT
@@ -118,15 +120,11 @@ export async function autoDeliverStore(
             LIMIT ${limit}
             ${apply ? sql`FOR UPDATE OF o SKIP LOCKED` : sql``}`,
       );
-      const due = (claimed as unknown as { rows: Array<{ id: string; code: string; shipped_at: Date | string; tracking_codes: string | null; carriers: string | null }> }).rows;
-      if (!due.length) return 0;
-
-      for (const o of due) {
-        if (sample.length >= SAMPLE_LIMIT) break;
-        sample.push({ code: o.code, trackingCode: o.tracking_codes, carrier: o.carriers, shippedAt: new Date(o.shipped_at).toISOString() });
-      }
+      const due = (claimed as unknown as { rows: DueOrder[] }).rows;
+      if (!due.length) return { claimed: 0, done: [] };
 
       const orderIds = due.map((o) => o.id);
+      let delivered = due; // a dry run reports what it would deliver
 
       if (apply) {
         // Single batched UPDATE: every Shipped fulfillment of every claimed
@@ -136,16 +134,23 @@ export async function autoDeliverStore(
         // array interpolation into the sql template renders `IN (uuid1, uuid2, ...)`
         // (drizzle expands bare arrays into a LIST TO EXPAND; this is the same
         // form release-stale-allocations uses for its orderIds).
-        await tx.execute(
+        const moved = await tx.execute(
           sql`UPDATE fulfillment
               SET state = 'Delivered', updated_at = now()
-              WHERE order_id IN ${orderIds} AND state = 'Shipped'`,
+              WHERE order_id IN ${orderIds} AND state = 'Shipped'
+              RETURNING order_id`,
         );
+        // Only orders THIS pass moved count (#). The claim locks the order row but changes only fulfillments, so a pass
+        // whose snapshot predates another's commit can claim the same orders after that commit released the locks: SKIP
+        // LOCKED has nothing to skip, and an unchanged order row is not re-checked. It then moves nothing and must do nothing.
+        const movedIds = new Set((moved.rows as Array<{ order_id: string }>).map((r) => r.order_id));
+        delivered = due.filter((o) => movedIds.has(o.id));
+        if (!delivered.length) return { claimed: due.length, done: [] };
         // Single batched audit insert: one row per claimed order, all
         // attached to the same txn so either the whole batch is auditable or
         // none of it is.
         await tx.insert(s.auditLog).values(
-          due.map((o) => ({
+          delivered.map((o) => ({
             storeId,
             actor: 'system:auto-deliver',
             entity: 'order',
@@ -156,12 +161,16 @@ export async function autoDeliverStore(
           })),
         );
         // #315: ask each delivered order's customer for a review (same txn; one email per order via the outbox dedupe key).
-        await enqueueReviewRequests(tx, storeId, orderIds);
+        await enqueueReviewRequests(tx, storeId, delivered.map((o) => o.id));
       }
 
-      return due.length;
+      return { claimed: due.length, done: delivered };
     });
-    count += n;
+    count += done.length;
+    for (const o of done) {
+      if (sample.length >= SAMPLE_LIMIT) break;
+      sample.push({ code: o.code, trackingCode: o.tracking_codes, carrier: o.carriers, shippedAt: new Date(o.shipped_at).toISOString() });
+    }
     // Dry runs never change state, so a second pass would re-claim the same rows.
     if (!apply || n < limit) break;
   }
