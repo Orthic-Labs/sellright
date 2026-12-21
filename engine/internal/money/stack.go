@@ -309,6 +309,10 @@ func (s *stack) eligible(p *ResolvedPromotion) bool {
 		return false
 	}
 	now := stackTotals(s.lines)
+	if p.Kind == "account_credit" && pick(s.in.PricesIncludeTax, now) <= 0 { // #494: a credit with nothing to pay for does not apply
+		s.reasons[p.ID] = "Nothing to apply this credit to"
+		return false
+	}
 	reason := EvaluateConditions(p.Conditions, CouponContext{Subtotal: pick(s.in.PricesIncludeTax, now), NetSubtotal: &now.Net, GrossSubtotal: &now.Gross,
 		ActiveVerifications: s.in.CouponContext.ActiveVerifications, Items: s.in.CouponContext.Items})
 	if reason != "" {

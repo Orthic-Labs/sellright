@@ -181,6 +181,11 @@ export function calculatePromotionStack(input: StackInput): PromotionStackTotals
       reasons.set(promotion.id, 'Credit unavailable'); return false;
     }
     const current = totals(lines);
+    // #494: nothing left to pay for (an empty cart, or its only line sold out). The credit simply does not apply; accepting
+    // it for 0 would fail the whole quote below, and a cart that cannot be priced can be neither opened nor emptied.
+    if (promotion.kind === 'account_credit' && (input.pricesIncludeTax ? current.gross : current.net) <= 0) {
+      reasons.set(promotion.id, 'Nothing to apply this credit to'); return false;
+    }
     const check = evaluatePromotionConditions(promotion.conditions, { ...input.couponContext,
       subtotal: input.pricesIncludeTax ? current.gross : current.net, netSubtotal: current.net, grossSubtotal: current.gross });
     if (!check.valid) reasons.set(promotion.id, check.reason ?? 'Promotion conditions not met');

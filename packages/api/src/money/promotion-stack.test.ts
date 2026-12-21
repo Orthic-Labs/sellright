@@ -194,4 +194,15 @@ describe('captured-default promotion stack', () => {
     expect(calculatePromotionStack(input({ promotions: [promotion({ conditions: [{ code: 'unknown' }] })] })).discountTotal).toBe(0);
     expect(calculatePromotionStack(input({ promotions: [promotion({ conditions: { malformed: true } })] })).discountTotal).toBe(0);
   });
+
+  it('#494: a credit code never makes a cart with nothing to pay for unpriceable', () => {
+    const credit = promotion({ kind: 'account_credit', value: 0, credit: { accountId: 'account', availableCents: 2000 } });
+    for (const lines of [[], [line({ quantity: 0 })], [line({ unitListPrice: 0 })]]) {
+      const r = calculatePromotionStack(input({ lines, promotions: [credit] }));
+      expect(r).toMatchObject({ selectedCredit: null, discountTotal: 0, applied: [], coupons: [{ applied: false, appliedAmount: 0, availableAmount: 2000, remainingAmount: 2000, reason: 'Nothing to apply this credit to' }] });
+    }
+    // An earlier promotion that already covers the goods leaves the credit untouched too.
+    const free = promotion({ id: 'all', code: null, value: 100, priority: -1 });
+    expect(calculatePromotionStack(input({ promotions: [free, credit] })).selectedCredit).toBeNull();
+  });
 });
