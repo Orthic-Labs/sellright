@@ -1,0 +1,34 @@
+{
+ "creditOne": {
+  "won": 1,
+  "rows": "300|1"
+ },
+ "creditMany": {
+  "won": 5,
+  "rows": "500|5"
+ },
+ "redeem": {
+  "won": 12,
+  "rows": "200|1"
+ },
+ "coupon": {
+  "won": 2,
+  "rows": "5|3"
+ },
+ "points": {
+  "won": 2,
+  "rows": "50|3"
+ },
+ "append": {
+  "won": 16,
+  "rows": "8,8|8,0,8"
+ },
+ "merge": {
+  "won": 1,
+  "rows": "1|16|1"
+ },
+ "reopen": {
+  "won": 8,
+  "rows": "6|active1|1"
+ }
+}

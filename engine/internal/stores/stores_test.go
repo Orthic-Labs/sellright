@@ -71,31 +71,53 @@ func TestProductionNeverFallsBack(t *testing.T) {
 	}
 }
 
-func TestConcurrentLookupsShareOneScanAndInvalidationWins(t *testing.T) {
+func TestConcurrentLookupsShareOneScan(t *testing.T) {
 	reg := &fakeRegistry{rows: []Store{store("1", "s", `["a.example"]`)}, hold: make(chan struct{})}
 	r := NewResolver(reg, true, "", nil)
 	var wg sync.WaitGroup
+	var started atomic.Int32
 	for range 20 {
 		wg.Go(func() {
+			started.Add(1)
 			if s, err := r.ByHost(context.Background(), "a.example"); err != nil || s == nil {
 				t.Errorf("%v %v", s, err)
 			}
 		})
 	}
-	for reg.scans.Load() == 0 {
+	for started.Load() < 20 || reg.scans.Load() == 0 {
 		time.Sleep(time.Millisecond)
 	}
-	r.Invalidate("s", "") // while the scan is in flight: its answer may be used once but must not be cached
+	time.Sleep(20 * time.Millisecond) // the registry is held, so a second scan could only start now
+	if n := reg.scans.Load(); n != 1 {
+		t.Fatalf("%d scans in flight for one host", n)
+	}
 	close(reg.hold)
 	wg.Wait()
 	before := reg.scans.Load()
-	if _, err := r.ByHost(t.Context(), "a.example"); err != nil || reg.scans.Load() != before+1 {
-		t.Fatalf("a scan older than the invalidation was cached (scans %d -> %d)", before, reg.scans.Load())
-	}
 	for range 5 {
 		_, _ = r.ByHost(t.Context(), "missing.example")
 	}
-	if n := reg.scans.Load(); n != before+2 {
-		t.Fatalf("an unknown host was scanned %d times, want 1", n-before-1)
+	if n := reg.scans.Load(); n != before+1 {
+		t.Fatalf("an unknown host was scanned %d times, want 1", n-before)
+	}
+}
+
+// A scan that began before an invalidation may answer its own caller but must not be cached.
+func TestInvalidationBeatsAnOlderScan(t *testing.T) {
+	reg := &fakeRegistry{rows: []Store{store("1", "s", `["a.example"]`)}, hold: make(chan struct{})}
+	r := NewResolver(reg, true, "", nil)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = r.ByHost(context.Background(), "a.example")
+	}()
+	for reg.scans.Load() == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	r.Invalidate("s", "")
+	close(reg.hold)
+	<-done
+	if _, err := r.ByHost(t.Context(), "a.example"); err != nil || reg.scans.Load() != 2 {
+		t.Fatalf("a scan older than the invalidation was cached (%d scans, err %v)", reg.scans.Load(), err)
 	}
 }

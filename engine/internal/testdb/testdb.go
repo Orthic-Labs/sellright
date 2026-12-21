@@ -85,3 +85,11 @@ func Store(t *testing.T, owner *pgx.Conn, slug, config string) string {
 	}
 	return id
 }
+
+// Reset empties every store and all rows below them.
+func Reset(t *testing.T) {
+	t.Helper()
+	if _, err := Owner(t).Exec(t.Context(), "TRUNCATE store CASCADE"); err != nil {
+		t.Fatal(err)
+	}
+}
