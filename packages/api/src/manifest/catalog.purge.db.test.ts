@@ -50,13 +50,15 @@ describe('publishCatalogManifest purge scope (ADR-0001 I-4)', () => {
     } finally { await rm(outDir, { recursive: true, force: true }); }
   });
 
-  it('a full rebuild (affected set unknown) purges the whole host', async () => {
+  it('a full rebuild purges the triggering product pages by URL first, then the whole host (#420)', async () => {
     const outDir = await mkdtemp(join(tmpdir(), 'sr-catalog-purge-'));
     try {
       const { slug, a } = await fixture();
       // No current generation to reuse: even a product-scoped trigger becomes a full rebuild.
       await publishCatalogManifest({ outDir, storeSlug: slug, productIds: [a] });
-      expect(purgeAfterPublish).toHaveBeenCalledExactlyOnceWith(slug, null);
+      expect(purgeAfterPublish).toHaveBeenCalledTimes(2);
+      expect(purgeAfterPublish).toHaveBeenNthCalledWith(1, slug, { productPaths: ['/shop/alpha/'], collectionSlugs: ['smart', 'summer'] });
+      expect(purgeAfterPublish).toHaveBeenNthCalledWith(2, slug, null);
     } finally { await rm(outDir, { recursive: true, force: true }); }
   });
 

@@ -239,7 +239,7 @@ describe('bonus rules are off by default and one-shot', () => {
     const text = JSON.stringify(mails[0]!.payload);
     expect(text).toContain('600 points'); // total posted
     expect(text).toContain('First order bonus');
-    expect(text).toContain('New balance: 600');
+    expect((mails[0]!.payload as { text?: string }).text).toMatch(/New balance\s+600 points/);
   });
 
   it('birthday bonus: once per year, leap-day birthdays on Feb 28 in common years, unverified skipped', async () => {

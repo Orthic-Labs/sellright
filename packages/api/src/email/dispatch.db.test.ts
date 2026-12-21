@@ -117,10 +117,11 @@ describe('email dispatch — per-store sender + storefront (SR-05)', () => {
     const partial = rows.find((r) => r.payload.html!.includes('B-300'))!;
     const full = rows.find((r) => r.payload.html!.includes('B-301'))!;
     expect(partial.kind).toBe('order-refund-confirmation');
-    expect(partial.payload.html).toContain('10.00 EUR');
-    expect(partial.payload.html).toContain('Total refunded so far: 10.00 EUR of 42.00 EUR');
+    // Amounts render through formatMoney (Intl, en-US): EUR 1000 cents is "€10.00".
+    expect(partial.payload.html).toContain('€10.00');
+    expect(partial.payload.html).toContain('Refunded so far: €10.00 of €42.00.');
     expect(partial.payload.html).toContain('https://b-brand.example/orders/B-300');
-    expect(full.payload.html).toContain('fully refunds the order total of 50.00 EUR');
+    expect(full.payload.html).toContain('This fully refunds your order total of €50.00.');
   });
 
   it('dedupeKey suppresses a duplicate enqueue (replayed settlement event)', async () => {

@@ -533,7 +533,7 @@ describe('email-address-change flow (emailAddressChangeHandler parity)', () => {
     expect(notice).toBeDefined();
     expect(notice!.recipient).toBe('old@b.test'); // the ABANDONED address, not the new one
     expect(notice!.payload.html).toContain('new@b.test');
-    expect(notice!.payload.html).toMatch(/did not make this change/i);
+    expect(notice!.payload.html).toMatch(/didn't make this change/i);
 
     // Audit log records the previous email alongside the new one.
     const audit = await withStore(STORE_B, (tx) =>

@@ -9,8 +9,19 @@
  *   - forgot / reset password; store branding for the sign-in screens.
  */
 import { createHash, createHmac, randomUUID } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Pool } from 'pg';
+
+// /password/forgot issues the token and sends the mail after it answers (no enumeration), so a test that calls it must
+// wait for that work before the next test's wipe deletes the admin (a concurrent token insert deadlocks the delete).
+// A pass-through spy records each send; nothing about delivery changes.
+const sentTo = vi.hoisted(() => [] as string[]);
+vi.mock('../email/mailer.js', async (orig) => {
+  const m = await orig<typeof import('../email/mailer.js')>();
+  return { ...m, sendEmail: async (...args: Parameters<typeof m.sendEmail>) => {
+    try { return await m.sendEmail(...args); } finally { sentTo.push(args[0].to); }
+  } };
+});
 import { requireDisposablePostgresUrl } from '../db/test-database-url.js';
 import { _resetPoolsForTest, initPools } from '../db/client.js';
 import { env } from '../env.js';
@@ -331,6 +342,8 @@ describe('forgot / reset password', () => {
       const r = await post('/v1/admin/password/forgot', { email }, freshIp());
       expect(r.status).toBe(200); expect(await r.json()).toEqual({ ok: true });
     }
+    // The background reset for the known address replaces earlier tokens: let it finish before issuing the test's own.
+    await vi.waitFor(() => expect(sentTo.filter((to) => to === a.email)).toHaveLength(1), { timeout: 10_000 });
     await post('/v1/admin/login', { email: a.email, password: PASSWORD, totp: totp(SECRET) }, freshIp());
     expect(await sessions(a.id)).toHaveLength(1);
     const token = await issuePasswordReset(a.id, hash, 0);
@@ -453,6 +466,8 @@ describe('forgot / reset (#333 review)', () => {
     expect(body.error.code).toBe('RATE_LIMITED');
     expect(body.retryAfterSeconds).toBeGreaterThan(0);
     expect(limited.headers.get('retry-after')).toBe(String(body.retryAfterSeconds));
+    // Three accepted requests for the known address each issue a token and send a mail off the request path.
+    await vi.waitFor(() => expect(sentTo.filter((to) => to === a.email)).toHaveLength(3), { timeout: 10_000 });
   });
 
   it('check + reset: a live link checks valid; an expired one checks invalid and cannot reset; a used one cannot be reused', async () => {

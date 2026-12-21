@@ -1,5 +1,5 @@
 {
-  "count": 411,
+  "count": 413,
   "routes": [
     "DELETE /v1/admin/agents/{adminUserId}",
     "DELETE /v1/admin/assets/{id}",
@@ -124,6 +124,7 @@
     "GET /v1/admin/variants/{id}/stock/locations",
     "GET /v1/admin/waitlist/report",
     "GET /v1/admin/waitlist/report.csv",
+    "GET /v1/admin/warehouse",
     "GET /v1/admin/webhooks",
     "GET /v1/apps/{appKey}/downloads/{artifactKey}",
     "GET /v1/apps/{appKey}/updates/latest",
@@ -214,8 +215,8 @@
     "PATCH /v1/admin/system/checklist/offsite-backup-confirmed",
     "PATCH /v1/admin/tax-zones/{id}",
     "PATCH /v1/admin/variants/{id}",
-    "PATCH /v1/admin/variants/{id}/location-stock",
     "PATCH /v1/admin/variants/{id}/incoming",
+    "PATCH /v1/admin/variants/{id}/location-stock",
     "PATCH /v1/admin/variants/{id}/stock",
     "PATCH /v1/admin/variants/stock/bulk",
     "PATCH /v1/admin/webhooks/{id}",
@@ -392,6 +393,7 @@
     "POST /v1/shop/sheerid/start",
     "POST /v1/shop/shipping-methods",
     "POST /v1/shop/subscribe",
+    "POST /v1/shop/subscriber/confirm/{token}",
     "POST /v1/shop/subscriber/unsubscribe/{token}",
     "POST /v1/webhooks/apple/storekit",
     "POST /v1/webhooks/nmi/{storeId}/{accountId}",

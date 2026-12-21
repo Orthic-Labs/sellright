@@ -89,9 +89,16 @@ describe('POST /v1/admin/orders/{code}/notes', () => {
   it('non-note events do not carry a data.note field', async () => {
     await withStore(STORE, async (tx) => {
       await tx.execute(sql`INSERT INTO audit_log (store_id, actor, entity, entity_id, action, to_state) VALUES (${STORE}, 'system', 'order', (SELECT id FROM "order" WHERE code = 'ON-1'), 'fulfill', 'Shipped')`);
+      await tx.execute(sql`INSERT INTO audit_log (store_id, actor, entity, entity_id, action, to_state, data) VALUES (${STORE}, 'system', 'order', (SELECT id FROM "order" WHERE code = 'ON-1'), 'cancel', 'Cancelled', '{"note":"internal"}'::jsonb)`);
     });
     const order = await getOrder('ON-1');
+    // fulfill events expose their data since #406 (timeline copy), but never a note.
     const fulfillEvent = order.body.events.find((e) => e.action === 'fulfill');
-    expect(fulfillEvent?.data).toBeUndefined();
+    expect(fulfillEvent).toBeDefined();
+    expect(fulfillEvent?.data?.note).toBeUndefined();
+    // An action outside the timeline allowlist exposes no data at all, even when its row has some.
+    const cancelEvent = order.body.events.find((e) => e.action === 'cancel');
+    expect(cancelEvent).toBeDefined();
+    expect(cancelEvent?.data).toBeUndefined();
   });
 });

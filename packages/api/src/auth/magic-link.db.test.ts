@@ -288,7 +288,8 @@ const consumeCode = (slug: string, email: string, code: string) =>
   app.request('/v1/shop/auth/magic-link/consume-code', { method: 'POST', headers: hdr(slug), body: JSON.stringify({ email, code }) });
 
 function codeFromOutbox(row: OutboxRow): string {
-  const m = /letter-spacing:4px;text-align:center">(\d{6})</.exec(row.payload.html ?? '');
+  // The code box (layout.ts codeBox): a monospace paragraph holding only the code; its other styles follow the theme.
+  const m = /monospace;[^>]*>(\d{6})<\/p>/.exec(row.payload.html ?? '');
   expect(m, 'magic-link email carries a 6-digit code').toBeTruthy();
   return m![1]!;
 }
