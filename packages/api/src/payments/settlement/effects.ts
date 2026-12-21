@@ -26,15 +26,19 @@
  *  - Within one operation a later-rank effect is not claimed while an earlier
  *    one is pending/processing (ops.ts EFFECT_KINDS order).
  *  - `executeEffectsNow` claims and runs just-recorded rows inside the
- *    recording transaction (the default for the built-in paid paths): observable
- *    behaviour is identical to the old direct calls, and a handler failure
- *    aborts the whole settlement exactly as before. `deferred` recording leaves
- *    the rows pending for the worker (jobs/scheduler.ts, scripts/effects-worker.ts).
+ *    recording transaction (the default for the built-in paid paths). For a
+ *    settlement a handler failure undoes only that effect and leaves its row to
+ *    the worker: the provider has already moved the money, so the record of it
+ *    must commit (#493). `deferred` recording leaves the rows pending for the
+ *    worker (jobs/scheduler.ts, scripts/effects-worker.ts).
  */
 import { randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, inArray, notInArray, sql } from 'drizzle-orm';
 import type { Pool } from 'pg';
-import { pool, withStore, type Tx } from '../../db/client.js';
+import { isPoolTimeout, pool, withStore, type Tx } from '../../db/client.js';
+import { hasPgCode, HeldLocksMissing, isDeadlockOrSerializationFailure, LockSetGrew, LockSetUnstable } from '../../db/locks.js';
+import { withSavepoint } from '../../db/savepoint.js';
+import { err as logErr } from '../../lib/logger.js';
 import * as s from '../../db/schema.js';
 import { emitEvent } from '../../webhooks/emit.js';
 import { EFFECT_KINDS, effectRank, type EffectKind } from './ops.js';
@@ -128,10 +132,16 @@ export async function enqueueEffects(
 /**
  * Claim and run the given just-recorded effects INSIDE the caller's transaction,
  * in rank order. External effects are skipped (they are never run inside a
- * database transaction). A missing handler or a handler failure aborts the
- * caller's transaction — the settlement and its effects roll back together.
+ * database transaction).
+ *
+ * A failing handler aborts the caller's transaction by default (an operator's
+ * own action, who sees the error). With `onFailure: 'defer'` (settlements, #493)
+ * only that effect is undone: its row records the failure exactly as a worker
+ * attempt would, later effects of the call stay pending behind it (rank order),
+ * and the caller's transaction, which holds the payment, still commits. Errors
+ * that ask for the whole transaction to be restarted always propagate.
  */
-export async function executeEffectsNow(tx: Tx, effectIds: readonly string[]): Promise<void> {
+export async function executeEffectsNow(tx: Tx, effectIds: readonly string[], opts: { onFailure?: 'abort' | 'defer' } = {}): Promise<void> {
   if (!effectIds.length) return;
   const rows = await tx.select().from(s.orderPendingEffect)
     .where(and(inArray(s.orderPendingEffect.id, [...effectIds]), eq(s.orderPendingEffect.status, 'pending')));
@@ -142,16 +152,36 @@ export async function executeEffectsNow(tx: Tx, effectIds: readonly string[]): P
     for (const row of rows.sort((a, b) => effectRank(a.effectKind) - effectRank(b.effectKind))) {
       const handler = handlers.get(row.effectKind);
       if (handler?.mode === 'external') continue;
-      if (!handler) throw new Error(`no handler registered for effect kind "${row.effectKind}"`);
+      if (!handler && opts.onFailure !== 'defer') throw new Error(`no handler registered for effect kind "${row.effectKind}"`);
       const [claimed] = await tx.update(s.orderPendingEffect).set({
         status: 'processing', claimToken: randomUUID(), claimedAt: new Date(), attempts: row.attempts + 1, updatedAt: new Date(),
       }).where(and(eq(s.orderPendingEffect.id, row.id), eq(s.orderPendingEffect.status, 'pending'))).returning();
       if (!claimed) continue;
-      await applyOutcome(tx, claimed, await handler.run(tx, claimed));
+      const run = async () => {
+        if (!handler) throw new Error(`no handler registered for effect kind "${row.effectKind}"`);
+        return applyOutcome(tx, claimed, await handler.run(tx, claimed));
+      };
+      if (opts.onFailure !== 'defer') { await run(); continue; }
+      let outcome: 'done' | 'retry' | 'terminal';
+      try {
+        outcome = await withSavepoint(tx, run);
+      } catch (e) {
+        if (restartsTransaction(e)) throw e;
+        logErr.error('settlement effect failed inline; the payment is recorded and the worker will retry the effect', e,
+          { effectId: claimed.id, effectKind: claimed.effectKind, operationKind: claimed.operationKind, operationId: claimed.operationId });
+        outcome = await markRetryOrTerminal(tx, claimed, { reason: errText(e) });
+      }
+      if (outcome === 'retry') break; // later ranks wait for this one, as in claimDueEffects
     }
   } finally {
     if (!wasInline) inlineTxs.delete(tx);
   }
+}
+
+/** Errors that say nothing about the effect: the transaction must be restarted (withLockedSet does) or was fenced off. */
+function restartsTransaction(e: unknown): boolean {
+  return e instanceof LockSetGrew || e instanceof LockSetUnstable || e instanceof HeldLocksMissing || e instanceof EffectFencedError
+    || isDeadlockOrSerializationFailure(e) || hasPgCode(e, ['55P03', '57014', '57P01', '08006', '08003', '25P02']) || isPoolTimeout(e);
 }
 
 /** Transactions currently inside executeEffectsNow (inline effects). WeakSet: no reference outlives its transaction. */

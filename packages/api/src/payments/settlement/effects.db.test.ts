@@ -273,14 +273,45 @@ describe('recordSettlementOperation — contract', () => {
     await expect(withStore(OTHER, (tx) => recordSettlementOperation(tx, { storeId: STORE, kind: 'synthetic_seed', operationId: 'x', mutations: [], effects: [] }))).rejects.toThrow(/scoped/);
   });
 
-  it('inline: an effect failure aborts the whole settlement (Paid mutation, operation and effect rows roll back)', async () => {
-    registerEffectHandler('license_issue', { async run() { throw new Error('issuance exploded'); } });
+  it('#493 inline: a failing effect is undone and left to the worker; the payment, the Paid state and later effects stay recorded', async () => {
+    let broken = true;
+    const ran: string[] = [];
+    registerEffectHandler('license_issue', { async run(tx, e) {
+      await tx.insert(s.auditLog).values({ storeId: e.storeId, actor: 'test', entity: 'probe', entityId: e.id, action: 'probe_ran' });
+      if (broken) throw new Error('issuance exploded');
+      ran.push('license_issue');
+    } });
+    registerEffectHandler('notification', { async run() { ran.push('notification'); } });
     const orderId = await newOrder('RB-1');
-    await expect(rec({ kind: 'order_paid_transition', operationId: orderId, mutations: [{ type: 'order_paid', orderId, placedAt: new Date() }], effects: [{ kind: 'license_issue', payload: {} }] })).rejects.toThrow('issuance exploded');
+    const paid = { type: 'order_paid', orderId, placedAt: new Date() } as const;
+    const first = await rec({ kind: 'order_paid_transition', operationId: orderId, mutations: [paid], effects: [{ kind: 'license_issue', payload: {} }, { kind: 'notification', payload: {} }] });
+    expect(first.created).toBe(true);
+    const [o] = await withStore(STORE, (tx) => tx.select({ state: s.order.state }).from(s.order).where(eq(s.order.id, orderId)));
+    expect(o!.state).toBe('Paid');
+    expect(await probeAudits()).toBe(0); // the failed effect's own writes were undone
+    const byKind = async () => Object.fromEntries((await effectRows()).map((r) => [r.effectKind, r]));
+    let rows = await byKind();
+    expect(rows.license_issue).toMatchObject({ status: 'pending', attempts: 1, lastError: 'issuance exploded', claimToken: null });
+    expect(rows.license_issue!.nextAttemptAt.getTime()).toBeGreaterThan(Date.now());
+    expect(rows.notification).toMatchObject({ status: 'pending', attempts: 0 }); // waits its turn behind the failed one
+    expect(ran).toEqual([]);
+
+    // A replay of the same fact changes nothing; the worker finishes both once the cause is fixed, in order.
+    expect(await rec({ kind: 'order_paid_transition', operationId: orderId, mutations: [paid], effects: [{ kind: 'license_issue', payload: {} }] })).toMatchObject({ created: false, replayed: true });
+    broken = false;
+    await makeDue(rows.license_issue!.id);
+    await runEffectsPass();
+    rows = await byKind();
+    expect([rows.license_issue!.status, rows.notification!.status, ran]).toEqual(['done', 'done', ['license_issue', 'notification']]);
+  });
+
+  it('#493 inline: an error that asks for the transaction to be restarted still aborts it', async () => {
+    registerEffectHandler('license_issue', { async run() { throw Object.assign(new Error('deadlock detected'), { code: '40P01' }); } });
+    const orderId = await newOrder('RB-1B');
+    await expect(rec({ kind: 'order_paid_transition', operationId: orderId, mutations: [{ type: 'order_paid', orderId, placedAt: new Date() }], effects: [{ kind: 'license_issue', payload: {} }] })).rejects.toThrow('deadlock detected');
     const [o] = await withStore(STORE, (tx) => tx.select({ state: s.order.state }).from(s.order).where(eq(s.order.id, orderId)));
     expect(o!.state).toBe('PendingPayment');
     expect(await effectRows()).toEqual([]);
-    expect(await withStore(STORE, (tx) => tx.select().from(s.settlementOperation))).toEqual([]);
   });
 
   it('inline: effects run in rank order before commit; a replay mutates nothing and creates no effect', async () => {

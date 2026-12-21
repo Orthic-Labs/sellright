@@ -418,7 +418,7 @@ export async function recordSettlementOperation(tx: Tx, op: SettlementOperation)
     ? op.effects.map((eff) => (eff.kind === 'license_issue' ? { ...eff, payload: { ...eff.payload, reservationIds: consumedReservationIds } } : eff))
     : op.effects;
   const created = await enqueueEffects(tx, op.storeId, { kind: op.kind, id: operationId }, effects);
-  if ((op.effectMode ?? 'inline') === 'inline') await executeEffectsNow(tx, created.map((r) => r.id));
+  if ((op.effectMode ?? 'inline') === 'inline') await executeEffectsNow(tx, created.map((r) => r.id), { onFailure: 'defer' });
   return {
     created: true, replayed: false, operationRowId: opRow.id, paymentId: applied.paymentId, creditReconciliation,
     invoicePaymentId: applied.invoicePaymentId, effectIds: created.map((r) => r.id), storedClassification: op.classification,
