@@ -12,6 +12,7 @@
  * effects rather than gateway mocking (already covered elsewhere).
  */
 import { requireDisposablePostgresUrl as assertTestDatabase } from '../db/test-database-url.js';
+import { createHash } from 'node:crypto';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { sql } from 'drizzle-orm';
@@ -165,5 +166,46 @@ describe('separate shippingAmount', () => {
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ refunded: 2500 }); // full remaining balance, not balance + shippingAmount
     void orderId;
+  });
+});
+
+describe('shippingAmount in the idempotency fingerprint (#475)', () => {
+  const refundRows = (orderId: string) => withStore(STORE, async (tx) =>
+    (await tx.execute(sql`SELECT id, amount, shipping_amount FROM refund WHERE order_id = ${orderId}`)).rows as { id: string; amount: number; shipping_amount: number }[]);
+
+  it('the same key with a different shippingAmount is refused, not replayed as success', async () => {
+    const { orderId, lineA } = await seedFulfilledOrder('RL-5');
+    const lines = [{ orderLineId: lineA, quantity: 2, restock: false }];
+    const first = await refundOrder('RL-5', { lines });
+    expect(first).toMatchObject({ status: 200, body: { refunded: 2000 } });
+    const changed = await refundOrder('RL-5', { lines, shippingAmount: 300 });
+    expect(changed.status).toBe(409);
+    expect(changed.body).toMatchObject({ error: { message: expect.stringContaining('another refund') } });
+    expect(await refundRows(orderId)).toEqual([expect.objectContaining({ amount: 2000, shipping_amount: 0 })]);
+  });
+
+  it('the same key with the same shippingAmount replays the first refund', async () => {
+    const { orderId, lineA } = await seedFulfilledOrder('RL-6');
+    const req = { lines: [{ orderLineId: lineA, quantity: 2, restock: false }], shippingAmount: 300 };
+    const first = await refundOrder('RL-6', req);
+    expect(first).toMatchObject({ status: 200, body: { refunded: 2300 } });
+    const replay = await refundOrder('RL-6', req);
+    expect(replay).toMatchObject({ status: 200, body: { refundId: first.body.refundId, refunded: 2300 } });
+    expect(await refundRows(orderId)).toHaveLength(1);
+  });
+
+  it('an attempt stored before #475 (no shipping in its digest) replays only for the shipping amount its refund made', async () => {
+    const { orderId, lineA } = await seedFulfilledOrder('RL-7');
+    const req = { lines: [{ orderLineId: lineA, quantity: 2, restock: false }], shippingAmount: 300 };
+    const first = await refundOrder('RL-7', req);
+    expect(first.status).toBe(200);
+    // The pre-#475 digest of this request: the same fields, no shippingAmount (format frozen by stored rows).
+    const legacy = createHash('sha256').update(JSON.stringify({
+      orderId, paymentId: null, amount: null, lines: req.lines, restock: false, reason: null, returnId: null, source: null,
+    })).digest('hex');
+    await withStore(STORE, (tx) => tx.execute(sql`UPDATE payment_attempt SET fingerprint = ${legacy} WHERE idempotency_key = 'refund:rl-RL-7'`));
+    expect(await refundOrder('RL-7', req)).toMatchObject({ status: 200, body: { refundId: first.body.refundId } });
+    expect((await refundOrder('RL-7', { ...req, shippingAmount: 400 })).status).toBe(409);
+    expect(await refundRows(orderId)).toHaveLength(1);
   });
 });

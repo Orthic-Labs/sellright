@@ -59,14 +59,24 @@ export function refundQuantity(line: { quantity: number; metadata?: unknown }): 
   const placed = importedSourceMetadata(line.metadata)?.placedQuantity;
   return Math.max(line.quantity, Number.isSafeInteger(placed) ? placed! : 0);
 }
-function requestFingerprint(input: RefundRequest) {
+/** `shippingAmount` joins the digest only when set, so a request without one keeps the digest it always had (#475).
+ *  `legacy` drops it: the digest of an attempt stored before #475, which hashed no shipping amount. */
+function requestFingerprint(input: RefundRequest, { legacy = false } = {}) {
   return createHash('sha256').update(JSON.stringify({
     orderId: input.orderId, paymentId: input.paymentId ?? null, amount: input.amount ?? null,
     lines: [...(input.lines ?? [])].sort((a,b) => a.orderLineId.localeCompare(b.orderLineId)),
     restock: !!input.restock, reason: input.reason ?? null, returnId: input.returnId ?? null,
     source: input.source ?? null, ...(input.editId ? { editId: input.editId } : {}), ...(input.creditMerchandiseReturn ? { creditMerchandiseReturn: true } : {}),
     ...(input.editLines?.length ? { editLines: [...input.editLines].sort((a, b) => a.orderLineId.localeCompare(b.orderLineId)) } : {}),
+    ...(!legacy && input.shippingAmount ? { shippingAmount: input.shippingAmount } : {}),
   })).digest('hex');
+}
+/** A replay of an attempt stored before #475 carries a shipping amount its digest never saw. It is the same request
+ *  only when the refund it made shipped exactly that amount (shipping counts only beside explicit or return lines). */
+function legacyShippingReplay(input: RefundRequest, priorFingerprint: string, row: typeof s.refund.$inferSelect | undefined) {
+  if (!input.shippingAmount || !row || priorFingerprint !== requestFingerprint(input, { legacy: true })) return false;
+  const counted = (input.lines?.length || input.returnId) && Number.isSafeInteger(input.shippingAmount) && input.shippingAmount > 0 ? input.shippingAmount : 0;
+  return row.shippingAmount === counted;
 }
 async function refundView(tx: Tx, row: typeof s.refund.$inferSelect) {
   const [order] = await tx.select({ state: s.order.state }).from(s.order).where(eq(s.order.id, row.orderId));
@@ -275,8 +285,9 @@ export async function requestRefund(input: RefundRequest, held?: HeldAdvisoryLoc
       catch (error) { throw new RefundError(409, error instanceof Error ? error.message : 'Resolve the pending order edit first'); }
       const [prior] = await tx.select().from(s.paymentAttempt).where(eq(s.paymentAttempt.idempotencyKey, key));
       if (prior) {
-        if (prior.operation !== 'refund' || prior.orderId !== order.id || prior.fingerprint !== fingerprint) throw new RefundError(409, 'Idempotency key belongs to another refund');
+        if (prior.operation !== 'refund' || prior.orderId !== order.id) throw new RefundError(409, 'Idempotency key belongs to another refund');
         const [row] = await tx.select().from(s.refund).where(eq(s.refund.attemptId, prior.id));
+        if (prior.fingerprint !== fingerprint && !legacyShippingReplay(input, prior.fingerprint, row)) throw new RefundError(409, 'Idempotency key belongs to another refund');
         if (!row) throw new RefundError(409, 'Refund reservation requires reconciliation');
         const resumeInternal = prior.method === 'credit_merchandise' && row.state === 'Pending' &&
           (row.metadata as { authority?: unknown } | null)?.authority === 'credit_merchandise';
