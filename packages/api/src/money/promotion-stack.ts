@@ -54,6 +54,9 @@ export interface PromotionStackTotals extends OrderTotals {
   resolvedPromotions?: ResolvedPromotion[];
 }
 export type StackResult = PromotionStackTotals;
+/** Coupon status of a usable credit on an order with nothing left to pay for (#494). */
+export const CREDIT_HAS_NO_BASIS = 'Nothing to apply this credit to';
+
 export class PromotionStackError extends Error {
   constructor(readonly code: 'CREDIT_AMOUNT_CHANGED' | 'CREDIT_ALLOCATION_INVALID', message: string) { super(message); this.name = 'PromotionStackError'; }
 }
@@ -184,7 +187,7 @@ export function calculatePromotionStack(input: StackInput): PromotionStackTotals
     // #494: nothing left to pay for (an empty cart, or its only line sold out). The credit simply does not apply; accepting
     // it for 0 would fail the whole quote below, and a cart that cannot be priced can be neither opened nor emptied.
     if (promotion.kind === 'account_credit' && (input.pricesIncludeTax ? current.gross : current.net) <= 0) {
-      reasons.set(promotion.id, 'Nothing to apply this credit to'); return false;
+      reasons.set(promotion.id, CREDIT_HAS_NO_BASIS); return false;
     }
     const check = evaluatePromotionConditions(promotion.conditions, { ...input.couponContext,
       subtotal: input.pricesIncludeTax ? current.gross : current.net, netSubtotal: current.net, grossSubtotal: current.gross });

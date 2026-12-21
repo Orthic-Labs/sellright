@@ -261,6 +261,7 @@ func Resolve(ctx context.Context, tx *tenancy.Tx, in Input) (*money.StackTotals,
 			}
 		}
 	}
+	creditHeld := false
 	if paying && in.OrderID != "" {
 		var held string
 		err := tx.QueryRow(ctx, `SELECT account_credit_id::text FROM account_credit_transaction
@@ -271,6 +272,7 @@ func Resolve(ctx context.Context, tx *tenancy.Tx, in Input) (*money.StackTotals,
 		if err == nil && (firstCredit == nil || creditOf[firstCredit.id].id != held) {
 			return nil, &money.StackError{Code: "CREDIT_AMOUNT_CHANGED", Message: "Credit no longer matches this checkout"}
 		}
+		creditHeld = err == nil
 	}
 
 	usage, err := readUsage(ctx, tx, &in, usable)
@@ -350,10 +352,20 @@ func Resolve(ctx context.Context, tx *tenancy.Tx, in Input) (*money.StackTotals,
 			result.Coupons[i] = r
 		}
 	}
-	if paying && firstCredit != nil && result.SelectedCredit == nil {
+	// #494: a credit with nothing to pay for is simply unused, unless this order already holds money from it.
+	if paying && firstCredit != nil && result.SelectedCredit == nil && (creditHeld || !unusedCredit(result.Coupons, firstCredit.id)) {
 		return nil, &money.StackError{Code: "CREDIT_AMOUNT_CHANGED", Message: "Credit amount changed; remove & reapply coupon"}
 	}
 	return result, nil
+}
+
+func unusedCredit(coupons []money.CouponStatus, promotionID string) bool {
+	for _, c := range coupons {
+		if c.PromotionID != nil && *c.PromotionID == promotionID && c.Reason == money.CreditHasNoBasis {
+			return true
+		}
+	}
+	return false
 }
 
 // trimCreditCodes strips the spaces around a pasted credit code, but only when it then names exactly one credit and is

@@ -6,6 +6,7 @@ import {
   calculatePromotionStack, canonicalCouponCodes,
   PromotionStackError,
   type PromotionStackTotals, type ResolvedPromotion, type StackCouponStatus, type StackInput,
+  CREDIT_HAS_NO_BASIS,
 } from './promotion-stack.js';
 
 export interface ResolvePromotionStackInput extends Omit<StackInput, 'promotions'> {
@@ -79,6 +80,7 @@ export async function resolvePromotionStack(tx: Tx, input: ResolvePromotionStack
   const candidates = rows.filter(row => row.code == null || selectedByCode.get(row.code.toLowerCase())?.length === 1);
   const firstCredit = codes.map(code => selectedByCode.get(code.toLowerCase())?.[0])
     .find(row => row?.type === 'account_credit' && row.enabled && creditByPromotion.has(row.id));
+  let creditHeld = false;
   if ((input.mode === 'payment' || input.selectedCreditOnly) && input.orderId) {
     const [hold] = await tx.select({ accountId: s.accountCreditTransaction.accountCreditId }).from(s.accountCreditTransaction).where(and(
       eq(s.accountCreditTransaction.storeId, input.storeId), eq(s.accountCreditTransaction.orderId, input.orderId),
@@ -87,6 +89,7 @@ export async function resolvePromotionStack(tx: Tx, input: ResolvePromotionStack
     if (hold && (!firstCredit || creditByPromotion.get(firstCredit.id)?.id !== hold.accountId)) {
       throw new PromotionStackError('CREDIT_AMOUNT_CHANGED', 'Credit no longer matches this checkout');
     }
+    creditHeld = !!hold;
   }
   // C4: usage facts for every candidate in at most three set queries (no per-promotion N+1). Same predicates as the
   // former per-row queries, grouped by promotion_id; read under the same promotion locks in payment mode.
@@ -179,7 +182,9 @@ export async function resolvePromotionStack(tx: Tx, input: ResolvePromotionStack
   }
   const result = calculatePromotionStack({ ...input, couponCodes: codes, promotions: resolved });
   result.coupons = result.coupons.map(status => unavailable.get(status.code.toLowerCase()) ?? status);
-  if ((input.mode === 'payment' || input.selectedCreditOnly) && firstCredit && !result.selectedCredit) {
+  // #494: a credit with nothing to pay for is simply unused, unless this order already holds money from it.
+  const unused = !creditHeld && result.coupons.some(status => status.promotionId === firstCredit?.id && status.reason === CREDIT_HAS_NO_BASIS);
+  if ((input.mode === 'payment' || input.selectedCreditOnly) && firstCredit && !result.selectedCredit && !unused) {
     throw new PromotionStackError('CREDIT_AMOUNT_CHANGED', 'Credit amount changed; remove & reapply coupon');
   }
   return result;

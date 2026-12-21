@@ -1340,6 +1340,7 @@
       "post": {
         "summary": "Estimate cart totals (server-priced)",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -1355,7 +1356,8 @@
                         },
                         "quantity": {
                           "type": "integer",
-                          "minimum": 1
+                          "minimum": 1,
+                          "maximum": 9999
                         }
                       },
                       "required": [
@@ -1372,7 +1374,8 @@
                     "default": 0
                   },
                   "couponCode": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "couponCodes": {
                     "type": "array",
@@ -1632,6 +1635,7 @@
       "post": {
         "summary": "Adopt a frozen Vendure cart or reconcile a browser snapshot once",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -2016,7 +2020,8 @@
                         },
                         "quantity": {
                           "type": "integer",
-                          "minimum": 0
+                          "minimum": 0,
+                          "maximum": 9999
                         }
                       },
                       "required": [
@@ -2031,7 +2036,8 @@
                     "format": "email"
                   },
                   "couponCode": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "couponCodes": {
                     "type": "array",
@@ -2330,7 +2336,8 @@
           },
           {
             "schema": {
-              "type": "string"
+              "type": "string",
+              "maxLength": 255
             },
             "required": false,
             "name": "couponCode",
@@ -2751,6 +2758,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -3352,6 +3360,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -3722,6 +3731,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -3737,7 +3747,8 @@
                         },
                         "quantity": {
                           "type": "integer",
-                          "minimum": 0
+                          "minimum": 0,
+                          "maximum": 9999
                         }
                       },
                       "required": [
@@ -3748,7 +3759,8 @@
                     "maxItems": 200
                   },
                   "couponCode": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "couponCodes": {
                     "type": "array",
@@ -5278,7 +5290,8 @@
                     "default": 0
                   },
                   "couponCode": {
-                    "type": "string"
+                    "type": "string",
+                    "maxLength": 255
                   },
                   "couponCodes": {
                     "type": "array",

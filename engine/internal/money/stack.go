@@ -9,6 +9,9 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
 )
 
+// CreditHasNoBasis is the coupon status of a usable credit on an order with nothing left to pay for (#494).
+const CreditHasNoBasis = "Nothing to apply this credit to"
+
 var (
 	currencyShape = regexp.MustCompile(`^[A-Z]{3}$`)
 	digestShape   = regexp.MustCompile(`^[a-f0-9]{64}$`)
@@ -310,7 +313,7 @@ func (s *stack) eligible(p *ResolvedPromotion) bool {
 	}
 	now := stackTotals(s.lines)
 	if p.Kind == "account_credit" && pick(s.in.PricesIncludeTax, now) <= 0 { // #494: a credit with nothing to pay for does not apply
-		s.reasons[p.ID] = "Nothing to apply this credit to"
+		s.reasons[p.ID] = CreditHasNoBasis
 		return false
 	}
 	reason := EvaluateConditions(p.Conditions, CouponContext{Subtotal: pick(s.in.PricesIncludeTax, now), NetSubtotal: &now.Net, GrossSubtotal: &now.Gross,

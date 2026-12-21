@@ -24,8 +24,8 @@ import { digest } from '../import/artifacts.js';
 import { cartExpiry, cartLifecycleFromConfig } from '../cart/ttl.js';
 import { clientIp } from '../auth/rate-limit.js';
 import { consumeCartAttempt } from './apps.limit.js';
-import { MAX_CART_LINES, CartTooLargeError, boundedCartItems, cartTooLargeFields, normalizeCartLines, type CartBoundReason } from '../cart/bounds.js';
-import { apiErrorSchema, errJson } from '../lib/api-error.js';
+import { MAX_CART_INTEGER, MAX_CART_LINES, MAX_LINE_QUANTITY, CartAmountError, CartTooLargeError, boundedCartItems, cartTooLargeFields, normalizeCartLines, type CartBoundReason } from '../cart/bounds.js';
+import { apiErrorSchema, errJson, errorEnvelope } from '../lib/api-error.js';
 import { reopenConvertedCart } from '../cart/reopen.js';
 import { sellableQuantity, shipsNowQuantity, normalizeBackorderLabel } from '../orders/availability.js';
 
@@ -151,6 +151,7 @@ export async function priceCart(
     shippingIncludesTax: calculator?.taxInclusive ?? st.taxInclusive,
     couponContext: { activeVerifications, items: couponItems },
   };
+  assertPriceable(stackInput);
   let totals = await resolvePromotionStack(tx, stackInput);
   if (opts.redeemPoints && customer?.emailVerified) {
     const settings = loyaltySettingsFromConfig(st.config);
@@ -191,7 +192,20 @@ export async function priceCart(
   };
 }
 
-const EstimateItem = z.object({ sku: z.string(), quantity: z.number().int().min(1) });
+/** #495: money is stored in integer columns, and the pricing stack refuses anything larger with a plain Error. Refuse it
+ *  here first, as the shopper's input error. The total is taken before discounts, as the stack checks it, plus shipping. */
+function assertPriceable(input: { lines: Array<{ quantity: number; unitListPrice: number; priceIncludesTax: boolean; taxRateBps: number }>; shipping: number; shippingIncludesTax: boolean; shippingTaxRateBps: number }): void {
+  const gross = (net: number, inclusive: boolean, bps: number) => Math.round(inclusive ? net : net * (1 + bps / 10000));
+  let total = gross(input.shipping, input.shippingIncludesTax, input.shippingTaxRateBps);
+  for (const line of input.lines) {
+    const listed = line.unitListPrice * line.quantity;
+    total += gross(listed, line.priceIncludesTax, line.taxRateBps);
+    if (listed > MAX_CART_INTEGER) throw new CartAmountError('cart line total is too large');
+  }
+  if (total > MAX_CART_INTEGER) throw new CartAmountError('cart total is too large');
+}
+
+const EstimateItem = z.object({ sku: z.string(), quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY) });
 const LineOut = z.object({
   sku: z.string(), name: z.string(), unitPrice: z.number().int(), quantity: z.number().int(),
   lineSubtotal: z.number().int(), lineDiscount: z.number().int(), lineTotal: z.number().int(),
@@ -209,7 +223,16 @@ const LineOut = z.object({
   /** #446: units of this variant that ship now (on_hand - allocated, floored at 0); null = not stock-limited. */
   shipsNowQuantity: z.number().int().nullable().optional(),
 });
-export const CouponCodes = z.array(z.string().min(1).max(255)).max(100);
+/** The pricing stack bounds a code at 255 UTF-16 units; the schema's own max counts characters, so an emoji passes it at half
+ *  its length (#495). A code over the schema's max is left to that check, so it is reported once. */
+const fitsCode = (code: string) => code.length <= 255 || [...code].length > 255;
+const tooLong = { message: 'coupon code is too long' };
+export const CouponCodes = z.array(z.string().min(1).max(255).refine(fitsCode, tooLong)).max(100);
+/** The single-code form of older clients. Empty means no code (#495). */
+export const CouponCodeIn = z.string().max(255).refine(fitsCode, tooLong);
+/** The codes a request asks for: a single code or a list; undefined when it names none, so the cart's own apply. */
+const requestedCodes = (value: string | string[] | undefined): string[] | undefined =>
+  typeof value === 'string' ? (value ? [value] : []) : value;
 /** G4: request input may name at most this many coupon codes. A refinement, so the published OpenAPI shape (maxItems
  *  100, shared with responses and stored carts) is unchanged; older stored carts above the bound still price. */
 export const MAX_COUPON_CODES_PER_REQUEST = 20;
@@ -248,6 +271,7 @@ export function promotionStackErrorJson(c: Context, error: PromotionStackError) 
 cart.onError((error, c) => {
   if (error instanceof PromotionStackError) return promotionStackErrorJson(c, error);
   if (error instanceof CartTooLargeError) return errJson(c, 409, 'CART_TOO_LARGE', error.message, { extra: cartTooLargeFields(error) });
+  if (error instanceof CartAmountError) return c.json(errorEnvelope(c, error.code, error.message), 400);
   throw error;
 });
 
@@ -259,9 +283,10 @@ cart.openapi(
     summary: 'Estimate cart totals (server-priced)',
     request: {
       body: {
+        required: true, // without it a request with no body skips validation (#495)
         content: {
           'application/json': {
-            schema: z.object({ items: z.array(EstimateItem).min(1).max(MAX_CART_LINES), shipping: z.number().int().min(0).default(0), couponCode: z.string().optional(), couponCodes: CouponCodesIn.optional(), pricingIntent: z.enum(['preview', 'checkout']).optional(), shippingMethodCode: z.string().optional(), redeemPoints: z.number().int().min(1).optional(), shipCountry: z.string().optional() }),
+            schema: z.object({ items: z.array(EstimateItem).min(1).max(MAX_CART_LINES), shipping: z.number().int().min(0).default(0), couponCode: CouponCodeIn.optional(), couponCodes: CouponCodesIn.optional(), pricingIntent: z.enum(['preview', 'checkout']).optional(), shippingMethodCode: z.string().optional(), redeemPoints: z.number().int().min(1).optional(), shipCountry: z.string().optional() }),
           },
         },
       },
@@ -284,7 +309,7 @@ cart.openapi(
 // All pricing is server-authoritative (priceCart). Lines snapshot the SKU so they
 // survive variant deletion; variantId is kept when resolvable for stock joins.
 
-const CartLineIn = z.object({ sku: z.string(), quantity: z.number().int().min(0) });
+const CartLineIn = z.object({ sku: z.string(), quantity: z.number().int().min(0).max(MAX_LINE_QUANTITY) });
 export const CartOut = EstimateOut.extend({
   token: z.string(),
   status: z.string(),
@@ -328,7 +353,7 @@ const LegacyMigrationIn = z.object({
 }).strict();
 cart.openapi(createRoute({ method: 'post', path: '/v1/shop/cart/legacy-migration',
   summary: 'Adopt a frozen Vendure cart or reconcile a browser snapshot once',
-  request: { body: { content: { 'application/json': { schema: LegacyMigrationIn } } } },
+  request: { body: { required: true, content: { 'application/json': { schema: LegacyMigrationIn } } } },
   responses: {
     200: { description: 'Committed receipt', content: { 'application/json': { schema: z.object({
       receipt: z.string(), cart: CartOut.nullable(), couponCode: z.string().nullable(), countryCode: z.string().nullable(),
@@ -451,7 +476,7 @@ async function variantIdsBySku(tx: Tx, skus: string[]): Promise<Map<string, stri
  *  checkout can return the same snapshot on stale-write conflicts. */
 export async function cartResponse(tx: Tx, st: StoreCtx, cartRow: CartRow, couponCode?: string | string[], token?: string | null, shipCountry?: string | null, quoteOptions: { pricingIntent?: 'preview' | 'checkout'; shippingMethodCode?: string; redeemPoints?: number; conflictCode?: CartBoundReason } = {}): Promise<z.infer<typeof CartOut>> {
   const items = await boundedCartItems(tx, cartRow, quoteOptions.conflictCode);
-  const codes = Array.isArray(couponCode) ? couponCode : couponCode !== undefined ? [couponCode] : cartRow.couponCodes;
+  const codes = requestedCodes(couponCode) ?? cartRow.couponCodes;
   const priced = await priceCart(tx, st, items, { couponCodes: codes, token, shipCountry, customerEmail: cartRow.email, ...quoteOptions });
   // Terminal carts are historical facts; their credit bearer codes stay private.
   const caller = token ? await resolveCustomer(tx, token, false, { renew: false }) : null;
@@ -511,7 +536,9 @@ async function writeCartLines(tx: Tx, st: StoreCtx, cartId: string, lines: Array
   const positive = lines.filter(line => line.quantity > 0);
   if (!positive.length) return;
   const vids = await variantIdsBySku(tx, positive.map(line => line.sku));
-  await tx.insert(s.cartLine).values(positive.map(line => ({ storeId: st.id, cartId, ...line, variantId: vids.get(line.sku) ?? null })))
+  // #495: lines are read by created_at, then id. One microsecond apart keeps the order they were asked for, where one now()
+  // for all of them would leave it to the random id.
+  await tx.insert(s.cartLine).values(positive.map((line, index) => ({ storeId: st.id, cartId, ...line, variantId: vids.get(line.sku) ?? null, createdAt: sql`now() + ${index}::float8 * interval '1 microsecond'` })))
     .onConflictDoUpdate({ target: [s.cartLine.cartId, s.cartLine.sku], set: {
       quantity: mode === 'set' ? sql`excluded.quantity` : sql`${s.cartLine.quantity} + excluded.quantity`,
       // Merge moves quantities only; an existing target keeps its historical
@@ -526,12 +553,16 @@ async function applyLines(tx: Tx, st: StoreCtx, cartRow: CartRow, lines: Array<{
   // Exclude final removals in SQL so oversized imported carts can be reduced
   // without loading their full historical contents. Unknown SKUs count too.
   const removed = normalized.filter(line => line.quantity <= 0).map(line => line.sku);
-  const remaining = await tx.select({ sku: s.cartLine.sku }).from(s.cartLine)
+  const remaining = await tx.select({ sku: s.cartLine.sku, quantity: s.cartLine.quantity }).from(s.cartLine)
     .where(and(eq(s.cartLine.cartId, cartRow.id), removed.length ? notInArray(s.cartLine.sku, removed) : undefined))
     .limit(MAX_CART_LINES + 1);
   const projected = new Set(remaining.map(line => line.sku));
   for (const line of normalized) if (line.quantity > 0) projected.add(line.sku);
   if (remaining.length > MAX_CART_LINES || projected.size > MAX_CART_LINES) throw new CartTooLargeError(cartRow);
+  if (mode === 'increment') {
+    const held = new Map(remaining.map(line => [line.sku, line.quantity]));
+    if (normalized.some(line => (held.get(line.sku) ?? 0) + line.quantity > MAX_LINE_QUANTITY)) throw new CartAmountError(`a cart line holds at most ${MAX_LINE_QUANTITY} units`);
+  }
   await writeCartLines(tx, st, cartRow.id, normalized, mode);
   const now = new Date();
   const [updated] = await tx
@@ -574,7 +605,7 @@ function mutationBlocker(row: CartRow | undefined, expectedRevision: number | un
 cart.openapi(
   createRoute({
     method: 'post', path: '/v1/shop/cart', summary: 'Create a cart',
-    request: { body: { content: { 'application/json': { schema: z.object({ items: z.array(CartLineIn).max(MAX_CART_LINES).optional(), email: z.string().email().optional(), couponCode: z.string().optional(), couponCodes: CouponCodesIn.optional(), pricingIntent: z.enum(['preview', 'checkout']).optional(), shippingMethodCode: z.string().optional(), redeemPoints: z.number().int().min(1).optional(), shipCountry: z.string().optional() }) } } } },
+    request: { body: { content: { 'application/json': { schema: z.object({ items: z.array(CartLineIn).max(MAX_CART_LINES).optional(), email: z.string().email().optional(), couponCode: CouponCodeIn.optional(), couponCodes: CouponCodesIn.optional(), pricingIntent: z.enum(['preview', 'checkout']).optional(), shippingMethodCode: z.string().optional(), redeemPoints: z.number().int().min(1).optional(), shipCountry: z.string().optional() }) } } } },
     responses: {
       200: { description: 'Cart', content: { 'application/json': { schema: CartOut } } },
       429: { description: 'Rate limited', content: { 'application/json': { schema: apiErrorSchema() } } },
@@ -679,7 +710,7 @@ async function cartShippingQuote(tx: Tx, st: StoreCtx, row: CartRow, couponCode:
   const shipTo = country.toUpperCase();
   const items = await boundedCartItems(tx, row);
   if (!items.length) return { country: shipTo, methods: [], freeShipping: null };
-  const couponCodes = Array.isArray(couponCode) ? couponCode : couponCode !== undefined ? [couponCode] : row.couponCodes;
+  const couponCodes = requestedCodes(couponCode) ?? row.couponCodes;
   try {
     return { country: shipTo, ...await quoteShippingMethods(tx, st, items.map((i) => ({ sku: i.sku, quantity: i.quantity })), { country: shipTo, couponCodes, token }) };
   } catch (error) {
@@ -699,7 +730,7 @@ const CartWithShippingOut = CartOut.extend({
 cart.openapi(
   createRoute({
     method: 'get', path: '/v1/shop/cart/{token}', summary: 'Get a cart',
-    request: { params: z.object({ token: z.string() }), query: z.object({ couponCode: z.string().optional(), couponCodes: CouponCodesQuery, pricingIntent: z.enum(['preview', 'checkout']).optional(), shippingMethodCode: z.string().optional(), redeemPoints: z.coerce.number().int().min(1).optional(), shipCountry: z.string().optional(),
+    request: { params: z.object({ token: z.string() }), query: z.object({ couponCode: CouponCodeIn.optional(), couponCodes: CouponCodesQuery, pricingIntent: z.enum(['preview', 'checkout']).optional(), shippingMethodCode: z.string().optional(), redeemPoints: z.coerce.number().int().min(1).optional(), shipCountry: z.string().optional(),
       // Opt-in (#412): also quote the shipping methods for this cart to `shipCountry`, and price the cart with the selected one.
       includeShippingMethods: z.enum(['0', '1']).optional() }) },
     responses: { 200: { description: 'Cart', content: { 'application/json': { schema: CartWithShippingOut } } }, 409: { description: 'Cart exceeds line budget', content: { 'application/json': { schema: CartTooLargeOut } } }, 404: { description: 'Not found', content: { 'application/json': { schema: apiErrorSchema() } } } },
@@ -748,7 +779,7 @@ const ExpressQuoteOut = z.object({
 });
 cart.openapi(createRoute({
   method: 'post', path: '/v1/shop/cart/{token}/express-quote', summary: 'Quote a cart for a wallet-supplied destination (express checkout)',
-  request: { params: z.object({ token: z.string().min(1) }), body: { content: { 'application/json': { schema: ExpressQuoteIn } } } },
+  request: { params: z.object({ token: z.string().min(1) }), body: { required: true, content: { 'application/json': { schema: ExpressQuoteIn } } } },
   responses: {
     200: { description: 'Server-priced express quote', content: { 'application/json': { schema: ExpressQuoteOut } } },
     404: { description: 'Not found', content: { 'application/json': { schema: apiErrorSchema() } } },
@@ -806,7 +837,7 @@ cart.openapi(createRoute({
 cart.openapi(
   createRoute({
     method: 'patch', path: '/v1/shop/cart/{token}/lines', summary: 'Update cart lines',
-    request: { params: z.object({ token: z.string() }), body: { content: { 'application/json': { schema: z.object({ lines: z.array(CartLineIn).max(MAX_CART_LINES), couponCode: z.string().optional(), couponCodes: CouponCodesIn.optional(), pricingIntent: z.enum(['preview', 'checkout']).optional(), shippingMethodCode: z.string().optional(), redeemPoints: z.number().int().min(1).optional(), shipCountry: z.string().optional(), expectedRevision: z.number().int().optional() }) } } } },
+    request: { params: z.object({ token: z.string() }), body: { required: true, content: { 'application/json': { schema: z.object({ lines: z.array(CartLineIn).max(MAX_CART_LINES), couponCode: CouponCodeIn.optional(), couponCodes: CouponCodesIn.optional(), pricingIntent: z.enum(['preview', 'checkout']).optional(), shippingMethodCode: z.string().optional(), redeemPoints: z.number().int().min(1).optional(), shipCountry: z.string().optional(), expectedRevision: z.number().int().optional() }) } } } },
     responses: {
       200: { description: 'Cart', content: { 'application/json': { schema: CartOut } } },
       404: { description: 'Not found', content: { 'application/json': { schema: apiErrorSchema() } } },
@@ -882,7 +913,7 @@ cart.openapi(
 cart.openapi(
   createRoute({
     method: 'patch', path: '/v1/shop/cart/{token}', summary: 'Capture cart identity (email)',
-    request: { params: z.object({ token: z.string() }), body: { content: { 'application/json': { schema: z.object({ email: z.string().email(), expectedRevision: z.number().int().optional() }) } } } },
+    request: { params: z.object({ token: z.string() }), body: { required: true, content: { 'application/json': { schema: z.object({ email: z.string().email(), expectedRevision: z.number().int().optional() }) } } } },
     responses: {
       200: { description: 'Cart', content: { 'application/json': { schema: CartOut } } },
       404: { description: 'Not found', content: { 'application/json': { schema: apiErrorSchema() } } },
@@ -972,6 +1003,8 @@ cart.openapi(
           donorQuantities.set(line.sku, (donorQuantities.get(line.sku) ?? 0) + line.quantity);
         }
       }
+      // A merge may pass the per-request bound (the shopper asked for each part), never the integer column.
+      if (targetItems.some(line => line.quantity + (donorQuantities.get(line.sku) ?? 0) > MAX_CART_INTEGER) || [...donorQuantities.values()].some(quantity => quantity > MAX_CART_INTEGER)) throw new CartAmountError('cart line quantity is too large');
       // No quantity, ownership, coupon, revision, or donor retirement changes
       // happen until every bounded donor and the complete union pass.
       await writeCartLines(tx, st, row!.id, [...donorQuantities].map(([sku, quantity]) => ({ sku, quantity })), 'merge');

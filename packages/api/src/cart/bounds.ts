@@ -1,6 +1,7 @@
 import { asc, eq } from 'drizzle-orm';
 import { type Tx } from '../db/client.js';
 import * as s from '../db/schema.js';
+import { HttpError } from '../routes/admin-helpers.js';
 
 // Checkout and legacy migration already accept at most 200 raw lines.
 export const MAX_CART_LINES = 200;
@@ -14,6 +15,17 @@ export class CartTooLargeError extends Error {
 }
 export function cartTooLargeFields(error: CartTooLargeError) {
   return { status: error.state.status, revision: error.state.revision, ...(error.reason ? { code: error.reason } : {}) };
+}
+
+/** #495: the most units one line may ask for, on every route (the legacy migration always had it). */
+export const MAX_LINE_QUANTITY = 9999;
+/** The largest number the integer columns (quantities and cents) hold. */
+export const MAX_CART_INTEGER = 2_147_483_647;
+/** The shopper asked for more than a cart can hold or price: a 400 on every route that prices a cart, never a 500. */
+export class CartAmountError extends HttpError {
+  constructor(message: string) {
+    super(400, message, 'VALIDATION_ERROR');
+  }
 }
 
 /** Set duplicates are last-write-wins, including removal; appends sum. */
