@@ -279,7 +279,9 @@ export function createLicenseCapabilityControls(f: Fixture): LicenseControl[] {
     valid.searchParams.set('sig', 'invalid-matrix-signature');
     const before = await f.snapshot();
     return { ...src.request(valid.pathname + valid.search, 'owner'), snapshot: f.snapshot, async verify(response: Response, proof: MatrixProof) {
-      proof.equal(await response.json(), { error: 'invalid or expired download link' }, 'admin credentials cannot replace signed URL capability');
+      // Structured error envelope since 45ecc7fa (audit 2026-11-09); requestId echoes the response header.
+      proof.equal(await response.json(), { error: { code: 'DOWNLOAD_LINK_INVALID', message: 'invalid or expired download link', requestId: response.headers.get('x-request-id') } },
+        'admin credentials cannot replace signed URL capability');
       proof.equal(await f.snapshot(), before, 'signature rejection leaves raw snapshot unchanged', 'state');
       await src.retained(s, proof);
     } };

@@ -93,7 +93,7 @@ export function createContentCases(fixture: MatrixContentFixture): MatrixCase[] 
     return { url: '/v1/admin/blog', body, headers: { 'idempotency-key': key }, async verify(response, proof) {
       const saved = await one('select id,title,slug,body,body_html,excerpt,tags,is_published,publish_date,author_name,reading_time from blog_post where slug=$1', [body.slug]);
       proof.equal(await json(response), { id: saved.id, slug: body.slug }, 'exact created blog response');
-      proof.equal(saved, { id: saved.id, title: body.title, slug: body.slug, body: body.body, body_html: body.body, excerpt: body.excerpt, tags: ['matrix'], is_published: false, publish_date: null, author_name: actor(principal), reading_time: 1 }, 'blog body and sanitized HTML committed', 'state');
+      proof.equal(saved, { id: saved.id, title: body.title, slug: body.slug, body: body.body, body_html: body.body, excerpt: body.excerpt, tags: ['matrix'], is_published: false, publish_date: null, author_name: '', reading_time: 1 }, 'blog body and sanitized HTML committed', 'state'); // author is an explicit field since #387
       await audit(proof, 'blog_post', saved.id, 'idempotent_create', principal, { requestHash: hash(body), postId: saved.id, slug: body.slug });
     } };
   });

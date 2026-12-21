@@ -128,7 +128,7 @@ function customerSource(fixture: Fixture) {
     { key: 'PATCH /v1/shop/account/me', status: 200, async prepare(s) {
       const patch = { firstName: 'Changed Matrix', lastName: 'Changed Customer', phone: '+15550002002' };
       return { url: '/v1/shop/account/me', body: patch, async verify(response: Response, proof: MatrixProof) {
-        proof.equal(await response.json(), { id: s.customerId, email: s.email, ...patch }, 'updated own profile response');
+        proof.equal(await response.json(), { id: s.customerId, email: s.email, title: null, ...patch }, 'updated own profile response'); // title since #393
         proof.equal(await rows('SELECT email,first_name,last_name,phone FROM customer WHERE id=$1', [s.customerId]),
           [{ email: s.email, first_name: patch.firstName, last_name: patch.lastName, phone: patch.phone }],
           'own profile committed', 'state');

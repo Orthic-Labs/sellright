@@ -17,6 +17,16 @@ export function createBoundaryCases(fixture: Fixture): MatrixCase[] {
     // #358 / #360: per-pool connection counts ride along with the readiness answer.
     proof.equal(Object.keys(body.pools ?? {}).sort(), ['advisory', 'jobs', 'locks', 'requests'], 'readiness pool gauges');
   });
+  // Operator surface gated by METRICS_ACCESS (app.ts metricsAccess). Its default, `off`, answers 404 to every caller as if
+  // the route did not exist; the loopback and admin modes are proven in app.metrics.test.ts.
+  cases.push({ key: 'GET /v1/internal/metrics', contract: 'service', cells: cells(principal => ({ effect: 'deny', status: 404, errorCode: 'NOT_FOUND',
+    async prepare() { return { url: '/v1/internal/metrics', init: { headers: fixture.requestHeaders[principal] },
+      snapshot: fixture.snapshotFor(principal, 'GET', '/v1/internal/metrics', 404), async verify(response: Response, proof: MatrixProof) {
+        const text = await response.text();
+        proof.equal(JSON.parse(text).error?.code, 'NOT_FOUND', 'metrics off: the route answers as absent');
+        proof.ok(!text.includes('# TYPE'), 'no Prometheus exposition');
+      } }; },
+  })) });
   publicRead('/v1/maintenance', (body: Record<string, any>, proof: MatrixProof) => { proof.equal(body, { maintenance: false }, 'no maintenance fixture'); });
   publicRead('/v1/shop/cache-version', (body: Record<string, any>, proof: MatrixProof) => { proof.ok(typeof body.version === 'string' && body.version.length > 0, 'store invalidation version'); });
   cases.push({ key: 'GET /v1/openapi.json', contract: 'admin', cells: cells(principal => {

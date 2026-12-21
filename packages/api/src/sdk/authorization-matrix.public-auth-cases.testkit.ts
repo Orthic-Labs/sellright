@@ -228,7 +228,8 @@ export function createPublicAuthCases(fixture: Fixture): MatrixCase[] {
         proof.ok(JSON.stringify(mails[0]!.payload).includes('/v1/shop/subscriber/confirm/' + row.token), 'outbox contains exact row capability', 'state');
       });
     } },
-    ...(['GET confirm', 'GET unsubscribe', 'POST unsubscribe'] as const).map(operation => {
+    // GET is a scanner-safe landing form for both actions (it changes nothing); the POST it submits does the change.
+    ...(['GET confirm', 'POST confirm', 'GET unsubscribe', 'POST unsubscribe'] as const).map(operation => {
       const [method, action] = operation.split(' ');
       return { key: method + ' /v1/shop/subscriber/' + action + '/{token}', contract: 'capability' as const,
         async prepare(principal: MatrixPrincipal) {
@@ -247,8 +248,9 @@ export function createPublicAuthCases(fixture: Fixture): MatrixCase[] {
             const html = await response.text();
             proof.ok((response.headers.get('content-type') ?? '').includes('text/html'), 'subscriber capability returns HTML');
             const saved = (await rows('SELECT status,confirmed_at,unsubscribed_at FROM subscriber WHERE id=$1', [id]))[0]!;
-            if (method === 'GET' && action === 'unsubscribe') {
-              proof.ok(html.includes('<title>Manage your subscription</title>') && html.includes('<form method="post" action="">'), 'scanner-safe explicit unsubscribe form');
+            if (method === 'GET') {
+              const title = action === 'confirm' ? 'Confirm your subscription' : 'Manage your subscription';
+              proof.ok(html.includes(`<title>${title}</title>`) && html.includes('<form method="post" action="">'), `scanner-safe explicit ${action} form`);
               proof.equal(await rows('SELECT * FROM subscriber WHERE id=$1', [id]), before, 'landing page preserves consent', 'state');
             } else if (action === 'confirm') {
               proof.ok(html.includes('<title>Subscription confirmed</title>') && html.includes("Thanks — you're confirmed on"), 'valid capability confirms existing subscription');

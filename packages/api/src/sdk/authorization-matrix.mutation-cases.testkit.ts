@@ -38,6 +38,11 @@ export function createMutationCases(fixture: MatrixMutationFixture): MatrixCase[
   const inserted = async (sql: string, values: unknown[]) => String((await one(sql, values)).id);
   const json = async (response: Response) => await response.json() as Record<string, any>;
   const idResponse = async (response: Response, proof: MatrixProof, id: string) => proof.equal(await json(response), { id }, 'exact entity response');
+  // #406/#483: a product or variant save answers the row's stored updated_at, the editor's token for its next save.
+  const savedResponse = async (response: Response, proof: MatrixProof, table: 'product' | 'product_variant', id: string) => {
+    const { updated_at: updatedAt } = await one(`select updated_at from ${table} where id=$1`, [id]);
+    proof.equal(await json(response), { id, updatedAt: new Date(updatedAt).toISOString() }, 'exact entity response');
+  };
   const okResponse = async (response: Response, proof: MatrixProof) => proof.equal(await json(response), { ok: true }, 'exact success response');
   const add = (key: string, access: Access, prepare: (seed: Seed) => Promise<Prepared>) => {
     const method = key.split(' ')[0]!;
@@ -102,7 +107,7 @@ export function createMutationCases(fixture: MatrixMutationFixture): MatrixCase[
   add('PATCH /v1/admin/products/{id}', 'write', async ({ productId, unique }) => {
     const body = { name: `Edited ${unique}`, status: 'draft', description: 'Matrix edited', tags: ['matrix'] };
     return { url: productPath(productId), body, async verify(response: Response, proof: MatrixProof) {
-      await idResponse(response, proof, productId);
+      await savedResponse(response, proof, 'product', productId);
       proof.equal(await one('select name,status,description,tags from product where id=$1', [productId]), body, 'product patch committed', 'state');
     } };
   });
@@ -124,7 +129,7 @@ export function createMutationCases(fixture: MatrixMutationFixture): MatrixCase[
   add('PATCH /v1/admin/variants/{id}', 'write', async ({ variantId }) => ({
     url: variantPath(variantId), body: { price: 2468, salePrice: 1357, enabled: false, barcode: 'MATRIX' },
     async verify(response: Response, proof: MatrixProof) {
-      await idResponse(response, proof, variantId);
+      await savedResponse(response, proof, 'product_variant', variantId);
       proof.equal(await one('select price,sale_price,enabled,barcode from product_variant where id=$1', [variantId]), { price: 2468, sale_price: 1357, enabled: false, barcode: 'MATRIX' }, 'variant patch committed', 'state');
     },
   }));
@@ -189,6 +194,23 @@ export function createMutationCases(fixture: MatrixMutationFixture): MatrixCase[
       proof.equal(await json(response), { id: variantId, onHand: 19 }, 'exact location-stock response');
       proof.equal(await query('select location_id,on_hand from stock_location where variant_id=$1', [variantId]), [{ location_id: locationId, on_hand: 19 }], 'location stock committed', 'state');
       proof.equal(await one('select on_hand from stock where variant_id=$1', [variantId]), { on_hand: 19 }, 'aggregate stock committed', 'state');
+    } };
+  });
+  // #446 backorder: incoming units and their ship label (synthetic fixture store only).
+  add('PATCH /v1/admin/variants/{id}/incoming', 'write', async ({ variantId }) => {
+    const body = { incoming: 7, backorderLabel: 'Ships in 3 weeks' };
+    return { url: `${variantPath(variantId)}/incoming`, body, async verify(response: Response, proof: MatrixProof) {
+      proof.equal(await json(response), { id: variantId, incoming: 7, backorderLabel: 'Ships in 3 weeks', minIncoming: 0 }, 'exact incoming response');
+      proof.equal(await one('select on_hand,allocated,incoming from stock where variant_id=$1', [variantId]), { on_hand: 0, allocated: 0, incoming: 7 }, 'incoming committed; on hand untouched', 'state');
+      proof.equal(await one('select backorder_label from product_variant where id=$1', [variantId]), { backorder_label: 'Ships in 3 weeks' }, 'ship label committed', 'state');
+    } };
+  });
+  add('POST /v1/admin/variants/{id}/stock/receive', 'write', async ({ variantId }) => {
+    await query('update stock set incoming=5 where variant_id=$1', [variantId]);
+    return { url: `${variantPath(variantId)}/stock/receive`, body: { quantity: 3 }, async verify(response: Response, proof: MatrixProof) {
+      proof.equal(await json(response), { id: variantId, onHand: 3, incoming: 2 }, 'exact receive response');
+      proof.equal(await one('select on_hand,incoming from stock where variant_id=$1', [variantId]), { on_hand: 3, incoming: 2 }, 'incoming moved to on hand', 'state');
+      proof.equal(await query("select delta,reason from stock_movement where variant_id=$1", [variantId]), [{ delta: 3, reason: 'receive_incoming' }], 'one receive movement', 'state');
     } };
   });
   add('POST /v1/admin/variants/{id}/transfer', 'write', async ({ variantId, unique }) => {

@@ -5,6 +5,7 @@ import { buildOrderPricingSnapshot } from '../money/pricing-snapshot.js';
 import { calculateOrderTotals } from '../money/totals.js';
 import { resolveTaxRate, type TaxZoneRule } from '../money/tax.js';
 import { previewOrderEdit } from '../orders/order-edit-service.js';
+import { ORDER_TABS } from '../orders/tabs-sql.js';
 import type { MatrixMutationFixture } from './authorization-matrix.mutation-cases.testkit.js';
 import type { MatrixCase, MatrixCell, MatrixPrincipal, MatrixProof } from './authorization-matrix.testkit.js';
 
@@ -119,6 +120,13 @@ export function createOrderCases(fixture: Fixture): MatrixCase[] {
     proof.equal(body.billingAddress, principal === 'agent' ? null : billingAddress, 'agent billing redaction');
     proof.equal(body.lines.map((line: any) => ({ id: line.id, sku: line.sku, quantity: line.quantity, unitPrice: line.unitPrice, lineTotal: line.lineTotal })), [{ id: seed.lineId, sku: seed.sku, quantity: 2, unitPrice: 2500, lineTotal: 5000 }], 'exact order-owned lines');
     proof.equal([body.payments, body.fulfillments, body.refunds], [[], [], []], 'fresh order has no money/shipment children');
+  } }));
+  add('GET /v1/admin/orders/tab-counts', 'read', false, async () => ({ url: '/v1/admin/orders/tab-counts', async verify(response: Response, proof: MatrixProof) {
+    // Other cells seed orders too, so counts are not fixed; the selected store's fresh unpaid order is always counted.
+    const body = await json(response);
+    proof.equal(Object.keys(body).sort(), [...ORDER_TABS, 'all'].sort(), 'one count per admin tab, plus all');
+    proof.ok(Object.values(body).every((n) => Number.isSafeInteger(n) && (n as number) >= 0), 'counts are whole numbers');
+    proof.ok(body.all >= 1 && body.unpaid >= 1, 'the seeded unpaid order of store A is counted');
   } }));
   add('GET /v1/admin/orders/{code}/edit/context', 'read', false, async seed => ({ url: `${path(seed)}/edit/context`, async verify(response: Response, proof: MatrixProof) {
     const body = await json(response);

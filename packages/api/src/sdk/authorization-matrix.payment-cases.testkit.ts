@@ -12,7 +12,7 @@ type Fixture = Awaited<ReturnType<typeof createAuthorizationFixtures>>;
 type Json = Record<string, any>;
 type Seed = { orderId: string; code: string; variantId: string; sku: string; lineId: string; customerId: string; email: string;
   customerHeaders: Record<string, string>; receipt: string; intentId: string; attemptId: string; paymentId: string; idempotencyKey: string };
-type Spec = { key: string; suffix: string; method: 'GET' | 'POST'; message: string; kind: 'summary' | 'pay' | 'mint' | 'refresh' | 'gateway' | 'verify' };
+type Spec = { key: string; suffix: string; method: 'GET' | 'POST'; message: string; kind: 'summary' | 'state' | 'pay' | 'mint' | 'refresh' | 'gateway' | 'verify' };
 export interface PaymentControl { key: string; status: number; prepare(): Promise<PreparedMatrixCell> }
 let peerSequence = 0;
 const peer = () => ({ remoteAddr: '198.19.' + Math.floor(++peerSequence / 250) + '.' + ((peerSequence % 250) + 1) });
@@ -90,6 +90,8 @@ function paymentSource(fixture: Fixture, transport: AuthorizationTransport) {
 
 const specs: Spec[] = [
   { key: 'GET /v1/shop/orders/{code}', method: 'GET', suffix: '', message: 'order not found', kind: 'summary' },
+  // Confirmation polling: the same receipt-or-owner scope as the full read, compact state facts only.
+  { key: 'GET /v1/shop/orders/{code}/state', method: 'GET', suffix: '/state', message: 'order not found', kind: 'state' },
   { key: 'POST /v1/shop/orders/{code}/pay', method: 'POST', suffix: '/pay', message: 'order not found', kind: 'pay' },
   { key: 'POST /v1/shop/orders/{code}/payment-intent', method: 'POST', suffix: '/payment-intent', message: 'order not found', kind: 'mint' },
   { key: 'POST /v1/shop/orders/{code}/payment/refresh', method: 'POST', suffix: '/payment/refresh', message: 'order not found', kind: 'refresh' },
@@ -118,14 +120,15 @@ export function createPaymentCases(fixture: Fixture, transport: AuthorizationTra
             proof.equal(body.error?.message, spec.message, 'exact shopper ownership denial');
           } };
       } });
-    return { key: spec.key, contract: 'capability', ...(spec.kind === 'summary' ? { concealmentQueryCredential: 'rt' as const } : {}),
+    return { key: spec.key, contract: 'capability', ...(spec.kind === 'summary' || spec.kind === 'state' ? { concealmentQueryCredential: 'rt' as const } : {}),
       cells: { owner: cell('owner'), manager: cell('manager'), staff: cell('staff'), read_only: cell('read_only'), agent: cell('agent'),
         foreign_store: cell('foreign_store'), release_service: cell('release_service'), cache_token: cell('cache_token') },
       async concealmentControl() {
         const s = await seed(), body = bodyFor(s), before = await ledger(s), start = transport.calls.length;
-        const url = urlFor(s) + (spec.kind === 'summary' ? '?rt=' + encodeURIComponent(s.receipt) : '');
+        const byQuery = spec.kind === 'summary' || spec.kind === 'state';
+        const url = urlFor(s) + (byQuery ? '?rt=' + encodeURIComponent(s.receipt) : '');
         return { url, init: { method: spec.method, headers: headersFor(s, { 'x-store-slug': fixture.storeSlug,
-          ...(spec.kind === 'summary' ? {} : { 'x-receipt-token': s.receipt }) }), ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, env: peer(),
+          ...(byQuery ? {} : { 'x-receipt-token': s.receipt }) }), ...(body === undefined ? {} : { body: JSON.stringify(body) }) }, env: peer(),
           async verify(response: Response, proof: MatrixProof) {
             const body = await json(response);
             if (spec.kind === 'summary') {
@@ -136,6 +139,11 @@ export function createPaymentCases(fixture: Fixture, transport: AuthorizationTra
                 [{ sku: s.sku, quantity: 1, unitPrice: 2500, lineTotal: 2500 }], 'receipt order line snapshot');
               proof.equal(await ledger(s), before, 'receipt read preserves order ledger', 'state');
               proof.equal(calls(start), [], 'untracked summary performs no provider I/O', 'state');
+            } else if (spec.kind === 'state') {
+              proof.equal(body, { code: s.code, state: 'PendingPayment', status: 'open', paymentStatus: 'pending', fulfillmentStatus: 'unfulfilled', grandTotal: 2500 },
+                'receipt reveals only the compact order state');
+              proof.equal(await ledger(s), before, 'state poll preserves order ledger', 'state');
+              proof.equal(calls(start), [], 'untracked state poll performs no provider I/O', 'state');
             } else if (spec.kind === 'pay') {
               proof.equal(body, { code: s.code, state: 'Paid', payment: 'Settled' }, 'receipt-backed payment settles');
               proof.equal(await one('SELECT customer_id,state,grand_total FROM "order" WHERE id=$1', [s.orderId]),

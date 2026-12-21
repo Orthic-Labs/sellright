@@ -74,6 +74,7 @@ const CONCEALED_AUTH = new Map([
   ['GET /v1/shop/account/orders/{code}', ['customer', 'NOT_AUTHENTICATED']],
   // orders.ts + gateway-payments.ts: real order ownership is concealed without receipt capability.
   ['GET /v1/shop/orders/{code}', ['capability', 'ORDER_NOT_FOUND']],
+  ['GET /v1/shop/orders/{code}/state', ['capability', 'ORDER_NOT_FOUND']],
   ['POST /v1/shop/orders/{code}/pay', ['capability', 'ORDER_NOT_FOUND']],
   ['POST /v1/shop/orders/{code}/payment-intent', ['capability', 'ORDER_NOT_FOUND']],
   ['POST /v1/shop/orders/{code}/payment/refresh', ['capability', 'ORDER_NOT_FOUND']],
@@ -89,6 +90,12 @@ const SIGNED_CONTROLS = new Map([
   ['POST /v1/webhooks/apple/storekit', 'webhook'], ['GET /v1/shop/contact/confirm-legacy', 'capability'],
 ]);
 const CLAIMED_SETUP = new Set(['GET /v1/setup/status', 'POST /v1/setup/claim']);
+// Source routes/hub.ts (proxyPathAllowed): credential paths are refused (400 HUB_PATH_REFUSED) for every caller before any
+// call to the target. The hub cases prove that refusal on the three write wildcards; it is a control, not a malformed request.
+// Source app.ts metricsAccess: with METRICS_ACCESS at its default (`off`) the operator metrics route answers 404 NOT_FOUND
+// to every caller, as if it did not exist.
+const OPERATOR_GATED = new Set(['GET /v1/internal/metrics']);
+const HUB_PATH_REFUSALS = new Set(['POST /v1/hub/accounts/{slotId}/admin/*', 'PATCH /v1/hub/accounts/{slotId}/admin/*', 'DELETE /v1/hub/accounts/{slotId}/admin/*']);
 const same = (a: unknown, b: unknown, label: string, cause?: Error) => { if (!isDeepStrictEqual(a, b)) fail(label, cause); };
 const responseSame = (a: unknown, b: unknown, label: string) => { if (!isDeepStrictEqual(a, b)) responseFail(label); };
 
@@ -107,7 +114,7 @@ export function assertMatrixComplete(app: MatrixApp, cases: readonly MatrixCase[
     seen.add(c.key);
     if (!actual.includes(c.key)) fail(`unregistered route ${c.key}`);
     if (!['admin', 'public', 'customer', 'capability', 'webhook', 'service'].includes(c.contract)) fail(`unclassified route ${c.key}`);
-    if (c.concealmentQueryCredential && (c.concealmentQueryCredential !== 'rt' || c.key !== 'GET /v1/shop/orders/{code}' || !c.concealmentControl)) fail('invalid concealment query credential ' + c.key);
+    if (c.concealmentQueryCredential && (c.concealmentQueryCredential !== 'rt' || !['GET /v1/shop/orders/{code}', 'GET /v1/shop/orders/{code}/state'].includes(c.key) || !c.concealmentControl)) fail('invalid concealment query credential ' + c.key);
     if (c.signatureQueryCredential && (c.signatureQueryCredential !== 'sig' || c.key !== 'GET /v1/shop/contact/confirm-legacy' || !c.signatureControl)) fail('invalid signature query credential ' + c.key);
     if (c.setupQualification && !CLAIMED_SETUP.has(c.key)) fail('invalid setup qualification ' + c.key);
     for (const p of PRINCIPALS) {
@@ -120,7 +127,9 @@ export function assertMatrixComplete(app: MatrixApp, cases: readonly MatrixCase[
       if (cell.signatureFailure && (!(['stripe', 'apple-storekit'] as readonly string[]).includes(cell.signatureFailure) || c.key !== (cell.signatureFailure === 'stripe' ? 'POST /v1/webhooks/stripe' : 'POST /v1/webhooks/apple/storekit') || c.contract !== 'webhook' || cell.effect !== 'deny' || cell.status !== 400 || !c.signatureControl)) fail(`invalid signature failure contract ${c.key} [${p}]`);
       if (c.signatureControl && SIGNED_CONTROLS.get(c.key) !== c.contract) fail(`invalid signature control ${c.key}`);
       if (cell.setupClaimed && (!CLAIMED_SETUP.has(c.key) || c.contract !== 'capability' || cell.effect !== 'deny' || cell.status !== 404 || cell.errorCode !== 'NOT_FOUND' || !c.setupQualification)) fail(`invalid claimed setup contract ${c.key} [${p}]`);
-      if (cell.effect === 'deny' && ![401, 403].includes(cell.status) && !cell.concealment && !cell.signatureFailure && !cell.setupClaimed) fail(`non-authorization denial ${c.key} [${p}]`);
+      const operatorGated = OPERATOR_GATED.has(c.key) && c.contract === 'service' && cell.status === 404 && cell.errorCode === 'NOT_FOUND';
+      const hubPathRefusal = HUB_PATH_REFUSALS.has(c.key) && cell.status === 400 && cell.errorCode === 'HUB_PATH_REFUSED';
+      if (cell.effect === 'deny' && ![401, 403].includes(cell.status) && !cell.concealment && !cell.signatureFailure && !cell.setupClaimed && !hubPathRefusal && !operatorGated) fail(`non-authorization denial ${c.key} [${p}]`);
       if (cell.effect === 'allow' && (cell.status < 200 || cell.status >= 400)) fail(`non-success allow ${c.key} [${p}]`);
     }
     for (const p of Object.keys(c.cells)) if (!(PRINCIPALS as readonly string[]).includes(p)) fail(`unknown principal ${c.key} [${p}]`);
