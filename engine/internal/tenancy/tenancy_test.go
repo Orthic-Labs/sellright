@@ -220,3 +220,36 @@ func TestPrivilegedRoleIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// Without a store, tenant tables are empty and closed, including on a connection that has just served a tenant.
+func TestWithoutStoreReachesNoTenant(t *testing.T) {
+	a, _, pa, _ := seedTwo(t)
+	db := testdb.Open(t, "1")
+	if err := db.WithStore(t.Context(), a, func(context.Context, *tenancy.Tx) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	err := db.WithoutStore(t.Context(), func(ctx context.Context, tx *tenancy.Tx) error {
+		var products, stores int
+		if err := tx.QueryRow(ctx, "SELECT (SELECT count(*) FROM product), (SELECT count(*) FROM store)").Scan(&products, &stores); err != nil {
+			return err
+		}
+		upd, err := tx.Exec(ctx, "UPDATE product SET name='x' WHERE id=$1", pa)
+		if products != 0 || upd != 0 || stores != 2 {
+			t.Fatalf("saw %d products, updated %d, saw %d stores", products, upd, stores)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = db.WithoutStore(t.Context(), func(ctx context.Context, tx *tenancy.Tx) error {
+		_, err := tx.Exec(ctx, "INSERT INTO product(store_id,slug,name,status) VALUES($1,'planted','P','active')", a)
+		return err
+	})
+	if tenancy.SQLState(err) != "42501" {
+		t.Fatalf("inserting a tenant row without a store: got %v, want an RLS refusal", err)
+	}
+	if err := db.WithStore(t.Context(), "", func(context.Context, *tenancy.Tx) error { return nil }); err == nil {
+		t.Fatal("WithStore accepted an empty store id")
+	}
+}

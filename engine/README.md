@@ -1,0 +1,33 @@
+# SellRight Go engine
+
+The commerce engine in Go, ported slice by slice from `packages/api` (issue #486). It serves nothing in production yet.
+The TypeScript engine is the reference: same responses, same stored rows, same hashed bytes.
+
+## Rules for every port
+
+1. **Read the TypeScript source first, all of it, including its comments.** They record past incidents. Port the behaviour,
+   not a tidier version. If the source looks wrong, do not copy the bug silently and do not fix it silently: report it.
+2. **Prove it against the TypeScript code, not against your reading of it.** Pure functions get a random corpus produced by
+   the real functions (see `scripts/oracle/money-fuzz.vec.ts` and `internal/money/corpus_test.go`): results and errors must
+   match on every row. Database functions run the same scenario through both engines and compare the rows.
+3. **Database access is `tenancy.WithStore` and `*tenancy.Tx` only.** No other package imports a Postgres driver
+   (`internal/staticrules` fails the build). Always bind parameters; keep the store id in the predicate as the source does.
+4. **Money is `int64` minor units.** Wrap every float product in `float64(...)` before adding, so arm64 cannot fuse it.
+   `jsnum` has `Math.round`, `toLowerCase`, `Number()`, `String.length`, `trim`; `jsonx.Marshal` has `JSON.stringify` bytes.
+5. **Absent, null and zero are different.** Use pointers or `json.RawMessage` where the source distinguishes them. A missing
+   required amount is an error at the boundary.
+6. **No package-level mutable state.** A cache or counter belongs to one struct with one owner and a mutex. Tests run with
+   the race detector.
+7. **Closed sets are closed.** A switch over a state or kind has a default that fails.
+8. **Never log or return** a secret, a token, a full e-mail in an error, or a provider's raw response.
+9. Package layout: `internal/<domain>`. Comments say what the reader cannot see from the code: why, and what must not change.
+
+## Running things
+
+Everything runs in the sandbox (`/home/vendure/go-phase0`), never against a live database, process, env file or key.
+
+- `/home/vendure/go-phase0/run bash -c 'CGO_ENABLED=1 bash /home/vendure/go-phase0/bin/go-test.sh ./internal/<pkg>/...'`:
+  gofmt, vet and race tests on a fresh database cloned from the synthetic template (runtime role `sellright_app`).
+- Corpus generators go in `scripts/oracle/<name>.vec.ts` and are copied to `/home/vendure/go-phase0/src/packages/api/phase0/`
+  to run: `pnpm exec vitest run --config vitest.phase0.config.ts phase0/<name>.vec.ts`. Check in a small sample under
+  `testdata/` (under 2 MB) with the seed used.

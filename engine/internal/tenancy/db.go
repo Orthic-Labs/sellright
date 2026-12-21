@@ -152,9 +152,23 @@ func (t *Tx) Savepoint(ctx context.Context, fn func(*Tx) error) error {
 	return err
 }
 
+// WithoutStore runs fn in one transaction with no store selected. It is for the tables that belong to no store (sessions,
+// staff accounts, the store registry, rate-limit counters). Row-level security still applies: with no store selected
+// every store-scoped table reads as empty and refuses writes, so this cannot be used to reach across tenants.
+func (db *DB) WithoutStore(ctx context.Context, fn func(context.Context, *Tx) error) error {
+	return db.inTx(ctx, "", fn)
+}
+
 // WithStore runs fn in one transaction scoped to storeID. The setting is transaction-local, so the pooled connection
 // carries nothing over to the next tenant.
 func (db *DB) WithStore(ctx context.Context, storeID string, fn func(context.Context, *Tx) error) error {
+	if storeID == "" { // an empty id would quietly select no store instead of failing
+		return errors.New("tenancy: WithStore needs a store id")
+	}
+	return db.inTx(ctx, storeID, fn)
+}
+
+func (db *DB) inTx(ctx context.Context, storeID string, fn func(context.Context, *Tx) error) error {
 	pool := db.requests
 	if inJobScope(ctx) {
 		pool = db.jobs
