@@ -1,0 +1,40 @@
+{
+ "owner": {
+  "won": 1,
+  "conflicts": 11,
+  "rows": [
+   {
+    "owner_key": "one",
+    "state": "held"
+   }
+  ]
+ },
+ "settle": {
+  "won": 12,
+  "consumed": 2,
+  "rows": [
+   {
+    "order_id": "eeeeeeee-0000-4000-8000-000000000001",
+    "owner_key": "x",
+    "state": "consumed",
+    "op": true
+   },
+   {
+    "order_id": "eeeeeeee-0000-4000-8000-000000000001",
+    "owner_key": "y",
+    "state": "consumed",
+    "op": true
+   }
+  ]
+ },
+ "refund": {
+  "won": 10,
+  "released": 1,
+  "rows": [
+   {
+    "owner_key": "x",
+    "state": "released"
+   }
+  ]
+ }
+}

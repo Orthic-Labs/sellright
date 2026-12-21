@@ -1,0 +1,14 @@
+{
+ "opposite": {
+  "won": 16,
+  "deadlocks": 0,
+  "rows": [
+   {
+    "grand_total": 16
+   },
+   {
+    "grand_total": 16
+   }
+  ]
+ }
+}

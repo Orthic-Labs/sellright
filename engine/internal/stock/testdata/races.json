@@ -1,0 +1,19 @@
+{
+ "oversell": {
+  "won": 7,
+  "deadlocks": 0,
+  "backorder": 3,
+  "rows": [
+   {
+    "on_hand": 4,
+    "allocated": 7,
+    "incoming": 3
+   },
+   {
+    "on_hand": 4,
+    "allocated": 7,
+    "incoming": 3
+   }
+  ]
+ }
+}
