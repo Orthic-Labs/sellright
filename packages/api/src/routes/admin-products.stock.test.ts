@@ -132,6 +132,9 @@ describe('#406 conflict checks — a stale editor cannot overwrite a newer varia
     const first = await patchVariant(VARIANT, { price: 1100, expectedUpdatedAt: new Date(Date.now() + 60_000).toISOString() }, token);
     expect(first.status).toBe(200);
     expect(first.body.updatedAt).toEqual(expect.any(String));
+    // #483: the stamp is the row's stored updated_at (trigger: transaction start), not a later client-side clock.
+    const stored = await withStore(STORE, async (tx) => (await tx.execute(sql`SELECT updated_at FROM product_variant WHERE id = ${VARIANT}`)).rows[0] as { updated_at: Date | string });
+    expect(first.body.updatedAt).toBe(new Date(stored.updated_at).toISOString());
     const stale = await patchVariant(VARIANT, { price: 1200, expectedUpdatedAt: new Date(Date.parse(first.body.updatedAt!) - 1000).toISOString() }, token);
     expect(stale.status).toBe(409);
     const price = await withStore(STORE, async (tx) => (await tx.execute(sql`SELECT price FROM product_variant WHERE id = ${VARIANT}`)).rows[0] as { price: number });

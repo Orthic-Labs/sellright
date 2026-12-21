@@ -132,8 +132,10 @@ adminProducts.openapi(
       const [p] = await tx.select({ id: s.product.id, status: s.product.status, updatedAt: s.product.updatedAt }).from(s.product).where(eq(s.product.id, id)).limit(1).for('update');
       if (!p) return { kind: 'notfound' as const };
       if (expectedUpdatedAt && p.updatedAt.getTime() > new Date(expectedUpdatedAt).getTime()) return { kind: 'conflict' as const, updatedAt: p.updatedAt };
-      const updatedAt = new Date();
-      await tx.update(s.product).set({ ...patch, updatedAt }).where(eq(s.product.id, id));
+      // The set_updated_at trigger stores now() (transaction start); answer that stored value, never a client-side clock,
+      // or a save that started inside this transaction would look older than the token the editor holds (#483).
+      const [saved] = await tx.update(s.product).set({ ...patch, updatedAt: new Date() }).where(eq(s.product.id, id)).returning({ updatedAt: s.product.updatedAt });
+      const updatedAt = saved!.updatedAt; // the row is locked FOR UPDATE above, so the update always returns it
       await tx.insert(s.auditLog).values({ storeId: st.storeId, actor: admin.email, entity: 'product', entityId: id, action: 'update', fromState: p.status, toState: patch.status ?? p.status, data: patch });
       await emitProductChanged(tx, st.storeId, id);
       return { kind: 'ok' as const, updatedAt };
@@ -192,8 +194,10 @@ adminProducts.openapi(
       const [v] = await tx.select({ id: s.productVariant.id, updatedAt: s.productVariant.updatedAt }).from(s.productVariant).where(eq(s.productVariant.id, id)).limit(1).for('update');
       if (!v) return { kind: 'notfound' as const };
       if (expectedUpdatedAt && v.updatedAt.getTime() > new Date(expectedUpdatedAt).getTime()) return { kind: 'conflict' as const };
-      const updatedAt = new Date();
-      await tx.update(s.productVariant).set({ ...patch, ...(shipDateLabel === undefined ? {} : { metafields: sql`coalesce(${patch.metafields === undefined ? s.productVariant.metafields : sql`${JSON.stringify(patch.metafields ?? {})}::jsonb`}, '{}'::jsonb) || ${JSON.stringify({ shipDateLabel })}::jsonb` }), shipDate: patch.shipDate === undefined ? undefined : patch.shipDate === null ? null : new Date(patch.shipDate), ...(backorderLabel === undefined ? {} : { backorderLabel }), updatedAt }).where(eq(s.productVariant.id, id));
+      // Answer the stored updated_at (set_updated_at trigger: transaction start), not a client-side clock (#483).
+      const [savedVariant] = await tx.update(s.productVariant).set({ ...patch, ...(shipDateLabel === undefined ? {} : { metafields: sql`coalesce(${patch.metafields === undefined ? s.productVariant.metafields : sql`${JSON.stringify(patch.metafields ?? {})}::jsonb`}, '{}'::jsonb) || ${JSON.stringify({ shipDateLabel })}::jsonb` }), shipDate: patch.shipDate === undefined ? undefined : patch.shipDate === null ? null : new Date(patch.shipDate), ...(backorderLabel === undefined ? {} : { backorderLabel }), updatedAt: new Date() }).where(eq(s.productVariant.id, id))
+        .returning({ updatedAt: s.productVariant.updatedAt });
+      const updatedAt = savedVariant!.updatedAt; // locked FOR UPDATE above, so the update always returns it
       await tx.insert(s.auditLog).values({ storeId: st.storeId, actor: admin.email, entity: 'variant', entityId: id, action: 'update', data: { ...patch, ...(shipDateLabel === undefined ? {} : { shipDateLabel }), ...(backorderLabel === undefined ? {} : { backorderLabel }) } });
       await emitVariantProductChanged(tx, st.storeId, id);
       return { kind: 'ok' as const, updatedAt };
