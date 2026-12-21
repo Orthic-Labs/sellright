@@ -1,0 +1,1027 @@
+{"kind":"seed","in":{"sql":"INSERT INTO store(id,slug,name,currency) VALUES($1,$2,$2,'USD')","args":["aaaaaaaa-0000-4000-8000-0000000000a1","gw-oracle-a"]}}
+{"kind":"seed","in":{"sql":"INSERT INTO \"order\"(id,store_id,code) VALUES($1,$2,$3)","args":["aaaaaaaa-0000-4000-8000-0000000000a3","aaaaaaaa-0000-4000-8000-0000000000a1","gw-oracle-a"]}}
+{"kind":"seed","in":{"sql":"INSERT INTO store(id,slug,name,currency) VALUES($1,$2,$2,'USD')","args":["bbbbbbbb-0000-4000-8000-0000000000b2","gw-oracle-b"]}}
+{"kind":"seed","in":{"sql":"INSERT INTO \"order\"(id,store_id,code) VALUES($1,$2,$3)","args":["bbbbbbbb-0000-4000-8000-0000000000b4","bbbbbbbb-0000-4000-8000-0000000000b2","gw-oracle-b"]}}
+{"kind":"seed","in":{"sql":"INSERT INTO store_secret(store_id,provider,mode,field,key_version,iv,ciphertext,auth_tag) VALUES($1,$2,$3,$4,$5::int,$6,$7,$8)","args":["aaaaaaaa-0000-4000-8000-0000000000a1","nmi","test","securityKey","1","tRUW6hv7oTWMtY6h","X0T8MYT/z5H0muZHyPC6mAq7QE2u","HwJouUjPXlYnNmyUMpmxsg=="]}}
+{"kind":"seed","in":{"sql":"INSERT INTO store_secret(store_id,provider,mode,field,key_version,iv,ciphertext,auth_tag) VALUES($1,$2,$3,$4,$5::int,$6,$7,$8)","args":["aaaaaaaa-0000-4000-8000-0000000000a1","nmi","test","tokenizationKey","1","JPGvEZPqiF6QmEn8","cJInHpq86jQGzcurHfGQQ7kV1YP2p5vCfQ==","zEpnBuPfuQG1YANHdmu07A=="]}}
+{"kind":"seed","in":{"sql":"INSERT INTO store_secret(store_id,provider,mode,field,key_version,iv,ciphertext,auth_tag) VALUES($1,$2,$3,$4,$5::int,$6,$7,$8)","args":["aaaaaaaa-0000-4000-8000-0000000000a1","nmi","test","privateKey","1","jqm8E2Vn3fF3sMzq","hUsAFzuPFvoue3SBFPSlAwRj904=","9IHG2eSlIXLAhN1RUTel+w=="]}}
+{"kind":"seed","in":{"sql":"INSERT INTO store_secret(store_id,provider,mode,field,key_version,iv,ciphertext,auth_tag) VALUES($1,$2,$3,$4,$5::int,$6,$7,$8)","args":["aaaaaaaa-0000-4000-8000-0000000000a1","nmi","live","tokenizationKey","1","bFpYrId860EU62JY","qf4qauswgqsqMg==","PYKG/Q9KG2Q5+DsansYseA=="]}}
+{"kind":"seed","in":{"sql":"INSERT INTO store_secret(store_id,provider,mode,field,key_version,iv,ciphertext,auth_tag) VALUES($1,$2,$3,$4,$5::int,$6,$7,$8)","args":["aaaaaaaa-0000-4000-8000-0000000000a1","sezzle","sandbox","publicKey","1","4kCgiDd/kfWE3jpZ","7KRnqdFF","F4NulcJSWIyt2Hp9BD91Hw=="]}}
+{"kind":"seed","in":{"sql":"INSERT INTO store_secret(store_id,provider,mode,field,key_version,iv,ciphertext,auth_tag) VALUES($1,$2,$3,$4,$5::int,$6,$7,$8)","args":["aaaaaaaa-0000-4000-8000-0000000000a1","sezzle","test","publicKey","1","xqT5VU9ND/XJHcBX","NKOBHhBQU3p41w==","sg3cqzLfPflHUj9e//dxhw=="]}}
+{"kind":"seed","in":{"sql":"INSERT INTO store_secret(store_id,provider,mode,field,key_version,iv,ciphertext,auth_tag) VALUES($1,$2,$3,$4,$5::int,$6,$7,$8)","args":["aaaaaaaa-0000-4000-8000-0000000000a1","sezzle","test","privateKey","1","nOcqbajgRSSxy0ct","iImSjqHL3ixp/oE=","h9bKR/ofS0/NLvAOSRdF7w=="]}}
+{"kind":"seed","in":{"sql":"INSERT INTO store_secret(store_id,provider,mode,field,key_version,iv,ciphertext,auth_tag) VALUES($1,$2,$3,$4,$5::int,$6,$7,$8)","args":["aaaaaaaa-0000-4000-8000-0000000000a1","sezzle","production","publicKey","1","RkyoTnWSXNDBu9RF","9jnBlBxWWs8Gq24=","G1Qs6x0erNt5PLrVSw77KQ=="]}}
+{"kind":"seed","in":{"sql":"INSERT INTO store_secret(store_id,provider,mode,field,key_version,iv,ciphertext,auth_tag) VALUES($1,$2,$3,$4,$5::int,$6,$7,$8)","args":["aaaaaaaa-0000-4000-8000-0000000000a1","stripe","test","secretKey","1","EkaaLpByEfY1w/Xb","uLBE/WysL6u55xDKCMROIRu9NIirzoGc","UkGXPtoqUcPBMqq4JGwr/Q=="]}}
+{"kind":"seed","in":{"sql":"INSERT INTO store_secret(store_id,provider,mode,field,key_version,iv,ciphertext,auth_tag) VALUES($1,$2,$3,$4,$5::int,$6,$7,$8)","args":["aaaaaaaa-0000-4000-8000-0000000000a1","stripe","test","webhookSecret","1","ELTK2e1r/vBnaTxG","yU6dAzOtyipPDOhCEBliymuLDyHcOA4j0ZYlyA==","ihI26Cj1KU7BFg9HXw9Qsg=="]}}
+{"kind":"seed","in":{"sql":"INSERT INTO store_secret(store_id,provider,mode,field,key_version,iv,ciphertext,auth_tag) VALUES($1,$2,$3,$4,$5::int,$6,$7,$8)","args":["aaaaaaaa-0000-4000-8000-0000000000a1","stripe","test","publishableKey","1","SaP06mN0TZU4RbI4","qZIrUn7KHflExPwvg85yddtlC0TXdPI9VCNnBko=","MeP6TFDPH+FqYvHVVDnw1Q=="]}}
+{"kind":"seed","in":{"sql":"INSERT INTO store_secret(store_id,provider,mode,field,key_version,iv,ciphertext,auth_tag) VALUES($1,$2,$3,$4,$5::int,$6,$7,$8)","args":["aaaaaaaa-0000-4000-8000-0000000000a1","stripe","live","secretKey","1","L5i+nnD6n4Fio7ad","Ub+1fZLDcWFe05fjlpI=","dMyvU8HU+jFvu2Wo5fR2Qg=="]}}
+{"kind":"seed","in":{"sql":"INSERT INTO store_secret(store_id,provider,mode,field,key_version,iv,ciphertext,auth_tag) VALUES($1,$2,$3,$4,$5::int,$6,$7,$8)","args":["bbbbbbbb-0000-4000-8000-0000000000b2","nmi","test","securityKey","1","/dKZC/hc/QFPL47k","/g/5X2/Y","+oPrG4UZP6s1pp4PmKODPQ=="]}}
+{"kind":"seed","in":{"sql":"INSERT INTO store_secret(store_id,provider,mode,field,key_version,iv,ciphertext,auth_tag) VALUES($1,$2,$3,$4,$5::int,$6,$7,$8)","args":["bbbbbbbb-0000-4000-8000-0000000000b2","nmi","live","securityKey","1","ad4YQ8gpNYQVHtxF","ZGHeAmbY","azni8uNVdHDMqdfoccTwAA=="]}}
+{"kind":"seed","in":{"sql":"INSERT INTO store_secret(store_id,provider,mode,field,key_version,iv,ciphertext,auth_tag) VALUES($1,$2,$3,$4,$5::int,$6,$7,$8)","args":["bbbbbbbb-0000-4000-8000-0000000000b2","stripe","test","webhookSecret","1","wh9CtHPaCH7cmEU0","+25uKkc=","K+R+iitcEgAjZDvqVsWpWg=="]}}
+{"kind":"seed","in":{"sql":"INSERT INTO payment(store_id,order_id,amount,method,provider_ref,gateway_account,gateway_mode) VALUES($1,$2,500,$3,$4,$5,$6)","args":["aaaaaaaa-0000-4000-8000-0000000000a1","aaaaaaaa-0000-4000-8000-0000000000a3","stripe","pi_dup","sa","live"]}}
+{"kind":"seed","in":{"sql":"INSERT INTO payment(store_id,order_id,amount,method,provider_ref,gateway_account,gateway_mode) VALUES($1,$2,500,$3,$4,$5,$6)","args":["bbbbbbbb-0000-4000-8000-0000000000b2","bbbbbbbb-0000-4000-8000-0000000000b4","stripe","pi_dup","sb","test"]}}
+{"kind":"seed","in":{"sql":"INSERT INTO payment(store_id,order_id,amount,method,provider_ref,gateway_account,gateway_mode) VALUES($1,$2,500,$3,$4,$5,$6)","args":["aaaaaaaa-0000-4000-8000-0000000000a1","aaaaaaaa-0000-4000-8000-0000000000a3","stripe","pi_a",null,null]}}
+{"kind":"seed","in":{"sql":"INSERT INTO payment(store_id,order_id,amount,method,provider_ref,gateway_account,gateway_mode) VALUES($1,$2,500,$3,$4,$5,$6)","args":["aaaaaaaa-0000-4000-8000-0000000000a1","aaaaaaaa-0000-4000-8000-0000000000a3","nmi","tx_1","na","test"]}}
+{"kind":"seed","in":{"sql":"INSERT INTO payment(store_id,order_id,amount,method,provider_ref,gateway_account,gateway_mode) VALUES($1,$2,500,$3,$4,$5,$6)","args":["bbbbbbbb-0000-4000-8000-0000000000b2","bbbbbbbb-0000-4000-8000-0000000000b4","nmi","tx_2","nb","live"]}}
+{"kind":"seed","in":{"sql":"INSERT INTO payment_attempt(store_id,order_id,operation,method,account_id,mode,amount,currency,idempotency_key,fingerprint,provider_ref,provider_observed_at) VALUES($1,$2,$3,$4,$5,$6,500,'USD',$7,$7,$7,$8::timestamptz)","args":["aaaaaaaa-0000-4000-8000-0000000000a1","aaaaaaaa-0000-4000-8000-0000000000a3","charge","nmi","na","test","tx_att",null]}}
+{"kind":"seed","in":{"sql":"INSERT INTO payment_attempt(store_id,order_id,operation,method,account_id,mode,amount,currency,idempotency_key,fingerprint,provider_ref,provider_observed_at) VALUES($1,$2,$3,$4,$5,$6,500,'USD',$7,$7,$7,$8::timestamptz)","args":["bbbbbbbb-0000-4000-8000-0000000000b2","bbbbbbbb-0000-4000-8000-0000000000b4","charge","nmi","nb","test","tx_1",null]}}
+{"kind":"seed","in":{"sql":"INSERT INTO payment_attempt(store_id,order_id,operation,method,account_id,mode,amount,currency,idempotency_key,fingerprint,provider_ref,provider_observed_at) VALUES($1,$2,$3,$4,$5,$6,500,'USD',$7,$7,$7,$8::timestamptz)","args":["bbbbbbbb-0000-4000-8000-0000000000b2","bbbbbbbb-0000-4000-8000-0000000000b4","session","sezzle","zb","test","sz_1",null]}}
+{"kind":"seed","in":{"sql":"INSERT INTO payment_attempt(store_id,order_id,operation,method,account_id,mode,amount,currency,idempotency_key,fingerprint,provider_ref,provider_observed_at) VALUES($1,$2,$3,$4,$5,$6,500,'USD',$7,$7,$7,$8::timestamptz)","args":["aaaaaaaa-0000-4000-8000-0000000000a1","aaaaaaaa-0000-4000-8000-0000000000a3","intent","stripe","stripe","test","pi_obs","2026-01-02T03:04:05.678Z"]}}
+{"kind":"seed","in":{"sql":"INSERT INTO subscription(store_id,stripe_subscription_id) VALUES($1,'sub_a')","args":["aaaaaaaa-0000-4000-8000-0000000000a1"]}}
+{"kind":"named","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"nmi","mode":"test"},"out":{"accountId":"db","storeId":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"nmi","mode":"test","keys":["synthetic-securityKey","synthetic-tokenizationKey","","synthetic-privateKey"]}}
+{"kind":"named","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"nmi","mode":"live"},"error":"NMI security key is not configured","notConfigured":true}
+{"kind":"named","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"nmi","mode":""},"error":"mode is required to resolve a DB-backed gateway account","notConfigured":false}
+{"kind":"forstore","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"nmi","config":{}},"out":{"accountId":"db","storeId":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"nmi","mode":"test","keys":["synthetic-securityKey","synthetic-tokenizationKey","","synthetic-privateKey"]}}
+{"kind":"forstore","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"nmi","config":null},"out":{"accountId":"db","storeId":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"nmi","mode":"test","keys":["synthetic-securityKey","synthetic-tokenizationKey","","synthetic-privateKey"]}}
+{"kind":"forstore","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"nmi","config":{"payments":{"nmi":{"mode":"live"}}}},"error":"NMI security key is not configured","notConfigured":true}
+{"kind":"forstore","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"nmi","config":{"paymentAccounts":{"nmi":"x"}}},"error":"Gateway account is not configured for this store and mode","notConfigured":true}
+{"kind":"named","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"sezzle","mode":"test"},"out":{"accountId":"db","storeId":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"sezzle","mode":"test","keys":["","","sz-pub","sz-priv-old"]}}
+{"kind":"named","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"sezzle","mode":"live"},"error":"Sezzle keys are not configured","notConfigured":true}
+{"kind":"named","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"sezzle","mode":""},"error":"mode is required to resolve a DB-backed gateway account","notConfigured":false}
+{"kind":"forstore","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"sezzle","config":{}},"out":{"accountId":"db","storeId":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"sezzle","mode":"test","keys":["","","sz-pub","sz-priv-old"]}}
+{"kind":"forstore","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"sezzle","config":null},"out":{"accountId":"db","storeId":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"sezzle","mode":"test","keys":["","","sz-pub","sz-priv-old"]}}
+{"kind":"forstore","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"sezzle","config":{"payments":{"sezzle":{"mode":"live"}}}},"error":"Sezzle keys are not configured","notConfigured":true}
+{"kind":"forstore","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","method":"sezzle","config":{"paymentAccounts":{"sezzle":"x"}}},"error":"Gateway account is not configured for this store and mode","notConfigured":true}
+{"kind":"named","in":{"store":"bbbbbbbb-0000-4000-8000-0000000000b2","method":"nmi","mode":"test"},"error":"Unsupported state or unable to authenticate data","notConfigured":false}
+{"kind":"named","in":{"store":"bbbbbbbb-0000-4000-8000-0000000000b2","method":"nmi","mode":"live"},"out":{"accountId":"db","storeId":"bbbbbbbb-0000-4000-8000-0000000000b2","method":"nmi","mode":"live","keys":["b-live","","",""]}}
+{"kind":"named","in":{"store":"bbbbbbbb-0000-4000-8000-0000000000b2","method":"nmi","mode":""},"error":"mode is required to resolve a DB-backed gateway account","notConfigured":false}
+{"kind":"forstore","in":{"store":"bbbbbbbb-0000-4000-8000-0000000000b2","method":"nmi","config":{}},"error":"Unsupported state or unable to authenticate data","notConfigured":false}
+{"kind":"forstore","in":{"store":"bbbbbbbb-0000-4000-8000-0000000000b2","method":"nmi","config":null},"error":"Unsupported state or unable to authenticate data","notConfigured":false}
+{"kind":"forstore","in":{"store":"bbbbbbbb-0000-4000-8000-0000000000b2","method":"nmi","config":{"payments":{"nmi":{"mode":"live"}}}},"out":{"accountId":"db","storeId":"bbbbbbbb-0000-4000-8000-0000000000b2","method":"nmi","mode":"live","keys":["b-live","","",""]}}
+{"kind":"forstore","in":{"store":"bbbbbbbb-0000-4000-8000-0000000000b2","method":"nmi","config":{"paymentAccounts":{"nmi":"x"}}},"error":"Gateway account is not configured for this store and mode","notConfigured":true}
+{"kind":"named","in":{"store":"bbbbbbbb-0000-4000-8000-0000000000b2","method":"sezzle","mode":"test"},"error":"Sezzle keys are not configured","notConfigured":true}
+{"kind":"named","in":{"store":"bbbbbbbb-0000-4000-8000-0000000000b2","method":"sezzle","mode":"live"},"error":"Sezzle keys are not configured","notConfigured":true}
+{"kind":"named","in":{"store":"bbbbbbbb-0000-4000-8000-0000000000b2","method":"sezzle","mode":""},"error":"mode is required to resolve a DB-backed gateway account","notConfigured":false}
+{"kind":"forstore","in":{"store":"bbbbbbbb-0000-4000-8000-0000000000b2","method":"sezzle","config":{}},"error":"Sezzle keys are not configured","notConfigured":true}
+{"kind":"forstore","in":{"store":"bbbbbbbb-0000-4000-8000-0000000000b2","method":"sezzle","config":null},"error":"Sezzle keys are not configured","notConfigured":true}
+{"kind":"forstore","in":{"store":"bbbbbbbb-0000-4000-8000-0000000000b2","method":"sezzle","config":{"payments":{"sezzle":{"mode":"live"}}}},"error":"Sezzle keys are not configured","notConfigured":true}
+{"kind":"forstore","in":{"store":"bbbbbbbb-0000-4000-8000-0000000000b2","method":"sezzle","config":{"paymentAccounts":{"sezzle":"x"}}},"error":"Gateway account is not configured for this store and mode","notConfigured":true}
+{"kind":"stripe","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","mode":"test"},"out":["synthetic_test_secretKey","synthetic_test_webhookSecret","synthetic_test_publishableKey"]}
+{"kind":"stripe","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","mode":"live"},"out":["synthetic_live","",""]}
+{"kind":"stripe","in":{"store":"bbbbbbbb-0000-4000-8000-0000000000b2","mode":"test"},"error":"Unsupported state or unable to authenticate data","notConfigured":false}
+{"kind":"stripe","in":{"store":"bbbbbbbb-0000-4000-8000-0000000000b2","mode":"live"},"out":["","",""]}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"sa","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"","accountRef":"","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"","accountRef":"","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"stripe","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"","accountRef":"na","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"","accountRef":"na","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"","accountRef":"na","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"na","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"na","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"na","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"na","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"na","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"na","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"","accountRef":"na","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"","accountRef":"na","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"","accountRef":"na","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"","accountRef":"na","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"","accountRef":"na","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"","accountRef":"na","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"","accountRef":"","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"","accountRef":"","mode":"live"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"","accountRef":"","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"","accountRef":"na","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"","accountRef":"na","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"","accountRef":"na","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"","accountRef":"","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"","accountRef":"","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"","accountRef":"","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"","accountRef":"na","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"","accountRef":"na","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"","accountRef":"na","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"","accountRef":"na","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"","accountRef":"na","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"","accountRef":"na","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"","accountRef":"na","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"","accountRef":"na","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"","accountRef":"na","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"na","mode":""},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"na","mode":"test"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"na","mode":"other"},"out":"aaaaaaaa-0000-4000-8000-0000000000a1"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"nmi","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"","accountRef":"","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"","accountRef":"","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"","accountRef":"","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":"bbbbbbbb-0000-4000-8000-0000000000b2"}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"sezzle","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_dup","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":" pi_a ","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"pi_a","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_2","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"tx_att","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"sz_1","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"zzz","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"na","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"na","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"na","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"na","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"sa","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"sa","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"sa","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"","accountRef":"sa","mode":"other"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"nb","mode":""},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"nb","mode":"test"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"nb","mode":"live"},"out":""}
+{"kind":"tenant","in":{"provider":"paypal","paymentRef":"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx","subscriptionRef":"sub_a","accountRef":"nb","mode":"other"},"out":""}
+{"kind":"observe","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","key":{"ref":"pi_obs","method":"stripe","operation":"intent"},"status":"old","at":"2026-01-02T03:04:05.677Z"},"out":{"moved":false,"status":null,"at":"2026-01-02 03:04:05.678000"}}
+{"kind":"observe","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","key":{"ref":"pi_obs","method":"stripe","operation":"intent"},"status":"same","at":"2026-01-02T03:04:05.678Z"},"out":{"moved":true,"status":"same","at":"2026-01-02 03:04:05.678000"}}
+{"kind":"observe","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","key":{"ref":"pi_obs","method":"stripe","operation":"intent"},"status":"new","at":"2026-02-01T00:00:00.001Z"},"out":{"moved":true,"status":"new","at":"2026-02-01 00:00:00.001000"}}
+{"kind":"observe","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","key":{"ref":"pi_obs","method":"stripe","operation":"charge"},"status":"x","at":"2026-03-01T00:00:00Z"},"out":{"moved":false,"status":"new","at":"2026-02-01 00:00:00.001000"}}
+{"kind":"observe","in":{"store":"bbbbbbbb-0000-4000-8000-0000000000b2","key":{"ref":"pi_obs","method":"stripe","operation":"intent"},"status":"other store","at":"2026-03-01T00:00:00Z"},"out":{"moved":false,"status":"new","at":"2026-02-01 00:00:00.001000"}}
+{"kind":"observe","in":{"store":"aaaaaaaa-0000-4000-8000-0000000000a1","key":{"attemptId":"00000000-0000-4000-8000-000000000000"},"status":"x","at":"2026-03-01T00:00:00Z"},"out":{"moved":false,"status":"new","at":"2026-02-01 00:00:00.001000"}}

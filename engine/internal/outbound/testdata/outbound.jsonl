@@ -1,0 +1,832 @@
+{"kind":"url","in":{"url":"https://good.example/x"},"out":"https://good.example/x"}
+{"kind":"url","in":{"url":"https://mixed.example/x"},"error":"Outbound URL must not resolve to private network addresses","notConfigured":false}
+{"kind":"url","in":{"url":"https://meta.example/x"},"error":"Outbound URL must not resolve to private network addresses","notConfigured":false}
+{"kind":"url","in":{"url":"https://self.example/x"},"error":"Outbound URL must not resolve to this host","notConfigured":false}
+{"kind":"url","in":{"url":"https://self6.example/x"},"error":"Outbound URL must not resolve to this host","notConfigured":false}
+{"kind":"url","in":{"url":"https://mapped.example/x"},"error":"Outbound URL must not resolve to private network addresses","notConfigured":false}
+{"kind":"url","in":{"url":"https://none.example/x"},"error":"Outbound URL host could not be resolved","notConfigured":false}
+{"kind":"url","in":{"url":"https://xn--nxasmq6b.example/x"},"out":"https://xn--nxasmq6b.example/x"}
+{"kind":"url","in":{"url":"https://GOOD.example/x"},"out":"https://good.example/x"}
+{"kind":"url","in":{"url":"https://good.example./x"},"out":"https://good.example./x"}
+{"kind":"url","in":{"url":"https://good.example../x"},"error":"Outbound URL host could not be resolved","notConfigured":false}
+{"kind":"url","in":{"url":"https://localhost/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://LOCALHOST./x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://a.localhost/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://printer.local/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://x.local./x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://localhost.localdomain/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://ip6-loopback/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://127.0.0.1/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://127.1/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://0x7f.1/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://0x7f000001/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://2130706433/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://017700000001/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://0177.0.0.1/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://8.8.8.8/x"},"out":"https://8.8.8.8/x"}
+{"kind":"url","in":{"url":"https://8.8.2056/x"},"out":"https://8.8.8.8/x"}
+{"kind":"url","in":{"url":"https://134744072/x"},"out":"https://8.8.8.8/x"}
+{"kind":"url","in":{"url":"https://0x8080808/x"},"out":"https://8.8.8.8/x"}
+{"kind":"url","in":{"url":"https://010.8.8.8/x"},"out":"https://8.8.8.8/x"}
+{"kind":"url","in":{"url":"https://8.8.8.8./x"},"out":"https://8.8.8.8/x"}
+{"kind":"url","in":{"url":"https://256.1.1.1/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://1.2.3.4.5/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://08.1.1.1/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://1.1.1.08/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://0x/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://1..2/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://4294967296/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://1e3/x"},"error":"Outbound URL host could not be resolved","notConfigured":false}
+{"kind":"url","in":{"url":"https://%31%32%37.0.0.1/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://%6cocalhost/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://good%2eexample/x"},"out":"https://good.example/x"}
+{"kind":"url","in":{"url":"https://a%00b/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://a b/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://a_b.example/x"},"error":"Outbound URL host could not be resolved","notConfigured":false}
+{"kind":"url","in":{"url":"https://a<b/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://a|b/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://10.1.2.3/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://100.64.0.1/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://100.128.0.1/x"},"out":"https://100.128.0.1/x"}
+{"kind":"url","in":{"url":"https://172.15.0.1/x"},"out":"https://172.15.0.1/x"}
+{"kind":"url","in":{"url":"https://172.16.0.1/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://172.31.9.9/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://172.32.0.1/x"},"out":"https://172.32.0.1/x"}
+{"kind":"url","in":{"url":"https://192.168.1.1/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://192.0.1.1/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://192.1.0.1/x"},"out":"https://192.1.0.1/x"}
+{"kind":"url","in":{"url":"https://198.17.0.1/x"},"out":"https://198.17.0.1/x"}
+{"kind":"url","in":{"url":"https://198.18.0.1/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://198.19.255.1/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://198.20.0.1/x"},"out":"https://198.20.0.1/x"}
+{"kind":"url","in":{"url":"https://198.51.100.1/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://203.0.113.9/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://223.255.255.255/x"},"out":"https://223.255.255.255/x"}
+{"kind":"url","in":{"url":"https://224.0.0.1/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://255.255.255.255/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://0.0.0.0/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://93.184.216.34/x"},"error":"Outbound URL must not target this host","notConfigured":false}
+{"kind":"url","in":{"url":"https://198.41.0.4/x"},"error":"Outbound URL must not target this host","notConfigured":false}
+{"kind":"url","in":{"url":"https://[::1]/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://[::]/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://[::ffff:7f00:1]/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://[::ffff:127.0.0.1]/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://[::FFFF:8.8.8.8]/x"},"out":"https://[::ffff:808:808]/x"}
+{"kind":"url","in":{"url":"https://[::ffff:93.184.216.34]/x"},"error":"Outbound URL must not target this host","notConfigured":false}
+{"kind":"url","in":{"url":"https://[2606:4700::1111]/x"},"error":"Outbound URL must not target this host","notConfigured":false}
+{"kind":"url","in":{"url":"https://[2606:4700:0:0:0:0:0:1112]/x"},"out":"https://[2606:4700::1112]/x"}
+{"kind":"url","in":{"url":"https://[2001:4860:4860::8888]/x"},"out":"https://[2001:4860:4860::8888]/x"}
+{"kind":"url","in":{"url":"https://[1:0:0:2:0:0:0:3]/x"},"out":"https://[1:0:0:2::3]/x"}
+{"kind":"url","in":{"url":"https://[1:0:2:0:3:0:4:0]/x"},"out":"https://[1:0:2:0:3:0:4:0]/x"}
+{"kind":"url","in":{"url":"https://[::8.8.8.8]/x"},"out":"https://[::808:808]/x"}
+{"kind":"url","in":{"url":"https://[fc00::1]/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://[fd12::1]/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://[fe80::1]/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://[fe80::1%25eth0]/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://[febf::1]/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://[ff02::1]/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://[2001:db8::1]/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://[2001:0:1::1]/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://[2002:7f00:1::]/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://[64:ff9b::7f00:1]/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://[64:ff9b:1::1]/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://[100::1]/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://[100:0:0:1::1]/x"},"out":"https://[100:0:0:1::1]/x"}
+{"kind":"url","in":{"url":"https://[::1/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://::1]/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://[1:2]/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://[1::2::3]/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://[g::1]/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///x"},"error":"Outbound URL host could not be resolved","notConfigured":false}
+{"kind":"url","in":{"url":"https://[ff02::1]:-1/a\tb\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///a@b@203.0.113.9:8443/..//x"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"http://192.168.1.1/a b\"<>`{}|^'"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"u:p@198.41.0.4:80/hook"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https://u@a b:/p?a=b c'\"<>é#f "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"//1.2.3.4.5:8443/p?a=b c'\"<>é#f"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://a@b@192.0.1.1/hook "},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://[::ffff:93.184.216.34]:+1/p?a=b c'\"<>é#f\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://u@224.0.0.1? "},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https::@::1]:+1?"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\a b/a/.."},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://a<b:443/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"1http://a@b@010.8.8.8:+1/\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"1http://a@b@[2001:db8::1]:+1/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:/08.1.1.1:0/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"192.168.1.1:+1/a/.."},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:/@2130706433:0/%2e%2E/x "},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://203.0.113.9:65536/%2e%2E/x\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://2130706433:8a/a b\"<>`{}|^'"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///:+1\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://127.1:8a? "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"1http://:p@[2001:4860:4860::8888]:-1? "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://0x8080808:0080/%zz%41"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https::@127.1:443/a\tb"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"file://u@[::]:/%2e%2E/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://:@a.localhost:443/a/../b"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https:/u@[ff02::1]:-1/a\tb\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://4294967296:443"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"javascript::@192.0.1.1:8a/a/../b\n"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"1http://@0x:/;p=1,2:@!$&()*+=~[] "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://a@b@[::]:65535/a b\"<>`{}|^'"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"1http://172.15.0.1/p?a=b c'\"<>é#f "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:134744072/a b\"<>`{}|^'"},"out":"https://8.8.8.8/a%20b%22%3C%3E%60%7B%7D|%5E'"}
+{"kind":"url","in":{"url":"//u@[2001:db8::1]/..//x\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:/@192.168.1.1:65535/x# "},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:172.16.0.1:65535/a/.."},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":" https://[febf::1]#frag\n"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\:p@good.example../a/../b"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"//u@198.19.255.1/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://u:p@[g::1]/a/../b\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://010.8.8.8:65535\\x\\..\\y"},"out":"https://8.8.8.8:65535/y"}
+{"kind":"url","in":{"url":"http://8.8.8.8:+1\\x\\..\\y\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://:p@GOOD.example:-1/a/../b"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://[fe80::1]:80/"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":" https://a@b@010.8.8.8#frag"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"1http://a@b@[::ffff:93.184.216.34]:-1\\x\\..\\y"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://@4294967296:-1/hook "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://u@198.20.0.1:65535?q=1\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://[::8.8.8.8]\\x\\..\\y\n"},"out":"https://[::808:808]/y"}
+{"kind":"url","in":{"url":"https:\\\\u@198.18.0.1:8a/é😀"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://4294967296/hook"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"1http://a@b@127.1:0/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\198.20.0.1:8a/%zz%41 "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://:p@8.8.8.8/p?a=b c'\"<>é#f"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:///u@a b:0/a b\"<>`{}|^' "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":":p@0.0.0.0/a b\"<>`{}|^'"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://198.17.0.1/a/../b"},"out":"https://198.17.0.1/b"}
+{"kind":"url","in":{"url":"https:///:p@a b:443/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://[2001:0:1::1]/a/. "},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://:p@172.32.0.1:8443/a/. "},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:/[1::2::3]:8443/a/./b/\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:8.8.2056/é😀"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https:/a@b@[64:ff9b:1::1]:65535/..//x\n"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://:@[fd12::1]/é😀 "},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"file://:@good%2eexample:\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://@2130706433:65535/a/./b/"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https:/u@[::1:-1/ "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///%31%32%37.0.0.1:0?q=1"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"u:p@1.2.3.4.5:80?"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"http://:@good.example:8443/a/../b"},"out":"http://good.example:8443/b"}
+{"kind":"url","in":{"url":" https://u:p@[64:ff9b:1::1]:443?q=1 "},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:///[fc00::1]/x#\n"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"1http://:@[g::1]:-1/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://224.0.0.1:0/a/./b/"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://:p@4294967296:65536/x#\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://[64:ff9b::7f00:1]/a/../b\n"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"http://u@[::ffff:93.184.216.34]"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:a@b@localhost:65535/p?a=b c'\"<>é#f"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:///a@b@224.0.0.1:0\\x\\..\\y\n"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://1e3:443/a/../b "},"error":"Outbound URL host could not be resolved","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://u:p@[2001:0:1::1]:8a/x#\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\localhost.localdomain:65536/hook"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\a@b@134744072:8a?q=1"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://:@198.17.0.1:\\x\\..\\y "},"out":"https://198.17.0.1/y"}
+{"kind":"url","in":{"url":"1http://u@[::1:-1/%zz%41\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"javascript::p@[2606:4700::1111]:65535/a/.."},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https ://@localhost:65535/;p=1,2:@!$&()*+=~[]"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:@0x7f.1:0/a/.."},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:198.51.100.1:0/%2e%2E/x "},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https:///:@GOOD.example:80?q=1\n"},"out":"https://good.example:80/?q=1"}
+{"kind":"url","in":{"url":"HTTPS://4294967296:8a/;p=1,2:@!$&()*+=~[]"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"u:p@[fe80::1%25eth0]:0/..//x"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:198.19.255.1:80\\x\\..\\y"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https://a@b@[1:2]:8443\\x\\..\\y"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://1..2/a b\"<>`{}|^'"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://[1:0:2:0:3:0:4:0]:65536/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://a@b@good.example.:443/;p=1,2:@!$&()*+=~[]"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:192.1.0.1:0080/a/../b"},"out":"https://192.1.0.1:80/b"}
+{"kind":"url","in":{"url":"https://u:p@a_b.example:65535/a/."},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https ://u:p@0177.0.0.1"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"//08.1.1.1:-1/a/../b\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:u:p@[g::1]"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:/:p@0x:-1/hook\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://:@198.19.255.1:8443?"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":":@a|b:443/é😀"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://:@[1:0:0:2:0:0:0:3]:65536\\x\\..\\y"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:/a@b@[100::1]:0/%zz%41\n"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:/a@b@0x8080808/a/."},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https ://8.8.8.8:0080/a\tb\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:a@b@[::ffff:93.184.216.34]:65536/a\tb\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://:p@[::FFFF:8.8.8.8]:/a/. "},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"1http://:p@[1:0:2:0:3:0:4:0]:+1"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://198.41.0.4:443/ "},"error":"Outbound URL must not target this host","notConfigured":false}
+{"kind":"url","in":{"url":"1http://:@08.1.1.1/a/. "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://u@a.localhost/;p=1,2:@!$&()*+=~[]"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"@[100::1]/..//x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://u:p@8.8.8.8/a\tb"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://1e3:443/p?a=b c'\"<>é#f "},"error":"Outbound URL host could not be resolved","notConfigured":false}
+{"kind":"url","in":{"url":" https://u:p@[::1]:+1#frag"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://:p@[2606:4700:0:0:0:0:0:1112]:65535/a/./b/\n"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://u@100.64.0.1:80? "},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https ://[g::1]:0080/a/."},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"//u@[g::1]:-1/%zz%41"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:@[::ffff:127.0.0.1]:/p?a=b c'\"<>é#f "},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"//a_b.example:0"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://2130706433:0/a/./b/"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://a b:80/hook\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://100.64.0.1:\\x\\..\\y "},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://self.example:0\\x\\..\\y"},"error":"Outbound URL must not resolve to this host","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:u@%31%32%37.0.0.1#frag\n"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"file://192.0.1.1:65536/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://[::8.8.8.8]:8443/a\tb\n"},"out":"https://[::808:808]:8443/ab"}
+{"kind":"url","in":{"url":"https:///[febf::1]:80/a\tb\n"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"javascript::@[::FFFF:8.8.8.8]\\x\\..\\y"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"1http://[febf::1]:0080\\x\\..\\y"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://u:p@[2001:0:1::1]"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https://[2606:4700:0:0:0:0:0:1112]/a/."},"out":"https://[2606:4700::1112]/a/"}
+{"kind":"url","in":{"url":"https:///u:p@[ff02::1]/a/./b/"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":" https://:p@172.16.0.1:0/a\tb"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://u@self.example:65536/%zz%41"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///:@172.16.0.1:443/;p=1,2:@!$&()*+=~[] "},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"1http://[fd12::1]:0080/ "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://1..2"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://a@b@198.18.0.1:443"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":":@134744072:+1/a/../b "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"1http://1e3:65535/..//x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://1e3:80/a\tb\n"},"error":"Outbound URL host could not be resolved","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\a@b@[2002:7f00:1::]:0080/x# "},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https://255.255.255.255:8443/a/../b\n"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":":p@a.localhost/a/.. "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"1http://u:p@[2002:7f00:1::]:/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:@223.255.255.255:443/..//x"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https://[febf::1]:65536/a/.."},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///017700000001:65536?"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://GOOD.example/a/../b"},"out":"https://good.example/b"}
+{"kind":"url","in":{"url":"ht\ntps://[::ffff:127.0.0.1]/%zz%41"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:a@b@good.example:+1/a/.. "},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https://u@010.8.8.8:-1/a/.\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://a@b@1.2.3.4.5:65536/a/./b/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://1..2#frag "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://@LOCALHOST.:0080#frag"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"http://a@b@[100::1]:0080/hook"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https://u:p@a.localhost:8a/a\tb "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///:@GOOD.example:8443/;p=1,2:@!$&()*+=~[]\n"},"out":"https://good.example:8443/;p=1,2:@!$&()*+=~[]"}
+{"kind":"url","in":{"url":"@[::FFFF:8.8.8.8]:80?q=1\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://[ff02::1]/x#"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://GOOD.example:-1/a b\"<>`{}|^' "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://[1:0:0:2:0:0:0:3]:65535/%2e%2E/x "},"out":"https://[1:0:0:2::3]:65535/x"}
+{"kind":"url","in":{"url":"https://08.1.1.1:65535/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://@[fe80::1%25eth0]:443#frag"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://:p@[fd12::1]:8a/a/./b/\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:%31%32%37.0.0.1:8a "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https::@[100::1]:8a/%2e%2E/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:/:@GOOD.example:0080?q=1"},"out":"https://good.example:80/?q=1"}
+{"kind":"url","in":{"url":"ftp://:@192.168.1.1:65535/a/..\n"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https::@223.255.255.255:8443/a/./b/"},"out":"https://223.255.255.255:8443/a/b/"}
+{"kind":"url","in":{"url":"8.8.8.8?q=1"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://LOCALHOST.:0/a/../b"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://a|b:+1/a/./b/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:/@0x7f000001:?q=1"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://@8.8.8.8.:\\x\\..\\y"},"out":"https://8.8.8.8/y"}
+{"kind":"url","in":{"url":"ftp://u:p@198.20.0.1:+1? "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://good.example.:/a/./b/"},"out":"https://good.example./a/b/"}
+{"kind":"url","in":{"url":"https://good%2eexample:8a/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://[1:0:2:0:3:0:4:0]:0"},"out":"https://[1:0:2:0:3:0:4:0]:0/"}
+{"kind":"url","in":{"url":"//1.2.3.4.5:8443/a\tb"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:/good.example.:8443/a\tb"},"out":"https://good.example.:8443/ab"}
+{"kind":"url","in":{"url":"https:///a@b@good%2eexample:0/a/..\n"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"1http://[::ffff:127.0.0.1]:8443/%2e%2E/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://u:p@[2001:4860:4860::8888]/hook"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://100.64.0.1:443#frag "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"1http://a|b:8443?"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://:p@self6.example:8a/a/.."},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"1http://:p@[fc00::1]:8443/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://LOCALHOST.:443?\n"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\:@mapped.example:80/x# "},"error":"Outbound URL must not resolve to private network addresses","notConfigured":false}
+{"kind":"url","in":{"url":"https://[fc00::1]:-1/a/."},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"//a_b.example"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://0177.0.0.1"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"1http://@[::ffff:7f00:1]:8a/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"u:p@[fe80::1]:8a/a/. "},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\u:p@10.1.2.3:-1/%zz%41"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://[::ffff:93.184.216.34]:0/..//x"},"error":"Outbound URL must not target this host","notConfigured":false}
+{"kind":"url","in":{"url":"https://good.example. "},"out":"https://good.example./"}
+{"kind":"url","in":{"url":"file://[2606:4700:0:0:0:0:0:1112]:65535/a/./b/\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://2130706433/%2e%2E/x"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":" https://u:p@good.example.:65536/p?a=b c'\"<>é#f\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://a@b@1.2.3.4.5:/é😀\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://127.0.0.1/a/.."},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://127.1:80/..//x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https:/u@0x:+1/p?a=b c'\"<>é#f"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://[fc00::1]:0/a/./b/"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":" https://:@a_b.example:443/%2e%2E/x"},"error":"Outbound URL host could not be resolved","notConfigured":false}
+{"kind":"url","in":{"url":"http://100.64.0.1:443/a\tb "},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https:///u@[2002:7f00:1::]:8a/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://:p@self6.example:0/hook"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://a@b@good.example.:65536/a\tb\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":":p@93.184.216.34/é😀 "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://u@mapped.example:?q=1\n"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:/:@good.example.:/%zz%41 "},"out":"https://good.example./%zz%41"}
+{"kind":"url","in":{"url":"HTTPS://a.localhost:65536/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://0.0.0.0:443/a b\"<>`{}|^'"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https ://0x:80/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://u@[fe80::1%25eth0]/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://:p@198.41.0.4:+1?q=1\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:u:p@4294967296:0080/a/.."},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"//@a|b:+1/p?a=b c'\"<>é#f "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://010.8.8.8/é😀"},"out":"https://8.8.8.8/%C3%A9%F0%9F%98%80"}
+{"kind":"url","in":{"url":"javascript:u@198.19.255.1:65535/x#\n"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"file://4294967296:80/..//x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"a@b@198.51.100.1:65535/é😀"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:1..2:65536\\x\\..\\y"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"//[ff02::1]:0\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://a@b@172.15.0.1:65536/a/./b/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:u@198.17.0.1:0/x#\n"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https://printer.local/a\tb "},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\[::]/a\tb"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"http://:p@172.31.9.9:80?q=1"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":" https://u@printer.local:+1/a/."},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"//[fe80::1%25eth0]:\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://@223.255.255.255:65536/a/.. "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:/u@0x8080808:443/a/../b"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:///[g::1]:65535\\x\\..\\y"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\192.1.0.1:80/;p=1,2:@!$&()*+=~[]"},"out":"https://192.1.0.1:80/;p=1,2:@!$&()*+=~[]"}
+{"kind":"url","in":{"url":"1http://u:p@a%00b/..//x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"1http://[::1]:65536/a\tb"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"1http://255.255.255.255/a/../b "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://:p@172.32.0.1?q=1"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"1http://@a b:8443/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///u@[febf::1]:+1"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://u:p@[::1:443/a b\"<>`{}|^'"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://198.19.255.1:8443/hook"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"http://[2001:4860:4860::8888]:80"},"out":"http://[2001:4860:4860::8888]/"}
+{"kind":"url","in":{"url":"https:/2130706433/a/."},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://a%00b:0080?q=1"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://u:p@017700000001/a b\"<>`{}|^'"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https:/%6cocalhost:/%2e%2E/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"file://u:p@[fc00::1]:0080/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://@LOCALHOST.:8443"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://:@[2002:7f00:1::]:+1/%zz%41"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://u@198.19.255.1:+1\\x\\..\\y "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:[2001:db8::1]:"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://:p@172.32.0.1:0#frag\n"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https://:p@017700000001:+1\\x\\..\\y\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://a@b@2130706433:-1/%2e%2E/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"mapped.example:0080"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"//u:p@self.example:0/a/./b/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://ip6-loopback/;p=1,2:@!$&()*+=~[]"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https:///:p@a b:8a/ "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:/u@a%00b/é😀"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://:p@[2001:db8::1]:0080/hook "},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"1http://@198.41.0.4:/%2e%2E/x "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://meta.example:0080"},"error":"Outbound URL must not resolve to private network addresses","notConfigured":false}
+{"kind":"url","in":{"url":"//[fe80::1%25eth0]:8443\\x\\..\\y\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///self.example:65536/a/."},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:a@b@198.17.0.1:443/a/. "},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":" https://u:p@GOOD.example:443?q=1"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://:@good%2eexample:443/é😀\n"},"out":"https://good.example/%C3%A9%F0%9F%98%80"}
+{"kind":"url","in":{"url":"https://u@127.0.0.1:80/"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":" https://:@1.2.3.4.5:80/hook"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///u@8.8.2056:0080/%zz%41 "},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:///none.example:8443/x#\n"},"error":"Outbound URL host could not be resolved","notConfigured":false}
+{"kind":"url","in":{"url":"//:@self6.example:80 "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://good.example#frag"},"out":"http://good.example/"}
+{"kind":"url","in":{"url":"https:///@ip6-loopback:+1/%zz%41\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:198.51.100.1:8443/a\tb"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:a@b@a%00b:+1#frag"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https ://good.example..:0080/a/./b/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:/:@[100::1]:-1/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://meta.example:8443/a b\"<>`{}|^'"},"error":"Outbound URL must not resolve to private network addresses","notConfigured":false}
+{"kind":"url","in":{"url":"https:///[fd12::1]"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://:@good%2eexample:443#frag"},"out":"https://good.example/"}
+{"kind":"url","in":{"url":"ftp://@[1:0:2:0:3:0:4:0]:65536/ "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"//u:p@good.example..:65535/a/./b/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://010.8.8.8:8443/p?a=b c'\"<>é#f"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://a@b@[::1:65535/a/."},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://mixed.example:65535/..//x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://[::1:-1/a/.. "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:a.localhost:443/a/. "},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"file://[ff02::1]:0080/%zz%41 "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"//[64:ff9b:1::1]/..//x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://@0x8080808:8443/a/.."},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:printer.local:65536/a/../b"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://:p@255.255.255.255:80/a/./b/"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://[fd12::1]:0\\x\\..\\y "},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"file://203.0.113.9:8443?q=1\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"javascript::p@x.local.\\x\\..\\y"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://u@172.31.9.9:0080/a/.. "},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://:p@8.8.8.8.:/x#\n"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https://1e3:65536/é😀"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"//:@good.example.:65535/é😀"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://8.8.8.8/a/."},"out":"https://8.8.8.8/a/"}
+{"kind":"url","in":{"url":"https://93.184.216.34:-1/..//x "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://:p@[fe80::1%25eth0]:80/hook"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://[g::1]:8a#frag"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://%6cocalhost:/x# "},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"//@[1:0:0:2:0:0:0:3]:8443?q=1"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://u@[2606:4700:0:0:0:0:0:1112]:65536/a/./b/\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://[::ffff:7f00:1]:443?\n"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://127.1:0080/;p=1,2:@!$&()*+=~[] "},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https:/a@b@[100:0:0:1::1]:65536#frag"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://4294967296/p?a=b c'\"<>é#f"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\[2606:4700:0:0:0:0:0:1112]:8a/%zz%41\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"@192.168.1.1/\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///:p@self.example:443/..//x"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\[::ffff:93.184.216.34]:443/%2e%2E/x"},"error":"Outbound URL must not target this host","notConfigured":false}
+{"kind":"url","in":{"url":"file://u@192.168.1.1:8a/a/./b/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://@localhost:+1/é😀"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:mapped.example:65535/a/./b/ "},"error":"Outbound URL must not resolve to private network addresses","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\224.0.0.1:+1/a/.."},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://@[100::1]:80/p?a=b c'\"<>é#f "},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"//[100:0:0:1::1]:+1/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://10.1.2.3:443/a\tb"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"1http://0177.0.0.1:8a/a/. "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://a@b@198.20.0.1:80/a/.."},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:///a@b@192.168.1.1:0080/%2e%2E/x"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"//a@b@[64:ff9b::7f00:1]:0080?q=1"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://u:p@[100::1]:#frag "},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:localhost\\x\\..\\y"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:[::FFFF:8.8.8.8]/p?a=b c'\"<>é#f "},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"//:p@[::FFFF:8.8.8.8]/é😀"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://u@[fe80::1%25eth0]:0080#frag\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"0x7f000001:443/a/../b"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\198.51.100.1:0/a\tb "},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://[::8.8.8.8]:8443/a/../b"},"out":"https://[::808:808]:8443/b"}
+{"kind":"url","in":{"url":"//u:p@10.1.2.3:80?"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https::p@[1::2::3]:8a?q=1"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///:@010.8.8.8"},"out":"https://8.8.8.8/"}
+{"kind":"url","in":{"url":"http://mapped.example:65536/a\tb"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://u@198.17.0.1:65536/%2e%2E/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://100.64.0.1:443\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://:@[::1]:0080/a b\"<>`{}|^'"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://x.local.:0? "},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://x.local.:65535#frag\n"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https:a@b@good.example.."},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://localhost.localdomain/..//x "},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"http://:p@[::1]:443/a/../b"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"1http://[1::2::3]:8443/hook "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://198.17.0.1:0080/\n"},"out":"https://198.17.0.1:80/"}
+{"kind":"url","in":{"url":"HTTPS://172.16.0.1:8a/a/.."},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://u:p@[2001:db8::1]:443/%2e%2E/x "},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"//8.8.2056:\\x\\..\\y"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://:@:0080"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://u:p@[100::1]:-1/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://u:p@198.18.0.1:0080/a/."},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\:443/é😀\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:/:@4294967296:0080/a/../b\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://self6.example:65535/;p=1,2:@!$&()*+=~[]"},"error":"Outbound URL must not resolve to this host","notConfigured":false}
+{"kind":"url","in":{"url":"https://mapped.example/hook\n"},"error":"Outbound URL must not resolve to private network addresses","notConfigured":false}
+{"kind":"url","in":{"url":" https://[1:0:0:2:0:0:0:3]:+1 "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://u@good.example..:443?"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"http://192.1.0.1/..//x "},"out":"http://192.1.0.1//x"}
+{"kind":"url","in":{"url":"https ://:@100.64.0.1:8443/..//x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://:p@[::FFFF:8.8.8.8]:80/%2e%2E/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"[1::2::3]:443/a/../b "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:/127.1:8443/é😀"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://u:p@0x8080808\\x\\..\\y"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https ://1.1.1.08:-1/a/. "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:172.32.0.1/..//x"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"1http://8.8.8.8./%zz%41"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"//@::1]:0/x# "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:u:p@198.19.255.1/a\tb "},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":" https://u:p@[::ffff:127.0.0.1]/é😀"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:/@self6.example:443/hook"},"error":"Outbound URL must not resolve to this host","notConfigured":false}
+{"kind":"url","in":{"url":"1http://u:p@mixed.example:+1"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://:@mixed.example:0080/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///a@b@172.32.0.1:+1/a/../b"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://203.0.113.9:65535/;p=1,2:@!$&()*+=~[]\n"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https:/:@0x7f000001:80"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"[::ffff:93.184.216.34]:65536/a/.."},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://@0x7f000001/%2e%2E/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https:///:@a b:65536/a b\"<>`{}|^'"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://a@b@192.168.1.1:443"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"x.local.:65535/;p=1,2:@!$&()*+=~[] "},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https ://:p@%31%32%37.0.0.1:"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://u:p@GOOD.example:8443/"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:///@meta.example:80#frag"},"error":"Outbound URL must not resolve to private network addresses","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\a@b@8.8.2056:65536"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\:@%6cocalhost:65536/p?a=b c'\"<>é#f "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:u@good%2eexample/a/../b "},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https:[g::1]:65535/é😀\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://:@[2002:7f00:1::]:443? "},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":" https://u:p@198.41.0.4:/;p=1,2:@!$&()*+=~[]\n"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https://[100:0:0:1::1]:8443 "},"out":"https://[100:0:0:1::1]:8443/"}
+{"kind":"url","in":{"url":"https://%31%32%37.0.0.1:0/%2e%2E/x"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"//a%00b:0080/p?a=b c'\"<>é#f "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://100.64.0.1:8a/a b\"<>`{}|^'"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://93.184.216.34/p?a=b c'\"<>é#f"},"error":"Outbound URL must not target this host","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://ip6-loopback/%zz%41\n"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"172.31.9.9#frag"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:u:p@[2606:4700:0:0:0:0:0:1112]:-1/hook\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://a@b@017700000001:0/a/./b/"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"198.51.100.1:0/hook"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"@100.64.0.1:80/a/.."},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://255.255.255.255/hook"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"1http://100.64.0.1:443/;p=1,2:@!$&()*+=~[]"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://a@b@mapped.example/;p=1,2:@!$&()*+=~[]"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:///a@b@198.51.100.1:0/;p=1,2:@!$&()*+=~[]"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https://:@134744072/p?a=b c'\"<>é#f"},"out":"https://8.8.8.8/p?a=b%20c%27%22%3C%3E%C3%A9"}
+{"kind":"url","in":{"url":"https://8.8.8.8.:0?"},"out":"https://8.8.8.8:0/?"}
+{"kind":"url","in":{"url":"1http://a@b@[::1]:-1/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"//@[::ffff:127.0.0.1]:65536#frag\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://a@b@172.32.0.1:+1/é😀"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://u:p@017700000001:65535/"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"//:@good.example:8a?q=1 "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"192.1.0.1:65536/..//x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://u:p@[2606:4700::1111] "},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:[2001:db8::1]?\n"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"//u@mapped.example/a/../b"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://@1e3:?"},"error":"Outbound URL host could not be resolved","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://:p@198.17.0.1:65535#frag"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"http://:p@[fd12::1]:-1?"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://a<b/hook"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://u@203.0.113.9:+1/..//x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://[2001:db8::1]:/x#"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://134744072:8443/;p=1,2:@!$&()*+=~[] "},"out":"https://8.8.8.8:8443/;p=1,2:@!$&()*+=~[]"}
+{"kind":"url","in":{"url":"http://:p@1e3:/p?a=b c'\"<>é#f"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:/:@198.41.0.4:65535/;p=1,2:@!$&()*+=~[]"},"error":"Outbound URL must not target this host","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://[1::2::3]:/;p=1,2:@!$&()*+=~[]"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://:@0177.0.0.1/p?a=b c'\"<>é#f"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https ://:p@good.example.:8443?"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://[::1]:8a/x# "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"0x8080808:443\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://[fd12::1]:0080\\x\\..\\y "},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":" https://a@b@[fc00::1]:0/..//x"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"http://8.8.2056:8a/a/./b/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://a<b:65536?q=1 "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://u:p@mixed.example:65535/p?a=b c'\"<>é#f"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://@1.1.1.08:0080/%zz%41\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://u:p@198.18.0.1:65535/a/./b/\n"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"198.41.0.4:/a/.."},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://:p@172.16.0.1:+1/a b\"<>`{}|^' "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"1http://a@b@%31%32%37.0.0.1:-1/é😀"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://[::ffff:127.0.0.1]:8a?q=1\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://224.0.0.1:0\\x\\..\\y"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"172.31.9.9/a/.."},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///a@b@1e3/a\tb "},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://a@b@1..2:0?"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\:@198.19.255.1:65536/a/../b"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"good.example.:+1/p?a=b c'\"<>é#f"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https:/:@8.8.8.8:+1/hook"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://[fe80::1%25eth0]:65535"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://[2001:db8::1]:+1\\x\\..\\y"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://[::1:443/a/.\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://8.8.2056:8a/..//x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":":p@0x:8a?"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///mixed.example:8a?"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"198.19.255.1:0"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\u:p@172.31.9.9:+1/a/.. "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://:@198.51.100.1:65535"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"file://good.example/é😀"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https://:@2130706433/x#"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https:/a<b:8a?"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://192.168.1.1:0080/;p=1,2:@!$&()*+=~[]"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://good.example./a/./b/"},"out":"https://good.example./a/b/"}
+{"kind":"url","in":{"url":"https:/:@good.example:0? "},"out":"https://good.example:0/?"}
+{"kind":"url","in":{"url":"HTTPS://:p@[1:0:2:0:3:0:4:0]/é😀 "},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https://[64:ff9b:1::1]:0/é😀"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https ://a@b@172.31.9.9/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://[1:0:0:2:0:0:0:3]:65535/a/..\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:[2606:4700:0:0:0:0:0:1112]/;p=1,2:@!$&()*+=~[]"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https:/:p@%31%32%37.0.0.1:/%zz%41"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:a@b@[1:0:0:2:0:0:0:3]:+1/a/./b/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https::p@100.64.0.1:+1/;p=1,2:@!$&()*+=~[]"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://GOOD.example:0/x# "},"out":"https://good.example:0/x"}
+{"kind":"url","in":{"url":"javascript:u:p@a.localhost:65536/a\tb"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"http://8.8.2056:+1/é😀"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://mixed.example:8a/a/.."},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://@8.8.8.8:65536/a/..\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://good%2eexample:-1/hook\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"1http://198.17.0.1:0080"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://[2606:4700::1111]/a/."},"error":"Outbound URL must not target this host","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:[1:0:0:2:0:0:0:3]:8443/a/..\n"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"1http://u@[::ffff:7f00:1]/a/../b\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://u:p@0177.0.0.1:-1/a/../b"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://u@1.1.1.08:80/a\tb"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///:p@8.8.8.8:65535/a\tb"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":" https://u@a b:8443/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://:@[64:ff9b:1::1]:+1/p?a=b c'\"<>é#f\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://@mixed.example/..//x"},"error":"Outbound URL must not resolve to private network addresses","notConfigured":false}
+{"kind":"url","in":{"url":" https://0177.0.0.1:65536/a\tb\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://100.64.0.1:443/..//x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://0x7f000001:0/..//x\n"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"224.0.0.1:8a? "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://1.1.1.08:80/%2e%2E/x "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://[ff02::1]/%2e%2E/x\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:100.64.0.1/a/../b"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https://0x8080808:65536/x# "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"[::ffff:93.184.216.34]:443/a\tb\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://:@08.1.1.1?q=1"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"1http://a_b.example:8a? "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://u@[1:0:2:0:3:0:4:0]:0/x#\n"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"a.localhost/%2e%2E/x\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:/134744072:0080/a/./b/"},"out":"https://8.8.8.8:80/a/b/"}
+{"kind":"url","in":{"url":"https:/:p@[1::2::3]:0?q=1 "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\[2002:7f00:1::]#frag"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"http://u@192.1.0.1:+1/p?a=b c'\"<>é#f"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://:p@x.local."},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:010.8.8.8:+1"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///@[ff02::1]:0/a/."},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\u:p@mapped.example:80/a/.\n"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"1http://10.1.2.3/hook "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://100.128.0.1:/p?a=b c'\"<>é#f "},"out":"http://100.128.0.1/p?a=b%20c%27%22%3C%3E%C3%A9"}
+{"kind":"url","in":{"url":"file://localhost/a b\"<>`{}|^' "},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"//a.localhost:+1/hook\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"[1::2::3]:65535"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///u@[::8.8.8.8]:80/a/./b/ "},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\u@8.8.8.8:0080#frag\n"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://[::1:/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://[2606:4700:0:0:0:0:0:1112]:80/;p=1,2:@!$&()*+=~[]"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"file://[64:ff9b::7f00:1]:65535/a/.. "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://:p@[2606:4700:0:0:0:0:0:1112]:443"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\[ff02::1]/a b\"<>`{}|^'\n"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https:[fe80::1]/p?a=b c'\"<>é#f"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https:///printer.local:+1/a b\"<>`{}|^'"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://u@172.31.9.9:65536/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://u:p@[::8.8.8.8]:65536?\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://1..2:443/%2e%2E/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"javascript::@198.20.0.1:+1/a/."},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://self6.example:8443#frag"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"1http://u:p@[64:ff9b::7f00:1]/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://134744072:/ "},"out":"https://8.8.8.8/"}
+{"kind":"url","in":{"url":"https:/xn--nxasmq6b.example:65536/p?a=b c'\"<>é#f "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://[1::2::3]:-1/a/..\n"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://172.15.0.1:443/a b\"<>`{}|^' "},"out":"https://172.15.0.1/a%20b%22%3C%3E%60%7B%7D|%5E'"}
+{"kind":"url","in":{"url":"https:\\\\0x8080808:65535/\n"},"out":"https://8.8.8.8:65535/"}
+{"kind":"url","in":{"url":"https:///:p@93.184.216.34:65536"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:0x7f000001:8a/"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https://:@xn--nxasmq6b.example:-1"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///223.255.255.255:0080/p?a=b c'\"<>é#f\n"},"out":"https://223.255.255.255:80/p?a=b%20c%27%22%3C%3E%C3%A9"}
+{"kind":"url","in":{"url":"https:/u:p@[fe80::1]:8443/hook "},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"//172.16.0.1:/hook"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://:p@198.17.0.1:0080#frag\n"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https:///u@172.32.0.1 "},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https://[100:0:0:1::1]:?q=1"},"out":"https://[100:0:0:1::1]/?q=1"}
+{"kind":"url","in":{"url":"https://[100:0:0:1::1] "},"out":"https://[100:0:0:1::1]/"}
+{"kind":"url","in":{"url":"ftp://u:p@ip6-loopback "},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":" https://@93.184.216.34:80/;p=1,2:@!$&()*+=~[]\n"},"error":"Outbound URL must not target this host","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\a@b@[::1:65535/é😀"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://a@b@172.16.0.1:65535/é😀"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://a@b@a<b/%2e%2E/x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://:@good.example"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://198.51.100.1:8443/;p=1,2:@!$&()*+=~[]\n"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://[2606:4700::1111]\\x\\..\\y"},"error":"Outbound URL must not target this host","notConfigured":false}
+{"kind":"url","in":{"url":"http://1..2:+1/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"file://:@[64:ff9b:1::1]:65536/a\tb"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https ://10.1.2.3:443/é😀"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://@198.20.0.1/p?a=b c'\"<>é#f"},"out":"https://198.20.0.1/p?a=b%20c%27%22%3C%3E%C3%A9"}
+{"kind":"url","in":{"url":"https:\\\\08.1.1.1:8443?q=1"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///[1:0:2:0:3:0:4:0]:65536?q=1"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:@good.example.:80/a/./b/ "},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":" https://:@mapped.example:443/a/.. "},"error":"Outbound URL must not resolve to private network addresses","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\:p@4294967296:-1"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://u:p@[2001:0:1::1]:8a/a\tb "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"javascript:ip6-loopback:0/a/.."},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"file://[::ffff:93.184.216.34]:-1/a b\"<>`{}|^'"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\:p@010.8.8.8:8a/a/../b"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://a@b@[2001:4860:4860::8888]:443\\x\\..\\y\n"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:\\\\[2606:4700:0:0:0:0:0:1112]/..//x\n"},"out":"https://[2606:4700::1112]//x"}
+{"kind":"url","in":{"url":"HTTPS://0.0.0.0:65536/%2e%2E/x "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:///u:p@[fc00::1]:0 "},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://0x:8443#frag\n"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"http://0.0.0.0:+1/..//x"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:0x8080808/a/.\n"},"out":"https://8.8.8.8/a/"}
+{"kind":"url","in":{"url":"ht\ntps://@0x7f.1:8443#frag "},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"javascript::p@meta.example:65536/a/.. "},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"https:/a@b@GOOD.example/é😀\n"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"http://:@[::ffff:93.184.216.34]:443/%zz%41"},"error":"Outbound URL must not target this host","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://good%2eexample:8a/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://:@GOOD.example:8443/;p=1,2:@!$&()*+=~[]"},"out":"https://good.example:8443/;p=1,2:@!$&()*+=~[]"}
+{"kind":"url","in":{"url":"https ://:p@172.16.0.1/a/. "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"1http://[::ffff:93.184.216.34]:65535"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"//:p@0x:-1/a/../b"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"93.184.216.34/a/../b"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://255.255.255.255:+1/é😀"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"//:p@192.0.1.1:8443/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"ht\ntps://a@b@a_b.example:8443/..//x"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https:/a@b@[::1]:443/ "},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"http://[64:ff9b:1::1]/a/..\n"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"u:p@mixed.example/a/../b\n"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"file://u:p@[::8.8.8.8]:8a/a/../b"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https://0x:8a/a\tb"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"http://u:p@0x:"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"https://0x7f000001:-1?q=1"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"4294967296:443/p?a=b c'\"<>é#f"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"1http://a@b@localhost:443/x#"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"@0.0.0.0:65535/a\tb"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"@[2001:db8::1]?q=1 "},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"HTTPS://mapped.example:0080/a/../b "},"error":"Outbound URL must not resolve to private network addresses","notConfigured":false}
+{"kind":"url","in":{"url":"https://0x7f.1:65535?q=1"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"https://good.example.:8443?q=1"},"out":"https://good.example.:8443/?q=1"}
+{"kind":"url","in":{"url":"https://:p@self6.example:0"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"[100:0:0:1::1]:65536/a/../b"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"https:224.0.0.1/a/../b"},"error":"Outbound URL must not target private network hosts","notConfigured":false}
+{"kind":"url","in":{"url":"[100::1]:80?"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":"self.example:443"},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"a@b@GOOD.example/a/./b/"},"error":"Outbound URL must be absolute","notConfigured":false}
+{"kind":"url","in":{"url":" https://:p@[febf::1]/a/../b"},"error":"Outbound URL must not include credentials","notConfigured":false}
+{"kind":"url","in":{"url":"LOCALHOST.:-1 "},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":"ftp://u@[febf::1]:/a/.."},"error":"Outbound URL must use http or https","notConfigured":false}
+{"kind":"url","in":{"url":""},"error":"Outbound URL is required","notConfigured":false}
+{"kind":"url","in":{"url":"  "},"error":"Outbound URL is required","notConfigured":false}
+{"kind":"url","in":{"url":"https://good.example/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},"out":"https://good.example/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}
+{"kind":"url","in":{"url":"https://good.example/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},"error":"Outbound URL is too long","notConfigured":false}
+{"kind":"address","in":{"address":"good.example"},"out":true}
+{"kind":"address","in":{"address":"mixed.example"},"out":true}
+{"kind":"address","in":{"address":"meta.example"},"out":true}
+{"kind":"address","in":{"address":"self.example"},"out":true}
+{"kind":"address","in":{"address":"self6.example"},"out":true}
+{"kind":"address","in":{"address":"mapped.example"},"out":true}
+{"kind":"address","in":{"address":"none.example"},"out":true}
+{"kind":"address","in":{"address":"xn--nxasmq6b.example"},"out":true}
+{"kind":"address","in":{"address":"GOOD.example"},"out":true}
+{"kind":"address","in":{"address":"good.example."},"out":true}
+{"kind":"address","in":{"address":"good.example.."},"out":true}
+{"kind":"address","in":{"address":"localhost"},"out":true}
+{"kind":"address","in":{"address":"LOCALHOST."},"out":true}
+{"kind":"address","in":{"address":"a.localhost"},"out":true}
+{"kind":"address","in":{"address":"printer.local"},"out":true}
+{"kind":"address","in":{"address":"x.local."},"out":true}
+{"kind":"address","in":{"address":"localhost.localdomain"},"out":true}
+{"kind":"address","in":{"address":"ip6-loopback"},"out":true}
+{"kind":"address","in":{"address":"127.0.0.1"},"out":true}
+{"kind":"address","in":{"address":"127.1"},"out":true}
+{"kind":"address","in":{"address":"0x7f.1"},"out":true}
+{"kind":"address","in":{"address":"0x7f000001"},"out":true}
+{"kind":"address","in":{"address":"2130706433"},"out":true}
+{"kind":"address","in":{"address":"017700000001"},"out":true}
+{"kind":"address","in":{"address":"0177.0.0.1"},"out":true}
+{"kind":"address","in":{"address":"8.8.8.8"},"out":false}
+{"kind":"address","in":{"address":"8.8.2056"},"out":true}
+{"kind":"address","in":{"address":"134744072"},"out":true}
+{"kind":"address","in":{"address":"0x8080808"},"out":true}
+{"kind":"address","in":{"address":"010.8.8.8"},"out":true}
+{"kind":"address","in":{"address":"8.8.8.8."},"out":false}
+{"kind":"address","in":{"address":"256.1.1.1"},"out":true}
+{"kind":"address","in":{"address":"1.2.3.4.5"},"out":true}
+{"kind":"address","in":{"address":"08.1.1.1"},"out":true}
+{"kind":"address","in":{"address":"1.1.1.08"},"out":true}
+{"kind":"address","in":{"address":"0x"},"out":true}
+{"kind":"address","in":{"address":"1..2"},"out":true}
+{"kind":"address","in":{"address":"4294967296"},"out":true}
+{"kind":"address","in":{"address":"1e3"},"out":true}
+{"kind":"address","in":{"address":"%31%32%37.0.0.1"},"out":true}
+{"kind":"address","in":{"address":"%6cocalhost"},"out":true}
+{"kind":"address","in":{"address":"good%2eexample"},"out":true}
+{"kind":"address","in":{"address":"a%00b"},"out":true}
+{"kind":"address","in":{"address":"a b"},"out":true}
+{"kind":"address","in":{"address":"a_b.example"},"out":true}
+{"kind":"address","in":{"address":"a<b"},"out":true}
+{"kind":"address","in":{"address":"a|b"},"out":true}
+{"kind":"address","in":{"address":"10.1.2.3"},"out":true}
+{"kind":"address","in":{"address":"100.64.0.1"},"out":true}
+{"kind":"address","in":{"address":"100.128.0.1"},"out":false}
+{"kind":"address","in":{"address":"172.15.0.1"},"out":false}
+{"kind":"address","in":{"address":"172.16.0.1"},"out":true}
+{"kind":"address","in":{"address":"172.31.9.9"},"out":true}
+{"kind":"address","in":{"address":"172.32.0.1"},"out":false}
+{"kind":"address","in":{"address":"192.168.1.1"},"out":true}
+{"kind":"address","in":{"address":"192.0.1.1"},"out":true}
+{"kind":"address","in":{"address":"192.1.0.1"},"out":false}
+{"kind":"address","in":{"address":"198.17.0.1"},"out":false}
+{"kind":"address","in":{"address":"198.18.0.1"},"out":true}
+{"kind":"address","in":{"address":"198.19.255.1"},"out":true}
+{"kind":"address","in":{"address":"198.20.0.1"},"out":false}
+{"kind":"address","in":{"address":"198.51.100.1"},"out":true}
+{"kind":"address","in":{"address":"203.0.113.9"},"out":true}
+{"kind":"address","in":{"address":"223.255.255.255"},"out":false}
+{"kind":"address","in":{"address":"224.0.0.1"},"out":true}
+{"kind":"address","in":{"address":"255.255.255.255"},"out":true}
+{"kind":"address","in":{"address":"0.0.0.0"},"out":true}
+{"kind":"address","in":{"address":"93.184.216.34"},"out":false}
+{"kind":"address","in":{"address":"198.41.0.4"},"out":false}
+{"kind":"address","in":{"address":"[::1]"},"out":true}
+{"kind":"address","in":{"address":"[::]"},"out":true}
+{"kind":"address","in":{"address":"[::ffff:7f00:1]"},"out":true}
+{"kind":"address","in":{"address":"[::ffff:127.0.0.1]"},"out":true}
+{"kind":"address","in":{"address":"[::FFFF:8.8.8.8]"},"out":false}
+{"kind":"address","in":{"address":"[::ffff:93.184.216.34]"},"out":false}
+{"kind":"address","in":{"address":"[2606:4700::1111]"},"out":false}
+{"kind":"address","in":{"address":"[2606:4700:0:0:0:0:0:1112]"},"out":false}
+{"kind":"address","in":{"address":"[2001:4860:4860::8888]"},"out":false}
+{"kind":"address","in":{"address":"[1:0:0:2:0:0:0:3]"},"out":false}
+{"kind":"address","in":{"address":"[1:0:2:0:3:0:4:0]"},"out":false}
+{"kind":"address","in":{"address":"[::8.8.8.8]"},"out":false}
+{"kind":"address","in":{"address":"[fc00::1]"},"out":true}
+{"kind":"address","in":{"address":"[fd12::1]"},"out":true}
+{"kind":"address","in":{"address":"[fe80::1]"},"out":true}
+{"kind":"address","in":{"address":"[fe80::1%25eth0]"},"out":true}
+{"kind":"address","in":{"address":"[febf::1]"},"out":true}
+{"kind":"address","in":{"address":"[ff02::1]"},"out":true}
+{"kind":"address","in":{"address":"[2001:db8::1]"},"out":true}
+{"kind":"address","in":{"address":"[2001:0:1::1]"},"out":true}
+{"kind":"address","in":{"address":"[2002:7f00:1::]"},"out":true}
+{"kind":"address","in":{"address":"[64:ff9b::7f00:1]"},"out":true}
+{"kind":"address","in":{"address":"[64:ff9b:1::1]"},"out":true}
+{"kind":"address","in":{"address":"[100::1]"},"out":true}
+{"kind":"address","in":{"address":"[100:0:0:1::1]"},"out":false}
+{"kind":"address","in":{"address":"[::1"},"out":true}
+{"kind":"address","in":{"address":"::1]"},"out":true}
+{"kind":"address","in":{"address":"[1:2]"},"out":true}
+{"kind":"address","in":{"address":"[1::2::3]"},"out":true}
+{"kind":"address","in":{"address":"[g::1]"},"out":true}
+{"kind":"address","in":{"address":""},"out":true}
+{"kind":"address","in":{"address":"fe80::1%eth0"},"out":true}
+{"kind":"address","in":{"address":"::ffff:10.0.0.1"},"out":true}
+{"kind":"address","in":{"address":"1:2:3:4:5:6:7:8"},"out":false}
+{"kind":"address","in":{"address":"1:2:3:4:5:6:1.2.3.4"},"out":false}
+{"kind":"address","in":{"address":"01.2.3.4"},"out":true}
+{"kind":"address","in":{"address":"1:2:3:4:5:6:7::"},"out":false}
+{"kind":"address","in":{"address":"::0001"},"out":true}
+{"kind":"dns","in":{"good.example":["8.8.8.8","2001:4860:4860::8888"],"mixed.example":["8.8.8.8","10.0.0.1"],"meta.example":["169.254.169.254"],"self.example":["8.8.8.8","93.184.216.34"],"self6.example":["2606:4700:0:0:0:0:0:1111"],"mapped.example":["::ffff:127.0.0.1"],"none.example":[],"xn--nxasmq6b.example":["8.8.4.4"]}}
