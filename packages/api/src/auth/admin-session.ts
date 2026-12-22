@@ -229,7 +229,9 @@ export async function resolveAdmin(token: string): Promise<AdminPrincipal | null
         isNotNull(s.session.adminUserId),
         gt(s.session.expiresAt, new Date()),
       ),
-    );
+    )
+    // The stores are listed oldest first, always: the first one is the default where a request names none.
+    .orderBy(s.store.createdAt, s.store.id);
   const first = rows[0];
   if (!first) return null;
   // P2: idle timeout — a session unused for longer than ADMIN_SESSION_IDLE_HOURS is dead (and removed).
@@ -270,7 +272,9 @@ export async function resolveAdmin(token: string): Promise<AdminPrincipal | null
   if (kind === 'human') {
     principal.totpEnabled = first.totpEnabled === true;
     principal.passkeyEnabled = first.passkeyEnabled === true;
-    principal.passkeyReviewRequired = first.passkeyReviewRequired === true;
+    // With passkeys off no passkey can sign in and the review route does not exist, so no review is asked for; the
+    // stored flag stays and applies again when they are switched on.
+    principal.passkeyReviewRequired = first.passkeyReviewRequired === true && env.PASSKEYS_ENABLED === '1';
     principal.totpRequired = totpRequiredFor(principal);
   }
   return principal;

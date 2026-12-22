@@ -53,6 +53,7 @@ var symmetricSecrets = []string{
 // Running is the Reports of a serving process: the build identity and the configuration projection.
 type Running struct {
 	Build
+	Composition
 	DB     *tenancy.DB
 	Config config.Config
 	// StartedAt and Port are null in the answer when unknown.
@@ -173,7 +174,7 @@ func (p Running) EffectiveConfig(ctx context.Context, store *auth.StoreAccess) (
 		port = *p.Port
 	}
 	if p.Verified {
-		migrations = obj{kv("engineTable", "drizzle.__drizzle_migrations"), kv("pluginTables", obj{}), kv("mode", "verify")}
+		migrations = obj{kv("engineTable", p.engineTable()), kv("pluginTables", p.pluginTables()), kv("mode", "verify")}
 	}
 
 	// `??` falls back only when the first name is unset, not when it is empty.
@@ -237,7 +238,7 @@ func (p Running) EffectiveConfig(ctx context.Context, store *auth.StoreAccess) (
 				kv("ARTIFACT_EXTERNAL_HOST_ALLOWLIST", value("ARTIFACT_EXTERNAL_HOST_ALLOWLIST")),
 			}),
 			kv("secrets", secrets),
-			kv("plugins", obj{}),
+			kv("plugins", p.sections(func(s Plugin) obj { return s.Intended })),
 		}),
 		kv("deployment", obj{
 			kv("build", build),
@@ -268,8 +269,8 @@ func (p Running) EffectiveConfig(ctx context.Context, store *auth.StoreAccess) (
 				kv("maintenance", flagExists(p.Config.MaintenanceFlagFile)),
 			}),
 			kv("migrations", migrations),
-			kv("plugins", obj{}),
-			kv("pluginNames", []any{}),
+			kv("plugins", p.sections(func(s Plugin) obj { return s.Deployment })),
+			kv("pluginNames", p.names()),
 		}),
 	}, nil
 }

@@ -117,19 +117,19 @@ test('adminauth-passkey', async () => {
       { m: 'GET', p: '/v1/admin/passkeys' },
       { m: 'POST', p: '/v1/admin/passkeys/login/options', body: {} },
       { m: 'POST', p: '/v1/admin/passkeys/login/verify', body: { response: { id: 'x', rawId: 'x', type: 'public-key', response: { clientDataJSON: 'x', authenticatorData: 'x', signature: 'x' } } } },
-      { m: 'POST', p: '/v1/admin/passkeys/register/options', body: {}, tied: true },
+      { m: 'POST', p: '/v1/admin/passkeys/register/options', body: {} },
       { m: 'POST', p: '/v1/admin/passkeys/register/verify', body: { response: { id: 'x', rawId: 'x', type: 'public-key', response: { clientDataJSON: 'x', attestationObject: 'x' } }, label: 'm' } },
       { m: 'DELETE', p: '/v1/admin/passkeys/ada000ff-0000-4000-8000-000000000001' },
       { m: 'PATCH', p: '/v1/admin/passkeys/ada000ff-0000-4000-8000-000000000001', body: { label: 'm' } },
       { m: 'POST', p: '/v1/admin/passkeys/review', body: { password: 'bad', keep: [] } },
-      { m: 'POST', p: '/v1/admin/step-up/passkey/options', body: {}, tied: true },
+      { m: 'POST', p: '/v1/admin/step-up/passkey/options', body: {} },
       { m: 'POST', p: '/v1/admin/step-up/passkey/verify', body: { response: { id: 'x', rawId: 'x', type: 'public-key', response: { clientDataJSON: 'x', authenticatorData: 'x', signature: 'x' } } } },
     ];
     for (const as of ['owner', 'manager', 'staff', 'reader', 'other', 'agent', 'expired', 'nobody']) for (const s of matrix) await ask({ ...s, who: as });
 
     const cookie = (who: string, nonce: string | null) => nonce ? { cookie: [w.who[who]?.cookie, `sr_pk_nonce=${nonce}`].filter(Boolean).join('; ') } : {};
     const json = (raw: string): any => { try { return JSON.parse(raw); } catch { return {}; } };
-    const options = async (path: string, who: string, extra: Record<string, unknown> = {}) => { const raw = await ask({ m: 'POST', p: path, who, body: {}, tied: path !== '/v1/admin/passkeys/login/options', ...extra }); return { challenge: json(raw).options?.challenge as string | undefined, nonce: seen.nonce }; };
+    const options = async (path: string, who: string, extra: Record<string, unknown> = {}) => { const raw = await ask({ m: 'POST', p: path, who, body: {}, ...extra }); return { challenge: json(raw).options?.challenge as string | undefined, nonce: seen.nonce }; };
     const humans = ['owner', 'manager', 'staff', 'reader', 'both', 'other', 'agent', 'forged', 'nobody', 'expired', 'pk', 'pk', 'pk', 'pkPlain', 'pkStale', 'pkEpoch', 'first', 'old', 'totp', 'totpPlain', 'req', 'reqPlain', 'review', 'reviewTotp', 'noStore'];
     const who = () => pick(humans);
     const idOf = (name: string) => people[name]?.id ?? w.id('2', 1);
@@ -168,12 +168,12 @@ test('adminauth-passkey', async () => {
       await send(); if (v === 'twice') await send();
     };
     const flows: (() => Promise<unknown>)[] = [() => login(), () => login(), () => login(), () => register(), () => register(), () => register(), () => stepUp(), () => stepUp(),
-      () => ask({ m: 'GET', p: '/v1/admin/passkeys', who: who(), tied: true }),
+      () => ask({ m: 'GET', p: '/v1/admin/passkeys', who: who() }),
       () => ask({ m: 'DELETE', p: `/v1/admin/passkeys/${credOf(pick(['pk', 'req', 'review', 'first']))}`, who: pick(['pk', 'req', 'review', 'pkPlain', 'pkStale', 'pkEpoch', 'totp', 'owner', 'other', 'agent', 'nobody', 'forged']) }),
       () => ask({ m: 'PATCH', p: `/v1/admin/passkeys/${credOf(pick(['pk', 'req', 'review']))}`, who: pick(['pk', 'req', 'review', 'owner', 'other', 'agent', 'nobody', 'expired']), body: { label: pick(['Renamed', '  Spaced  ', '', 'x'.repeat(65), 5, undefined]) } }),
       () => ask({ m: 'DELETE', p: `/v1/admin/passkeys/${pick(['nonsense', '', 'A', w.id('ff', 2).toUpperCase()])}`, who: pick(['pk', 'owner']) }),
       () => ask({ m: 'POST', p: '/v1/admin/passkeys/review', who: pick(['review', 'review', 'reviewTotp', 'pk', 'owner', 'agent', 'nobody']), body: { password: pick([password, password, 'wrong password', '']), keep: pick([[], [people.review!.creds[0]!], people.review!.creds, [w.id('ff', 3)], ['nope'], Array.from({ length: 21 }, () => w.id('ff', 3))]) } }),
-      () => ask({ m: 'POST', p: pick(['/v1/admin/passkeys/login/options', '/v1/admin/passkeys/register/options', '/v1/admin/step-up/passkey/options']), who: who(), tied: true, body: pick<unknown>([{}, { extra: 1 }, [], null, 'x']) }),
+      () => ask({ m: 'POST', p: pick(['/v1/admin/passkeys/login/options', '/v1/admin/passkeys/register/options', '/v1/admin/step-up/passkey/options']), who: who(), body: pick<unknown>([{}, { extra: 1 }, [], null, 'x']) }),
       () => ask({ m: 'POST', p: pick(['/v1/admin/passkeys/login/verify', '/v1/admin/passkeys/register/verify', '/v1/admin/step-up/passkey/verify']), who: who(), body: pick<unknown>([{}, { response: {} }, { response: { id: 'a', rawId: 'a', type: 'public-key', response: {} } }, { response: { id: 'a', rawId: 'a', type: 'x', response: { clientDataJSON: 'a', authenticatorData: 'a', signature: 'a' } } }, null]) }),
       () => ask({ m: 'POST', p: '/v1/admin/passkeys/login/verify', who: 'nobody', raw: pick(['{', '', '[]']), h: pick([{ 'content-type': 'application/json' }, {}]) }),
     ];
@@ -190,7 +190,7 @@ test('adminauth-passkey', async () => {
     if (chance(0.7)) {
       for (let i = 0; i < 62; i++) await ask({ m: 'POST', p: '/v1/admin/passkeys/login/options', who: 'nobody', body: {} });
       for (let i = 0; i < 12; i++) { const o = await options('/v1/admin/passkeys/login/options', 'nobody'); await ask({ m: 'POST', p: '/v1/admin/passkeys/login/verify', who: 'nobody', body: { response: people.pk!.authn[1]!.assert(o.challenge ?? 'x'.repeat(43), people.pk!.id, { corrupt: true }) }, h: cookie('nobody', o.nonce) }); }
-      for (let i = 0; i < 22; i++) await ask({ m: 'POST', p: '/v1/admin/step-up/passkey/options', who: 'pk', tied: true, body: {} });
+      for (let i = 0; i < 22; i++) await ask({ m: 'POST', p: '/v1/admin/step-up/passkey/options', who: 'pk', body: {} });
     }
     void idOf; void int; void note; void expect; void createPublicKey;
   }, { place: 3, keyed: ['admin_user', 'session', 'admin_passkey_credential', 'admin_recovery_code'], dumps: (w) => {

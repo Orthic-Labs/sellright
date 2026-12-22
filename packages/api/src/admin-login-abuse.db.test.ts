@@ -14,7 +14,7 @@ import { createHmac } from 'node:crypto';
 const spy = vi.hoisted(() => ({ dummy: 0 }));
 vi.mock('./auth/password.js', async (orig) => {
   const real = await orig<typeof import('./auth/password.js')>();
-  return { ...real, verifyPasswordAgainstDummy: async (p: string) => { spy.dummy++; return real.verifyPasswordAgainstDummy(p); } };
+  return { ...real, verifyDummyBounded: async (p: string) => { spy.dummy++; return real.verifyDummyBounded(p); } };
 });
 
 import { createApp } from './app.js';

@@ -327,8 +327,8 @@ describe.skipIf(!isTestDb)('credential mutation races', () => {
     const creds = (await getAdminCredentialsById(OWNER))!;
     const secret = newTotpSecret();
     const barrier = proofBarrier();
-    const original = passwordAuth.verifyPassword;
-    const spy = vi.spyOn(passwordAuth, 'verifyPassword').mockImplementationOnce(async (...args) => {
+    const original = passwordAuth.verifyPasswordBounded;
+    const spy = vi.spyOn(passwordAuth, 'verifyPasswordBounded').mockImplementationOnce(async (...args) => {
       const result = await original(...args);
       barrier.enter();
       await barrier.released;

@@ -210,7 +210,8 @@ func (s *Service) prove(r *http.Request, b *reqin.Object, email string, p *proof
 		return err
 	}
 	if retry > 0 {
-		return coded(http.StatusTooManyRequests, "RATE_LIMITED", "", "too many attempts — try again in "+strconv.Itoa(retry)+"s")
+		return &httpx.Error{Status: http.StatusTooManyRequests, Code: "RATE_LIMITED", Message: "too many attempts — try again in " + strconv.Itoa(retry) + "s",
+			RetryAfter: time.Duration(retry) * time.Second}
 	}
 	known := false
 	if p.account.PasswordHash != nil {

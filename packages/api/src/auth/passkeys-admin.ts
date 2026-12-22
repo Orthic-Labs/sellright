@@ -70,7 +70,8 @@ async function lockEnrollSession(tx: Db, owner: { id: string; epoch: number; tot
 
 async function ownCredentials(tx: Db | typeof db, adminId: string) {
   return tx.select({ id: s.adminPasskeyCredential.id, credentialId: s.adminPasskeyCredential.credentialId, transports: s.adminPasskeyCredential.transports })
-    .from(s.adminPasskeyCredential).where(eq(s.adminPasskeyCredential.adminUserId, adminId));
+    .from(s.adminPasskeyCredential).where(eq(s.adminPasskeyCredential.adminUserId, adminId))
+    .orderBy(s.adminPasskeyCredential.createdAt, s.adminPasskeyCredential.id);
 }
 
 /** Atomic claim with every binding (§7): kind, rp, owner/session/epoch (authenticated kinds), browser nonce, unconsumed, unexpired. */
@@ -243,7 +244,7 @@ export async function adminRegisterVerify(i: { rp: RelyingParty; adminId: string
 }
 
 export async function listAdminPasskeys(adminId: string): Promise<PasskeySummary[]> {
-  const rows = await db.select().from(s.adminPasskeyCredential).where(eq(s.adminPasskeyCredential.adminUserId, adminId)).orderBy(s.adminPasskeyCredential.createdAt);
+  const rows = await db.select().from(s.adminPasskeyCredential).where(eq(s.adminPasskeyCredential.adminUserId, adminId)).orderBy(s.adminPasskeyCredential.createdAt, s.adminPasskeyCredential.id);
   return rows.map(summary);
 }
 

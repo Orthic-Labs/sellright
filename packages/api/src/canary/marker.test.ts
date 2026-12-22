@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assertNotReserved, assertNotReservedTopic, hasReservedCanaryKeys, ReservedMarkerError, CANARY_TOPIC } from './marker.js';
-import { validateCanaryRequest, readCanaryConfig, canaryRetryAfter, recordCanaryEmit } from './health-canary.js';
+import { validateCanaryRequest, readCanaryConfig, canaryRetryAfter, reserveCanaryEmit } from './health-canary.js';
 import { enqueueEmail } from '../email/outbox.js';
 import { enqueuePush } from '../push/outbox.js';
 import { emitEvent } from '../webhooks/emit.js';
@@ -65,7 +65,7 @@ describe('canary rate budget (1 per channel per minute per store)', () => {
   it('blocks a second emit on the same channel and store, not other channels or stores', async () => {
     const other = 'dddddddd-0000-0000-0000-00000000c002';
     expect(await canaryRetryAfter(STORE, ['email'])).toBe(0);
-    await recordCanaryEmit(STORE, ['email']);
+    await reserveCanaryEmit(STORE, ['email']);
     expect(await canaryRetryAfter(STORE, ['email'])).toBeGreaterThan(0);
     expect(await canaryRetryAfter(STORE, ['webhook'])).toBe(0);
     expect(await canaryRetryAfter(other, ['email'])).toBe(0);

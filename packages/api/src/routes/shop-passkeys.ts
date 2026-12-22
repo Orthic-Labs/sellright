@@ -115,7 +115,7 @@ shopPasskeys.openapi(
   createRoute({
     method: 'post', path: '/v1/shop/auth/passkey/grant/password', summary: 'Management grant from the current password',
     request: { body: { content: J(z.object({ password: z.string().min(1).max(256) })) } },
-    responses: { 200: { description: 'OK', content: J(GrantOut) }, 401: { description: 'Unauthenticated', ...err }, 404: { description: 'Disabled', ...err }, 409: { description: 'Wrong password / not eligible', ...err }, 429: { description: 'Rate limited', ...err } },
+    responses: { 200: { description: 'OK', content: J(GrantOut) }, 401: { description: 'Unauthenticated', ...err }, 404: { description: 'Disabled', ...err }, 409: { description: 'Wrong password / not eligible', ...err }, 429: { description: 'Rate limited', ...err }, 503: { description: 'Sign-in temporarily saturated; retry', ...err } },
   }),
   async (c) => {
     if (!passkeysEnabled()) return disabled(c);
@@ -124,6 +124,10 @@ shopPasskeys.openapi(
     if (!me) return unauth(c);
     const { password } = c.req.valid('json');
     const r = await shopGrantFromPassword({ rp: storeRp(st), storeId: st.id, customerId: me.id, sessionToken: me.token, password });
+    if (!r.ok && r.code === 'BUSY') {
+      c.header('Retry-After', '2');
+      return errJson(c, 503, 'BUSY', 'sign-in is busy — try again in a moment');
+    }
     if (!r.ok) return refused(c, r, 409);
     setPasskeyNonceCookie(c, r.grantNonce, CHALLENGE_TTL_SECONDS);
     return c.json({ grant: r.grant }, 200);

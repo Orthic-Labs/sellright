@@ -127,7 +127,7 @@ func (b *build) staff() (err error) {
 		endpoint.BaseURL = b.text(testProvider)
 	}
 	settings, err := adminsettings.New(adminsettings.Deps{DB: b.db, Auth: b.sessions, Cache: b.edge, Key: b.key, Accounts: b.accounts, Stripe: stripe.CredsFromEnv(b.cfg.Lookup), Endpoint: endpoint, Outbound: outside,
-		Mail: b.mailer, Letters: b.letters(), Limiter: b.limiter, ClientIP: b.clientIP, StoreChanged: forget, StorefrontURL: b.cfg.StorefrontURL, AdminURL: b.cfg.AdminPublicURL, SMTPHost: b.text("SMTP_HOST"), Log: b.log})
+		Mail: b.mailer, Letters: b.letters(), Gate: b.gate, Limiter: b.limiter, ClientIP: b.clientIP, StoreChanged: forget, StorefrontURL: b.cfg.StorefrontURL, AdminURL: b.cfg.AdminPublicURL, SMTPHost: b.text("SMTP_HOST"), Log: b.log})
 	if err != nil {
 		return err
 	}

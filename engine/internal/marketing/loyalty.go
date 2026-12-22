@@ -185,7 +185,7 @@ func (s *Service) AdjustPoints() adminreq.Handler {
 			return err
 		}
 		if refused != nil {
-			return refuse(http.StatusConflict, refused.Message)
+			return coded(http.StatusConflict, "LOYALTY_ADJUST_REFUSED", "", refused.Message)
 		}
 		out, err := s.pointsOf(c)
 		if err != nil {

@@ -4,10 +4,12 @@ import (
 	"context"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account/reqin"
 	"github.com/Orthic-Labs/sellright/engine/internal/adminreq"
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
+	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
@@ -92,7 +94,7 @@ func (s *Service) StepUp() adminreq.Handler {
 			return err
 		}
 		if retry > 0 {
-			return refuse(http.StatusTooManyRequests, "too many attempts — try again in "+strconv.Itoa(retry)+"s")
+			return &httpx.Error{Status: http.StatusTooManyRequests, Code: "RATE_LIMITED", Message: "too many attempts — try again in " + strconv.Itoa(retry) + "s", RetryAfter: time.Duration(retry) * time.Second}
 		}
 		cr, err := s.credentialsOf(ctx, admin.ID)
 		if err != nil {

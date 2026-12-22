@@ -3,7 +3,7 @@ import { randomBytes, createHash } from 'node:crypto';
 import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
 import { withStore } from '../db/client.js';
 import * as s from '../db/schema.js';
-import { ADMIN_PASSWORD_MIN, hashPassword, verifyPassword } from '../auth/password.js';
+import { ADMIN_PASSWORD_MIN, hashPassword } from '../auth/password.js';
 import { verifySecondFactor, verifySecondFactorDetailed } from '../auth/second-factor.js';
 import { clientIp, reserveAdminAuthAttempt, clearAdminAuthFailures } from '../auth/rate-limit.js';
 import { csrfValid, cookie, SESSION_COOKIE } from '../auth/cookies.js';
@@ -28,7 +28,7 @@ import type { Context } from 'hono';
 import { env, adminPublicUrl } from '../env.js';
 import type { OutboundUrlLookup } from '../security/outbound-url.js';
 import { safeUrlFromAdmin } from './admin-outbound-url.js';
-import { HttpError, J, errBody, requireAdmin, requireStore, requireManage, requireOwner, requirePermission, guard } from './admin-helpers.js';
+import { HttpError, J, errBody, requireAdmin, requireStore, requireManage, requireOwner, requirePermission, guard, verifyAdminPassword } from './admin-helpers.js';
 import type { AdminStoreAccess } from '../auth/admin-session.js';
 import { CANARY_TOPIC } from '../canary/marker.js';
 
@@ -547,8 +547,11 @@ adminSettingsAdvanced.openapi(
         // Same bucket as /v1/admin/login for this address, so accept cannot be used to brute-force it.
         const ip = clientIp(c);
         const retry = await reserveAdminAuthAttempt(ip, inv.email);
-        if (retry > 0) throw new HttpError(429, `too many attempts — try again in ${retry}s`, 'RATE_LIMITED');
-        const passwordOk = await verifyPassword(b.currentPassword, existing.passwordHash);
+        if (retry > 0) {
+          c.header('Retry-After', String(retry));
+          throw new HttpError(429, `too many attempts — try again in ${retry}s`, 'RATE_LIMITED');
+        }
+        const passwordOk = await verifyAdminPassword(c, b.currentPassword, existing.passwordHash);
         const factor = existing.totpSecret ? await verifySecondFactorDetailed(existing.id, existing.totpSecret, b.totp) : { ok: true as const };
         receipt = factor.receipt;
         if (!passwordOk || !factor.ok) {

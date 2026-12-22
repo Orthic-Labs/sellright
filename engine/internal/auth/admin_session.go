@@ -262,7 +262,8 @@ const resolveAdminSQL = `SELECT au.id::text, au.email, au.is_installation_admin,
   LEFT JOIN admin_api_token t ON t.id = s.api_token_id
   LEFT JOIN admin_user_store aus ON aus.admin_user_id = au.id
   LEFT JOIN store st ON st.id = aus.store_id
- WHERE s.token_hash = $1 AND s.admin_user_id IS NOT NULL AND s.expires_at > $2`
+ WHERE s.token_hash = $1 AND s.admin_user_id IS NOT NULL AND s.expires_at > $2
+ ORDER BY st.created_at, st.id` // the stores are listed oldest first: the first is the default where a request names none
 
 // ResolveAdmin returns the admin of a session token, or nil when the session is absent, expired, idle, or in a state no
 // valid flow creates. One query loads the session, the admin and every store grant. An idle session is deleted; a used
@@ -345,6 +346,9 @@ func (s *Service) resolveAdmin(ctx context.Context, tx *tenancy.Tx, token string
 			return nil, nil
 		}
 		p.TOTPRequired = TOTPRequiredFor(p, s.cfg.AdminRequireTOTP)
+		// With passkeys off no passkey can sign in and the review route does not exist, so no review is asked for; the
+		// stored flag stays and applies again when they are switched on.
+		p.PasskeyReviewRequired = p.PasskeyReviewRequired && !s.cfg.PasskeysOff
 	default: // the kind column has a CHECK constraint
 		return nil, errors.New("admin_user.kind is not known")
 	}

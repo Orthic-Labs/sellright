@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -38,6 +39,11 @@ type Deps struct {
 	Published func(http.Handler) http.Handler
 	// Handlers are the ported routes: "METHOD /path/{param}". The server adds its own probes.
 	Handlers map[string]Handler
+	// Extra are a private build's own routes, "METHOD /path/{param}" or "* /path" for every method. One that the API
+	// already has is refused at start.
+	Extra map[string]Handler
+	// Surface is the rest a private build adds; see Surface.
+	Surface Surface
 	// Uploads admits the image upload: it checks the credentials, the size and the free slot before a byte is read, and caps the
 	// body itself, above the server's own limit. nil: that route has the limit of all others.
 	Uploads func(http.Handler) http.Handler
@@ -63,6 +69,9 @@ func New(d Deps) (*Server, error) {
 	}
 	s := &Server{Deps: d, mux: chi.NewRouter(), metrics: metrics{requests: map[series]*histogram{}}}
 	var err error
+	if err := d.Surface.check(); err != nil {
+		return nil, err
+	}
 	if s.document, err = contract(); err != nil {
 		return nil, fmt.Errorf("server: openapi.json.gz: %w", err)
 	}
@@ -105,6 +114,9 @@ func StoreFor(r *stores.Resolver) func(*http.Request) (*stores.Store, error) {
 // admin request is refused before its body is read, and nothing past the guards runs for a request they refuse.
 func (s *Server) Handler() http.Handler {
 	var h http.Handler = s.mux
+	for _, wrap := range slices.Backward(s.Surface.Wrap) {
+		h = wrap(h)
+	}
 	h = s.Published(h)
 	h = auth.ShopCSRF(h)
 	h = s.guard(h)
@@ -116,11 +128,11 @@ func (s *Server) Handler() http.Handler {
 	h = auth.RequireAdminCredential(h)
 	h = s.maintenanceGate(h)
 	h = httpx.Recover(s.Log)(h)
-	h = httpx.CORS(s.originAllowed)(h)
+	h = s.cors(h)
 	h = httpx.AccessLog(s.Log)(h)
 	h = httpx.RequestIDs(h)
 	h = s.admission(h)
-	return httpx.CachePolicy(h)
+	return httpx.CachePolicyWith(s.Surface.Cacheable, s.licenseHeaders()...)(h)
 }
 
 func (s *Server) admission(next http.Handler) http.Handler {
@@ -152,6 +164,10 @@ func (s *Server) limitBody(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r) // nothing before Uploads reads the body
 			return
 		}
+		if max, ok := s.streamed(r); ok {
+			s.stream(w, r, next, max)
+			return
+		}
 		if r.ContentLength > s.Config.BodyLimitBytes {
 			httpx.WriteError(w, r, httpx.NewError(413, "PAYLOAD_TOO_LARGE", "request body too large"))
 			return
@@ -159,6 +175,15 @@ func (s *Server) limitBody(next http.Handler) http.Handler {
 		r.Body = http.MaxBytesReader(w, r.Body, s.Config.BodyLimitBytes) // a chunked body is cut off at the same size
 		next.ServeHTTP(w, r)
 	})
+}
+
+// licenseHeaders names the header a licence travels in; an answer to such a request is never shared.
+func (s *Server) licenseHeaders() []string {
+	if s.Config.Lookup == nil {
+		return nil
+	}
+	v, _ := s.Config.Lookup("APPS_LICENSE_HEADER")
+	return []string{v}
 }
 
 // originAllowed: the credentialed admin API answers exact configured origins only. A shop origin must belong to the

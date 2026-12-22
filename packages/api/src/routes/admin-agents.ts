@@ -60,7 +60,7 @@ adminAgents.openapi(
     const { admin } = await requireAdmin(c);
     if (admin.auth !== 'api_token' || !admin.apiTokenId) throw new HttpError(403, 'browser-session requires an agent API token bearer');
     const retry = await attemptRetryAfter(clientIp(c), `agent-session:${admin.apiTokenId}`);
-    if (retry > 0) throw new HttpError(429, `too many attempts — try again in ${retry}s`);
+    if (retry > 0) throw new HttpError(429, `too many attempts — try again in ${retry}s`, 'RATE_LIMITED');
     const st = admin.stores[0]!;
     const r = await bootstrapAgentSession({ storeId: st.storeId, adminUserId: admin.id, apiTokenId: admin.apiTokenId, actor: admin.email }).catch(mapErr);
     const csrf = newCsrf();

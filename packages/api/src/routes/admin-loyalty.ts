@@ -163,7 +163,7 @@ adminLoyalty.openapi(
     });
     if (res.kind === 'busy') throw new HttpError(409, 'loyalty account is busy, retry shortly');
     if (res.kind === 'notfound') throw new HttpError(404, 'customer not found');
-    if (res.kind === 'conflict') throw new HttpError(409, res.message);
+    if (res.kind === 'conflict') throw new HttpError(409, res.message, 'LOYALTY_ADJUST_REFUSED');
     return c.json((await customerLoyalty(st.storeId, id))!, 200);
   }),
 );

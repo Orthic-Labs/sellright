@@ -6,8 +6,8 @@ import (
 	"testing"
 )
 
-// Two different claim links redeemed at the same moment make one installation administrator. The loser either finds the
-// installation claimed (404) or runs into the unique index on the administrator flag, and its link stays unused.
+// Two different claim links redeemed at the same moment make one installation administrator. The loser gets the answer
+// of a used link, and its link stays unused.
 func TestTwoClaimLinksAtOnceMakeOneAdministrator(t *testing.T) {
 	f := fixtureFor(t, "04")
 	for round := range 4 { // two attempts a round, inside one address's limit
@@ -26,7 +26,7 @@ func TestTwoClaimLinksAtOnceMakeOneAdministrator(t *testing.T) {
 		}
 		close(start)
 		wg.Wait()
-		if won, lost := min(codes[0], codes[1]), max(codes[0], codes[1]); won != 200 || (lost != 404 && lost != 500) {
+		if won, lost := min(codes[0], codes[1]), max(codes[0], codes[1]); won != 200 || lost != 404 {
 			t.Fatalf("round %d: %v", round, codes)
 		}
 		t.Logf("round %d: %v", round, codes)

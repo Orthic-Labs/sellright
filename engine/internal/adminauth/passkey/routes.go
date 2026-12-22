@@ -31,11 +31,6 @@ func (c *call) ctx() context.Context { return c.r.Context() }
 // signedIn checks the input first, then that passkeys are on, then who the caller is: the order the TypeScript engine answers in. No
 // store is required; the routes belong to the account, not to a store.
 func (s *Service) signedIn(param string, body reqin.Type, human bool, handle func(c *call) error) adminreq.Handler {
-	return s.signed(param, body, human, true, handle)
-}
-
-// signed is signedIn; gated false is for the one route the switch does not close: the review after a password reset.
-func (s *Service) signed(param string, body reqin.Type, human, gated bool, handle func(c *call) error) adminreq.Handler {
 	return func(w http.ResponseWriter, r *http.Request) error {
 		c := &call{w: w, r: r}
 		var err error
@@ -49,10 +44,8 @@ func (s *Service) signed(param string, body reqin.Type, human, gated bool, handl
 				return reqin.AdminError(err)
 			}
 		}
-		if gated {
-			if err := s.disabled(); err != nil {
-				return err
-			}
+		if err := s.disabled(); err != nil {
+			return err
 		}
 		if c.admin, c.token, err = s.Auth.RequireAdmin(r); err != nil {
 			return err
@@ -275,7 +268,7 @@ func (s *Service) List(w http.ResponseWriter, r *http.Request) error {
 	return s.signedIn("", nil, true, func(c *call) error {
 		var rows []summary
 		err := s.DB.WithoutStore(c.ctx(), func(ctx context.Context, tx *tenancy.Tx) (err error) {
-			rows, err = adminreq.Scan(ctx, tx, func(m *summary) []any { return m.fields() }, "select "+summaryColumns+" from admin_passkey_credential where admin_user_id = $1 order by created_at", c.admin.ID)
+			rows, err = adminreq.Scan(ctx, tx, func(m *summary) []any { return m.fields() }, "select "+summaryColumns+" from admin_passkey_credential where admin_user_id = $1 order by created_at, id", c.admin.ID)
 			return err
 		})
 		if err != nil {
@@ -610,7 +603,7 @@ func (s *Service) Rename(w http.ResponseWriter, r *http.Request) error {
 
 // Review is POST /v1/admin/passkeys/review: after a password reset, keep exactly the listed passkeys.
 func (s *Service) Review(w http.ResponseWriter, r *http.Request) error {
-	return s.signed("", reviewBody, true, false, func(c *call) error {
+	return s.signedIn("", reviewBody, true, func(c *call) error {
 		ctx := c.ctx()
 		if !c.admin.PasskeyReviewRequired {
 			return coded(http.StatusConflict, "NO_REVIEW_PENDING", "", "no passkey review is pending")

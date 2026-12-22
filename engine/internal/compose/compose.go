@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account"
+	"github.com/Orthic-Labs/sellright/engine/internal/adminsystem"
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/cache"
 	"github.com/Orthic-Labs/sellright/engine/internal/cart"
@@ -33,6 +34,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/locks"
 	"github.com/Orthic-Labs/sellright/engine/internal/loyalty"
 	"github.com/Orthic-Labs/sellright/engine/internal/manifest"
+	"github.com/Orthic-Labs/sellright/engine/internal/migrations"
 	"github.com/Orthic-Labs/sellright/engine/internal/orderedit"
 	"github.com/Orthic-Labs/sellright/engine/internal/orders"
 	"github.com/Orthic-Labs/sellright/engine/internal/outbound"
@@ -72,6 +74,14 @@ type Extensions struct {
 	Agents []auth.PluginAgentPolicy
 	// Releases are a deployment's rules for publishing app releases.
 	Releases []releases.Policy
+	// Mount makes a deployment's own routes, middleware and jobs from the built parts.
+	Mount func(context.Context, Parts) (Mounted, error)
+	// Tracks are a deployment's own migration journals. Serving starts only when each is current.
+	Tracks []migrations.Track
+	// Reports describes the deployment in build-info and effective-config.
+	Reports adminsystem.Composition
+	// Verifier checks App Store signatures; nil verifies against Apple's roots. Only a test build sets another.
+	Verifier *storekit.Verifier
 }
 
 // App is a built engine.
@@ -84,6 +94,8 @@ type App struct {
 	wake    *jobs.Waker
 	worker  *Worker
 	heard   sync.WaitGroup
+	inner   sync.Once
+	handled http.Handler
 }
 
 func (a *App) passes() (active, overdue int64) {
@@ -156,6 +168,7 @@ type build struct {
 	storeFor func(*http.Request) (*stores.Store, error)
 	sessions *auth.Service
 	limiter  *ratelimit.Limiter
+	gate     *auth.PasswordGate // the one bound on password checks, for every route of the process
 	clientIP func(*http.Request) string
 	credits  *credit.Service
 	points   *loyalty.Service
@@ -183,6 +196,9 @@ type build struct {
 	closers []func(context.Context)
 	// scheduled lists the worker's jobs for the configuration report; nil where none runs.
 	scheduled func() []string
+	verifier  *storekit.Verifier
+	// plugged is what the private build mounted.
+	plugged Mounted
 }
 
 func (b *build) add(routes map[string]server.Handler) error {
@@ -205,13 +221,15 @@ func New(ctx context.Context, cfg config.Config, db *tenancy.DB, log *slog.Logge
 
 // assemble builds the parts in the order they need each other. jobs, when there is a worker, comes after all of them.
 func assemble(ctx context.Context, cfg config.Config, db *tenancy.DB, log *slog.Logger, ext Extensions, worker func(*build) error) (*App, error) {
-	b := &build{cfg: cfg, log: log, db: db, ext: ext, routes: map[string]server.Handler{}, http: &http.Client{Timeout: 10 * time.Second}}
+	b := &build{cfg: cfg, log: log, db: db, ext: ext, gate: auth.NewPasswordGate(), routes: map[string]server.Handler{}, http: &http.Client{Timeout: 10 * time.Second}}
 	base, stop := context.WithCancel(tenancy.JobScope(ctx))
 	app := &App{stop: stop, build: b, base: base}
 	steps := []func() error{
+		func() error { return b.verifyTracks(ctx) },
 		b.settings,
 		func() (err error) { b.trigger, err = b.publishing(base); return err },
 		b.ledger, b.shop, b.money, b.people, b.apps, b.staff, b.identity,
+		func() error { return b.mount(base, app) },
 	}
 	if worker != nil {
 		steps = append(steps, func() error { return worker(b) })
@@ -225,6 +243,7 @@ func assemble(ctx context.Context, cfg config.Config, db *tenancy.DB, log *slog.
 	app.trigger = b.trigger
 	var err error
 	if app.Server, err = server.New(server.Deps{Config: cfg, Log: log, DB: db, Stores: b.stores, Auth: b.sessions, Agents: ext.Agents, Published: content.PublishGate(b.storeFor), Handlers: b.routes,
+		Extra: b.plugged.Routes, Surface: b.plugged.Surface,
 		Uploads: b.uploads, Jobs: app.passes, Changed: app.changed}); err != nil {
 		stop()
 		return nil, err
@@ -509,7 +528,7 @@ func (b *build) people() error {
 	if err != nil {
 		return err
 	}
-	members, err := account.New(settings, account.Deps{DB: b.db, StoreFor: b.storeFor, Auth: b.sessions, Gate: auth.NewPasswordGate(), Limiter: b.limiter, ClientIP: b.clientIP, Locker: b.locker,
+	members, err := account.New(settings, account.Deps{DB: b.db, StoreFor: b.storeFor, Auth: b.sessions, Gate: b.gate, Limiter: b.limiter, ClientIP: b.clientIP, Locker: b.locker,
 		Loyalty: b.points, HTTP: b.http, Log: b.log})
 	if err != nil {
 		return err
@@ -593,11 +612,14 @@ func (b *build) purchasePolicies() (*storekit.Registry, error) {
 }
 
 func (b *build) purchases(rules *storekit.Registry) error {
-	roots, err := storekit.AppleRoots()
-	if err != nil {
-		return err
+	if b.verifier = b.ext.Verifier; b.verifier == nil {
+		roots, err := storekit.AppleRoots()
+		if err != nil {
+			return err
+		}
+		b.verifier = &storekit.Verifier{Roots: roots, Online: b.cfg.StoreKitOnline, Client: b.http}
 	}
-	s, err := storekit.New(storekit.Deps{DB: b.db, Locker: b.locker, Policies: rules, Verifier: &storekit.Verifier{Roots: roots, Online: b.cfg.StoreKitOnline, Client: b.http}, StoreFor: b.storeFor,
+	s, err := storekit.New(storekit.Deps{DB: b.db, Locker: b.locker, Policies: rules, Verifier: b.verifier, StoreFor: b.storeFor,
 		Auth: b.sessions, Limiter: b.limiter, ClientIP: b.clientIP, Log: b.log, AllowSandbox: b.cfg.StoreKitSandbox})
 	if err != nil {
 		return err

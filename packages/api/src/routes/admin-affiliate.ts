@@ -262,7 +262,7 @@ adminAffiliate.openapi(
       return { kind: 'ok' as const, settled: pay };
     });
     if (res.kind === 'notfound') throw new HttpError(404, 'affiliate not found');
-    if (res.kind === 'bad') throw new HttpError(409, `payout must be 1..${res.max} cents (outstanding)`);
+    if (res.kind === 'bad') throw new HttpError(409, `payout must be 1..${res.max} cents (outstanding)`, 'PAYOUT_OUT_OF_RANGE');
     return c.json({ settled: res.settled }, 200);
   }),
 );

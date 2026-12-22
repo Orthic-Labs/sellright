@@ -9,7 +9,6 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/adminauth/passkey"
 	"github.com/Orthic-Labs/sellright/engine/internal/adminreq"
 	"github.com/Orthic-Labs/sellright/engine/internal/adminsystem"
-	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/stripe"
 	"github.com/Orthic-Labs/sellright/engine/internal/outbound"
 	"github.com/Orthic-Labs/sellright/engine/internal/releases"
@@ -23,16 +22,15 @@ const hubTimeout = 30 * time.Second // longer than the hub's own deadline of eac
 // built and nothing needs it.
 func (b *build) identity() error {
 	forget := func(slug string) { b.stores.Invalidate(slug, "") }
-	gate := auth.NewPasswordGate() // one for these routes; accounts and settings each have their own
 	accounts, err := adminauth.New(adminauth.Deps{DB: b.db, Auth: b.sessions, Cache: b.edge, StoreChanged: forget, Limiter: b.limiter, ClientIP: b.clientIP, StoreFor: b.storeFor,
 		Mail: b.mailer, Letters: b.letters(), StorefrontURL: b.cfg.StorefrontURL, AdminURL: b.cfg.AdminPublicURL, PasskeysEnabled: b.cfg.Passkeys,
-		HandoffIssuer: b.text("ADMIN_HANDOFF_ISSUER"), HandoffClients: b.text("ADMIN_HANDOFF_CLIENTS"), Gate: gate, Log: b.log})
+		HandoffIssuer: b.text("ADMIN_HANDOFF_ISSUER"), HandoffClients: b.text("ADMIN_HANDOFF_CLIENTS"), Gate: b.gate, Log: b.log})
 
 	if err != nil {
 		return err
 	}
 	keys, err := passkey.New(passkey.Deps{DB: b.db, Auth: b.sessions, Limiter: b.limiter, ClientIP: b.clientIP, PasskeysEnabled: b.cfg.Passkeys,
-		AdminURL: b.cfg.AdminPublicURL, StorefrontURL: b.cfg.StorefrontURL, Gate: gate, Log: b.log})
+		AdminURL: b.cfg.AdminPublicURL, StorefrontURL: b.cfg.StorefrontURL, Gate: b.gate, Log: b.log})
 	if err != nil {
 		return err
 	}
@@ -61,9 +59,9 @@ func (b *build) identity() error {
 	}
 	system, err := adminsystem.New(adminsystem.Deps{DB: b.db, Auth: b.sessions, Limiter: b.limiter, ClientIP: b.clientIP, Stripe: stripe.CredsFromEnv(b.cfg.Lookup), Accounts: b.accounts,
 		SMTPHost: b.text("SMTP_HOST"), MasterKey: b.cfg.MasterKey, RecoveryKitID: kit, Hub: hub, PushEnabled: b.text("JOBS_PUSH_ENABLED") == "1", APNSDefault: apns,
-		Reports: adminsystem.Running{Build: adminsystem.Build{Root: ".", EngineVersion: version.Engine, Node: runtime.Version()},
+		Reports: adminsystem.Running{Composition: b.ext.Reports, Build: adminsystem.Build{Root: ".", EngineVersion: version.Engine, Node: runtime.Version(), Plugins: b.ext.Reports.Names()},
 			DB: b.db, Config: b.cfg, StartedAt: &started, Port: &b.cfg.Port, Verified: true, JobNames: b.jobNames},
-		Canary: adminsystem.Canary{Outbound: outside, Email: canaryMail}, Gate: gate, Log: b.log},
+		Canary: adminsystem.Canary{Outbound: outside, Email: canaryMail}, Gate: b.gate, Log: b.log},
 		adminreq.Configs{DB: b.db, Cache: b.edge, Changed: forget, Log: b.log})
 	if err != nil {
 		return err

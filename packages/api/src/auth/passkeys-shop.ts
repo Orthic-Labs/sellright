@@ -16,7 +16,7 @@ import { withStore, type Tx } from '../db/client.js';
 import * as s from '../db/schema.js';
 import { log } from '../lib/logger.js';
 import { magicLinkPolicy } from './magic-link.js';
-import { verifyPassword } from './password.js';
+import { verifyPasswordBounded } from './password.js';
 import { createSession, sessionPolicy } from './session.js';
 import {
   CHALLENGE_TTL_SECONDS, MAILBOX_TTL_MINUTES, MAX_PASSKEYS_PER_OWNER, assertionUserHandle, authenticationOptions, b64url, budgets, clientDataChallenge,
@@ -28,7 +28,7 @@ const expiresAt = () => new Date(Date.now() + CHALLENGE_TTL_SECONDS * 1000);
 const summary = (r: { id: string; label: string; deviceType: string; backedUp: boolean; createdAt: Date; lastUsedAt: Date | null }): PasskeySummary =>
   ({ id: r.id, label: r.label, deviceType: r.deviceType, backedUp: r.backedUp, createdAt: r.createdAt, lastUsedAt: r.lastUsedAt });
 
-export type ShopRefusal = { ok: false; code: 'RATE_LIMITED' | 'PASSKEY_INVALID' | 'CEREMONY_INVALID' | 'TOO_MANY_PASSKEYS' | 'CREDENTIAL_EXISTS' | 'NO_RECOVERY_PATH' | 'NOT_ELIGIBLE'; retry?: number };
+export type ShopRefusal = { ok: false; code: 'RATE_LIMITED' | 'PASSKEY_INVALID' | 'CEREMONY_INVALID' | 'TOO_MANY_PASSKEYS' | 'CREDENTIAL_EXISTS' | 'NO_RECOVERY_PATH' | 'NOT_ELIGIBLE' | 'BUSY'; retry?: number };
 const refuse = (code: ShopRefusal['code'], retry?: number): ShopRefusal => ({ ok: false, code, ...(retry ? { retry } : {}) });
 
 /** Owner row under lock (§5: the first lock of every transaction). */
@@ -206,7 +206,9 @@ export async function shopGrantFromPassword(i: { rp: RelyingParty; storeId: stri
   const retry = await budgets.shopSession(sessionHash);
   if (retry > 0) return refuse('RATE_LIMITED', retry);
   const current = await withStore(i.storeId, async (tx) => (await tx.select({ hash: s.customer.passwordHash }).from(s.customer).where(eq(s.customer.id, i.customerId)).limit(1))[0]?.hash ?? null);
-  if (!(await verifyPassword(i.password, current))) return refuse('CEREMONY_INVALID');
+  const verified = await verifyPasswordBounded(i.password, current);
+  if (verified === 'busy') return refuse('BUSY');
+  if (!verified) return refuse('CEREMONY_INVALID');
   return withStore(i.storeId, async (tx) => {
     const owner = await lockCustomer(tx, i.customerId);
     if (!owner || !owner.emailVerified || owner.passwordHash !== current || !(await liveSession(tx, i.storeId, owner.id, sessionHash))) return refuse('CEREMONY_INVALID');

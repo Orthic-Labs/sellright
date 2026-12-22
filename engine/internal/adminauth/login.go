@@ -307,7 +307,7 @@ func (s *Service) mailReset(ctx context.Context, email, hostStore string) error 
 		return err
 	}
 	if err := s.DB.WithoutStore(ctx, func(ctx context.Context, tx *tenancy.Tx) error {
-		list, err := tx.Query(ctx, "select label, created_at from admin_passkey_credential where admin_user_id = $1 order by created_at", u.ID)
+		list, err := tx.Query(ctx, "select label, created_at from admin_passkey_credential where admin_user_id = $1 order by created_at, id", u.ID)
 		if err != nil {
 			return err
 		}

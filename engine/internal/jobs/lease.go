@@ -3,6 +3,7 @@ package jobs
 import (
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
@@ -24,6 +25,13 @@ func legacyNumber(name string) (int64, bool) {
 
 // Key names the lease of a job, or of a part of it when scope is not empty. Both engines name them alike.
 func Key(job, scope string) (tenancy.LeaseKey, error) {
+	if strings.HasPrefix(job, "plugin:") { // a plugin's job, plugin:<plugin>:<name>, has its lock number hashed from its name
+		number := strconv.FormatInt(namespace, 10) + ":" + job
+		if scope != "" {
+			job, number = job+":"+scope, number+":"+scope
+		}
+		return tenancy.LeaseKey{Name: job, Legacy: number, Hashed: true}, nil
+	}
 	n, ok := legacyNumber(job)
 	if !ok {
 		return tenancy.LeaseKey{}, fmt.Errorf("jobs: %q has no lease", job)

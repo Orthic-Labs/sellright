@@ -4,9 +4,11 @@ import (
 	_ "embed" // routes.json
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/go-chi/chi/v5/middleware"
 
@@ -98,6 +100,11 @@ func (s *Server) mount() error {
 	for _, b := range ported {
 		return fmt.Errorf("server: %s is not a route of the API", b.pattern)
 	}
+	extra, err := s.mountExtra()
+	if err != nil {
+		return err
+	}
+	templates = append(templates, extra...)
 	table, err := auth.NewRouteTable(templates)
 	if err != nil {
 		return err
@@ -108,6 +115,62 @@ func (s *Server) mount() error {
 	}
 	s.guard = s.Auth.AgentGuard(table, agents)
 	return nil
+}
+
+// mountExtra mounts a private build's own routes after the API's, and returns their templates for the agent guard.
+func (s *Server) mountExtra() (templates []auth.Route, err error) {
+	own := map[string]bool{}
+	paths := map[string]bool{}
+	for _, r := range s.routes {
+		p := shape(colonParam.ReplaceAllString(r.Path, "{$1}"))
+		own[r.Method+" "+p], paths[p] = true, true
+	}
+	for pattern := range s.own() {
+		own[shape(pattern)] = true
+		_, p, _ := strings.Cut(shape(pattern), " ")
+		paths[p] = true
+	}
+	mounted := map[string]string{}
+	for _, pattern := range slices.Sorted(maps.Keys(s.Extra)) {
+		h := s.Extra[pattern]
+		method, path, ok := strings.Cut(pattern, " ")
+		if !ok || h == nil || !strings.HasPrefix(path, "/") || strings.Contains(strings.TrimSuffix(path, "/*"), "*") {
+			return nil, fmt.Errorf("server: the plugin route %q is not \"METHOD /path\" with a handler", pattern)
+		}
+		key := shape(path)
+		if own[method+" "+key] || method == "*" && paths[key] {
+			return nil, fmt.Errorf("server: the plugin route %s is a route of the API", pattern)
+		}
+		other, taken := mounted[method+" "+key]
+		if !taken {
+			other, taken = mounted["* "+key]
+		}
+		if taken {
+			return nil, fmt.Errorf("server: %s and %s are the same route", other, pattern)
+		}
+		mounted[method+" "+key] = pattern
+		label := braceParam.ReplaceAllStringFunc(path, func(p string) string {
+			name, _, _ := strings.Cut(p[1:len(p)-1], ":") // {n:[0-9]+} is :n
+			return ":" + name
+		})
+		served := s.measured(label, func(w http.ResponseWriter, r *http.Request) {
+			if err := h(w, r); err != nil {
+				httpx.Fail(w, r, s.Log, s.Config.DebugErrors, err)
+				return
+			}
+			if s.Changed != nil && r.Method != http.MethodGet && r.Method != http.MethodHead {
+				s.Changed()
+			}
+		})
+		if method == "*" {
+			s.mux.HandleFunc(path, served)
+			method = "ALL"
+		} else {
+			s.mux.HandleFunc(pattern, served)
+		}
+		templates = append(templates, auth.Route{Method: method, Template: label})
+	}
+	return templates, nil
 }
 
 // Unserved lists the routes that answer 501, as "METHOD /path/:param".

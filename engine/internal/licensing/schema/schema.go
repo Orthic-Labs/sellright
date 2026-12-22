@@ -338,6 +338,19 @@ func (o *Object) Optional(name string, trim bool, lo, hi int64, f *Format) *stri
 	return o.c.text([]string{name}, raw, trim, lo, hi, f)
 }
 
+// Enum checks a member of a closed list that must be there.
+func (o *Object) Enum(name string, options ...string) string {
+	if _, ok := o.fields[name]; ok {
+		return o.Choice(name, options...)
+	}
+	o.invalidChoice(name, options)
+	return ""
+}
+
+func (o *Object) invalidChoice(name string, options []string) {
+	o.c.add([]string{name}, pair{"code", "invalid_value"}, pair{"values", options}, pair{"path", []string{name}}, pair{"message", `Invalid option: expected one of "` + strings.Join(options, `"|"`) + `"`})
+}
+
 // Choice checks an optional member of a closed list.
 func (o *Object) Choice(name string, options ...string) string {
 	raw, ok := o.fields[name]
@@ -348,7 +361,7 @@ func (o *Object) Choice(name string, options ...string) string {
 	if json.Unmarshal(raw, &s) == nil && s != nil && slices.Contains(options, *s) {
 		return *s
 	}
-	o.c.add([]string{name}, pair{"code", "invalid_value"}, pair{"values", options}, pair{"path", []string{name}}, pair{"message", `Invalid option: expected one of "` + strings.Join(options, `"|"`) + `"`})
+	o.invalidChoice(name, options)
 	return ""
 }
 

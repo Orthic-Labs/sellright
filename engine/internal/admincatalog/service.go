@@ -114,12 +114,12 @@ func writing(param string, body reqin.Type) input {
 
 // route checks the input before the credentials, as the TypeScript engine does; clients see which error comes first.
 func (s *Service) route(in input, handle func(c *call) error) Handler {
+	if in.id == nil {
+		in.id = reqin.String()
+	}
 	return func(w http.ResponseWriter, r *http.Request) error {
 		c := &call{Request: r, w: w}
 		var err error
-		if in.id == nil {
-			in.id = reqin.String()
-		}
 		if in.query != nil {
 			if c.query, err = reqin.Query(r, in.query); err != nil {
 				return reqin.AdminError(err)

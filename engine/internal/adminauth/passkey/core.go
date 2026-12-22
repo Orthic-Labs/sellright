@@ -15,6 +15,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/account/reqin"
 	"github.com/Orthic-Labs/sellright/engine/internal/account/webauthn"
 	"github.com/Orthic-Labs/sellright/engine/internal/adminreq"
+	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 	"strconv"
 )
@@ -96,7 +97,8 @@ func (s *Service) budget(ctx context.Context, bucket, key string, window time.Du
 }
 
 func rateLimited(retry int) error {
-	return coded(http.StatusTooManyRequests, "RATE_LIMITED", "", "too many attempts — try again in "+strconv.Itoa(retry)+"s")
+	return &httpx.Error{Status: http.StatusTooManyRequests, Code: "RATE_LIMITED", Message: "too many attempts — try again in " + strconv.Itoa(retry) + "s",
+		RetryAfter: time.Duration(retry) * time.Second}
 }
 
 // refusal is what a ceremony says when it does not succeed.
@@ -338,7 +340,7 @@ func countCredentials(ctx context.Context, tx *tenancy.Tx, adminID string) (n in
 }
 
 func ownCredentials(ctx context.Context, tx *tenancy.Tx, adminID string) ([]credentialRef, error) {
-	rows, err := tx.Query(ctx, "select id::text, credential_id, transports from admin_passkey_credential where admin_user_id = $1", adminID)
+	rows, err := tx.Query(ctx, "select id::text, credential_id, transports from admin_passkey_credential where admin_user_id = $1 order by created_at, id", adminID)
 	if err != nil {
 		return nil, err
 	}

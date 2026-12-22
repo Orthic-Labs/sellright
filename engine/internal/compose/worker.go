@@ -286,7 +286,7 @@ func (b *build) jobs(ctx context.Context, w *Worker) ([]jobs.Job, error) {
 			_, _, err := ratelimit.Reap(ctx, b.db, 24, 5000, 20)
 			return err
 		}))
-	return list, nil
+	return append(list, b.plugged.Jobs...), nil
 }
 
 func (b *build) birthdays(ctx context.Context) error {
@@ -398,3 +398,12 @@ func (b *build) sealSecrets(ctx context.Context) (sealed int64, err error) {
 	})
 	return sealed, err
 }
+
+// EffectsPass runs the due pending effects of every store once, and OpenEffects counts those still to run: what a
+// process that does only this work needs.
+func (a *App) EffectsPass(ctx context.Context) error {
+	_, err := a.build.settle.RunPass(ctx, 50)
+	return err
+}
+
+func (a *App) OpenEffects(ctx context.Context) (int, error) { return a.build.settle.CountOpen(ctx) }

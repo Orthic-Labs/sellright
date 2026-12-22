@@ -84,7 +84,7 @@ setup.openapi(
     // route that doesn't exist), and this is a high-risk one-shot action
     // like checkout, so every request — success or failure — consumes a slot.
     const retry = await attemptRetryAfter(ip, 'setup:claim');
-    if (retry > 0) throw new HttpError(429, `too many attempts — try again in ${retry}s`);
+    if (retry > 0) throw new HttpError(429, `too many attempts — try again in ${retry}s`, 'RATE_LIMITED');
 
     const body = c.req.valid('json');
     let result;

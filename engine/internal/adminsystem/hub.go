@@ -202,7 +202,7 @@ func (s *Service) HubAccounts() adminreq.Handler {
 		var rows []slot
 		if err := s.DB.WithoutStore(r.Context(), func(ctx context.Context, tx *tenancy.Tx) (err error) {
 			rows, err = adminreq.Scan(ctx, tx, func(v *slot) []any { return []any{&v.id, &v.target, &v.email, &v.expires, &v.used} },
-				"select id::text, target_id, admin_email, expires_at, last_used_at from hub_account_slot where hub_session_id = $1 and expires_at > clock_timestamp()", id)
+				"select id::text, target_id, admin_email, expires_at, last_used_at from hub_account_slot where hub_session_id = $1 and expires_at > clock_timestamp() order by created_at, id", id)
 			return err
 		}); err != nil {
 			return err

@@ -18,7 +18,6 @@ import { PASSKEY_NONCE_COOKIE, clearPasskeyNonceCookie, cookie, newCsrf, setAuth
 import { clientIp, reserveAdminAuthAttempt, clearAdminAuthFailures } from '../auth/rate-limit.js';
 import { completePasskeyReview } from '../auth/admin-auth-challenge.js';
 import { getAdminCredentialsById } from '../auth/admin-staff.js';
-import { verifyPassword } from '../auth/password.js';
 import {
   adminLoginOptions, adminLoginVerify, adminRegisterOptions, adminRegisterVerify, adminStepUpOptions, adminStepUpVerify, deleteAdminPasskeyChecked, listAdminPasskeys, renameAdminPasskey, type Refusal,
 } from '../auth/passkeys-admin.js';
@@ -27,7 +26,7 @@ import { withStore } from '../db/client.js';
 import { resolveStore } from '../store-context.js';
 import { storeIdentityFromConfig } from './store-identity.js';
 import * as s from '../db/schema.js';
-import { HttpError, J, errBody, guard, requireAdmin, requireHuman, requireStepUpEpoch } from './admin-helpers.js';
+import { HttpError, J, errBody, guard, requireAdmin, requireHuman, requireStepUpEpoch, verifyAdminPassword } from './admin-helpers.js';
 
 export const adminPasskeys = new OpenAPIHono();
 
@@ -52,15 +51,20 @@ const enabledOr404 = () => { if (!passkeysEnabled()) throw new HttpError(404, 'p
 const toJson = (p: { createdAt: Date; lastUsedAt: Date | null; id: string; label: string; deviceType: string; backedUp: boolean }) =>
   ({ id: p.id, label: p.label, deviceType: p.deviceType, backedUp: p.backedUp, createdAt: p.createdAt.toISOString(), lastUsedAt: p.lastUsedAt ? p.lastUsedAt.toISOString() : null });
 /** Refusals → HTTP: generic 401 for login/step-up, 409 for ceremonies, 403 step-up, 429 budgets. */
-function raise(r: Refusal, generic: 401 | 409): never {
+function raise(c: Context, r: Refusal, generic: 401 | 409): never {
   switch (r.code) {
-    case 'RATE_LIMITED': throw new HttpError(429, `too many attempts — try again in ${r.retry ?? 60}s`, 'RATE_LIMITED');
+    case 'RATE_LIMITED': throw tooManyAttempts(c, r.retry ?? 60);
     case 'STEP_UP_REQUIRED': throw new HttpError(403, 'step_up_required');
     case 'TOO_MANY_PASSKEYS': throw new HttpError(409, 'this account already has the maximum number of passkeys', 'TOO_MANY_PASSKEYS');
     case 'CREDENTIAL_EXISTS': throw new HttpError(409, 'this passkey is already registered', 'CREDENTIAL_EXISTS');
     case 'PASSKEY_INVALID': throw new HttpError(generic, generic === 401 ? 'passkey could not be verified' : 'passkey ceremony could not be completed', generic === 401 ? 'PASSKEY_INVALID' : 'CEREMONY_INVALID');
     case 'CEREMONY_INVALID': throw new HttpError(409, 'passkey ceremony could not be completed — start again in this browser', 'CEREMONY_INVALID');
   }
+}
+/** 429 with the Retry-After header. */
+function tooManyAttempts(c: Context, retry: number): HttpError {
+  c.header('Retry-After', String(retry));
+  return new HttpError(429, `too many attempts — try again in ${retry}s`, 'RATE_LIMITED');
 }
 /** Best-effort security audit row (same shape as admin-security.ts). */
 async function audit(c: Context, admin: AdminPrincipal, action: string, data?: Record<string, unknown>): Promise<void> {
@@ -99,7 +103,7 @@ adminPasskeys.openapi(
   async (c) => guard(c, async () => {
     enabledOr404();
     const retry = await budgets.adminOptions(clientIp(c));
-    if (retry > 0) throw new HttpError(429, `too many attempts — try again in ${retry}s`, 'RATE_LIMITED');
+    if (retry > 0) throw tooManyAttempts(c, retry);
     const { options, nonce } = await adminLoginOptions(adminRelyingParty());
     setPasskeyNonceCookie(c, nonce, CHALLENGE_TTL_SECONDS);
     return c.json({ options: options as unknown as Record<string, unknown> }, 200);
@@ -120,7 +124,7 @@ adminPasskeys.openapi(
     const { response, returnToken } = c.req.valid('json');
     const r = await adminLoginVerify({ rp: adminRelyingParty(), response: response as unknown as AuthenticationResponseJSON, nonce: cookie(c, PASSKEY_NONCE_COOKIE), ip: clientIp(c) });
     clearPasskeyNonceCookie(c);
-    if (!r.ok) raise(r, 401);
+    if (!r.ok) raise(c, r, 401);
     const csrf = newCsrf();
     setAuthCookies(c, r.token, csrf);
     const admin = await resolveAdmin(r.token);
@@ -157,7 +161,7 @@ adminPasskeys.openapi(
     // The step-up rule is enforced under the owner lock (passkeys-admin.ts lockEnrollSession): a current-epoch step-up,
     // or — for the account's FIRST second factor only — a session signed in within the fresh-enrolment window (#333).
     const r = await adminRegisterOptions({ rp: await storeRelyingParty(c, admin), adminId: admin.id, sessionToken: token });
-    if (!r.ok) raise(r, 409);
+    if (!r.ok) raise(c, r, 409);
     setPasskeyNonceCookie(c, r.nonce, CHALLENGE_TTL_SECONDS);
     return c.json({ options: r.options as unknown as Record<string, unknown> }, 200);
   }),
@@ -176,7 +180,7 @@ adminPasskeys.openapi(
     const { response, label } = c.req.valid('json');
     const r = await adminRegisterVerify({ rp: adminRelyingParty(), adminId: admin.id, sessionToken: token, response: response as unknown as RegistrationResponseJSON, nonce: cookie(c, PASSKEY_NONCE_COOKIE), label });
     clearPasskeyNonceCookie(c);
-    if (!r.ok) raise(r, 409);
+    if (!r.ok) raise(c, r, 409);
     await audit(c, admin, 'passkey_add', { credential: r.passkey.id, label });
     return c.json({ ...toJson(r.passkey), ...(r.recoveryCodes ? { recoveryCodes: r.recoveryCodes } : {}) }, 200);
   }),
@@ -212,6 +216,7 @@ adminPasskeys.openapi(
     },
   }),
   async (c) => guard(c, async () => {
+    enabledOr404();
     const { admin } = await requireAdmin(c);
     requireHuman(admin);
     const { password, keep } = c.req.valid('json');
@@ -219,9 +224,9 @@ adminPasskeys.openapi(
     // The NEW password is the proof: a passkey sign-in (possibly with a passkey an intruder added) cannot complete it.
     const ip = clientIp(c);
     const retry = await reserveAdminAuthAttempt(ip, admin.email);
-    if (retry > 0) throw new HttpError(429, `too many attempts — try again in ${retry}s`, 'RATE_LIMITED');
+    if (retry > 0) throw tooManyAttempts(c, retry);
     const creds = await getAdminCredentialsById(admin.id);
-    if (!creds?.passwordHash || !(await verifyPassword(password, creds.passwordHash))) throw new HttpError(401, 'invalid password', 'INVALID_PASSWORD');
+    if (!(await verifyAdminPassword(c, password, creds?.passwordHash)) || !creds?.passwordHash) throw new HttpError(401, 'invalid password', 'INVALID_PASSWORD');
     await clearAdminAuthFailures(ip, admin.email);
     const r = await completePasskeyReview(admin.id, creds.passwordHash, keep);
     if (!r) throw new HttpError(409, 'your credentials changed meanwhile — sign in again', 'CREDENTIAL_CHANGED');
@@ -260,7 +265,7 @@ adminPasskeys.openapi(
     const { admin, token } = await requireAdmin(c);
     requireHuman(admin);
     const r = await adminStepUpOptions({ rp: adminRelyingParty(), adminId: admin.id, sessionToken: token });
-    if (!r.ok) raise(r, 401);
+    if (!r.ok) raise(c, r, 401);
     setPasskeyNonceCookie(c, r.nonce, CHALLENGE_TTL_SECONDS);
     return c.json({ options: r.options as unknown as Record<string, unknown> }, 200);
   }),
@@ -279,7 +284,7 @@ adminPasskeys.openapi(
     const { response } = c.req.valid('json');
     const r = await adminStepUpVerify({ rp: adminRelyingParty(), adminId: admin.id, sessionToken: token, response: response as unknown as AuthenticationResponseJSON, nonce: cookie(c, PASSKEY_NONCE_COOKIE) });
     clearPasskeyNonceCookie(c);
-    if (!r.ok) raise(r, 401);
+    if (!r.ok) raise(c, r, 401);
     await audit(c, admin, 'step_up_verify', { method: 'passkey' });
     return c.json({ ok: true }, 200);
   }),

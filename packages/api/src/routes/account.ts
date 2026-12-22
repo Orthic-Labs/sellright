@@ -6,7 +6,7 @@ import { withLockedSet } from '../db/locks.js';
 import { resolveStoreFromCtx } from './store-context.js';
 import * as s from '../db/schema.js';
 import { customerToken, resolveCustomer, type SessionCustomer } from '../auth/session.js';
-import { hashPassword, verifyPassword } from '../auth/password.js';
+import { hashPassword, verifyPasswordBounded } from '../auth/password.js';
 import { customerCsrfValid, clearCustomerCookies } from '../auth/cookies.js';
 import { createHash } from 'node:crypto';
 import { revokeDeviceRemote } from '../licensing/device-leases.js';
@@ -421,6 +421,7 @@ account.openapi(
       401: { description: 'Unauthenticated or wrong current password', content: { 'application/json': { schema: errSchema } } },
       409: { description: 'Password changed meanwhile (CREDENTIAL_CHANGED)', content: { 'application/json': { schema: errSchema } } },
       429: { description: 'Too many attempts', content: { 'application/json': { schema: errSchema } } },
+      503: { description: 'Sign-in temporarily saturated; retry', content: { 'application/json': { schema: errSchema } } },
     },
   }),
   async (c) => {
@@ -438,7 +439,12 @@ account.openapi(
     const attemptRetry = await attemptRetryAfter(clientIp(c), `password-change:${st.id}:${probe.id}`);
     if (attemptRetry > 0) return errJson(c, 429, 'RATE_LIMITED', `too many attempts — try again in ${attemptRetry}s`, { retryAfter: attemptRetry });
     const verifiedHash = (await withStore(st.id, async (tx) => (await tx.select({ passwordHash: s.customer.passwordHash }).from(s.customer).where(eq(s.customer.id, probe.id)).limit(1))[0]?.passwordHash)) ?? null;
-    if (!(await verifyPassword(currentPassword, verifiedHash))) return errJson(c, 401, 'PASSWORD_INCORRECT', 'current password is incorrect');
+    const verified = await verifyPasswordBounded(currentPassword, verifiedHash);
+    if (verified === 'busy') {
+      c.header('Retry-After', '2');
+      return errJson(c, 503, 'BUSY', 'sign-in is busy — try again in a moment');
+    }
+    if (!verified) return errJson(c, 401, 'PASSWORD_INCORRECT', 'current password is incorrect');
     const hash = await hashPassword(newPassword);
     const out = await withStore(st.id, async (tx): Promise<'unauth' | 'changed' | 'ok'> => {
       const [locked] = await tx.select({ id: s.customer.id, passwordHash: s.customer.passwordHash }).from(s.customer).where(eq(s.customer.id, probe.id)).limit(1).for('update');

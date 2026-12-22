@@ -133,7 +133,7 @@ func hash(s string) string {
 
 func now() time.Time { return effects.Now() }
 
-// slow runs password work. Each hash takes 19 MiB, so a flood of them waits here instead of exhausting memory.
+// slow runs password hashing. Each hash takes 19 MiB, so a flood of them waits here instead of exhausting memory.
 func (s *Service) slow(ctx context.Context, fn func()) error {
 	select {
 	case s.hashing <- struct{}{}:
@@ -150,11 +150,19 @@ func (s *Service) hashPassword(ctx context.Context, password string) (h string, 
 	return h, err
 }
 
-func (s *Service) verifyPassword(ctx context.Context, password string, stored *string) (ok bool, err error) {
+// verifyPassword checks a password at the process's gate. A full queue is 503 BUSY, which is not a wrong password.
+func (s *Service) verifyPassword(ctx context.Context, password string, stored *string) (bool, error) {
 	if stored == nil || *stored == "" {
 		return false, nil
 	}
-	err = s.slow(ctx, func() { ok = auth.VerifyPassword(password, *stored) })
+	return s.atGate(ctx, password, *stored)
+}
+
+func (s *Service) atGate(ctx context.Context, password, stored string) (bool, error) {
+	ok, err := s.Gate.Verify(ctx, password, stored)
+	if errors.Is(err, auth.ErrVerifyBusy) {
+		return false, &httpx.Error{Status: http.StatusServiceUnavailable, Code: "BUSY", Message: "sign-in is busy — try again in a moment", RetryAfter: 2 * time.Second}
+	}
 	return ok, err
 }
 

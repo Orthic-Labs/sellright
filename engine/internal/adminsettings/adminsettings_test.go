@@ -83,7 +83,12 @@ func open(t *testing.T, db *tenancy.DB, w *replay.World) (*Service, http.Handler
 // Every request was answered by the TypeScript engine over the same rows (testdata/README.md).
 func TestMatchesTypeScript(t *testing.T) {
 	db := testdb.Open(t, "4")
-	replay.Run(t, "adminsettings.jsonl.gz", "ENGINE_ADMINSETTINGS_CORPUS", owner(t), func(w *replay.World) (http.Handler, func()) {
+	rows := owner(t)
+	// The scenarios claim hostnames, and one store holds a hostname at a time: none of another suite's is kept.
+	if err := rows.Exec("UPDATE store SET config = config - 'hostnames' WHERE config ? 'hostnames'"); err != nil {
+		t.Fatal(err)
+	}
+	replay.Run(t, "adminsettings.jsonl.gz", "ENGINE_ADMINSETTINGS_CORPUS", rows, func(w *replay.World) (http.Handler, func()) {
 		_, h, wait := open(t, db, w)
 		return h, wait
 	})
@@ -91,7 +96,11 @@ func TestMatchesTypeScript(t *testing.T) {
 
 func TestMatchesTypeScriptOnAManagedServer(t *testing.T) {
 	db := testdb.Open(t, "4")
-	replay.Run(t, "adminsettings-managed.jsonl.gz", "ENGINE_ADMINSETTINGS_MANAGED_CORPUS", owner(t), func(w *replay.World) (http.Handler, func()) {
+	rows := owner(t)
+	if err := rows.Exec("UPDATE store SET config = config - 'hostnames' WHERE config ? 'hostnames'"); err != nil {
+		t.Fatal(err)
+	}
+	replay.Run(t, "adminsettings-managed.jsonl.gz", "ENGINE_ADMINSETTINGS_MANAGED_CORPUS", rows, func(w *replay.World) (http.Handler, func()) {
 		_, h, wait := open(t, db, w)
 		return h, wait
 	})

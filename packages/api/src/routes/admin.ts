@@ -20,7 +20,7 @@ import { cancelOrderStripeIntents, stripeDiscoverable } from '../payments/stripe
 import { release } from '../payments/reservation.js';
 import { releaseOrderLoyalty } from '../loyalty/ledger.js';
 import { bearer } from '../auth/session.js';
-import { ADMIN_PASSWORD_MIN, hashPassword, passwordNeedsRehash, verifyPassword, verifyPasswordAgainstDummy } from '../auth/password.js';
+import { ADMIN_PASSWORD_MIN, hashPassword, passwordNeedsRehash } from '../auth/password.js';
 import { createAdminSessionIfCredential, deleteAdminSession, findAdminByEmail, rehashAdminPasswordIfUnchanged, resolveAdmin } from '../auth/admin-session.js';
 import { adminAuthFacts, adminMailStore, adminPasskeyCount, attemptLoginChallenge, issueLoginChallenge, redeemLoginChallenge, issuePasswordReset, adminPasskeyLabels, LOGIN_CHALLENGE_TTL_SECONDS, PASSWORD_RESET_TTL_SECONDS, peekLoginChallenge, peekPasswordReset, redeemPasswordReset } from '../auth/admin-auth-challenge.js';
 import { sendAdminPasswordReset } from '../email/dispatch.js';
@@ -32,7 +32,7 @@ import { log } from '../lib/logger.js';
 import { secondFactorEnrollmentRequired } from '../auth/mfa-policy.js';
 import type { Context } from 'hono';
 import { canTransition, type OrderState } from '../money/fsm.js';
-import { HttpError, J, errBody, requireAdmin, requireStore, requireWrite, requirePermission, guard, Page } from './admin-helpers.js';
+import { HttpError, J, errBody, requireAdmin, requireStore, requireWrite, requirePermission, guard, Page, verifyAdminPassword } from './admin-helpers.js';
 import { clientIp, reserveAdminAuthAttempt, reserveAdminSecondStepAttempt, reserveAdminResetRequest, reserveAdminResetTokenUse, clearAdminAuthFailures } from '../auth/rate-limit.js';
 import { setAuthCookies, clearAuthCookies, newCsrf, cookie, csrfValid, SESSION_COOKIE } from '../auth/cookies.js';
 import { verifyLoginFactor } from '../auth/second-factor.js';
@@ -112,7 +112,7 @@ admin.openapi(
     // P1a: an unknown address (or an agent identity) still pays one full Argon2id
     // verification, so timing does not reveal which admin e-mails exist. Unknown e-mail and wrong password answer the
     // same generic 401.
-    const passwordOk = u && u.kind !== 'agent' && u.passwordHash ? await verifyPassword(password, u.passwordHash) : await verifyPasswordAgainstDummy(password);
+    const passwordOk = await verifyAdminPassword(c, password, u && u.kind !== 'agent' ? u.passwordHash : null);
     if (!u || !passwordOk) { throw new HttpError(401, bad, 'INVALID_CREDENTIALS'); }
     // Issue #333 (supersedes WP1.5's single-request rule for browsers): the second step is revealed only AFTER the
     // password verified, so it tells nothing to anyone without the password; both steps spend the same budgets, and the

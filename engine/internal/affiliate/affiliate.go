@@ -474,7 +474,7 @@ func (s *Service) Settle(w http.ResponseWriter, r *http.Request) error {
 			pay = b.Int("amountCents")
 		}
 		if pay <= 0 || pay > owed {
-			return refuse(http.StatusConflict, fmt.Sprintf("payout must be 1..%d cents (outstanding)", owed))
+			return httpx.NewError(http.StatusConflict, "PAYOUT_OUT_OF_RANGE", fmt.Sprintf("payout must be 1..%d cents (outstanding)", owed))
 		}
 		// The period begins where the last one ended.
 		if _, err := tx.Exec(ctx, `insert into affiliate_settle (store_id, promotion_id, amount_cents, period_start_at, period_end_at, tx_ref, notes)

@@ -16,13 +16,13 @@ import { storeIdentityFromConfig } from './store-identity.js';
 import { attemptPendingTotpEnrollment, consumePendingTotpEnrollment, setPendingTotpEnrollment, adminPasskeyCount } from '../auth/admin-auth-challenge.js';
 import { AdminFactorMutationError, getAdminCredentialsById, mutateAdminSecondFactor } from '../auth/admin-staff.js';
 import { changeAdminPassword, type AdminPrincipal } from '../auth/admin-session.js';
-import { ADMIN_PASSWORD_MIN, hashPassword, verifyPassword } from '../auth/password.js';
+import { ADMIN_PASSWORD_MIN, hashPassword } from '../auth/password.js';
 import { remainingRecoveryCodes, verifyLoginFactor, verifySecondFactorDetailed, verifyTotpOnce } from '../auth/second-factor.js';
 import { clientIp, reserveAdminAuthAttempt, clearAdminAuthFailures } from '../auth/rate-limit.js';
 import { withStore } from '../db/client.js';
 import * as s from '../db/schema.js';
 import { env } from '../env.js';
-import { HttpError, J, errBody, requireAdmin, requireStore, requireOwner, requireHuman, requireStepUp, requireStepUpEpoch, guard } from './admin-helpers.js';
+import { HttpError, J, errBody, requireAdmin, requireStore, requireOwner, requireHuman, requireStepUp, requireStepUpEpoch, guard, verifyAdminPassword } from './admin-helpers.js';
 import { mutateStoreConfig } from './admin-settings.js';
 
 export const adminSecurity = new OpenAPIHono();
@@ -132,7 +132,7 @@ adminSecurity.openapi(
     const needPassword = clientSecret !== undefined || !freshForEnrollment(admin);
     if (needPassword && !password) throw new HttpError(401, 'enter your current password to confirm', 'PASSWORD_REQUIRED');
     const gate = await credentialGate(c, admin);
-    if (needPassword && !(await verifyPassword(password!, creds?.passwordHash ?? null))) await gate.fail('invalid password');
+    if (needPassword && !(await verifyAdminPassword(c, password!, creds?.passwordHash))) await gate.fail('invalid password');
     let secret = clientSecret;
     let pendingHash: string | undefined;
     if (!secret) {
@@ -165,7 +165,7 @@ adminSecurity.openapi(
     const creds = await getAdminCredentialsById(admin.id);
     if (!creds?.totpSecret) return c.json({ enabled: false }, 200);
     const gate = await credentialGate(c, admin);
-    if (!(await verifyPassword(password, creds.passwordHash))) await gate.fail('invalid password');
+    if (!(await verifyAdminPassword(c, password, creds.passwordHash))) await gate.fail('invalid password');
     try {
       if (!(await mutateAdminSecondFactor({ adminId: admin.id, token, ...creds, action: 'disable', code }))) {
         throw new HttpError(409, 'your credentials or session changed meanwhile — sign in again', 'CREDENTIAL_CHANGED');
@@ -201,7 +201,7 @@ adminSecurity.openapi(
     // under the current epoch; the password is re-proved either way.
     if (!creds.totpSecret && !code) requireStepUpEpoch(admin);
     const gate = await credentialGate(c, admin);
-    if (!(await verifyPassword(password, creds.passwordHash))) await gate.fail('invalid password');
+    if (!(await verifyAdminPassword(c, password, creds.passwordHash))) await gate.fail('invalid password');
     let receipt: { id: string; usedAt: Date } | undefined;
     if (code || creds.totpSecret) {
       const factor = creds.totpSecret ? await verifySecondFactorDetailed(admin.id, creds.totpSecret, code) : await verifyLoginFactor(admin.id, null, code);
@@ -236,7 +236,7 @@ adminSecurity.openapi(
     if (newPassword === currentPassword) throw new HttpError(400, 'the new password must differ from the current one', 'PASSWORD_UNCHANGED', 'newPassword');
     const creds = await getAdminCredentialsById(admin.id);
     const gate = await credentialGate(c, admin);
-    if (!(await verifyPassword(currentPassword, creds?.passwordHash ?? null))) await gate.fail('invalid password');
+    if (!(await verifyAdminPassword(c, currentPassword, creds?.passwordHash))) await gate.fail('invalid password');
     await gate.ok();
     const revokedSessions = await changeAdminPassword(admin.id, creds!.passwordHash!, await hashPassword(newPassword), token,
       { epoch: creds!.securityEpoch, totpVersion: creds!.totpVersion, stepUpAt: admin.stepUpAt, stepUpEpoch: admin.stepUpEpoch });

@@ -16,10 +16,12 @@ import (
 	"math"
 	"net/url"
 	"os"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/Orthic-Labs/sellright/engine/internal/migrations"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 )
@@ -34,11 +36,6 @@ const (
 	maxWait     = 15 * time.Minute
 
 	breakpoint = "--> statement-breakpoint"
-
-	createSchema  = `CREATE SCHEMA IF NOT EXISTS "drizzle"`
-	createJournal = `CREATE TABLE IF NOT EXISTS "drizzle"."__drizzle_migrations" (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint)`
-	lastJournal   = `select created_at from "drizzle"."__drizzle_migrations" order by created_at desc limit 1`
-	addJournal    = `insert into "drizzle"."__drizzle_migrations" ("hash", "created_at") values($1, $2)`
 )
 
 // Options replaces the waiting times in tests. Zero values mean the production ones.
@@ -134,6 +131,30 @@ func closeConn(c *pgx.Conn) {
 
 // Run applies every migration of dir newer than the newest applied one. A second run waits for the first.
 func Run(ctx context.Context, databaseURL, dir string, o Options) error {
+	_, err := RunTracks(ctx, databaseURL, []migrations.Track{{Name: "engine", Dir: dir, Schema: migrations.Schema, Table: migrations.Table}}, o)
+	return err
+}
+
+// Applied is what a run did to one track: the tags that were pending when it began.
+type Applied struct {
+	Track   migrations.Track
+	Pending []string
+}
+
+var identifier = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]{0,62}$`)
+
+// RunTracks applies each track in turn under one lock, each in a transaction of its own.
+func RunTracks(ctx context.Context, databaseURL string, tracks []migrations.Track, o Options) ([]Applied, error) {
+	seen := map[string]bool{}
+	for _, t := range tracks {
+		if !identifier.MatchString(t.Schema) || !identifier.MatchString(t.Table) {
+			return nil, fmt.Errorf("invalid journal identifier of the migration track %s", t.Name)
+		}
+		if seen[t.Schema+"."+t.Table] {
+			return nil, fmt.Errorf("two migration tracks share the journal table %s.%s", t.Schema, t.Table)
+		}
+		seen[t.Schema+"."+t.Table] = true
+	}
 	if o.Log == nil {
 		o.Log = func(string) {}
 	}
@@ -145,10 +166,39 @@ func Run(ctx context.Context, databaseURL, dir string, o Options) error {
 	}
 	lock, err := connect(ctx, databaseURL)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer closeConn(lock) // closing the session frees the lock whatever happened
-	return explain(locked(ctx, lock, o, func() error { return apply(ctx, databaseURL, dir) }))
+	var done []Applied
+	err = locked(ctx, lock, o, func() error {
+		for _, t := range tracks {
+			pending, err := apply(ctx, databaseURL, t)
+			if err != nil {
+				return err
+			}
+			done = append(done, Applied{t, pending})
+		}
+		return nil
+	})
+	return done, explain(err)
+}
+
+// LedgerRows reports the rows of a journal table that a database has instead of the expected one: 0 when the expected
+// table exists or the other does not.
+func LedgerRows(ctx context.Context, databaseURL string, expected, other migrations.Track) (int64, error) {
+	conn, err := connect(ctx, databaseURL)
+	if err != nil {
+		return 0, err
+	}
+	defer closeConn(conn)
+	var has, had bool
+	name := func(t migrations.Track) string { return pgx.Identifier{t.Schema, t.Table}.Sanitize() }
+	if err := conn.QueryRow(ctx, "SELECT to_regclass($1) IS NOT NULL, to_regclass($2) IS NOT NULL", name(expected), name(other)).Scan(&has, &had); err != nil || has || !had {
+		return 0, err
+	}
+	var n int64
+	err = conn.QueryRow(ctx, "SELECT count(*) FROM "+name(other)).Scan(&n)
+	return n, err
 }
 
 // locked runs fn while lock holds the advisory lock. It polls: a blocked pg_advisory_lock would itself be cut off by
@@ -189,27 +239,31 @@ func locked(ctx context.Context, lock *pgx.Conn, o Options, fn func() error) err
 	return fn()
 }
 
-func apply(ctx context.Context, databaseURL, dir string) error {
-	all, err := ReadFiles(dir)
+func apply(ctx context.Context, databaseURL string, t migrations.Track) (pending []string, err error) {
+	all, err := ReadFiles(t.Dir)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	conn, err := connect(ctx, databaseURL)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer closeConn(conn)
 	// Outside the transaction, as drizzle does it: a failed run leaves the empty journal behind.
-	for _, sql := range []string{createSchema, createJournal} {
+	schema, journal := pgx.Identifier{t.Schema}.Sanitize(), pgx.Identifier{t.Schema, t.Table}.Sanitize()
+	for _, sql := range []string{
+		"CREATE SCHEMA IF NOT EXISTS " + schema,
+		"CREATE TABLE IF NOT EXISTS " + journal + " (id SERIAL PRIMARY KEY, hash text NOT NULL, created_at bigint)",
+	} {
 		if err := simple(ctx, conn, sql); err != nil {
-			return err
+			return nil, err
 		}
 	}
 	var last *int64
-	err = conn.QueryRow(ctx, lastJournal).Scan(&last)
+	err = conn.QueryRow(ctx, "select created_at from "+journal+" order by created_at desc limit 1").Scan(&last)
 	none := errors.Is(err, pgx.ErrNoRows)
 	if err != nil && !none {
-		return err
+		return nil, err
 	}
 	var newest int64 // a NULL created_at counts as 0, as Number(null) does
 	if last != nil {
@@ -217,22 +271,23 @@ func apply(ctx context.Context, databaseURL, dir string) error {
 	}
 	// All pending migrations in one transaction. Closing the connection rolls back whatever did not commit.
 	if err := simple(ctx, conn, "begin"); err != nil {
-		return err
+		return nil, err
 	}
 	for _, m := range all {
 		if !none && newest >= m.When {
 			continue
 		}
+		pending = append(pending, m.Tag)
 		for _, statement := range m.Statements {
 			if err := simple(ctx, conn, statement); err != nil {
-				return fmt.Errorf("migration %s: %w", m.Tag, err)
+				return nil, fmt.Errorf("migration %s: %w", m.Tag, err)
 			}
 		}
-		if _, err := conn.Exec(ctx, addJournal, m.Hash, m.When); err != nil {
-			return err
+		if _, err := conn.Exec(ctx, "insert into "+journal+` ("hash", "created_at") values($1, $2)`, m.Hash, m.When); err != nil {
+			return nil, err
 		}
 	}
-	return simple(ctx, conn, "commit")
+	return pending, simple(ctx, conn, "commit")
 }
 
 // simple sends sql by the simple query protocol: a chunk between two breakpoints may hold several statements.

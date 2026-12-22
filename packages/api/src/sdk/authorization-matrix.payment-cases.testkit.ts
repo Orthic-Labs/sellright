@@ -124,7 +124,9 @@ export function createPaymentCases(fixture: Fixture, transport: AuthorizationTra
       cells: { owner: cell('owner'), manager: cell('manager'), staff: cell('staff'), read_only: cell('read_only'), agent: cell('agent'),
         foreign_store: cell('foreign_store'), release_service: cell('release_service'), cache_token: cell('cache_token') },
       async concealmentControl() {
-        const s = await seed(), body = bodyFor(s), before = await ledger(s), start = transport.calls.length;
+        const s = await seed();
+        await source.configure(); // settings cases that ran since then may have switched the methods off
+        const body = bodyFor(s), before = await ledger(s), start = transport.calls.length;
         const byQuery = spec.kind === 'summary' || spec.kind === 'state';
         const url = urlFor(s) + (byQuery ? '?rt=' + encodeURIComponent(s.receipt) : '');
         return { url, init: { method: spec.method, headers: headersFor(s, { 'x-store-slug': fixture.storeSlug,

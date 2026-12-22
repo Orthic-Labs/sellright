@@ -106,6 +106,9 @@ type fixture struct {
 
 func openWith(t *testing.T, db *tenancy.DB, enabled bool, tweak func(*Deps)) fixture {
 	env := map[string]string{"SELLRIGHT_MASTER_KEY": masterKey, "STOREFRONT_URL": "https://store.example.com"}
+	if !enabled {
+		env["PASSKEYS_ENABLED"] = "0" // one setting for the sessions and the routes, as in the composition
+	}
 	config, err := auth.ConfigFromLookup(lookup(env))
 	if err != nil {
 		t.Fatal(err)

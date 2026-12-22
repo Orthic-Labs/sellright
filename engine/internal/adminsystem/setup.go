@@ -59,7 +59,7 @@ func (s *Service) SetupClaim() adminreq.Handler {
 			return err
 		}
 		if retry > 0 {
-			return refuse(http.StatusTooManyRequests, "too many attempts — try again in "+strconv.Itoa(retry)+"s")
+			return coded(http.StatusTooManyRequests, "RATE_LIMITED", "", "too many attempts — try again in "+strconv.Itoa(retry)+"s")
 		}
 		if claimed, err := s.anyAdmin(r.Context()); err != nil || claimed {
 			return adminreq.OrElse(err, refuse(http.StatusNotFound, notFound))
@@ -72,6 +72,14 @@ func (s *Service) SetupClaim() adminreq.Handler {
 		hash := auth.HashPassword(b.Text("password")) // outside the transaction: it is CPU only
 		var adminID, slug string
 		err = s.DB.WithoutStore(r.Context(), func(ctx context.Context, tx *tenancy.Tx) error {
+			// Claims run one at a time, and each looks again for an admin once it holds the lock: of any two requests one
+			// claims and the other gets the answer of a used link.
+			if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock(hashtextextended('setup-claim', 0))"); err != nil {
+				return err
+			}
+			if taken, err := adminreq.Exists(ctx, tx, "select 1 from admin_user limit 1"); err != nil || taken {
+				return adminreq.OrElse(err, refuse(http.StatusNotFound, notFound))
+			}
 			claimed, err := tx.Exec(ctx, "update setup_claim_token set used_at = $2 where token_hash = $1 and used_at is null and expires_at > $2", claimHash(b.Text("token")), s.nowMS())
 			if err != nil {
 				return err

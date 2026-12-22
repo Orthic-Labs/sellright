@@ -5255,6 +5255,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -5270,7 +5271,8 @@
                         },
                         "quantity": {
                           "type": "integer",
-                          "minimum": 1
+                          "minimum": 1,
+                          "maximum": 9999
                         }
                       },
                       "required": [
@@ -8542,6 +8544,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Sign-in temporarily saturated; retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -10089,6 +10101,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Sign-in temporarily saturated; retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -11423,6 +11445,16 @@
           },
           "429": {
             "description": "Too many attempts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Sign-in temporarily saturated; retry",
             "content": {
               "application/json": {
                 "schema": {
@@ -14302,6 +14334,7 @@
           }
         ],
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {
@@ -26194,6 +26227,8 @@
                   },
                   "value": {
                     "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647,
                     "default": 0
                   },
                   "freeShipping": {
@@ -26210,14 +26245,20 @@
                   },
                   "usageLimit": {
                     "type": "integer",
-                    "nullable": true
+                    "nullable": true,
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
                   },
                   "perCustomerUsageLimit": {
                     "type": "integer",
-                    "nullable": true
+                    "nullable": true,
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
                   },
                   "priority": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
                   },
                   "exclusionGroup": {
                     "type": "string",
@@ -26373,7 +26414,9 @@
                     ]
                   },
                   "value": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
                   },
                   "freeShipping": {
                     "type": "boolean"
@@ -26388,14 +26431,20 @@
                   },
                   "usageLimit": {
                     "type": "integer",
-                    "nullable": true
+                    "nullable": true,
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
                   },
                   "perCustomerUsageLimit": {
                     "type": "integer",
-                    "nullable": true
+                    "nullable": true,
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
                   },
                   "priority": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
                   },
                   "exclusionGroup": {
                     "type": "string",
@@ -26467,6 +26516,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Code exists",
             "content": {
               "application/json": {
                 "schema": {
@@ -26606,6 +26665,8 @@
                   },
                   "value": {
                     "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647,
                     "default": 0
                   },
                   "freeShipping": {
@@ -26622,14 +26683,20 @@
                   },
                   "usageLimit": {
                     "type": "integer",
-                    "nullable": true
+                    "nullable": true,
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
                   },
                   "perCustomerUsageLimit": {
                     "type": "integer",
-                    "nullable": true
+                    "nullable": true,
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
                   },
                   "priority": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
                   },
                   "exclusionGroup": {
                     "type": "string",
@@ -26789,7 +26856,9 @@
                     ]
                   },
                   "value": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
                   },
                   "freeShipping": {
                     "type": "boolean"
@@ -26804,14 +26873,20 @@
                   },
                   "usageLimit": {
                     "type": "integer",
-                    "nullable": true
+                    "nullable": true,
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
                   },
                   "perCustomerUsageLimit": {
                     "type": "integer",
-                    "nullable": true
+                    "nullable": true,
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
                   },
                   "priority": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
                   },
                   "exclusionGroup": {
                     "type": "string",
@@ -26883,6 +26958,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Code exists",
             "content": {
               "application/json": {
                 "schema": {
@@ -27538,7 +27623,9 @@
                 "type": "object",
                 "properties": {
                   "balance": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2147483647
                   },
                   "code": {
                     "type": "string",
@@ -28387,6 +28474,16 @@
                 }
               }
             }
+          },
+          "409": {
+            "description": "Code in use",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
           }
         }
       }
@@ -28642,6 +28739,8 @@
                   },
                   "priority": {
                     "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647,
                     "default": 0
                   },
                   "enabled": {
@@ -28730,7 +28829,9 @@
                     "maximum": 10000
                   },
                   "priority": {
-                    "type": "integer"
+                    "type": "integer",
+                    "minimum": -2147483648,
+                    "maximum": 2147483647
                   },
                   "enabled": {
                     "type": "boolean"
@@ -33191,7 +33292,8 @@
                     "type": "array",
                     "items": {
                       "type": "string"
-                    }
+                    },
+                    "minItems": 1
                   },
                   "enabled": {
                     "type": "boolean"
@@ -33867,7 +33969,8 @@
                 "properties": {
                   "rate": {
                     "type": "integer",
-                    "minimum": 1
+                    "minimum": 1,
+                    "maximum": 2147483647
                   },
                   "enabled": {
                     "type": "boolean",
@@ -36186,6 +36289,7 @@
       "post": {
         "summary": "Mint a license outside the order pipeline (creator/comp/support)",
         "requestBody": {
+          "required": true,
           "content": {
             "application/json": {
               "schema": {

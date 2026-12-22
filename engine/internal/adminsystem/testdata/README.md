@@ -14,4 +14,4 @@ with a stub on both sides, so there only who may ask is compared. The release ro
 `scripts/oracle/adminsystem-releases.vec.ts`, seed 33, n 10, with made-up policies whose twins are in releases_test.go.
 Random values (cookies, session tokens, enrolment state and challenge, the verifier) are hidden alike in the generator and in the Go test
 (`HIDE` and `hidden`), and every cookie of an answer is one `Set-Cookie` header joined by ", ".
-Requests that the TypeScript engine fails on with a 500 are not recorded; one of them is a device token that another store's admin registers.
+Requests that the TypeScript engine fails on with a 500 are not recorded. A device token registered in another store moves to the store that registers it.

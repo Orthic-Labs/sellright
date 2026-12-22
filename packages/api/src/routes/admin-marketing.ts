@@ -261,11 +261,11 @@ async function lm(cfg: ListmonkCfg, path: string, init: RequestInit = {}): Promi
     const res = await safeOutboundFetch(`${baseUrl}${path}`, { ...init, signal, headers: { authorization: `Basic ${auth}`, 'content-type': 'application/json', ...(init.headers as Record<string, string>) } });
     const text = await res.text();
     // What the server wrote never reaches the admin (#518).
-    if (!res.ok) throw new HttpError(409, `listmonk ${path} ${res.status}: refused`);
+    if (!res.ok) throw new HttpError(409, `listmonk ${path} ${res.status}: refused`, 'LISTMONK_REFUSED');
     if (!text) return {};
     let answer: unknown = null;
     try { answer = JSON.parse(text); } catch { /* answered below */ }
-    if (!answer || typeof answer !== 'object' || Array.isArray(answer)) throw new HttpError(409, `listmonk ${path} gave no usable answer`);
+    if (!answer || typeof answer !== 'object' || Array.isArray(answer)) throw new HttpError(409, `listmonk ${path} gave no usable answer`, 'LISTMONK_BAD_ANSWER');
     return answer;
   }, init.signal).catch((e: unknown) => {
     if (e instanceof HttpError) throw e;

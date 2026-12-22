@@ -43,10 +43,15 @@ func (s *Service) RegisterDevice() adminreq.Handler {
 				return adminreq.OrElse(err, refuse(http.StatusUnauthorized, "invalid or expired session"))
 			}
 			// The token is unique across the table: the same phone registering again, or another operator on a shared
-			// phone, takes the row over. Otherwise a handed-over device would keep pushing to its previous owner.
+			// phone, takes the row over. Otherwise a handed-over device would keep pushing to its previous owner. That
+			// holds across stores too: a phone that now works in this store leaves the other one.
+			token := c.Body.Text("token")
+			if err := leaveOtherStores(ctx, tx, token); err != nil {
+				return err
+			}
 			_, err := tx.Exec(ctx, `insert into admin_device_token (store_id, admin_user_id, token, kind, environment, topics, session_id) values ($1, $2, $3, $4, $5, $6, $7)
 				on conflict (token) do update set store_id = $1, admin_user_id = $2, kind = $4, environment = $5, topics = $6, session_id = $7, last_seen_at = $8`,
-				c.Store.StoreID, c.Admin.ID, c.Body.Text("token"), kind, environment, topics, c.Admin.SessionID, s.nowMS())
+				c.Store.StoreID, c.Admin.ID, token, kind, environment, topics, c.Admin.SessionID, s.nowMS())
 			return err
 		})
 		if err != nil {
@@ -54,6 +59,31 @@ func (s *Service) RegisterDevice() adminreq.Handler {
 		}
 		return c.OK(obj{kv("ok", true), kv("topics", topics)})
 	})
+}
+
+// leaveOtherStores removes a device token's row from any store but the transaction's. Row security hides another store's
+// row, so it is removed from inside that store; one registration of a token at a time.
+func leaveOtherStores(ctx context.Context, tx *tenancy.Tx, token string) error {
+	if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock(hashtextextended($1, 0))", "admin-device:"+token); err != nil {
+		return err
+	}
+	if here, err := adminreq.Exists(ctx, tx, "select 1 from admin_device_token where token = $1", token); err != nil || here {
+		return err
+	}
+	others, err := adminreq.Scan(ctx, tx, func(id *string) []any { return []any{id} }, "select id::text from store where id <> $1 order by id", tx.StoreID())
+	if err != nil {
+		return err
+	}
+	for _, id := range others {
+		if _, err := tx.Exec(ctx, "select set_config('app.current_store', $1, true)", id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "delete from admin_device_token where token = $1", token); err != nil {
+			return err
+		}
+	}
+	_, err = tx.Exec(ctx, "select set_config('app.current_store', $1, true)", tx.StoreID())
+	return err
 }
 
 // UnregisterDevice is DELETE /v1/admin/devices/{token}. It is idempotent, and it only ever touches the caller's own devices:

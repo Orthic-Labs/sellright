@@ -79,7 +79,7 @@ func (s *Service) send(ctx context.Context, l *listServer, method, path string, 
 		return nil, refuse(http.StatusConflict, "listmonk could not be reached")
 	}
 	if res.Status < 200 || res.Status > 299 {
-		return nil, refuse(http.StatusConflict, fmt.Sprintf("listmonk %s %d: refused", path, res.Status))
+		return nil, coded(http.StatusConflict, "LISTMONK_REFUSED", "", fmt.Sprintf("listmonk %s %d: refused", path, res.Status))
 	}
 	return res.Body, nil
 }
@@ -95,7 +95,7 @@ func (s *Service) ask(ctx context.Context, l *listServer, method, path string, b
 	}
 	answer, err := reqin.Decode(raw)
 	if _, ok := answer.(*reqin.Object); err != nil || !ok {
-		return nil, refuse(http.StatusConflict, "listmonk "+path+" gave no usable answer")
+		return nil, coded(http.StatusConflict, "LISTMONK_BAD_ANSWER", "", "listmonk "+path+" gave no usable answer")
 	}
 	return answer, nil
 }

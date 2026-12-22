@@ -2,7 +2,6 @@ package account
 
 import (
 	"context"
-	"errors"
 	"math"
 	"net/http"
 	"time"
@@ -173,10 +172,7 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) error {
 	if known {
 		stored = *candidate.hash
 	}
-	verified, err := s.Gate.Verify(ctx, password, stored)
-	if errors.Is(err, auth.ErrVerifyBusy) {
-		return &httpx.Error{Status: http.StatusServiceUnavailable, Code: "BUSY", Message: "sign-in is busy — try again in a moment", RetryAfter: 2 * time.Second}
-	}
+	verified, err := s.atGate(ctx, password, stored)
 	if err != nil {
 		return err
 	}
