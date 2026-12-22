@@ -46,8 +46,9 @@ async function affiliateAmounts(tx: { execute: Function }, promotionId: string) 
 }
 
 /** Merchandise already refunded on an order (Settled refunds, order-edit refunds excluded), for the per-order rows. */
-const refundedMerchandiseCol = sql<string>`coalesce((select sum(r.items_amount) from refund r where r.order_id = ${s.order.id}
-  and r.store_id = ${s.order.storeId} and r.state = 'Settled' and coalesce(r.metadata->>'source', '') <> 'order_edit'), 0)::bigint`;
+// The outer columns are written out: in a single-table select drizzle renders `${s.order.id}` as a bare "id", which is the refund's own (#508).
+const refundedMerchandiseCol = sql<string>`coalesce((select sum(r.items_amount) from refund r where r.order_id = "order"."id"
+  and r.store_id = "order"."store_id" and r.state = 'Settled' and coalesce(r.metadata->>'source', '') <> 'order_edit'), 0)::bigint`;
 
 // ── list ─────────────────────────────────────────────────────────────────────
 adminAffiliate.openapi(
@@ -61,7 +62,7 @@ adminAffiliate.openapi(
     const items = await withStore(st.storeId, async (tx) => {
       const affs = await tx
         .select({ id: s.affiliate.id, email: s.affiliate.email, accessToken: s.affiliate.accessToken, promotionId: s.affiliate.promotionId, code: s.promotion.code, enabled: s.promotion.enabled, onboardedAt: s.affiliate.onboardedAt })
-        .from(s.affiliate).innerJoin(s.promotion, eq(s.promotion.id, s.affiliate.promotionId)).orderBy(desc(s.affiliate.onboardedAt));
+        .from(s.affiliate).innerJoin(s.promotion, eq(s.promotion.id, s.affiliate.promotionId)).orderBy(desc(s.affiliate.onboardedAt), desc(s.affiliate.id));
       const out = [];
       for (const { enabled, ...a } of affs) { const amt = await affiliateAmounts(tx, a.promotionId); out.push({ ...a, status: couponStatus(enabled), onboardedAt: a.onboardedAt.toISOString(), ...amt }); }
       return out;
@@ -121,8 +122,8 @@ adminAffiliate.openapi(
       // are not part of what is owed, so they are not listed here either.
       const orders = await tx.select({ refunded: refundedMerchandiseCol, code: s.order.code, subtotal: s.order.subtotal, discountTotal: s.order.discountTotal, state: s.order.state, placedAt: s.order.placedAt, createdAt: s.order.createdAt })
         .from(s.order).where(and(eq(s.order.promotionId, a.promotionId), inArray(s.order.state, [...COMMISSION_STATES])))
-        .orderBy(desc(sql`coalesce(${s.order.placedAt}, ${s.order.createdAt})`)).limit(AFFILIATE_ORDER_LIMIT);
-      const settlements = await tx.select().from(s.affiliateSettle).where(eq(s.affiliateSettle.promotionId, a.promotionId)).orderBy(desc(s.affiliateSettle.settledAt));
+        .orderBy(desc(sql`coalesce(${s.order.placedAt}, ${s.order.createdAt})`), desc(s.order.id)).limit(AFFILIATE_ORDER_LIMIT);
+      const settlements = await tx.select().from(s.affiliateSettle).where(eq(s.affiliateSettle.promotionId, a.promotionId)).orderBy(desc(s.affiliateSettle.settledAt), desc(s.affiliateSettle.id));
       const topSellers = await affiliateTopSellers(tx, st.storeId, a.promotionId);
       return {
         id: a.id, email: a.email, code: promo?.code, status: couponStatus(promo?.enabled ?? false), accessToken: a.accessToken, commissionPct: COMMISSION_PCT, ...amt,
@@ -244,7 +245,8 @@ adminAffiliate.openapi(
     const { id } = c.req.valid('param');
     const b = c.req.valid('json');
     const res = await withStore(st.storeId, async (tx) => {
-      const [a] = await tx.select().from(s.affiliate).where(eq(s.affiliate.id, id)).limit(1);
+      // Lock before reading what is owed: payouts recorded at the same moment would each see the full amount (#508).
+      const [a] = await tx.select().from(s.affiliate).where(eq(s.affiliate.id, id)).limit(1).for('update');
       if (!a) return { kind: 'notfound' as const };
       const amt = await affiliateAmounts(tx, a.promotionId);
       const pay = b.amountCents ?? amt.unsettled; // default: settle all outstanding
@@ -293,14 +295,14 @@ adminAffiliate.openapi(
       const amt = await affiliateAmounts(tx, a.promotionId);
       const orderRows = await tx.select({ refunded: refundedMerchandiseCol, id: s.order.id, code: s.order.code, subtotal: s.order.subtotal, discountTotal: s.order.discountTotal, state: s.order.state, placedAt: s.order.placedAt, createdAt: s.order.createdAt })
         .from(s.order).where(and(eq(s.order.promotionId, a.promotionId), inArray(s.order.state, [...COMMISSION_STATES])))
-        .orderBy(desc(sql`coalesce(${s.order.placedAt}, ${s.order.createdAt})`)).limit(AFFILIATE_ORDER_LIMIT);
+        .orderBy(desc(sql`coalesce(${s.order.placedAt}, ${s.order.createdAt})`), desc(s.order.id)).limit(AFFILIATE_ORDER_LIMIT);
       const orderIds = orderRows.map((o) => o.id);
       const itemCountRows = orderIds.length
         ? await tx.select({ orderId: s.orderLine.orderId, qty: sql<number>`sum(${s.orderLine.quantity} - ${s.orderLine.editRemovedQty})::int` })
             .from(s.orderLine).where(inArray(s.orderLine.orderId, orderIds)).groupBy(s.orderLine.orderId)
         : [];
       const itemCounts = new Map(itemCountRows.map((r) => [r.orderId, r.qty]));
-      const settlementRows = await tx.select().from(s.affiliateSettle).where(eq(s.affiliateSettle.promotionId, a.promotionId)).orderBy(desc(s.affiliateSettle.settledAt));
+      const settlementRows = await tx.select().from(s.affiliateSettle).where(eq(s.affiliateSettle.promotionId, a.promotionId)).orderBy(desc(s.affiliateSettle.settledAt), desc(s.affiliateSettle.id));
       const topSellers = await affiliateTopSellers(tx, ctx.id, a.promotionId);
       // DD: the covered range runs from the oldest to the newest listed order.
       const placed = orderRows.map((o) => (o.placedAt ?? o.createdAt).toISOString());

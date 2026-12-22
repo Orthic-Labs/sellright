@@ -4,7 +4,7 @@ import { withStore } from '../db/client.js';
 import * as s from '../db/schema.js';
 import { HttpError, J, errBody, requireAdmin, requireStore, requireWrite, guard, slugify } from './admin-helpers.js';
 import { queueCollectionPurgeInTx } from '../cache/purge-hook.js';
-import { smartCollectionProducts, uniqueSlug } from './admin-catalog-utils.js';
+import { requireInStore, requireParentCollection, smartCollectionProducts, uniqueSlug } from './admin-catalog-utils.js';
 
 export function registerCollectionRoutes(adminCatalog: any) {
   adminCatalog.openapi(
@@ -19,7 +19,7 @@ export function registerCollectionRoutes(adminCatalog: any) {
         tx.select({
           id: s.collection.id, slug: s.collection.slug, name: s.collection.name, parentId: s.collection.parentId,
           products: sqlCountCollectionProducts(),
-        }).from(s.collection).orderBy(s.collection.name),
+        }).from(s.collection).orderBy(s.collection.name, s.collection.id),
       );
       return c.json({ items }, 200);
     }),
@@ -36,6 +36,7 @@ export function registerCollectionRoutes(adminCatalog: any) {
       const st = requireStore(admin, c); requireWrite(st);
       const body = c.req.valid('json');
       const out = await withStore(st.storeId, async (tx) => {
+        if (body.parentId != null) await requireParentCollection(tx, st.storeId, body.parentId);
         const slug = await uniqueSlug(tx, s.collection, body.slug ? slugify(body.slug) : slugify(body.name));
         const [col] = await tx.insert(s.collection).values({ storeId: st.storeId, name: body.name, slug, description: body.description ?? null, parentId: body.parentId ?? null, rules: body.rules ?? null, published: body.published ?? true, seoTitle: body.seoTitle ?? null, seoDescription: body.seoDescription ?? null }).returning({ id: s.collection.id });
         await tx.insert(s.auditLog).values({ storeId: st.storeId, actor: admin.email, entity: 'collection', entityId: col!.id, action: 'create', data: { name: body.name } });
@@ -66,7 +67,7 @@ export function registerCollectionRoutes(adminCatalog: any) {
               .from(s.collectionProduct)
               .innerJoin(s.product, eq(s.product.id, s.collectionProduct.productId))
               .where(and(eq(s.collectionProduct.collectionId, id), isNull(s.product.deletedAt)))
-              .orderBy(asc(s.collectionProduct.position), s.product.name);
+              .orderBy(asc(s.collectionProduct.position), s.product.name, s.product.id);
         return { id: col.id, slug: col.slug, name: col.name, description: col.description, parentId: col.parentId, rules: col.rules, published: col.published, seoTitle: col.seoTitle, seoDescription: col.seoDescription, smart: !!col.rules, products };
       });
       if (!out) throw new HttpError(404, 'collection not found');
@@ -88,6 +89,9 @@ export function registerCollectionRoutes(adminCatalog: any) {
       const ok = await withStore(st.storeId, async (tx) => {
         const [col] = await tx.select({ id: s.collection.id, slug: s.collection.slug }).from(s.collection).where(eq(s.collection.id, id)).limit(1);
         if (!col) return null;
+        if (!Object.keys(patch).length) return col.slug; // nothing to change, nothing to purge
+        if (patch.parentId != null) await requireParentCollection(tx, st.storeId, patch.parentId, id);
+        if (patch.imageAssetId != null) await requireInStore(tx, st.storeId, 'asset', patch.imageAssetId);
         await tx.update(s.collection).set(patch).where(eq(s.collection.id, id));
         await queueCollectionPurgeInTx(tx, st.slug, [col.slug]);
         return col.slug;
@@ -156,6 +160,8 @@ export function registerCollectionRoutes(adminCatalog: any) {
       const st = requireStore(admin, c); requireWrite(st);
       const { id, productId } = c.req.valid('param');
       await withStore(st.storeId, async (tx) => {
+        await requireInStore(tx, st.storeId, 'collection', id, 'collection or product not found');
+        await requireInStore(tx, st.storeId, 'product', productId, 'collection or product not found');
         const [col] = await tx.select({ slug: s.collection.slug }).from(s.collection).where(eq(s.collection.id, id)).limit(1);
         await tx.delete(s.collectionProduct).where(and(eq(s.collectionProduct.collectionId, id), eq(s.collectionProduct.productId, productId)));
         if (col) await queueCollectionPurgeInTx(tx, st.slug, [col.slug]);
@@ -167,5 +173,5 @@ export function registerCollectionRoutes(adminCatalog: any) {
 }
 
 function sqlCountCollectionProducts() {
-  return sql<number>`(select count(*) from collection_product cp where cp.collection_id = ${s.collection.id})::int`;
+  return sql<number>`(select count(*) from collection_product cp where cp.collection_id = "collection"."id")::int`; // written out: see PRODUCT_ID in admin-catalog-utils.ts
 }

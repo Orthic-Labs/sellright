@@ -97,7 +97,7 @@ adminReports.openapi(
           else ol.product_name || ' · ' || ol.variant_name end as name, ol.variant_sku as sku, sum(ol.quantity - ol.edit_removed_qty)::int as qty, sum(ol.line_total)::bigint as revenue
         from order_line ol join "order" o on o.id = ol.order_id
         where o.state = any(${PAID_STATES}) and o.deleted_at is null and coalesce(o.placed_at, o.created_at) >= now() - (${days} || ' days')::interval and o.is_demo = false
-        group by 1,2 order by revenue desc limit 15`);
+        group by 1,2 order by revenue desc, 2, 1 limit 15`);
       return { items: (r as unknown as { rows: Array<{ revenue: string | number }> }).rows.map((row) => ({ ...row, revenue: Number(row.revenue) })) };
     });
     return c.json(out, 200);
@@ -119,7 +119,7 @@ adminReports.openapi(
         select cu.id, cu.email, sum(o.grand_total)::bigint as spent, count(*)::int as orders
         from "order" o join customer cu on cu.id = o.customer_id
         where o.state = any(${PAID_STATES}) and o.deleted_at is null and coalesce(o.placed_at, o.created_at) >= now() - (${days} || ' days')::interval and o.is_demo = false
-        group by 1,2 order by spent desc limit 15`);
+        group by 1,2 order by spent desc, 1 limit 15`);
       return { items: (r as unknown as { rows: Array<{ spent: string | number }> }).rows.map((row) => ({ ...row, spent: Number(row.spent) })) };
     });
     return c.json(out, 200);
@@ -141,11 +141,11 @@ adminReports.openapi(
     const out = await withStore(st.storeId, async (tx) => {
       const orders = await tx.select({ code: s.order.code, state: s.order.state, email: s.customer.email })
         .from(s.order).leftJoin(s.customer, eq(s.customer.id, s.order.customerId))
-        .where(or(ilike(s.order.code, like), ilike(s.customer.email, like))).limit(6);
+        .where(or(ilike(s.order.code, like), ilike(s.customer.email, like))).orderBy(desc(s.order.createdAt), desc(s.order.id)).limit(6);
       const products = await tx.select({ id: s.product.id, name: s.product.name, status: s.product.status })
-        .from(s.product).where(and(ilike(s.product.name, like), isNull(s.product.deletedAt))).limit(6);
+        .from(s.product).where(and(ilike(s.product.name, like), isNull(s.product.deletedAt))).orderBy(s.product.name, s.product.id).limit(6);
       const customers = await tx.select({ id: s.customer.id, email: s.customer.email, firstName: s.customer.firstName, lastName: s.customer.lastName })
-        .from(s.customer).where(or(ilike(s.customer.email, like), ilike(s.customer.firstName, like), ilike(s.customer.lastName, like))).limit(6);
+        .from(s.customer).where(or(ilike(s.customer.email, like), ilike(s.customer.firstName, like), ilike(s.customer.lastName, like))).orderBy(desc(s.customer.createdAt), desc(s.customer.id)).limit(6);
       return { orders, products, customers };
     });
     return c.json(out, 200);
@@ -165,7 +165,7 @@ adminReports.openapi(
     const { entity, limit } = c.req.valid('query');
     const items = await withStore(st.storeId, async (tx) => {
       const base = tx.select({ actor: s.auditLog.actor, entity: s.auditLog.entity, entityId: s.auditLog.entityId, action: s.auditLog.action, fromState: s.auditLog.fromState, toState: s.auditLog.toState, at: s.auditLog.at }).from(s.auditLog).$dynamic();
-      const rows = await (entity ? base.where(eq(s.auditLog.entity, entity)) : base).orderBy(desc(s.auditLog.at)).limit(limit);
+      const rows = await (entity ? base.where(eq(s.auditLog.entity, entity)) : base).orderBy(desc(s.auditLog.at), desc(s.auditLog.id)).limit(limit);
       return rows.map((r) => ({ ...r, at: r.at.toISOString() }));
     });
     return c.json({ items }, 200);
@@ -188,7 +188,7 @@ adminReports.openapi(
     const out = await withStore(st.storeId, async (tx) =>
       tx.select({ slug: s.product.slug, name: s.product.name, status: s.product.status, sku: s.productVariant.sku, price: s.productVariant.price, salePrice: s.productVariant.salePrice, barcode: s.productVariant.barcode })
         .from(s.product).leftJoin(s.productVariant, and(eq(s.productVariant.productId, s.product.id), isNull(s.productVariant.deletedAt)))
-        .where(isNull(s.product.deletedAt)).orderBy(s.product.name));
+        .where(isNull(s.product.deletedAt)).orderBy(s.product.name, s.product.id, s.productVariant.sku));
     const body = csv(['slug', 'name', 'status', 'sku', 'price', 'salePrice', 'barcode'], out.map((r) => [r.slug, r.name, r.status, r.sku, r.price, r.salePrice, r.barcode]));
     return c.body(body, 200, { 'content-type': 'text/csv', 'content-disposition': 'attachment; filename="products.csv"' });
   }),
@@ -204,7 +204,7 @@ adminReports.openapi(
     const st = requireStore(admin, c);
     const out = await withStore(st.storeId, async (tx) =>
       tx.select({ email: s.customer.email, firstName: s.customer.firstName, lastName: s.customer.lastName, phone: s.customer.phone, emailVerified: s.customer.emailVerified, createdAt: s.customer.createdAt })
-        .from(s.customer).where(isNull(s.customer.deletedAt)).orderBy(desc(s.customer.createdAt)));
+        .from(s.customer).where(isNull(s.customer.deletedAt)).orderBy(desc(s.customer.createdAt), desc(s.customer.id)));
     const body = csv(['email', 'firstName', 'lastName', 'phone', 'emailVerified', 'createdAt'], out.map((r) => [r.email, r.firstName, r.lastName, r.phone, r.emailVerified, r.createdAt.toISOString()]));
     return c.body(body, 200, { 'content-type': 'text/csv', 'content-disposition': 'attachment; filename="customers.csv"' });
   }),
@@ -271,7 +271,7 @@ adminReports.openapi(
         })
         .from(s.customer)
         .where(where)
-        .orderBy(desc(s.customer.createdAt))
+        .orderBy(desc(s.customer.createdAt), desc(s.customer.id))
         .limit(pageSize).offset((page - 1) * pageSize);
       const [cnt] = await tx.select({ n: sql<number>`count(*)::int` }).from(s.customer).where(where);
       return { items: rows.map((r) => ({ ...r, spent: Number(r.spent), createdAt: r.createdAt.toISOString() })), total: cnt?.n ?? 0, page, pageSize };
@@ -293,7 +293,7 @@ adminReports.openapi(
     const out = await withStore(st.storeId, async (tx) => {
       const [cu] = await tx.select().from(s.customer).where(eq(s.customer.id, id)).limit(1);
       if (!cu) return null;
-      const addresses = await tx.select().from(s.address).where(eq(s.address.customerId, id));
+      const addresses = await tx.select().from(s.address).where(eq(s.address.customerId, id)).orderBy(s.address.id);
       // Lifetime stats from the FULL order set (not the 50-row display window).
       const [stats] = await tx
         .select({
@@ -302,7 +302,7 @@ adminReports.openapi(
         })
         .from(s.order)
         .where(eq(s.order.customerId, id));
-      const orders = await tx.select({ code: s.order.code, state: s.order.state, grandTotal: s.order.grandTotal, currency: s.order.currency, placedAt: s.order.placedAt, createdAt: s.order.createdAt }).from(s.order).where(eq(s.order.customerId, id)).orderBy(desc(s.order.createdAt)).limit(50);
+      const orders = await tx.select({ code: s.order.code, state: s.order.state, grandTotal: s.order.grandTotal, currency: s.order.currency, placedAt: s.order.placedAt, createdAt: s.order.createdAt }).from(s.order).where(eq(s.order.customerId, id)).orderBy(desc(s.order.createdAt), desc(s.order.id)).limit(50);
       return {
         id: cu.id, email: cu.email, firstName: cu.firstName, lastName: cu.lastName, phone: cu.phone, tags: cu.tags ?? [], emailVerified: cu.emailVerified, createdAt: cu.createdAt.toISOString(),
         orderCount: stats?.orderCount ?? 0, spent: Number(stats?.spent ?? 0),

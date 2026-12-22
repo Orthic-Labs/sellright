@@ -1,5 +1,5 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
-import { and, desc, eq, lt, or } from 'drizzle-orm';
+import { desc, eq, sql } from 'drizzle-orm';
 import { withStore } from '../db/client.js';
 import { queueBlogContentPurgeInTx } from '../cache/purge-hook.js';
 import * as s from '../db/schema.js';
@@ -30,10 +30,13 @@ adminContent.openapi(
       if (!cid || Number.isNaN(d.getTime()) || !/^[0-9a-f-]{36}$/i.test(cid)) throw new HttpError(400, 'invalid cursor');
       after = { at: d, id: cid };
     }
+    // The cursor carries milliseconds and the column microseconds: order and compare in milliseconds, or posts created in the
+    // same millisecond as the last one shown are skipped (#509).
+    const createdMs = sql`date_trunc('milliseconds', ${s.blogPost.createdAt})`;
     const rows = await withStore(st.storeId, async (tx) =>
       tx.select({ id: s.blogPost.id, title: s.blogPost.title, slug: s.blogPost.slug, isPublished: s.blogPost.isPublished, publishDate: s.blogPost.publishDate, authorName: s.blogPost.authorName, readingTime: s.blogPost.readingTime, tags: s.blogPost.tags, createdAt: s.blogPost.createdAt })
-        .from(s.blogPost).where(after ? or(lt(s.blogPost.createdAt, after.at), and(eq(s.blogPost.createdAt, after.at), lt(s.blogPost.id, after.id))) : undefined)
-        .orderBy(desc(s.blogPost.createdAt), desc(s.blogPost.id)).limit(limit + 1),
+        .from(s.blogPost).where(after ? sql`(${createdMs}, ${s.blogPost.id}) < (${after.at.toISOString()}::timestamptz, ${after.id}::uuid)` : undefined)
+        .orderBy(desc(createdMs), desc(s.blogPost.id)).limit(limit + 1),
     );
     const items = rows.slice(0, limit);
     const last = rows.length > limit ? items[items.length - 1] : undefined;
@@ -176,7 +179,8 @@ adminContent.openapi(
     const { id } = c.req.valid('param');
     await withStore(st.storeId, async (tx) => {
       const deleted = await tx.delete(s.blogPost).where(eq(s.blogPost.id, id)).returning({ slug: s.blogPost.slug });
-      if (deleted.length) await queueBlogContentPurgeInTx(tx, st.slug, deleted.map((d) => d.slug));
+      if (!deleted.length) throw new HttpError(404, 'post not found');
+      await queueBlogContentPurgeInTx(tx, st.slug, deleted.map((d) => d.slug));
     });
     return c.json({ id }, 200);
   }),

@@ -7,6 +7,7 @@ import { lockStockRowsInOrder } from '../db/locks.js';
 import * as s from '../db/schema.js';
 import { HttpError, J, errBody, money, Page, requireAdmin, requireStore, requireWrite, guard } from './admin-helpers.js';
 import { onStockChanged } from '../manifest/stock-hook.js';
+import { requireInStore } from './admin-catalog-utils.js';
 import { sellableRaw, shipsNowQuantity, minIncoming, normalizeBackorderLabel, oversoldBackorderWarning } from '../orders/availability.js';
 
 export const adminProducts = new OpenAPIHono();
@@ -38,7 +39,7 @@ adminProducts.openapi(
         .from(s.product)
         .leftJoin(s.asset, eq(s.asset.id, s.product.featuredAssetId))
         .where(where)
-        .orderBy(s.product.name)
+        .orderBy(s.product.name, s.product.id)
         .limit(pageSize).offset((page - 1) * pageSize);
       const [cnt] = await tx.select({ n: sql<number>`count(*)::int` }).from(s.product).where(where);
       return { items: rows, total: cnt?.n ?? 0, page, pageSize };
@@ -92,17 +93,17 @@ adminProducts.openapi(
         .from(s.productVariant)
         .leftJoin(s.stock, eq(s.stock.variantId, s.productVariant.id))
         .where(and(eq(s.productVariant.productId, id), sql`${s.productVariant.deletedAt} is null`))
-        .orderBy(s.productVariant.name);
+        .orderBy(s.productVariant.name, s.productVariant.id);
       // WP8c: gallery images (product_asset) + per-variant option assignments.
       const gallery = await tx
         .select({ assetId: s.productAsset.assetId, path: s.asset.path, position: s.productAsset.position })
         .from(s.productAsset)
         .innerJoin(s.asset, eq(s.asset.id, s.productAsset.assetId))
         .where(eq(s.productAsset.productId, id))
-        .orderBy(s.productAsset.position);
+        .orderBy(s.productAsset.position, s.productAsset.assetId);
       const vIds = variants.map((v) => v.id);
       const vopts = vIds.length
-        ? await tx.select({ variantId: s.variantOption.variantId, optionId: s.variantOption.optionId }).from(s.variantOption).where(inArray(s.variantOption.variantId, vIds))
+        ? await tx.select({ variantId: s.variantOption.variantId, optionId: s.variantOption.optionId }).from(s.variantOption).where(inArray(s.variantOption.variantId, vIds)).orderBy(s.variantOption.optionId)
         : [];
       return {
         id: p.id, slug: p.slug, name: p.name, description: p.description, status: p.status, assetPath, featuredAssetId: p.featuredAssetId, updatedAt: p.updatedAt.toISOString(), seoTitle: p.seoTitle, seoDescription: p.seoDescription,
@@ -132,6 +133,7 @@ adminProducts.openapi(
       const [p] = await tx.select({ id: s.product.id, status: s.product.status, updatedAt: s.product.updatedAt }).from(s.product).where(eq(s.product.id, id)).limit(1).for('update');
       if (!p) return { kind: 'notfound' as const };
       if (expectedUpdatedAt && p.updatedAt.getTime() > new Date(expectedUpdatedAt).getTime()) return { kind: 'conflict' as const, updatedAt: p.updatedAt };
+      if (patch.featuredAssetId != null) await requireInStore(tx, st.storeId, 'asset', patch.featuredAssetId);
       // The set_updated_at trigger stores now() (transaction start); answer that stored value, never a client-side clock,
       // or a save that started inside this transaction would look older than the token the editor holds (#483).
       const [saved] = await tx.update(s.product).set({ ...patch, updatedAt: new Date() }).where(eq(s.product.id, id)).returning({ updatedAt: s.product.updatedAt });
@@ -358,7 +360,7 @@ adminProducts.openapi(
         .select({ id: s.product.id, name: s.product.name, status: s.product.status })
         .from(s.product)
         .where(sql`${s.product.deletedAt} is null`)
-        .orderBy(s.product.name)
+        .orderBy(s.product.name, s.product.id)
         .limit(STOCK_TREE_MAX_PRODUCTS + 1);
       const truncated = products.length > STOCK_TREE_MAX_PRODUCTS;
       const page = truncated ? products.slice(0, STOCK_TREE_MAX_PRODUCTS) : products;
@@ -565,11 +567,12 @@ adminProducts.openapi(
     const { id } = c.req.valid('param');
     const { page, pageSize } = c.req.valid('query');
     const out = await withStore(st.storeId, async (tx) => {
+      await requireInStore(tx, st.storeId, 'variant', id);
       const rows = await tx.select({
         id: s.stockMovement.id, delta: s.stockMovement.delta, reason: s.stockMovement.reason,
         actor: s.stockMovement.actor, refOrderId: s.stockMovement.refOrderId, createdAt: s.stockMovement.createdAt,
       }).from(s.stockMovement).where(eq(s.stockMovement.variantId, id))
-        .orderBy(desc(s.stockMovement.createdAt)).limit(pageSize).offset((page - 1) * pageSize);
+        .orderBy(desc(s.stockMovement.createdAt), desc(s.stockMovement.id)).limit(pageSize).offset((page - 1) * pageSize);
       const [cnt] = await tx.select({ n: sql<number>`count(*)::int` }).from(s.stockMovement).where(eq(s.stockMovement.variantId, id));
       return { items: rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })), total: cnt?.n ?? 0, page, pageSize };
     });
@@ -592,10 +595,12 @@ adminProducts.openapi(
     const { admin } = await requireAdmin(c);
     const st = requireStore(admin, c);
     const { id } = c.req.valid('param');
-    const items = await withStore(st.storeId, (tx) =>
-      tx.select({ locationId: s.location.id, name: s.location.name, code: s.location.code, onHand: s.stockLocation.onHand })
+    const items = await withStore(st.storeId, async (tx) => {
+      await requireInStore(tx, st.storeId, 'variant', id);
+      return tx.select({ locationId: s.location.id, name: s.location.name, code: s.location.code, onHand: s.stockLocation.onHand })
         .from(s.stockLocation).innerJoin(s.location, eq(s.location.id, s.stockLocation.locationId))
-        .where(eq(s.stockLocation.variantId, id)));
+        .where(eq(s.stockLocation.variantId, id)).orderBy(s.location.name, s.location.id);
+    });
     return c.json({ items }, 200);
   }),
 );

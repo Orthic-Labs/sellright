@@ -4,7 +4,7 @@ import { and, asc, count, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { withStore } from '../db/client.js';
 import * as s from '../db/schema.js';
 import { HttpError, J, errBody, money, Page, requireAdmin, requireStore, requireWrite, guard, slugify } from './admin-helpers.js';
-import { uniqueSlug } from './admin-catalog-utils.js';
+import { requireInStore, uniqueSlug } from './admin-catalog-utils.js';
 import { registerCollectionRoutes } from './admin-catalog-collections.js';
 import { emitProductChanged, emitVariantProductChanged } from '../webhooks/catalog.js';
 import { onStockChanged } from '../manifest/stock-hook.js';
@@ -73,6 +73,8 @@ adminCatalog.openapi(
     const st = requireStore(admin, c); requireWrite(st);
     const { id, assetId } = c.req.valid('param');
     await withStore(st.storeId, async (tx) => {
+      await requireInStore(tx, st.storeId, 'product', id, 'product or asset not found');
+      await requireInStore(tx, st.storeId, 'asset', assetId, 'product or asset not found');
       await tx.delete(s.productAsset).where(and(eq(s.productAsset.productId, id), eq(s.productAsset.assetId, assetId)));
       await emitProductChanged(tx, st.storeId, id);
     });
@@ -234,7 +236,7 @@ adminCatalog.openapi(
         .leftJoin(s.stock, eq(s.stock.variantId, s.productVariant.id))
         .innerJoin(s.product, eq(s.product.id, s.productVariant.productId))
         .$dynamic();
-      const rows = await base.where(where).orderBy(asc(sql`coalesce(${s.stock.onHand},0) - coalesce(${s.stock.allocated},0)`)).limit(pageSize).offset((page - 1) * pageSize);
+      const rows = await base.where(where).orderBy(asc(sql`coalesce(${s.stock.onHand},0) - coalesce(${s.stock.allocated},0)`), asc(s.productVariant.id)).limit(pageSize).offset((page - 1) * pageSize);
       const [cnt] = await tx.select({ n: count() }).from(s.productVariant).leftJoin(s.stock, eq(s.stock.variantId, s.productVariant.id)).where(where);
       return { items: rows, total: cnt?.n ?? 0, page, pageSize };
     });
@@ -252,10 +254,11 @@ adminCatalog.openapi(
     const { admin } = await requireAdmin(c);
     const st = requireStore(admin, c);
     const { id } = c.req.valid('param');
-    const items = await withStore(st.storeId, async (tx) =>
-      tx.select({ delta: s.stockMovement.delta, reason: s.stockMovement.reason, refOrderId: s.stockMovement.refOrderId, createdAt: s.stockMovement.createdAt })
-        .from(s.stockMovement).where(eq(s.stockMovement.variantId, id)).orderBy(desc(s.stockMovement.createdAt)).limit(100),
-    );
+    const items = await withStore(st.storeId, async (tx) => {
+      await requireInStore(tx, st.storeId, 'variant', id);
+      return tx.select({ delta: s.stockMovement.delta, reason: s.stockMovement.reason, refOrderId: s.stockMovement.refOrderId, createdAt: s.stockMovement.createdAt })
+        .from(s.stockMovement).where(eq(s.stockMovement.variantId, id)).orderBy(desc(s.stockMovement.createdAt), desc(s.stockMovement.id)).limit(100);
+    });
     return c.json({ items: items.map((m) => ({ ...m, createdAt: m.createdAt.toISOString() })) }, 200);
   }),
 );
@@ -269,7 +272,7 @@ adminCatalog.openapi(
   async (c) => guard(c, async () => {
     const { admin } = await requireAdmin(c);
     const st = requireStore(admin, c);
-    const items = await withStore(st.storeId, async (tx) => tx.select().from(s.location).orderBy(desc(s.location.isDefault), s.location.name));
+    const items = await withStore(st.storeId, async (tx) => tx.select().from(s.location).orderBy(desc(s.location.isDefault), s.location.name, s.location.id));
     return c.json({ items }, 200);
   }),
 );
@@ -308,6 +311,8 @@ adminCatalog.openapi(
     // Location figures are per-location counts applied to sellable stock as deltas (see
     // admin-catalog-location-stock.ts); the aggregate is never recomputed from the location sum.
     const total = await withStore(st.storeId, async (tx) => {
+      await requireInStore(tx, st.storeId, 'variant', id);
+      await requireInStore(tx, st.storeId, 'location', b.locationId);
       // Ensure a stock row exists, then take the standard stock row lock before touching location rows.
       await tx.insert(s.stock).values({ storeId: st.storeId, variantId: id, onHand: 0, allocated: 0 }).onConflictDoNothing();
       const [cur] = await lockStockRowsInOrder(tx, st.storeId, [id]);
@@ -343,6 +348,8 @@ adminCatalog.openapi(
     const b = c.req.valid('json');
     if (b.fromLocationId === b.toLocationId) throw new HttpError(400, 'source and destination locations must differ');
     const res = await withStore(st.storeId, async (tx) => {
+      await requireInStore(tx, st.storeId, 'variant', id);
+      await requireInStore(tx, st.storeId, 'location', [b.fromLocationId, b.toLocationId]);
       // Lock both location rows in a fixed (location id) order; the aggregate stock row is untouched.
       const ids = [b.fromLocationId, b.toLocationId].sort();
       for (const lid of ids) {
@@ -373,6 +380,7 @@ adminCatalog.openapi(
     const st = requireStore(admin, c);
     const { id } = c.req.valid('param');
     const groups = await withStore(st.storeId, async (tx) => {
+      await requireInStore(tx, st.storeId, 'product', id);
       // position asc, id asc tiebreak — matches the storefront/manifest
       // ordering rule (migration 0080); the reorder endpoints below are the
       // only writers of position.
@@ -400,6 +408,7 @@ adminCatalog.openapi(
     const { id } = c.req.valid('param');
     const b = c.req.valid('json');
     const gid = await withStore(st.storeId, async (tx) => {
+      await requireInStore(tx, st.storeId, 'product', id);
       // New group is appended after the product's existing groups — never
       // inserted mid-order underneath an admin who hasn't touched it yet.
       const groupCount = (await tx.select({ n: count() }).from(s.productOptionGroup).where(eq(s.productOptionGroup.productId, id)))[0]?.n ?? 0;
@@ -424,6 +433,7 @@ adminCatalog.openapi(
     const { groupId } = c.req.valid('param');
     const b = c.req.valid('json');
     const oid = await withStore(st.storeId, async (tx) => {
+      await requireInStore(tx, st.storeId, 'option group', groupId);
       // Appended after the group's existing values, same rule as the group
       // create above.
       const optionCount = (await tx.select({ n: count() }).from(s.productOption).where(eq(s.productOption.groupId, groupId)))[0]?.n ?? 0;
@@ -455,6 +465,7 @@ adminCatalog.openapi(
     const { id } = c.req.valid('param');
     const { order } = c.req.valid('json');
     await withStore(st.storeId, async (tx) => {
+      await requireInStore(tx, st.storeId, 'product', id);
       const current = await tx.select({ id: s.productOptionGroup.id }).from(s.productOptionGroup).where(eq(s.productOptionGroup.productId, id));
       const currentIds = new Set(current.map((g) => g.id));
       if (order.length !== currentIds.size || order.some((oid: string) => !currentIds.has(oid)) || new Set(order).size !== order.length) {
@@ -481,6 +492,7 @@ adminCatalog.openapi(
     const { groupId } = c.req.valid('param');
     const { order } = c.req.valid('json');
     await withStore(st.storeId, async (tx) => {
+      await requireInStore(tx, st.storeId, 'option group', groupId);
       const current = await tx.select({ id: s.productOption.id }).from(s.productOption).where(eq(s.productOption.groupId, groupId));
       const currentIds = new Set(current.map((o) => o.id));
       if (order.length !== currentIds.size || order.some((oid: string) => !currentIds.has(oid)) || new Set(order).size !== order.length) {
@@ -506,10 +518,12 @@ adminCatalog.openapi(
     const { admin } = await requireAdmin(c);
     const st = requireStore(admin, c); requireWrite(st);
     const { id } = c.req.valid('param');
-    const b = c.req.valid('json');
+    const optionIds: string[] = [...new Set<string>(c.req.valid('json').optionIds)];
     await withStore(st.storeId, async (tx) => {
+      await requireInStore(tx, st.storeId, 'variant', id);
+      await requireInStore(tx, st.storeId, 'option', optionIds);
       await tx.delete(s.variantOption).where(eq(s.variantOption.variantId, id));
-      if (b.optionIds.length) await tx.insert(s.variantOption).values(b.optionIds.map((oid: string) => ({ storeId: st.storeId, variantId: id, optionId: oid })));
+      if (optionIds.length) await tx.insert(s.variantOption).values(optionIds.map((oid) => ({ storeId: st.storeId, variantId: id, optionId: oid })));
       await emitVariantProductChanged(tx, st.storeId, id);
     });
     return c.json({ id }, 200);
