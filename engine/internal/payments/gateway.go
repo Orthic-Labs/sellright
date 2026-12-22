@@ -135,8 +135,8 @@ func (s *Service) startCharge(ctx context.Context, st *tenancy.StoreRow, in Char
 	result := s.NMI.CreatePayment(ctx, gateway.PaymentInput{OrderCode: in.Code, StoreID: st.ID, AttemptID: attempt.ID, Account: &account, BillingAddress: address,
 		Amount: attempt.Amount, Currency: attempt.Currency, Token: in.Token})
 	if len(in.Card) > 0 && result.State == gateway.Settled {
-		if result.Metadata, err = with(result.Metadata, "card", in.Card); err != nil {
-			return nil, err
+		if m, err := with(result.Metadata, "card", in.Card); err == nil { // the receipt's card label never costs the record of a charge
+			result.Metadata = m
 		}
 	}
 	return s.finish(ctx, st.ID, attempt.ID, result)

@@ -1,70 +1,56 @@
 package refunds
 
 import (
+	"encoding/json"
 	"slices"
 	"testing"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/money"
 )
 
-// Store credit is given back only when the whole history of its redemption adds up.
-func TestReadFunding(t *testing.T) {
+// A refund gives back the credit of exactly the units it returned, each once.
+func TestPlanReturn(t *testing.T) {
 	const (
 		redeem  = "00000001-0000-4000-8000-000000000001"
 		order   = "00000002-0000-4000-8000-000000000001"
 		account = "00000003-0000-4000-8000-000000000001"
 		line    = "00000004-0000-4000-8000-000000000001"
+		first   = "00000005-0000-4000-8000-000000000001"
+		second  = "00000005-0000-4000-8000-000000000002"
 	)
 	ref := func(s string) *string { return &s }
-	redemption := func() money.CreditRedemption {
-		return money.CreditRedemption{ID: redeem, OrderID: ref(order), AccountCreditID: account, Kind: "REDEEM", Status: "POSTED", Amount: 600, Delta: -600,
-			OperationalAllocation: map[string][]int64{line: {300, 200, 100}}}
-	}
-	restore := func(id string, quantity, amount int64) money.CreditRestoration {
-		return money.CreditRestoration{ID: id, IdempotencyKey: "key " + id, OrderID: ref(order), AccountCreditID: account, RelatedTransactionID: ref(redeem), OrderLineID: ref(line),
-			Kind: "RESTORE", Status: "POSTED", Quantity: &quantity, Amount: amount, Delta: amount}
-	}
-	good := func(name string, history []money.CreditRestoration, want []int64) {
-		f, err := readFunding(redemption(), history)
-		if err != nil || !slices.Equal(f.remaining[line], want) {
-			t.Errorf("%s: %+v %v, want %v", name, f, err, want)
-		}
-	}
-	good("nothing restored", nil, []int64{300, 200, 100})
-	good("first unit restored", []money.CreditRestoration{restore("a", 1, 300)}, []int64{0, 200, 100})
-	good("two rows", []money.CreditRestoration{restore("a", 1, 300), restore("b", 1, 200)}, []int64{0, 0, 100})
+	at := func(i int64) *int64 { return &i }
+	e := &money.CreditEvidence{HistoryComplete: true, History: []money.CreditRestoration{}, Redemption: money.CreditRedemption{ID: redeem, OrderID: ref(order), AccountCreditID: account,
+		Kind: "REDEEM", Status: "POSTED", Amount: 600, Delta: -600, OperationalAllocation: map[string][]int64{line: {300, 200, 100}}}}
 
-	for name, change := range map[string]func(*money.CreditRedemption, *[]money.CreditRestoration){
-		"not posted":    func(r *money.CreditRedemption, _ *[]money.CreditRestoration) { r.Status = "PENDING" },
-		"delta differs": func(r *money.CreditRedemption, _ *[]money.CreditRestoration) { r.Delta = -599 },
-		"no allocation": func(r *money.CreditRedemption, _ *[]money.CreditRestoration) { r.OperationalAllocation = nil },
-		"allocation too small": func(r *money.CreditRedemption, _ *[]money.CreditRestoration) {
-			r.OperationalAllocation[line] = []int64{300}
-		},
-		"negative unit": func(r *money.CreditRedemption, _ *[]money.CreditRestoration) {
-			r.OperationalAllocation[line] = []int64{700, -100}
-		},
-		"wrong amount": func(_ *money.CreditRedemption, h *[]money.CreditRestoration) {
-			(*h)[0].Amount, (*h)[0].Delta = 299, 299
-		},
-		"more units than bought": func(_ *money.CreditRedemption, h *[]money.CreditRestoration) {
-			*h = []money.CreditRestoration{restore("a", 4, 600)}
-		},
-		"no quantity":        func(_ *money.CreditRedemption, h *[]money.CreditRestoration) { (*h)[0].Quantity = nil },
-		"the same row twice": func(_ *money.CreditRedemption, h *[]money.CreditRestoration) { *h = append(*h, (*h)[0]) },
-		"another account":    func(_ *money.CreditRedemption, h *[]money.CreditRestoration) { (*h)[0].AccountCreditID = redeem },
-		"another redemption": func(_ *money.CreditRedemption, h *[]money.CreditRestoration) {
-			(*h)[0].RelatedTransactionID = ref(order)
-		},
-		"unreadable provenance": func(_ *money.CreditRedemption, h *[]money.CreditRestoration) { (*h)[0].Allocation = ref("{") },
-		"provenance of the future": func(_ *money.CreditRedemption, h *[]money.CreditRestoration) {
-			(*h)[0].Allocation = ref(`{"type":"account_credit.next"}`)
-		},
-	} {
-		r, h := redemption(), []money.CreditRestoration{restore("a", 1, 300)}
-		change(&r, &h)
-		if f, err := readFunding(r, h); err == nil {
-			t.Errorf("%s: accepted: %+v", name, f)
-		}
+	p, err := planReturn(e, first, line, []*int64{at(1), nil})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stored struct {
+		Operation struct{ Kind, ID string }
+	}
+	if err := json.Unmarshal([]byte(p.Allocation), &stored); err != nil {
+		t.Fatal(err)
+	}
+	if p.Amount != 200 || p.Quantity != 1 || !slices.Equal(p.Units, []int64{200}) || *p.RefundID != first || p.IdempotencyKey != "refund:"+first+":line:"+line ||
+		stored.Operation.Kind != "refund" || stored.Operation.ID != first {
+		t.Fatalf("planned %+v", p)
+	}
+
+	// The proof accepts the row as posted, and the unit is gone from then on.
+	e.History = append(e.History, p.Restoration("00000006-0000-4000-8000-000000000001"))
+	f, err := money.ReadCreditFundingState(e)
+	if err != nil || f.Retained != 400 {
+		t.Fatalf("%+v %v", f, err)
+	}
+	if got := openUnits(&f, line, 3); len(got) != 2 || *got[0] != 0 || *got[1] != 2 {
+		t.Fatalf("open units %v", got)
+	}
+	if p, err := planReturn(e, second, line, []*int64{at(1)}); err == nil {
+		t.Fatalf("the same unit was returned twice: %+v", p)
+	}
+	if p, err := planReturn(e, second, line, []*int64{nil}); err != nil || p != nil {
+		t.Fatalf("a unit without credit posted %+v %v", p, err)
 	}
 }

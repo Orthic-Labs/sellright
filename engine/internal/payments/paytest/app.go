@@ -21,6 +21,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/config"
 	"github.com/Orthic-Labs/sellright/engine/internal/credit"
+	letters "github.com/Orthic-Labs/sellright/engine/internal/delivery/mail"
 	"github.com/Orthic-Labs/sellright/engine/internal/disputes"
 	"github.com/Orthic-Labs/sellright/engine/internal/effects"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway"
@@ -30,6 +31,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
 	"github.com/Orthic-Labs/sellright/engine/internal/locks"
 	"github.com/Orthic-Labs/sellright/engine/internal/loyalty"
+	"github.com/Orthic-Labs/sellright/engine/internal/orderedit"
 	"github.com/Orthic-Labs/sellright/engine/internal/payments"
 	"github.com/Orthic-Labs/sellright/engine/internal/policy"
 	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
@@ -128,20 +130,22 @@ func Serve() error {
 	if err != nil {
 		return err
 	}
-	points := loyalty.New(locker, func(ctx context.Context, tx *tenancy.Tx, m loyalty.PointsMail) error {
-		_, err := effects.EnqueueEmail(ctx, tx, effects.Email{Kind: "points_earned", Recipient: m.To, DedupeKey: m.DedupeKey})
-		return err
-	})
+	letters := letters.New(fxConfig)
+	points := loyalty.New(locker, letters.Points)
 	l := ledger{credits, points}
-	settle, err := settlement.New(settlement.Deps{DB: db, Locker: locker, Reservations: holds, Policies: host, Effects: fx, Credit: l, Rewards: l, Edits: payments.NoEdits{}, Log: log, StrictLockOrder: true})
-	if err != nil {
-		return err
-	}
 	authConfig, err := auth.ConfigFromLookup(env)
 	if err != nil {
 		return err
 	}
 	sessions := auth.New(authConfig, db, log)
+	edits, err := orderedit.New(orderedit.Deps{DB: db, Locker: locker, Policies: host, Credit: credits, Loyalty: points, Mail: letters, Auth: sessions, StockChanged: func(string) {}, Log: log})
+	if err != nil {
+		return err
+	}
+	settle, err := settlement.New(settlement.Deps{DB: db, Locker: locker, Reservations: holds, Policies: host, Effects: fx, Credit: l, Rewards: l, Edits: edits, Log: log, StrictLockOrder: true})
+	if err != nil {
+		return err
+	}
 	limits, err := ratelimit.ConfigFromLookup(env)
 	if err != nil {
 		return err
@@ -153,21 +157,21 @@ func Serve() error {
 	}
 	mails := mail.New(fxConfig)
 	accounts := gateway.NewAccounts(db, key, get("GATEWAY_ACCOUNTS_JSON"))
-	rf, err := refunds.New(refunds.Deps{DB: db, Locker: locker, Accounts: accounts, Providers: registry, Reservations: holds, Settlement: settle, Loyalty: points, Mail: mails, Edits: refunds.NoEdits{},
-		Auth: sessions, Log: log, AnchorImported: func(ctx context.Context, tx *tenancy.Tx, orderID string) error {
-			_, _, err := credits.AnchorImported(ctx, tx, orderID)
-			return err
-		}})
+	rf, err := refunds.New(refunds.Deps{DB: db, Locker: locker, Accounts: accounts, Providers: registry, Reservations: holds, Settlement: settle, Loyalty: points, Mail: mails, Edits: edits,
+		Auth: sessions, Log: log})
 	if err != nil {
 		return err
 	}
 	pay, err := payments.New(payments.Deps{DB: db, Locker: locker, Policies: host, Reservations: holds, Settlement: settle, Refunds: rf, Accounts: accounts, Stripe: stripes, Endpoint: endpoint, NMI: nmis,
-		Mail: mails, Edits: payments.NoEdits{}, Auth: sessions, Limiter: limiter, ClientIP: limits.ClientIP, StoreFor: storeFor, Log: log})
+		Mail: mails, Edits: edits, Auth: sessions, Limiter: limiter, ClientIP: limits.ClientIP, StoreFor: storeFor, Log: log})
 	if err != nil {
 		return err
 	}
 	disputed, err := disputes.New(disputes.Deps{DB: db, Locker: locker, Accounts: accounts, Settlement: settle, Reservations: holds, Loyalty: points, Mail: mails, Auth: sessions, Log: log})
 	if err != nil {
+		return err
+	}
+	if err := edits.Link(orderedit.Links{Settlement: settle, Refunds: rf, RetireIntents: pay.CancelIntents}); err != nil {
 		return err
 	}
 	billing, err := subscriptions.NewEvents(settle, locker)
@@ -194,6 +198,10 @@ func Serve() error {
 		"POST /v1/admin/payment-reconciliation/{id}/verify":                        pay.VerifyAttempt,
 		"POST /v1/admin/payment-reconciliation/events/{id}/retry":                  pay.RetryEvent,
 		"POST /v1/admin/payment-reconciliation/orders/{code}/stripe-reconcile":     pay.ReconcileStripe,
+		"POST /v1/admin/orders/{code}/edit/preview":                                edits.PreviewEdit,
+		"POST /v1/admin/orders/{code}/edit/commit":                                 edits.CommitEdit,
+		"PUT /v1/admin/orders/{code}/address":                                      edits.PutAddress,
+		"POST /v1/admin/orders/{code}/edit/{editId}/refund":                        edits.RetryEditRefund,
 		"POST /v1/admin/orders/{code}/refund":                                      rf.RefundOrder,
 		"POST /v1/admin/orders/{code}/returns":                                     rf.OpenReturn,
 		"GET /v1/admin/returns":                                                    rf.ListReturns,

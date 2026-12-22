@@ -62,7 +62,7 @@ func (NoEdits) BindRefund(context.Context, *tenancy.Tx, string, string, string) 
 }
 func (NoEdits) ActivateForRefund(context.Context, *tenancy.Tx, string, string) error { return nil }
 
-// Deps are the collaborators. Only StockChanged and AnchorImported may be nil.
+// Deps are the collaborators. Only StockChanged may be nil.
 type Deps struct {
 	DB           *tenancy.DB
 	Locker       *locks.Locker
@@ -76,9 +76,6 @@ type Deps struct {
 	Auth         *auth.Service
 	Log          *slog.Logger
 	StockChanged func(storeSlug string) // called after the commit
-	// AnchorImported freezes the proven placement of an imported order that was paid with store credit, before its first
-	// refund, on tx and under the order's locks. nil refuses such a refund (ErrImportedOrigin).
-	AnchorImported func(ctx context.Context, tx *tenancy.Tx, orderID string) error
 }
 
 // Service requests and settles refunds. It keeps no state.

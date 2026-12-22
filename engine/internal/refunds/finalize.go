@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/Orthic-Labs/sellright/engine/internal/credit"
 	"github.com/Orthic-Labs/sellright/engine/internal/effects"
 	"github.com/Orthic-Labs/sellright/engine/internal/events"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway"
@@ -442,7 +443,7 @@ func (s *Service) fullMerchandise(ctx context.Context, tx *tenancy.Tx, o *order)
 		if err != nil {
 			return err
 		}
-		e, err := readEvidence(ctx, tx, o.id)
+		e, err := credit.ReadEvidence(ctx, tx, o.id)
 		if err != nil {
 			return err
 		}

@@ -33,6 +33,7 @@ const (
 	Processor   Fault = "processor_error"
 	Pending     Fault = "pending"
 	FailedLater Fault = "failed"
+	Refused     Fault = "refused" // like failed, and counted as what it is: no money moved
 )
 
 type rule struct {
@@ -357,13 +358,15 @@ func (f *Fake) stripe(method, path string, query, form url.Values, key string, f
 		switch fault {
 		case Pending:
 			r.Status = "pending"
-		case FailedLater:
+		case FailedLater, Refused:
 			r.Status = "failed"
 		case Decline:
 			return 400, `{"error":{"type":"invalid_request_error","message":"already refunded"}}`
 		}
 		f.refunds = append(f.refunds, r)
-		f.effects = append(f.effects, fmt.Sprintf("refund %s %s %d", r.ID, r.Payment, r.Amount))
+		if fault != Refused {
+			f.effects = append(f.effects, fmt.Sprintf("refund %s %s %d", r.ID, r.Payment, r.Amount))
+		}
 		return remember(text(refundJSON(r)))
 	case method == http.MethodGet && path == "/v1/refunds":
 		rows, more, after := []any{}, false, query.Get("starting_after")

@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf16"
 
+	"github.com/Orthic-Labs/sellright/engine/internal/delivery/idna"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
 )
 
@@ -205,6 +206,9 @@ func hostOf(s string) string {
 	h, port := strings.ToLower(u.Host), u.Port()
 	if u.Scheme == "https" && port == "443" || u.Scheme == "http" && port == "80" {
 		h = strings.TrimSuffix(h, ":"+port)
+	}
+	if ascii, err := idna.ToASCII(h); err == nil { // as the source's URL parser shows it
+		h = ascii
 	}
 	return strings.TrimPrefix(h, "www.")
 }

@@ -5,7 +5,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -589,9 +588,9 @@ func (s *Service) merge(ctx context.Context, tx *tenancy.Tx, st *Store, token st
 	if err != nil {
 		return out, err
 	}
-	union, held := map[string]bool{}, map[string]int64{}
+	union := map[string]bool{}
 	for _, l := range own {
-		union[l.SKU], held[l.SKU] = true, l.Quantity
+		union[l.SKU] = true
 	}
 	// Nothing is written until every cart and their union are known to fit.
 	var moved []Item
@@ -614,10 +613,13 @@ func (s *Service) merge(ctx context.Context, tx *tenancy.Tx, st *Store, token st
 		}
 	}
 	added := normalize(moved, addLines)
-	if slices.ContainsFunc(added, func(l Item) bool { return held[l.SKU]+l.Quantity > math.MaxInt32 }) { // the integer column
-		return out, tooMuch("cart line quantity is too large")
+	for i := range added {
+		added[i].Quantity = min(added[i].Quantity, MaxLineQuantity)
 	}
 	if err := writeLines(ctx, tx, row.ID, added, mergeLines); err != nil {
+		return out, err
+	}
+	if _, err := tx.Exec(ctx, "UPDATE cart_line SET quantity = $2 WHERE cart_id = $1 AND quantity > $2", row.ID, MaxLineQuantity); err != nil {
 		return out, err
 	}
 	if len(donors) > 0 {

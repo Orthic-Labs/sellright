@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"slices"
 
+	"github.com/Orthic-Labs/sellright/engine/internal/credit"
 	"github.com/Orthic-Labs/sellright/engine/internal/effects"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
@@ -525,11 +526,15 @@ func (s *Service) reserve(ctx context.Context, tx *tenancy.Tx, in Request, o *or
 		if err := proveCreditReturn(redeemed, selected, frozen); err != nil {
 			return nil, conflict("Credit merchandise allocation requires reconciliation")
 		}
-		if redeemed.account.currency != o.currency || p.currency != nil && *p.currency != "" && *p.currency != o.currency {
+		held, err := lockAccount(ctx, tx, redeemed.Redemption.AccountCreditID)
+		if err != nil {
+			return nil, err
+		}
+		if held.currency != o.currency || p.currency != nil && *p.currency != "" && *p.currency != o.currency {
 			return nil, conflict("Credit merchandise currency differs")
 		}
 		hold.credit = true
-		method, account, mode = creditMerchandise, redeemed.account.id, "internal"
+		method, account, mode = creditMerchandise, redeemed.Redemption.AccountCreditID, "internal"
 		for _, m := range []map[string]any{attempt, metadata} {
 			m["authority"], m["redemptionId"] = creditMerchandise, redeemed.Redemption.ID
 		}
@@ -598,33 +603,22 @@ func (s *Service) reserve(ctx context.Context, tx *tenancy.Tx, in Request, o *or
 	return hold, nil
 }
 
-// loadCredit returns the credit evidence of an order paid with credit, and how many redemptions it has.
-func (s *Service) loadCredit(ctx context.Context, tx *tenancy.Tx, in Request, o *order) (*creditEvidence, int, error) {
-	e, err := readEvidence(ctx, tx, o.id)
-	if errors.Is(err, ErrImportedOrigin) && s.AnchorImported != nil {
-		if err := s.AnchorImported(ctx, tx, o.id); err != nil {
-			return nil, 0, err
-		}
-		anchored, err := lockOrder(ctx, tx, o.id)
-		if err != nil || anchored == nil {
-			return nil, 0, errors.Join(err, errors.New("the anchored order vanished"))
-		}
-		*o = *anchored
-		if e, err = readEvidence(ctx, tx, o.id); err != nil {
-			return nil, 0, err
-		}
-	} else if errors.Is(err, ErrImportedOrigin) {
-		return nil, 0, conflict(err.Error())
-	}
+// loadCredit returns the credit evidence of an order paid with credit, and how many redemptions it has. The first refund
+// of an imported order, even one of money only, first writes the proven placement onto the order: the proof is of the
+// history as it was before that refund. The refund of a staged edit must not, because the edit keeps its own origin until
+// it goes live.
+func (s *Service) loadCredit(ctx context.Context, tx *tenancy.Tx, in Request, o *order) (*credit.Evidence, int, error) {
+	e, err := credit.ReadEvidence(ctx, tx, o.id)
 	if err != nil || e == nil {
 		return nil, 0, err
 	}
-	for _, p := range e.sources {
+	for _, p := range e.Sources {
 		if in.OrderEdit && in.EditID != "" && p.ID == in.EditID && orderstate.PendingEditStage(p.Settlement) {
 			return e, 1, nil
 		}
 	}
-	_, err = lockAccount(ctx, tx, e.Redemption.AccountCreditID)
+	snapshot, e, err := credit.New(s.Locker, s.Log).AnchorImported(ctx, tx, o.id)
+	o.pricingSnapshot = snapshot
 	return e, 1, err
 }
 

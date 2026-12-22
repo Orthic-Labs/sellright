@@ -23,6 +23,19 @@ type Evidence struct {
 	history    []json.RawMessage // in the order of History
 }
 
+// ProofError is stored evidence that contradicts itself, as opposed to a database that could not be read.
+type ProofError struct{ Err error }
+
+func (e *ProofError) Error() string { return e.Err.Error() }
+func (e *ProofError) Unwrap() error { return e.Err }
+
+func proof(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &ProofError{err}
+}
+
 // ReadFunding loads the redemption and every restoration, unfiltered, so that a malformed row fails the proof instead of
 // being overlooked. nil means the order was not paid with credit.
 func ReadFunding(ctx context.Context, tx *tenancy.Tx, orderID string) (*Evidence, error) {
@@ -193,7 +206,7 @@ func importedOrigin(ctx context.Context, tx *tenancy.Tx, orderID string, e *Evid
 			return nil, nil
 		}
 		_, err := money.CheckCreditOrigin(snapshot, &e.CreditEvidence)
-		return snapshot, err
+		return snapshot, proof(err)
 	}
 	var loyalty struct {
 		Loyalty struct {
@@ -225,7 +238,8 @@ func importedOrigin(ctx context.Context, tx *tenancy.Tx, orderID string, e *Evid
 		}
 	}
 	if n == 0 {
-		return money.BuildImportedCreditOrigin(in)
+		origin, err := money.BuildImportedCreditOrigin(in)
+		return origin, proof(err)
 	}
 	if n > 1 {
 		return nil, fail(Allocated, "Pending imported origin proof differs")
@@ -238,5 +252,6 @@ func importedOrigin(ctx context.Context, tx *tenancy.Tx, orderID string, e *Evid
 		return nil, err
 	}
 	pending.Order = orders[0]
-	return money.ProvePendingImportedOrigin(in, pending)
+	origin, err := money.ProvePendingImportedOrigin(in, pending)
+	return origin, proof(err)
 }
