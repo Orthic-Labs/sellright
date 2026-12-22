@@ -442,7 +442,7 @@ catalog.openapi(
   }),
   async (c) => {
     const st = await resolveStoreFromCtx(c);
-    const rates = await withStore(st.id, (tx) => tx.select({ currency: s.currencyRate.currency, rate: s.currencyRate.rate, enabled: s.currencyRate.enabled }).from(s.currencyRate));
+    const rates = await withStore(st.id, (tx) => tx.select({ currency: s.currencyRate.currency, rate: s.currencyRate.rate, enabled: s.currencyRate.enabled }).from(s.currencyRate).orderBy(asc(s.currencyRate.currency)));
     return c.json({ base: st.currency, currencies: rates.filter((r) => r.enabled).map((r) => ({ currency: r.currency, rate: r.rate })) }, 200);
   },
 );
@@ -538,7 +538,8 @@ catalog.openapi(
         .select({ sku: s.productVariant.sku, isPreOrder: s.productVariant.isPreOrder, fulfillmentType: s.productVariant.fulfillmentType, onHand: s.stock.onHand, incoming: s.stock.incoming, allocated: s.stock.allocated, backorderLabel: s.productVariant.backorderLabel })
         .from(s.productVariant)
         .leftJoin(s.stock, eq(s.stock.variantId, s.productVariant.id))
-        .where(and(eq(s.productVariant.productId, p.id), eq(s.productVariant.enabled, true), isNull(s.productVariant.deletedAt)));
+        .where(and(eq(s.productVariant.productId, p.id), eq(s.productVariant.enabled, true), isNull(s.productVariant.deletedAt)))
+        .orderBy(asc(s.productVariant.sku), asc(s.productVariant.id));
       return rows.map((r) => ({
         sku: r.sku,
         inStock: r.fulfillmentType !== 'physical' || r.isPreOrder || sellableQuantity(r) > 0,

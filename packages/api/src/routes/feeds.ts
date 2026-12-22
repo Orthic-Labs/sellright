@@ -109,7 +109,8 @@ async function loadFeedRows(storeId: string): Promise<FeedRow[]> {
       .from(s.variantOption)
       .innerJoin(s.productOption, eq(s.productOption.id, s.variantOption.optionId))
       .innerJoin(s.productOptionGroup, eq(s.productOptionGroup.id, s.productOption.groupId))
-      .where(and(inArray(s.variantOption.variantId, variantIds), eq(s.variantOption.storeId, storeId)));
+      .where(and(inArray(s.variantOption.variantId, variantIds), eq(s.variantOption.storeId, storeId)))
+      .orderBy(asc(s.productOptionGroup.position), asc(s.productOptionGroup.id), asc(s.productOption.position), asc(s.productOption.id));
     const optionsByVariant = new Map<string, Record<string, string>>();
     for (const o of optRows) {
       const m = optionsByVariant.get(o.variantId) ?? {};
@@ -126,7 +127,7 @@ async function loadFeedRows(storeId: string): Promise<FeedRow[]> {
       .from(s.productAsset)
       .innerJoin(s.asset, eq(s.asset.id, s.productAsset.assetId))
       .where(and(inArray(s.productAsset.productId, productIds), eq(s.productAsset.storeId, storeId)))
-      .orderBy(asc(s.productAsset.position));
+      .orderBy(asc(s.productAsset.position), asc(s.productAsset.assetId));
     const galleryByProduct = new Map<string, string[]>();
     for (const g of gallery) galleryByProduct.set(g.productId, [...(galleryByProduct.get(g.productId) ?? []), g.path]);
     const vImages = await tx

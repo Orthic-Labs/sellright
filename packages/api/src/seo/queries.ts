@@ -161,7 +161,8 @@ export async function productAvailability(
     })
     .from(s.productVariant)
     .leftJoin(s.stock, eq(s.stock.variantId, s.productVariant.id))
-    .where(and(eq(s.productVariant.productId, p.id), eq(s.productVariant.enabled, true), isNull(s.productVariant.deletedAt)));
+    .where(and(eq(s.productVariant.productId, p.id), eq(s.productVariant.enabled, true), isNull(s.productVariant.deletedAt)))
+    .orderBy(asc(s.productVariant.sku), asc(s.productVariant.id)); // #501: of two equally cheap variants, always the same SKU
 
   const rule: VariantPriceRule = variantPriceRuleFromConfig(storeConfig);
   const available = (v: (typeof variants)[number]) =>
@@ -186,7 +187,7 @@ export async function productAvailability(
     .from(s.productAsset)
     .innerJoin(s.asset, eq(s.asset.id, s.productAsset.assetId))
     .where(eq(s.productAsset.productId, p.id))
-    .orderBy(asc(s.productAsset.position));
+    .orderBy(asc(s.productAsset.position), asc(s.productAsset.assetId));
 
   return {
     slug: p.slug,
