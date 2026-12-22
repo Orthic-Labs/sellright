@@ -62,8 +62,9 @@ func (s *Service) serverFor(ctx context.Context, storeID string) (l *listServer,
 
 const listCall = 10 * time.Second
 
-// ask sends one request. Its errors are for the admin: they name the path and the status, never what the server wrote.
-func (s *Service) ask(ctx context.Context, l *listServer, method, path string, body any) (any, error) {
+// send sends one request and returns a successful answer. Its errors are for the admin: they name the path and the status, never
+// what the server wrote.
+func (s *Service) send(ctx context.Context, l *listServer, method, path string, body any) ([]byte, error) {
 	r := outbound.Request{Method: method, URL: strings.TrimSuffix(l.url, "/") + path,
 		Header: http.Header{"Authorization": {"Basic " + base64.StdEncoding.EncodeToString([]byte(l.user+":"+l.token.Reveal()))}, "Content-Type": {"application/json"}}}
 	if body != nil {
@@ -80,11 +81,20 @@ func (s *Service) ask(ctx context.Context, l *listServer, method, path string, b
 	if res.Status < 200 || res.Status > 299 {
 		return nil, refuse(http.StatusConflict, fmt.Sprintf("listmonk %s %d: refused", path, res.Status))
 	}
-	if len(res.Body) == 0 {
+	return res.Body, nil
+}
+
+// ask is send for an answer that must be an object, or empty.
+func (s *Service) ask(ctx context.Context, l *listServer, method, path string, body any) (any, error) {
+	raw, err := s.send(ctx, l, method, path, body)
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) == 0 {
 		return obj{}, nil
 	}
-	answer, err := reqin.Decode(res.Body)
-	if err != nil {
+	answer, err := reqin.Decode(raw)
+	if _, ok := answer.(*reqin.Object); err != nil || !ok {
 		return nil, refuse(http.StatusConflict, "listmonk "+path+" gave no usable answer")
 	}
 	return answer, nil
@@ -134,14 +144,16 @@ func (s *Service) SetListServer() adminreq.Handler {
 		}
 		l := &listServer{user: c.Body.Text("apiUser"), token: secrets.Secret(c.Body.Text("apiToken"))}
 		err := outbound.WithDeadline(c.Context(), listCall, func(ctx context.Context) (err error) {
-			l.url, err = s.Outbound.AssertSafe(ctx, c.Body.Text("url"))
+			l.url, err = adminreq.SafeURL(ctx, s.Outbound, c.Body.Text("url"))
 			return err
 		})
-		if err != nil && strings.HasPrefix(err.Error(), "Outbound URL") {
-			return refuse(http.StatusBadRequest, err.Error())
+		var typed *httpx.Error
+		if errors.As(err, &typed) {
+			return err
 		}
 		if err != nil {
-			return err
+			s.Log.Warn("listmonk address check failed", "err", err)
+			return refuse(http.StatusConflict, "listmonk could not be reached")
 		}
 		id, ok := c.Body.Int("listId"), true
 		if !c.Body.Has("listId") {
@@ -175,8 +187,13 @@ func (s *Service) SetListServer() adminreq.Handler {
 			if err != nil {
 				return err
 			}
-			_, err = tx.Exec(ctx, "update store set config = $2::text::jsonb where id = $1", tx.StoreID(), text)
-			return err
+			if _, err = tx.Exec(ctx, "update store set config = $2::text::jsonb where id = $1", tx.StoreID(), text); err != nil {
+				return err
+			}
+			// The audit log never holds the login, only whether it changed.
+			changed := adminreq.At(now, "listmonk", "apiUser") != l.user || adminreq.At(now, "listmonk", "apiToken") != l.token.Reveal()
+			return c.Audit(ctx, tx, "store", tx.StoreID(), "settings_update", obj{kv("section", "listmonk"),
+				kv("before", obj{kv("url", adminreq.At(now, "listmonk", "url")), kv("listId", adminreq.At(now, "listmonk", "listId"))}), kv("after", obj{kv("url", l.url), kv("listId", id)}), kv("loginChanged", changed)})
 		}); err != nil {
 			return err
 		}
@@ -360,9 +377,13 @@ func (s *Service) applyLink(ctx context.Context, l *listServer, action, id strin
 	if !ok {
 		return "", "", errNoLink
 	}
-	answer, err := s.ask(ctx, l, http.MethodGet, "/api/subscribers?query="+jsval.EncodeComponent("subscribers.uuid = '"+id+"'")+"&per_page=1", nil)
+	raw, err := s.send(ctx, l, http.MethodGet, "/api/subscribers?query="+jsval.EncodeComponent("subscribers.uuid = '"+id+"'")+"&per_page=1", nil)
 	if err != nil {
 		return "", "", err
+	}
+	answer, err := reqin.Decode(raw)
+	if err != nil || answer == nil {
+		return "", "", errors.New("listmonk gave no usable answer")
 	}
 	results, _ := adminreq.At(answer, "data", "results").([]any)
 	if len(results) == 0 {
@@ -396,6 +417,6 @@ func (s *Service) applyLink(ctx context.Context, l *listServer, action, id strin
 	default:
 		result, change = "unsubscribed", append(change, kv("action", "unsubscribe"))
 	}
-	_, err = s.ask(ctx, l, http.MethodPut, "/api/subscribers/lists", change)
+	_, err = s.send(ctx, l, http.MethodPut, "/api/subscribers/lists", change)
 	return result, email, err
 }

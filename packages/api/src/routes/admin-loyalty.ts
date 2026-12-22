@@ -189,17 +189,18 @@ adminLoyalty.openapi(
       const [store] = await tx.select({ config: s.store.config, currency: s.store.currency }).from(s.store).where(eq(s.store.id, st.storeId)).limit(1);
       const program = loyaltySettingsFromConfig(store?.config);
       const L = s.loyaltyLedger;
+      // Sums can pass the integer range; a float is exact up to 2^53.
       const [t] = await tx.select({
-        issued: sql<number>`coalesce(sum(${L.points}) filter (where ${L.kind} in ('earn','import','bonus') or (${L.kind} = 'adjust' and ${L.points} > 0)), 0)::int`,
-        redeemed: sql<number>`coalesce(-sum(${L.points}) filter (where ${L.kind} = 'redeem'), 0)::int`,
-        restored: sql<number>`coalesce(sum(${L.points}) filter (where ${L.kind} = 'reverse' and ${L.reason} = 'redeem_restore'), 0)::int`,
-        expired: sql<number>`coalesce(-sum(${L.points}) filter (where ${L.kind} = 'expire'), 0)::int`,
-        removed: sql<number>`coalesce(-sum(${L.points}) filter (where (${L.kind} = 'adjust' and ${L.points} < 0) or (${L.kind} = 'reverse' and ${L.reason} <> 'redeem_restore')), 0)::int`,
-        outstanding: sql<number>`coalesce(sum(${L.points}), 0)::int`,
-        issued30: sql<number>`coalesce(sum(${L.points}) filter (where ${L.createdAt} > now() - interval '30 days' and (${L.kind} in ('earn','import','bonus') or (${L.kind} = 'adjust' and ${L.points} > 0))), 0)::int`,
-        redeemed30: sql<number>`coalesce(-sum(${L.points}) filter (where ${L.createdAt} > now() - interval '30 days' and ${L.kind} = 'redeem'), 0)::int`,
+        issued: sql<number>`coalesce(sum(${L.points}) filter (where ${L.kind} in ('earn','import','bonus') or (${L.kind} = 'adjust' and ${L.points} > 0)), 0)::float8`,
+        redeemed: sql<number>`coalesce(-sum(${L.points}) filter (where ${L.kind} = 'redeem'), 0)::float8`,
+        restored: sql<number>`coalesce(sum(${L.points}) filter (where ${L.kind} = 'reverse' and ${L.reason} = 'redeem_restore'), 0)::float8`,
+        expired: sql<number>`coalesce(-sum(${L.points}) filter (where ${L.kind} = 'expire'), 0)::float8`,
+        removed: sql<number>`coalesce(-sum(${L.points}) filter (where (${L.kind} = 'adjust' and ${L.points} < 0) or (${L.kind} = 'reverse' and ${L.reason} <> 'redeem_restore')), 0)::float8`,
+        outstanding: sql<number>`coalesce(sum(${L.points}), 0)::float8`,
+        issued30: sql<number>`coalesce(sum(${L.points}) filter (where ${L.createdAt} > now() - interval '30 days' and (${L.kind} in ('earn','import','bonus') or (${L.kind} = 'adjust' and ${L.points} > 0))), 0)::float8`,
+        redeemed30: sql<number>`coalesce(-sum(${L.points}) filter (where ${L.createdAt} > now() - interval '30 days' and ${L.kind} = 'redeem'), 0)::float8`,
       }).from(L).where(eq(L.storeId, st.storeId));
-      const byKind = await tx.select({ kind: L.kind, points: sql<number>`sum(${L.points})::int`, entries: sql<number>`count(*)::int` })
+      const byKind = await tx.select({ kind: L.kind, points: sql<number>`sum(${L.points})::float8`, entries: sql<number>`count(*)::int` })
         .from(L).where(eq(L.storeId, st.storeId)).groupBy(L.kind).orderBy(L.kind);
       const holders = await tx.execute(sql`SELECT count(*)::int AS n FROM (SELECT 1 FROM loyalty_ledger WHERE store_id = ${st.storeId} GROUP BY customer_id HAVING sum(points) > 0) x`);
       return { program, currency: store?.currency ?? 'USD', t: t!, byKind, holders: Number((holders.rows[0] as { n?: number } | undefined)?.n ?? 0) };

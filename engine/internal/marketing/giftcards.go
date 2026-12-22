@@ -47,7 +47,7 @@ func newCardCode() string {
 
 // IssueGiftCard is POST /v1/admin/gift-cards. A card is money, so one that an agent issues waits for a person to enable it.
 func (s *Service) IssueGiftCard() adminreq.Handler {
-	body := reqin.Shape(field("balance", whole()), field("code", reqin.Optional(adminreq.Text(1, 100))), field("expiresAt", reqin.Nullish(reqin.String(reqin.Max(64)))))
+	body := reqin.Shape(field("balance", reqin.Int(reqin.AtLeast(0), reqin.AtMost(maxInt4))), field("code", reqin.Optional(adminreq.Text(1, 100))), field("expiresAt", reqin.Nullish(reqin.String(reqin.Max(64)))))
 	return s.desk.Route(adminreq.Input{Body: body, May: []adminreq.May{adminreq.Permitted("giftcards")}}, func(c *call) error {
 		expires, err := day(c.Body, "expiresAt")
 		if err != nil {
@@ -94,13 +94,24 @@ func (s *Service) EditGiftCard() adminreq.Handler {
 		if err := c.Tx(func(ctx context.Context, tx *tenancy.Tx) error {
 			// Checkout draws from the card under the same lock.
 			var before int64
-			if err := tx.QueryRow(ctx, "select balance from gift_card where id = $1 for update", c.ID).Scan(&before); err != nil {
+			var was bool
+			if err := tx.QueryRow(ctx, "select balance, enabled from gift_card where id = $1 for update", c.ID).Scan(&before, &was); err != nil {
 				return found(err, "gift card not found")
+			}
+			enabled := was
+			if c.Body.Has("enabled") {
+				enabled = c.Body.Flag("enabled")
 			}
 			if balance = max(0, before+c.Body.Int("adjust")); balance > maxInt4 {
 				return refuse(http.StatusBadRequest, "gift card balance is too large")
 			}
-			if _, err := tx.Exec(ctx, "update gift_card set enabled = coalesce($2, enabled), balance = $3, updated_at = $4 where id = $1", c.ID, c.Body.Value("enabled"), balance, s.nowMS()); err != nil {
+			if enabled == was && balance == before {
+				return nil
+			}
+			if _, err := tx.Exec(ctx, "update gift_card set enabled = $2, balance = $3, updated_at = $4 where id = $1", c.ID, enabled, balance, s.nowMS()); err != nil {
+				return err
+			}
+			if err := c.Audit(ctx, tx, "gift_card", c.ID, "update", obj{kv("before", obj{kv("enabled", was), kv("balance", before)}), kv("after", obj{kv("enabled", enabled), kv("balance", balance)})}); err != nil {
 				return err
 			}
 			if balance == before {

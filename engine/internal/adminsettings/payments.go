@@ -118,7 +118,8 @@ func (s *Service) PaymentSettings() adminreq.Handler {
 	})
 }
 
-// seal stores one credential, encrypted for exactly this store, provider, mode and field. metadata nil keeps what the row has.
+// seal stores one credential, encrypted for exactly this store, provider, mode and field. metadata belongs to this value: a
+// webhook secret typed by hand is not the secret of the endpoint an earlier setup made, so without metadata the old one goes.
 func (s *Service) seal(ctx context.Context, tx *tenancy.Tx, c *call, p secrets.Provider, mode, name, value string, metadata any) error {
 	e, err := s.Key.Seal(value, strings.Join([]string{"store", tx.StoreID(), string(p), mode, name}, ":"))
 	if err != nil {
@@ -128,9 +129,9 @@ func (s *Service) seal(ctx context.Context, tx *tenancy.Tx, c *call, p secrets.P
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `insert into store_secret as k (store_id, provider, mode, field, key_version, iv, ciphertext, auth_tag, last4, updated_by, metadata)
+	_, err = tx.Exec(ctx, `insert into store_secret (store_id, provider, mode, field, key_version, iv, ciphertext, auth_tag, last4, updated_by, metadata)
 		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::text::jsonb) on conflict (store_id, provider, mode, field) do update set key_version = excluded.key_version, iv = excluded.iv,
-		ciphertext = excluded.ciphertext, auth_tag = excluded.auth_tag, last4 = excluded.last4, updated_by = excluded.updated_by, updated_at = $12, metadata = coalesce(excluded.metadata, k.metadata)`,
+		ciphertext = excluded.ciphertext, auth_tag = excluded.auth_tag, last4 = excluded.last4, updated_by = excluded.updated_by, updated_at = $12, metadata = excluded.metadata`,
 		tx.StoreID(), string(p), mode, name, e.V, e.IV, e.CT, e.Tag, secrets.Last4(value), c.Admin.Email, about, s.nowMS())
 	return err
 }

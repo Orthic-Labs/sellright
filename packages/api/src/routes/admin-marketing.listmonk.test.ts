@@ -20,7 +20,7 @@ vi.mock('../db/client.js', () => ({
       for: async () => { mocks.locked = true; return rows(); },
     });
     try { return await run({
-      select: (fields: Record<string, unknown>) => ({ from: () => ({ where: () => ({ limit: 'email' in fields ? async () => mocks.customers : limit }) }) }),
+      select: (fields: Record<string, unknown>) => ({ from: () => ({ where: () => ({ limit, orderBy: () => ({ limit: async () => ('email' in fields ? mocks.customers : []) }) }) }) }),
       insert: () => ({ values: async (value: unknown) => mocks.audit(value) }),
       update: () => ({ set: (value: { config: Record<string, unknown> }) => ({ where: async () => {
         mocks.save(value);
@@ -80,6 +80,21 @@ describe('Listmonk signup list configuration', () => {
     }));
     expect(mocks.config).toEqual({ otherSetting: true, listmonk: { ...connection, listId: 7 } });
     expect(mocks.invalidate).toHaveBeenCalledWith('store-1');
+    // #518: the change is recorded, the credential is not.
+    expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ entity: 'store', data: { section: 'listmonk', before: { url: null, listId: null }, after: { url: connection.url, listId: 7 }, loginChanged: true } }));
+    expect(JSON.stringify(mocks.audit.mock.calls)).not.toContain(connection.apiToken);
+  });
+
+  it.each([
+    ['its own error page', async () => new Response('<h1>stack trace</h1>', { status: 500 }), 'listmonk /api/lists 500: refused'],
+    ['no JSON', async () => new Response('<h1>stack trace</h1>'), 'listmonk /api/lists gave no usable answer'],
+    ['nothing at all', async () => { throw new Error('ECONNREFUSED 10.0.0.5'); }, 'listmonk could not be reached'],
+  ])('answers 409 in its own words when the server sends %s', async (_name, answer, message) => {
+    mocks.fetch.mockReset().mockImplementation(answer);
+    const res = await patch({ ...connection, listId: 7 });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ error: { message } });
+    expect(mocks.save).not.toHaveBeenCalled();
   });
 
   it('preserves a saved list ID when an existing connection update omits it', async () => {
@@ -166,7 +181,7 @@ describe('Listmonk configuration verification races', () => {
     }));
     const result = patch({ ...connection, listId: 7 });
     await vi.advanceTimersByTimeAsync(10_000);
-    expect((await result).status).toBe(500);
+    expect((await result).status).toBe(409);
     expect(active).toBe(0); expect(mocks.locked).toBe(false);
     expect(mocks.save).not.toHaveBeenCalled(); expect(mocks.invalidate).not.toHaveBeenCalled();
     expect(vi.getTimerCount()).toBe(0);

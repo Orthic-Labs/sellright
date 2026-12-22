@@ -7,4 +7,4 @@ replaced, and what they answered is recorded with each request for the Go test's
 Encrypted rows are compared without their nonce and ciphertext. The "verify" requests show that Go opens what TypeScript sealed and what a
 request before them sealed: the provider stand-in records the key it was asked with.
 
-Requests that the TypeScript engine fails on with a 500 are not recorded; `safety_test.go` holds what Go answers instead.
+A generator run ends with the requests that answered 500; there must be none (#518).

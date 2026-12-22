@@ -112,7 +112,13 @@ func (s *Service) EditStore() adminreq.Handler {
 				return refuse(http.StatusBadRequest, "storefrontUrl must be an https URL without credentials, query or fragment")
 			}
 		}
+		// One transaction: a refused hostname must not leave the other fields saved.
 		if err := c.Tx(func(ctx context.Context, tx *tenancy.Tx) error {
+			if c.Body.Has("hostnames") { // before this store's row: the lock is for all stores
+				if err := hostsFree(ctx, tx, hosts); err != nil {
+					return err
+				}
+			}
 			var d details
 			err := tx.QueryRow(ctx, readDetails+" for no key update", tx.StoreID()).Scan(d.fields()...)
 			if tenancy.NoRows(err) {
@@ -122,47 +128,57 @@ func (s *Service) EditStore() adminreq.Handler {
 				return err
 			}
 			sets, args, err := adminreq.Changes(c.Body, columns, []any{tx.StoreID(), s.nowMS()})
-			if err != nil || len(sets) == 0 {
+			if err != nil {
 				return err
 			}
-			keys := []string{}
-			for _, col := range columns {
-				if c.Body.Has(col.Field) {
-					keys = append(keys, col.Field)
+			shown := len(sets) > 0 // the name, the currency and tax are on every page
+			if shown {
+				keys := []string{}
+				for _, col := range columns {
+					if c.Body.Has(col.Field) {
+						keys = append(keys, col.Field)
+					}
+				}
+				if i := slices.Index(keys, "currency"); i >= 0 {
+					args[2+i] = currency
+				}
+				var after details
+				if err := tx.QueryRow(ctx, "update store set "+strings.Join(sets, ", ")+", updated_at = $2 where id = $1 returning name, slug, currency, tax_rate, tax_inclusive, shipping_taxable",
+					args...).Scan(after.fields()...); err != nil {
+					return err
+				}
+				if err := c.Audit(ctx, tx, "store", tx.StoreID(), "settings_update", obj{kv("section", "store"), kv("before", d.pick(keys)), kv("after", after.pick(keys))}); err != nil {
+					return err
 				}
 			}
-			if i := slices.Index(keys, "currency"); i >= 0 {
-				args[2+i] = currency
+			var edits []adminreq.Edit
+			if c.Body.Has("hostnames") {
+				edits = append(edits, adminreq.Edit{Change: func(cfg obj) obj { return adminreq.Set(cfg, "hostnames", hosts) },
+					Record: record(c, "settings_update_hostnames", func(_, _ obj) obj { return obj{kv("hostnames", hosts)} })})
 			}
-			var after details
-			if err := tx.QueryRow(ctx, "update store set "+strings.Join(sets, ", ")+", updated_at = $2 where id = $1 returning name, slug, currency, tax_rate, tax_inclusive, shipping_taxable",
-				args...).Scan(after.fields()...); err != nil {
-				return err
+			if c.Body.Has("storefrontUrl") {
+				edits = append(edits, adminreq.Edit{Change: func(cfg obj) obj {
+					if address == "" {
+						return adminreq.Drop(cfg, "storefrontUrl")
+					}
+					return adminreq.Set(adminreq.Drop(cfg, "storefrontUrl"), "storefrontUrl", address)
+				}, Record: record(c, "settings_update_storefront_url", func(before, after obj) obj {
+					return obj{kv("before", adminreq.Value(before, "storefrontUrl")), kv("after", adminreq.Value(after, "storefrontUrl"))}
+				})})
 			}
-			if err := c.Audit(ctx, tx, "store", tx.StoreID(), "settings_update", obj{kv("section", "store"), kv("before", d.pick(keys)), kv("after", after.pick(keys))}); err != nil {
-				return err
+			for _, e := range edits {
+				_, _, more, err := adminreq.EditIn(ctx, tx, e)
+				if err != nil {
+					return err
+				}
+				shown = shown || more
 			}
-			s.Cache.QueueStoreConfig(ctx, tx, c.Store.Slug) // the name, the currency and tax are on every page
+			if shown {
+				s.Cache.QueueStoreConfig(ctx, tx, c.Store.Slug)
+			}
 			return nil
 		}); err != nil {
 			return err
-		}
-		if c.Body.Has("hostnames") {
-			if err := s.setHostnames(c, hosts); err != nil {
-				return err
-			}
-		}
-		if c.Body.Has("storefrontUrl") {
-			if err := s.edited(c, "settings_update_storefront_url", func(cfg obj) obj {
-				if address == "" {
-					return adminreq.Drop(cfg, "storefrontUrl")
-				}
-				return adminreq.Set(adminreq.Drop(cfg, "storefrontUrl"), "storefrontUrl", address)
-			}, func(before, after obj) obj {
-				return obj{kv("before", adminreq.Value(before, "storefrontUrl")), kv("after", adminreq.Value(after, "storefrontUrl"))}
-			}); err != nil {
-				return err
-			}
 		}
 		s.configs.Announce(c.Context(), c.Store.Slug)
 		return c.OK(done())
@@ -181,31 +197,25 @@ func (s *Service) denyIdentity(c *call) error {
 	})
 }
 
-func (s *Service) setHostnames(c *call, hosts []string) error {
-	_, err := s.configs.Edit(c.Context(), c.Store.StoreID, adminreq.Edit{
-		// One lock for all stores: two of them must not claim one name at the same time.
-		Before: func(ctx context.Context, tx *tenancy.Tx) error {
-			if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock(hashtext('store-hostnames'))"); err != nil {
-				return err
+// hostsFree refuses a hostname that overlaps another store's. It holds one lock for all stores until the transaction ends: two of
+// them must not claim one name at the same time.
+func hostsFree(ctx context.Context, tx *tenancy.Tx, hosts []string) error {
+	if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock(hashtext('store-hostnames'))"); err != nil {
+		return err
+	}
+	taken, err := adminreq.Scan(ctx, tx, func(v *string) []any { return []any{v} }, `select n #>> '{}' from store, jsonb_array_elements(case when jsonb_typeof(config->'hostnames') = 'array'
+		then config->'hostnames' else '[]' end) n where id <> $1 and jsonb_typeof(n) = 'string'`, tx.StoreID())
+	if err != nil {
+		return err
+	}
+	for _, mine := range hosts {
+		for _, other := range taken {
+			if overlap(mine, jsnum.Lower(jsnum.Trim(other))) {
+				return coded(http.StatusConflict, "HOSTNAME_IN_USE", "", "hostname "+mine+" is already used by another store")
 			}
-			taken, err := adminreq.Scan(ctx, tx, func(v *string) []any { return []any{v} }, `select n #>> '{}' from store, jsonb_array_elements(case when jsonb_typeof(config->'hostnames') = 'array'
-				then config->'hostnames' else '[]' end) n where id <> $1 and jsonb_typeof(n) = 'string'`, tx.StoreID())
-			if err != nil {
-				return err
-			}
-			for _, mine := range hosts {
-				for _, other := range taken {
-					if overlap(mine, jsnum.Lower(jsnum.Trim(other))) {
-						return coded(http.StatusConflict, "HOSTNAME_IN_USE", "", "hostname "+mine+" is already used by another store")
-					}
-				}
-			}
-			return nil
-		},
-		Change: func(cfg obj) obj { return adminreq.Set(cfg, "hostnames", hosts) },
-		Record: record(c, "settings_update_hostnames", func(_, _ obj) obj { return obj{kv("hostnames", hosts)} }),
-	})
-	return err
+		}
+	}
+	return nil
 }
 
 // offlineMethods are the ones a store has until it first edits its payment methods.

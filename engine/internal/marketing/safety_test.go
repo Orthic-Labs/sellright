@@ -56,7 +56,7 @@ func (x *shop) want(status int, in, method, path, body string) string {
 	return answer
 }
 
-// The TypeScript engine answers these with a 500 (reported); here each is the client's error, or nothing to do.
+// Each of these is the client's error, or nothing to do; none is a failure (#518).
 func TestRefusalsAreNotFailures(t *testing.T) {
 	x, other := newShop(t, "marketing-refusals", "{}"), newShop(t, "marketing-other", "{}")
 	for _, field := range []string{"startsAt", "endsAt"} {
@@ -65,9 +65,13 @@ func TestRefusalsAreNotFailures(t *testing.T) {
 	x.want(400, `"param":"value"`, "POST", "/v1/admin/discounts", `{"type":"fixed","value":2147483648}`)
 	id := x.texts("with p as (insert into promotion (store_id, code, type, value) values ($store, 'AFF', 'percentage', 10) returning id) insert into affiliate (store_id, promotion_id, email, access_token) select $store, id, 'a@example.com', 'synthetic-refusals' from p returning promotion_id::text")[0]
 	x.want(200, id, "PATCH", "/v1/admin/discounts/"+id, "{}")
+	free := x.texts("insert into promotion (store_id, code, type, value) values ($store, 'FREE', 'fixed', 10) returning id::text")[0]
+	x.want(409, "already exists: AFF", "PATCH", "/v1/admin/discounts/"+free, `{"code":"AFF"}`)
+	x.want(200, free, "PATCH", "/v1/admin/discounts/"+free, `{"code":"FREE","value":11}`)
 	x.want(409, "disable it instead", "DELETE", "/v1/admin/discounts/"+id, "")
 	other.want(200, "SHARED-CODE", "POST", "/v1/admin/gift-cards", `{"balance":5,"code":"SHARED-CODE"}`)
 	x.want(409, "already exists", "POST", "/v1/admin/gift-cards", `{"balance":5,"code":"SHARED-CODE"}`)
+	x.want(400, `"param":"balance"`, "POST", "/v1/admin/gift-cards", `{"balance":-1}`)
 	card := x.texts("insert into gift_card (store_id, code, initial_balance, balance) values ($store, 'FULL', 2147483647, 2147483647) returning id::text")[0]
 	x.want(400, "too large", "PATCH", "/v1/admin/gift-cards/"+card, `{"adjust":1}`)
 }

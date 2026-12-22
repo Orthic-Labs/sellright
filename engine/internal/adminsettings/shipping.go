@@ -85,6 +85,19 @@ func sentCalculator(c *call) any {
 	return out
 }
 
+// codeFree refuses a code that another method of the store has. The table has no unique constraint, so changes of codes wait for
+// each other.
+func codeFree(ctx context.Context, tx *tenancy.Tx, code, except string) error {
+	if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock(hashtextextended('shipping-codes:' || $1::text, 0))", tx.StoreID()); err != nil {
+		return err
+	}
+	used, err := adminreq.Exists(ctx, tx, "select 1 from shipping_method where store_id = $1 and code = $2 and id::text <> $3 limit 1", tx.StoreID(), code, except)
+	if err == nil && used {
+		err = refuse(http.StatusConflict, "shipping method code '"+code+"' is already in use")
+	}
+	return err
+}
+
 // CreateShippingMethod is POST /v1/admin/shipping-methods.
 func (s *Service) CreateShippingMethod() adminreq.Handler {
 	in := managing("", reqin.Shape(field("code", adminreq.Trimmed(1, 64)), field("name", adminreq.Trimmed(1, 255)), field("calculator", reqin.Optional(calculator())),
@@ -97,6 +110,9 @@ func (s *Service) CreateShippingMethod() adminreq.Handler {
 		}
 		var id string
 		if err := c.Tx(func(ctx context.Context, tx *tenancy.Tx) error {
+			if err := codeFree(ctx, tx, c.Body.Text("code"), ""); err != nil {
+				return err
+			}
 			if err := tx.QueryRow(ctx, "insert into shipping_method (store_id, code, name, calculator, enabled) values ($1, $2, $3, $4::text::jsonb, $5) returning id::text",
 				tx.StoreID(), c.Body.Text("code"), c.Body.Text("name"), rates, c.Body.Flag("enabled")).Scan(&id); err != nil {
 				return err
@@ -120,12 +136,8 @@ func (s *Service) EditShippingMethod() adminreq.Handler {
 				return err
 			}
 			if code := c.Body.Text("code"); code != "" && code != m.code {
-				used, err := adminreq.Exists(ctx, tx, "select 1 from shipping_method where code = $1 and id <> $2 limit 1", code, c.ID)
-				if err != nil {
+				if err := codeFree(ctx, tx, code, m.id); err != nil {
 					return err
-				}
-				if used {
-					return refuse(http.StatusConflict, "shipping method code '"+code+"' is already in use")
 				}
 			}
 			after := adminreq.Fields(c.Body)
@@ -222,9 +234,9 @@ func (s *Service) TaxZones() adminreq.Handler {
 	})
 }
 
-func zoneFields() (name, countries, rate reqin.Field) {
+func zoneFields() (name, countries, rate reqin.Field, priority reqin.Type) {
 	return field("name", adminreq.Trimmed(1, 255)), field("countries", reqin.Array(reqin.String(reqin.Trim(), reqin.Exactly(2)), reqin.Min(1), reqin.Max(300))),
-		field("rate", reqin.Int(reqin.AtLeast(0), reqin.AtMost(10000)))
+		field("rate", reqin.Int(reqin.AtLeast(0), reqin.AtMost(10000))), reqin.Int(reqin.AtLeast(-maxInt4-1), reqin.AtMost(maxInt4))
 }
 
 func countries(c *call) []string {
@@ -237,8 +249,8 @@ func countries(c *call) []string {
 
 // CreateTaxZone is POST /v1/admin/tax-zones.
 func (s *Service) CreateTaxZone() adminreq.Handler {
-	name, places, rate := zoneFields()
-	body := reqin.Shape(name, places, rate, field("priority", reqin.Default(reqin.Int(), int64(0))), field("enabled", reqin.Default(reqin.Bool(), true)))
+	name, places, rate, priority := zoneFields()
+	body := reqin.Shape(name, places, rate, field("priority", reqin.Default(priority, int64(0))), field("enabled", reqin.Default(reqin.Bool(), true)))
 	return s.desk.Route(managing("", body), func(c *call) error {
 		var id string
 		if err := c.Tx(func(ctx context.Context, tx *tenancy.Tx) error {
@@ -256,8 +268,8 @@ func (s *Service) CreateTaxZone() adminreq.Handler {
 
 // EditTaxZone is PATCH /v1/admin/tax-zones/{id}.
 func (s *Service) EditTaxZone() adminreq.Handler {
-	name, places, rate := zoneFields()
-	body := reqin.Shape(name, places, rate, field("priority", reqin.Int()), field("enabled", reqin.Bool())).Partial()
+	name, places, rate, priority := zoneFields()
+	body := reqin.Shape(name, places, rate, field("priority", priority), field("enabled", reqin.Bool())).Partial()
 	columns := []adminreq.Column{{Field: "name", Name: "name"}, {Field: "rate", Name: "rate"}, {Field: "priority", Name: "priority"}, {Field: "enabled", Name: "enabled"}}
 	return s.desk.Route(managing("id", body), func(c *call) error {
 		return changed(c, "tax zone not found", func(ctx context.Context, tx *tenancy.Tx) error {

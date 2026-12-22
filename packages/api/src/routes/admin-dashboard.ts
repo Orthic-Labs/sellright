@@ -51,7 +51,7 @@ adminDashboard.openapi(
         .from(s.order)
         .leftJoin(s.customer, eq(s.customer.id, s.order.customerId))
         .where(isNull(s.order.deletedAt))
-        .orderBy(desc(sql`coalesce(${s.order.placedAt}, ${s.order.createdAt})`))
+        .orderBy(desc(sql`coalesce(${s.order.placedAt}, ${s.order.createdAt})`), desc(s.order.id))
         .limit(8);
       return {
         published,

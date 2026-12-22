@@ -44,15 +44,6 @@ func merchantTopics(topics []string) error {
 	return nil
 }
 
-// safeURL returns the address in normal form. One that leads into this host's network is the caller's error, with its reason.
-func (s *Service) safeURL(ctx context.Context, raw string) (string, error) {
-	u, err := s.Outbound.AssertSafe(ctx, raw)
-	if err != nil && strings.HasPrefix(err.Error(), "Outbound URL") {
-		return "", refuse(http.StatusBadRequest, err.Error())
-	}
-	return u, err
-}
-
 // CreateWebhook is POST /v1/admin/webhooks.
 func (s *Service) CreateWebhook() adminreq.Handler {
 	body := reqin.Shape(field("url", reqin.String(reqin.URL())), field("topics", reqin.Array(reqin.String(), reqin.Min(1))))
@@ -61,7 +52,7 @@ func (s *Service) CreateWebhook() adminreq.Handler {
 		if err := merchantTopics(topics); err != nil {
 			return err
 		}
-		address, err := s.safeURL(c.Context(), c.Body.Text("url"))
+		address, err := adminreq.SafeURL(c.Context(), s.Outbound, c.Body.Text("url"))
 		if err != nil {
 			return err
 		}
@@ -80,7 +71,7 @@ func (s *Service) CreateWebhook() adminreq.Handler {
 
 // EditWebhook is PATCH /v1/admin/webhooks/{id}.
 func (s *Service) EditWebhook() adminreq.Handler {
-	body := reqin.Shape(field("url", reqin.String(reqin.URL())), field("topics", reqin.Array(reqin.String())), field("enabled", reqin.Bool())).Partial()
+	body := reqin.Shape(field("url", reqin.String(reqin.URL())), field("topics", reqin.Array(reqin.String(), reqin.Min(1))), field("enabled", reqin.Bool())).Partial()
 	columns := []adminreq.Column{{Field: "topics", Name: "topics"}, {Field: "enabled", Name: "enabled"}}
 	return s.desk.Route(managing("id", body), func(c *call) error {
 		if err := merchantTopics(adminreq.Texts(c.Body.List("topics"))); err != nil {
@@ -88,7 +79,7 @@ func (s *Service) EditWebhook() adminreq.Handler {
 		}
 		after := adminreq.Fields(c.Body)
 		if c.Body.Has("url") {
-			address, err := s.safeURL(c.Context(), c.Body.Text("url"))
+			address, err := adminreq.SafeURL(c.Context(), s.Outbound, c.Body.Text("url"))
 			if err != nil {
 				return err
 			}

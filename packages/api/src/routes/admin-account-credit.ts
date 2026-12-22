@@ -94,7 +94,7 @@ adminAccountCredit.openapi(
         ? and(eq(s.accountCredit.storeId, st.storeId),
           sql`(${s.accountCredit.emailNormalized} like ${'%' + q.replace(/[\\%_]/g, '\\$&') + '%'} OR lower(${s.promotion.code}) = ${q})`)
         : eq(s.accountCredit.storeId, st.storeId);
-      const rows = await accountSelect(tx, st.storeId).where(where).orderBy(desc(s.accountCredit.createdAt)).limit(100);
+      const rows = await accountSelect(tx, st.storeId).where(where).orderBy(desc(s.accountCredit.createdAt), desc(s.accountCredit.id)).limit(100);
       return rows.map((r) => view(r as Row));
     });
     return c.json({ items }, 200);
@@ -127,11 +127,11 @@ adminAccountCredit.openapi(
       if (!account) return null;
       const rows = await tx.select().from(s.accountCreditTransaction).where(and(
         eq(s.accountCreditTransaction.storeId, st.storeId), eq(s.accountCreditTransaction.accountCreditId, id)))
-        .orderBy(desc(s.accountCreditTransaction.createdAt)).limit(200);
+        .orderBy(desc(s.accountCreditTransaction.createdAt), desc(s.accountCreditTransaction.id)).limit(200);
       const redeemedOrders: z.infer<typeof RedeemedOrder>[] = [];
       for (const r of rows.filter((x) => x.kind === 'REDEEM' && x.status === 'POSTED' && x.orderId)) {
         const lines = await tx.select({ id: s.orderLine.id, name: s.orderLine.variantName, quantity: billedQuantitySql })
-          .from(s.orderLine).where(and(eq(s.orderLine.storeId, st.storeId), eq(s.orderLine.orderId, r.orderId!)));
+          .from(s.orderLine).where(and(eq(s.orderLine.storeId, st.storeId), eq(s.orderLine.orderId, r.orderId!))).orderBy(s.orderLine.id);
         redeemedOrders.push({ orderId: r.orderId!, orderCode: r.orderCode, lines: lines.map((l) => ({ ...l, unitCreditCents: r.operationalAllocation?.[l.id] ?? [] })) });
       }
       return { account, redeemedOrders, ledger: rows.map((r) => ({

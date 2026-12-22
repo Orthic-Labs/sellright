@@ -68,7 +68,7 @@ func (x *shop) want(status int, in string, method, path, body string) string {
 	return answer
 }
 
-// The TypeScript engine answers these with a 500 (reported); here each is the client's error, or nothing to do.
+// Each of these is the client's error, or nothing to do; none is a failure (#518).
 func TestRefusalsAreNotFailures(t *testing.T) {
 	x := newShop(t, "settings-refusals", "{}")
 	id := x.texts("insert into shipping_method (store_id, code, name, calculator) values ($store, 'a', 'A', '{}') returning id::text")[0]
@@ -85,14 +85,73 @@ func TestRefusalsAreNotFailures(t *testing.T) {
 		x.want(400, why, "PATCH", "/v1/admin/webhooks/"+hook, `{"url":"`+address+`"}`)
 	}
 	x.want(400, `"param":"rate"`, "PUT", "/v1/admin/currency-rates/EUR", `{"rate":2147483648}`)
+	x.want(400, `"param":"priority"`, "PATCH", "/v1/admin/tax-zones/"+zone, `{"priority":2147483648}`)
+	x.want(400, `"param":"topics"`, "PATCH", "/v1/admin/webhooks/"+hook, `{"topics":[]}`)
+}
+
+// Whoever creates or renames a shipping method at the same moment, one of them has the code.
+func TestAShippingCodeIsUsedOnce(t *testing.T) {
+	x := newShop(t, "settings-codes", "{}")
+	id := x.texts("insert into shipping_method (store_id, code, name, calculator) values ($store, 'first', 'A', '{}') returning id::text")[0]
+	codes := make(chan int)
+	for i := range 6 {
+		go func() {
+			method, path := "POST", "/v1/admin/shipping-methods"
+			if i == 0 {
+				method, path = "PATCH", path+"/"+id
+			}
+			c, _ := x.ask(method, path, `{"code":"std","name":"Standard"}`)
+			codes <- c
+		}()
+	}
+	won := 0
+	for range 6 {
+		switch c := <-codes; c {
+		case 200:
+			won++
+		case 409:
+		default:
+			t.Errorf("status %d", c)
+		}
+	}
+	if n := x.texts("select count(*)::text from shipping_method where store_id = $store and code = 'std'")[0]; won != 1 || n != "1" {
+		t.Errorf("%d requests got the code, %s methods have it", won, n)
+	}
+}
+
+func TestStoreSettingsAreSavedTogether(t *testing.T) {
+	newShop(t, "settings-neighbour", `{"hostnames":["taken.example.org"]}`)
+	x := newShop(t, "settings-together", "{}")
+	const state = "select name || ' ' || coalesce(config->>'storefrontUrl', '-') || ' ' || coalesce(config->'hostnames'->>0, '-') || ' ' || (select count(*) from audit_log where store_id = $store) from store where id = $store"
+	before := x.texts(state)[0]
+	x.want(409, "HOSTNAME_IN_USE", "PATCH", "/v1/admin/settings/store", `{"name":"After","hostnames":["taken.example.org"],"storefrontUrl":"https://a.example"}`)
+	if got := x.texts(state)[0]; got != before {
+		t.Errorf("a refused change left %q, was %q", got, before)
+	}
+	x.want(200, `"ok":true`, "PATCH", "/v1/admin/settings/store", `{"name":"After","hostnames":["own.example.org"],"storefrontUrl":"https://a.example"}`)
+	if got := x.texts(state)[0]; got != "After https://a.example own.example.org 3" {
+		t.Errorf("saved %q", got)
+	}
+}
+
+func TestATypedWebhookSecretForgetsTheEndpoint(t *testing.T) {
+	x := newShop(t, "settings-typed", "{}")
+	x.want(200, `"ok":true`, "PUT", "/v1/admin/payments/settings/stripe/test", `{"fields":{"webhookSecret":"whsec_setup"}}`)
+	x.texts(`update store_secret set metadata = '{"webhookEndpointId":"we_1"}' where store_id = $store returning id::text`)
+	x.want(200, `"ok":true`, "PUT", "/v1/admin/payments/settings/stripe/test", `{"fields":{"webhookSecret":"whsec_typed"}}`)
+	if got := x.texts("select (metadata is null)::text from store_secret where store_id = $store")[0]; got != "true" {
+		t.Error("the endpoint of the earlier setup is still trusted")
+	}
 }
 
 func TestProviderTroubleIsNamedAndNothingIsStored(t *testing.T) {
 	x := newShop(t, "settings-provider", "{}")
 	x.want(200, `"ok":true`, "PUT", "/v1/admin/payments/settings/stripe/test", `{"fields":{"secretKey":"sk_test_synthetic1111"}}`)
 	x.want(200, `"ok":true`, "PUT", "/v1/admin/payments/settings/sezzle/sandbox", `{"fields":{"publicKey":"pub-1111","privateKey":"priv-2222"}}`)
-	x.w.Answer(http.StatusForbidden, `{"error":{"message":"not allowed"}}`, 1)
-	x.want(502, "not allowed", "POST", "/v1/admin/payments/settings/stripe/test/webhook", "")
+	x.w.Answer(http.StatusForbidden, `{"error":{"message":"internal words"}}`, 1)
+	if answer := x.want(502, "Stripe did not set up the webhook: The Stripe key does not have the permission this needs", "POST", "/v1/admin/payments/settings/stripe/test/webhook", ""); strings.Contains(answer, "internal") {
+		t.Error("Stripe's text was shown")
+	}
 	x.w.Answer(http.StatusOK, `{"data":[],"id":"we_1"}`, 9) // no signing secret in the answer
 	x.want(502, "signing secret", "POST", "/v1/admin/payments/settings/stripe/test/webhook", "")
 	if n := x.texts("select count(*)::text from store_secret where store_id = $store and field = 'webhookSecret'")[0]; n != "0" {

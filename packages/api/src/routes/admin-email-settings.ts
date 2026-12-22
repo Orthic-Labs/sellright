@@ -100,7 +100,7 @@ adminEmailSettings.openapi(
           last4: computeLast4(b.credential), updatedBy: admin.email,
         }).onConflictDoUpdate({
           target: [s.storeSecret.storeId, s.storeSecret.provider, s.storeSecret.mode, s.storeSecret.field],
-          set: { keyVersion: sealed.v, iv: sealed.iv, ciphertext: sealed.ct, authTag: sealed.tag, last4: computeLast4(b.credential), updatedBy: admin.email, updatedAt: new Date() },
+          set: { keyVersion: sealed.v, iv: sealed.iv, ciphertext: sealed.ct, authTag: sealed.tag, last4: computeLast4(b.credential), updatedBy: admin.email, updatedAt: new Date(), metadata: null },
         });
         await tx.insert(s.auditLog).values({
           storeId: st.storeId, actor: admin.email, entity: 'store_secret', entityId: 'smtp:default:authCredential',

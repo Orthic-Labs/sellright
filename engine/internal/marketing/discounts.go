@@ -3,6 +3,7 @@ package marketing
 import (
 	"context"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -76,6 +77,19 @@ func writing(param string, body reqin.Type) adminreq.Input {
 	return adminreq.Input{Param: param, Body: body, May: []adminreq.May{adminreq.Write}}
 }
 
+// codeFree refuses a code that another discount of the store has: a shopper's code must name one. The table has no unique
+// constraint, so changes of codes wait for each other.
+func codeFree(ctx context.Context, tx *tenancy.Tx, code, except string) error {
+	if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock(hashtextextended('discount-codes:' || $1::text, 0))", tx.StoreID()); err != nil {
+		return err
+	}
+	taken, err := adminreq.Exists(ctx, tx, "select 1 from promotion where store_id = $1 and code = $2 and id::text <> $3 limit 1", tx.StoreID(), code, except)
+	if err == nil && taken {
+		err = refuse(http.StatusConflict, "discount code already exists: "+code)
+	}
+	return err
+}
+
 // CreateDiscount is POST /v1/admin/discounts. Without a code the discount applies by itself.
 func (s *Service) CreateDiscount() adminreq.Handler {
 	fields := discountFields()
@@ -110,12 +124,8 @@ func (s *Service) CreateDiscount() adminreq.Handler {
 		var id string
 		if err := c.Tx(func(ctx context.Context, tx *tenancy.Tx) error {
 			if code := b.Text("code"); code != "" {
-				taken, err := adminreq.Exists(ctx, tx, "select 1 from promotion where code = $1 limit 1", code)
-				if err != nil {
+				if err := codeFree(ctx, tx, code, ""); err != nil {
 					return err
-				}
-				if taken {
-					return refuse(http.StatusConflict, "discount code already exists: "+code)
 				}
 			}
 			if err := tx.QueryRow(ctx, `insert into promotion (store_id, code, type, value, free_shipping, conditions, usage_limit, per_customer_usage_limit, priority, exclusion_group, starts_at, ends_at,
@@ -175,16 +185,23 @@ func (s *Service) Discount() adminreq.Handler {
 	})
 }
 
+// recorded is every field a change can touch, for the audit log.
+func (d *discount) recorded() (obj, error) {
+	conditions, err := jsval.Canonical(d.conditions)
+	return obj{kv("code", d.code), kv("type", d.kind), kv("value", d.value), kv("freeShipping", d.freeShipping), kv("conditions", conditions), kv("usageLimit", d.limit), kv("perCustomerUsageLimit", d.perCustomer),
+		kv("priority", d.priority), kv("exclusionGroup", d.group), kv("enabled", d.enabled), kv("affiliateEmail", d.affiliate), kv("startsAt", jsval.ISOOrNil(d.starts)), kv("endsAt", jsval.ISOOrNil(d.ends))}, err
+}
+
 // EditDiscount is PATCH /v1/admin/discounts/{id}. Only sent fields change.
 func (s *Service) EditDiscount() adminreq.Handler {
 	return s.desk.Route(writing("id", reqin.Shape(discountFields()...).Partial()), func(c *call) error {
 		b := c.Body
 		if err := c.Tx(func(ctx context.Context, tx *tenancy.Tx) error {
-			var kind string
-			var value int64
-			if err := tx.QueryRow(ctx, "select type::text, value from promotion where id = $1 for update", c.ID).Scan(&kind, &value); err != nil {
+			var was discount
+			if err := tx.QueryRow(ctx, readDiscounts+" where p.id = $1 for update of p", c.ID).Scan(was.fields()...); err != nil {
 				return found(err, noDiscount)
 			}
+			kind, value := was.kind, was.value
 			if b.Has("type") {
 				kind = b.Text("type")
 			}
@@ -198,19 +215,34 @@ func (s *Service) EditDiscount() adminreq.Handler {
 			if err != nil {
 				return err
 			}
-			for name, column := range map[string]string{"startsAt": "starts_at", "endsAt": "ends_at"} {
-				if !b.Has(name) {
+			after := adminreq.Fields(b)
+			for _, f := range [][2]string{{"startsAt", "starts_at"}, {"endsAt", "ends_at"}} {
+				if !b.Has(f[0]) {
 					continue
 				}
-				at, err := day(b, name)
+				at, err := day(b, f[0])
 				if err != nil {
 					return err
 				}
 				args = append(args, at)
-				sets = append(sets, column+" = $"+jsval.Number(float64(len(args))))
+				sets = append(sets, f[1]+" = $"+jsval.Number(float64(len(args))))
+				after = adminreq.Set(after, f[0], jsval.ISOOrNil(at))
+			}
+			if code := b.Text("code"); code != "" && (was.code == nil || code != *was.code) {
+				if err := codeFree(ctx, tx, code, was.id); err != nil {
+					return err
+				}
 			}
 			if len(sets) > 0 {
 				if _, err := tx.Exec(ctx, "update promotion set "+strings.Join(sets, ", ")+" where id = $1", args...); err != nil {
+					return err
+				}
+				all, err := was.recorded()
+				if err != nil {
+					return err
+				}
+				before := slices.DeleteFunc(all, func(f jsval.Field) bool { return !b.Has(f.Key) })
+				if err := c.Audit(ctx, tx, "promotion", c.ID, "update", obj{kv("before", before), kv("after", after)}); err != nil {
 					return err
 				}
 			}
@@ -229,15 +261,19 @@ func (s *Service) DeleteDiscount() adminreq.Handler {
 	return s.desk.Route(writing("id", nil), func(c *call) error {
 		kept := refuse(http.StatusConflict, "discount has been used — disable it instead of deleting")
 		err := c.Tx(func(ctx context.Context, tx *tenancy.Tx) error {
-			var count int64
-			if err := tx.QueryRow(ctx, "select used_count from promotion where id = $1 for update", c.ID).Scan(&count); err != nil {
+			var count, value int64
+			var code *string
+			var kind string
+			if err := tx.QueryRow(ctx, "select used_count, code, type::text, value from promotion where id = $1 for update", c.ID).Scan(&count, &code, &kind, &value); err != nil {
 				return found(err, noDiscount)
 			}
 			if count > 0 {
 				return kept
 			}
-			_, err := tx.Exec(ctx, "delete from promotion where id = $1", c.ID)
-			return err
+			if _, err := tx.Exec(ctx, "delete from promotion where id = $1", c.ID); err != nil {
+				return err
+			}
+			return c.Audit(ctx, tx, "promotion", c.ID, "delete", obj{kv("code", code), kv("type", kind), kv("value", value)})
 		})
 		if tenancy.SQLState(err) == "23503" { // foreign_key_violation
 			return kept

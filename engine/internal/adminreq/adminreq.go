@@ -20,6 +20,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog/jsval"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
+	"github.com/Orthic-Labs/sellright/engine/internal/outbound"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
@@ -179,6 +180,21 @@ func Refuse(status int, message string) error { return httpx.NewError(status, ""
 
 func Coded(status int, code, param, message string) error {
 	return &httpx.Error{Status: status, Code: code, Param: param, Message: message}
+}
+
+// SafeURL is an address an admin typed, in normal form. One that leads into this host's network, or nowhere, is the admin's
+// error with its reason; what the name service said is not part of it.
+func SafeURL(ctx context.Context, out *outbound.Client, raw string) (string, error) {
+	u, err := out.AssertSafe(ctx, raw)
+	switch {
+	case err == nil:
+		return u, nil
+	case errors.Is(err, outbound.ErrUnresolved):
+		return "", Refuse(http.StatusBadRequest, outbound.ErrUnresolved.Error())
+	case strings.HasPrefix(err.Error(), "Outbound URL"):
+		return "", Refuse(http.StatusBadRequest, err.Error())
+	}
+	return "", err
 }
 
 // ErrMissing ends a transaction whose row is not there; each route words its own 404 with Found.

@@ -95,7 +95,7 @@ func (p provider) checkSezzle(ctx context.Context, public, private secrets.Secre
 		return err
 	}
 	var answer map[string]any
-	if json.Unmarshal([]byte(text), &answer) != nil {
+	if json.Unmarshal([]byte(text), &answer) != nil || answer == nil {
 		return errors.New("Sezzle verification failed") // never the text: it is the provider's
 	}
 	if token, _ := answer["token"].(string); token == "" {
@@ -123,15 +123,26 @@ func (p provider) stripe(ctx context.Context, key secrets.Secret, method, path s
 	raw, again, err := p.stripeOnce(ctx, key, method, url, body, once)
 	if again {
 		time.Sleep(p.pause)
-		if raw, again, err = p.stripeOnce(ctx, key, method, url, body, once); again && err == nil {
-			err = errors.New("Stripe is not available")
-		}
+		raw, _, err = p.stripeOnce(ctx, key, method, url, body, once)
 	}
 	return raw, err
 }
 
+// stripeRefusal words a refusal for the admin: what Stripe wrote stays out of the answer.
+func stripeRefusal(status int) error {
+	switch status {
+	case http.StatusUnauthorized:
+		return errors.New("Stripe rejected the key")
+	case http.StatusForbidden:
+		return errors.New("The Stripe key does not have the permission this needs")
+	case http.StatusTooManyRequests:
+		return errors.New("Stripe is busy, try again shortly")
+	}
+	return errors.New("Stripe refused the request")
+}
+
 func (p provider) stripeOnce(ctx context.Context, key secrets.Secret, method, url, body, once string) (raw json.RawMessage, again bool, err error) {
-	unreachable := errors.New("An error occurred with our connection to Stripe.")
+	unreachable := errors.New("Stripe could not be reached")
 	// A call that was sent is not cut off when the browser goes away: a created endpoint would lose its signing secret.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), stripe.RequestTimeout)
 	defer cancel()
@@ -157,20 +168,13 @@ func (p provider) stripeOnce(ctx context.Context, key secrets.Secret, method, ur
 		return nil, false, unreachable
 	}
 	var answer struct {
-		Error *struct {
-			Message string `json:"message"`
-		} `json:"error"`
+		Error json.RawMessage `json:"error"`
 	}
 	known := json.Unmarshal(raw, &answer) == nil
 	advice := res.Header.Get("Stripe-Should-Retry")
 	again = advice == "true" || advice != "false" && (res.StatusCode == http.StatusConflict || res.StatusCode >= 500)
-	switch {
-	case known && answer.Error != nil:
-		return nil, again, errors.New(answer.Error.Message)
-	case !known:
-		return nil, again, errors.New("Invalid JSON received from the Stripe API")
-	case res.StatusCode < 200 || res.StatusCode > 299:
-		return nil, again, errors.New("Stripe returned an error status without an error")
+	if !known || len(answer.Error) > 0 && string(answer.Error) != "null" || res.StatusCode < 200 || res.StatusCode > 299 {
+		return nil, again, stripeRefusal(res.StatusCode)
 	}
 	return raw, false, nil
 }
@@ -209,7 +213,7 @@ func (p provider) ensureWebhook(ctx context.Context, key secrets.Secret, marker,
 		Data []stripeEndpoint `json:"data"`
 	}
 	if err := json.Unmarshal(raw, &list); err != nil {
-		return out, errors.New("Unexpected JSON received from the Stripe API")
+		return out, stripeRefusal(http.StatusOK)
 	}
 	found := ""
 	for _, e := range list.Data {
@@ -279,7 +283,7 @@ func (p provider) ensureDomain(ctx context.Context, key secrets.Secret, name str
 		var d stripeDomain
 		raw, err := p.stripe(ctx, key, method, path, fields...)
 		if err == nil && json.Unmarshal(raw, &d) != nil {
-			err = errors.New("Unexpected JSON received from the Stripe API")
+			err = stripeRefusal(http.StatusOK)
 		}
 		return d, err
 	}
@@ -292,7 +296,7 @@ func (p provider) ensureDomain(ctx context.Context, key secrets.Secret, name str
 		Data []stripeDomain `json:"data"`
 	}
 	if json.Unmarshal(raw, &list) != nil {
-		return failed(errors.New("Unexpected JSON received from the Stripe API"))
+		return failed(stripeRefusal(http.StatusOK))
 	}
 	var d stripeDomain
 	for _, x := range list.Data {

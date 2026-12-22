@@ -70,47 +70,9 @@ func presence(o Obj, key string) (string, error) {
 // admins who edit different settings cannot undo each other. A change to the same bytes writes nothing, but is recorded.
 func (s Configs) Edit(ctx context.Context, storeID string, e Edit) (after Obj, err error) {
 	var slug string
-	err = s.DB.WithStore(ctx, storeID, func(ctx context.Context, tx *tenancy.Tx) error {
-		if e.Before != nil {
-			if err := e.Before(ctx, tx); err != nil {
-				return err
-			}
-		}
-		var raw string
-		if err := tx.QueryRow(ctx, "select slug, coalesce(config, '{}')::text from store where id = $1 for no key update", tx.StoreID()).Scan(&slug, &raw); err != nil {
-			return err
-		}
-		stored, err := reqin.Decode([]byte(raw))
-		if err != nil {
-			return err
-		}
-		before := Object(stored)
-		after = e.Change(before)
-		old, err := Encoded(before)
-		if err != nil {
-			return err
-		}
-		next, err := Encoded(after)
-		if err != nil {
-			return err
-		}
-		if old != next {
-			if _, err := tx.Exec(ctx, "update store set config = $2::text::jsonb where id = $1", tx.StoreID(), next); err != nil {
-				return err
-			}
-		}
-		if e.Record != nil {
-			if err := e.Record(ctx, tx, before, after); err != nil {
-				return err
-			}
-		}
-		if e.After != nil {
-			if err := e.After(ctx, tx); err != nil {
-				return err
-			}
-		}
-		shown, err := shellChanged(before, after)
-		if err == nil && shown {
+	err = s.DB.WithStore(ctx, storeID, func(ctx context.Context, tx *tenancy.Tx) (err error) {
+		var shown bool
+		if slug, after, shown, err = EditIn(ctx, tx, e); err == nil && shown {
 			s.Cache.QueueStoreConfig(ctx, tx, slug)
 		}
 		return err
@@ -120,6 +82,51 @@ func (s Configs) Edit(ctx context.Context, storeID string, e Edit) (after Obj, e
 	}
 	s.Announce(ctx, slug)
 	return after, nil
+}
+
+// EditIn is Edit inside the caller's transaction. When shown is true the caller queues the purge of the shop, once for all its
+// edits; it announces the change after the commit.
+func EditIn(ctx context.Context, tx *tenancy.Tx, e Edit) (slug string, after Obj, shown bool, err error) {
+	if e.Before != nil {
+		if err := e.Before(ctx, tx); err != nil {
+			return "", nil, false, err
+		}
+	}
+	var raw string
+	if err := tx.QueryRow(ctx, "select slug, coalesce(config, '{}')::text from store where id = $1 for no key update", tx.StoreID()).Scan(&slug, &raw); err != nil {
+		return "", nil, false, err
+	}
+	stored, err := reqin.Decode([]byte(raw))
+	if err != nil {
+		return "", nil, false, err
+	}
+	before := Object(stored)
+	after = e.Change(before)
+	old, err := Encoded(before)
+	if err != nil {
+		return "", nil, false, err
+	}
+	next, err := Encoded(after)
+	if err != nil {
+		return "", nil, false, err
+	}
+	if old != next {
+		if _, err := tx.Exec(ctx, "update store set config = $2::text::jsonb where id = $1", tx.StoreID(), next); err != nil {
+			return "", nil, false, err
+		}
+	}
+	if e.Record != nil {
+		if err := e.Record(ctx, tx, before, after); err != nil {
+			return "", nil, false, err
+		}
+	}
+	if e.After != nil {
+		if err := e.After(ctx, tx); err != nil {
+			return "", nil, false, err
+		}
+	}
+	shown, err = shellChanged(before, after)
+	return slug, after, shown, err
 }
 
 // Announce tells every process to read the store again. Without it they notice within a minute.

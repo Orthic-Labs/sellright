@@ -26,7 +26,8 @@ import { sendStaffInvite } from '../email/dispatch.js';
 import { err as logErr } from '../lib/logger.js';
 import type { Context } from 'hono';
 import { env, adminPublicUrl } from '../env.js';
-import { assertSafeOutboundUrl, type OutboundUrlLookup } from '../security/outbound-url.js';
+import type { OutboundUrlLookup } from '../security/outbound-url.js';
+import { safeUrlFromAdmin } from './admin-outbound-url.js';
 import { HttpError, J, errBody, requireAdmin, requireStore, requireManage, requireOwner, requirePermission, guard } from './admin-helpers.js';
 import type { AdminStoreAccess } from '../auth/admin-session.js';
 import { CANARY_TOPIC } from '../canary/marker.js';
@@ -53,7 +54,7 @@ export async function sanitizeWebhookEndpointPatch(
   opts: { lookup?: OutboundUrlLookup } = {},
 ): Promise<Record<string, unknown>> {
   const patch: Record<string, unknown> = { ...input };
-  if (input.url !== undefined) patch.url = await assertSafeOutboundUrl(input.url, opts);
+  if (input.url !== undefined) patch.url = await safeUrlFromAdmin(input.url, opts);
   return patch;
 }
 
@@ -66,7 +67,7 @@ adminSettingsAdvanced.openapi(
   async (c) => guard(c, async () => {
     const { admin } = await requireAdmin(c);
     const st = requireStore(admin, c);
-    const items = await withStore(st.storeId, async (tx) => tx.select({ id: s.webhookEndpoint.id, url: s.webhookEndpoint.url, topics: s.webhookEndpoint.topics, enabled: s.webhookEndpoint.enabled }).from(s.webhookEndpoint).orderBy(desc(s.webhookEndpoint.createdAt)));
+    const items = await withStore(st.storeId, async (tx) => tx.select({ id: s.webhookEndpoint.id, url: s.webhookEndpoint.url, topics: s.webhookEndpoint.topics, enabled: s.webhookEndpoint.enabled }).from(s.webhookEndpoint).orderBy(desc(s.webhookEndpoint.createdAt), desc(s.webhookEndpoint.id)));
     return c.json({ items }, 200);
   }),
 );
@@ -82,7 +83,7 @@ adminSettingsAdvanced.openapi(
     const st = requireStore(admin, c); requirePermission(st, 'webhooks');
     const b = c.req.valid('json');
     assertMerchantTopics(b.topics);
-    const url = await assertSafeOutboundUrl(b.url);
+    const url = await safeUrlFromAdmin(b.url);
     const secret = randomBytes(24).toString('hex');
     const id = await withStore(st.storeId, async (tx) => {
       const [w] = await tx.insert(s.webhookEndpoint).values({ storeId: st.storeId, url, topics: b.topics, secret }).returning({ id: s.webhookEndpoint.id });
@@ -98,7 +99,7 @@ adminSettingsAdvanced.openapi(
 adminSettingsAdvanced.openapi(
   createRoute({
     method: 'patch', path: '/v1/admin/webhooks/{id}', summary: 'Update a webhook endpoint',
-    request: { params: z.object({ id: z.string() }), body: { content: J(z.object({ url: z.string().url().optional(), topics: z.array(z.string()).optional(), enabled: z.boolean().optional() })) } },
+    request: { params: z.object({ id: z.string() }), body: { content: J(z.object({ url: z.string().url().optional(), topics: z.array(z.string()).min(1).optional(), enabled: z.boolean().optional() })) } },
     responses: { 200: { description: 'OK', content: J(z.object({ id: z.string() })) }, 404: { description: 'Not found', ...errBody }, 401: { description: 'Unauthorized', ...errBody } },
   }),
   async (c) => guard(c, async () => {
@@ -111,6 +112,7 @@ adminSettingsAdvanced.openapi(
     const ok = await withStore(st.storeId, async (tx) => {
       const [w] = await tx.select({ id: s.webhookEndpoint.id, url: s.webhookEndpoint.url, topics: s.webhookEndpoint.topics, enabled: s.webhookEndpoint.enabled }).from(s.webhookEndpoint).where(eq(s.webhookEndpoint.id, id)).limit(1);
       if (!w) return false;
+      if (Object.keys(patch).length === 0) return true; // nothing sent, nothing changed
       await tx.update(s.webhookEndpoint).set(patch).where(eq(s.webhookEndpoint.id, id));
       await tx.insert(s.auditLog).values({ storeId: st.storeId, actor: admin.email, entity: 'webhook_endpoint', entityId: id, action: 'update', data: { before: { url: w.url, topics: w.topics, enabled: w.enabled }, after: patch } });
       return true;
@@ -154,7 +156,7 @@ adminSettingsAdvanced.openapi(
     // Include `permissions` from admin_user_store so the UI can render the
     // existing grants without a second round-trip. Unknown keys are kept as-is
     // (they round-trip through PUT with the same preservation rule).
-    const items = await listStoreStaff(st.storeId);
+    const items = (await listStoreStaff(st.storeId)).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime() || (a.adminUserId < b.adminUserId ? -1 : 1));
     return c.json({
       items: items.map((i) => ({
         adminUserId: i.adminUserId,
@@ -704,7 +706,7 @@ adminSettingsAdvanced.openapi(
 adminSettingsAdvanced.openapi(
   createRoute({
     method: 'put', path: '/v1/admin/currency-rates/{currency}', summary: 'Upsert a presentment rate (×10000 of base)',
-    request: { params: z.object({ currency: z.string().length(3) }), body: { content: J(z.object({ rate: z.number().int().min(1), enabled: z.boolean().default(true) })) } },
+    request: { params: z.object({ currency: z.string().length(3) }), body: { content: J(z.object({ rate: z.number().int().min(1).max(2_147_483_647), enabled: z.boolean().default(true) })) } },
     responses: { 200: { description: 'OK', content: J(z.object({ currency: z.string(), rate: z.number().int() })) }, 401: { description: 'Unauthorized', ...errBody } },
   }),
   async (c) => guard(c, async () => {
