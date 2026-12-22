@@ -19,7 +19,7 @@
   ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.check.json --noEmit",
     "test": "vitest run"
   },
   "peerDependencies": {
@@ -36,6 +36,7 @@
     "@types/pg": "^8.23.1",
     "@typescript/native": "npm:typescript@^7.0.2",
     "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.16",
     "pg": "^8.23.1",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "vite": "8.3.5",

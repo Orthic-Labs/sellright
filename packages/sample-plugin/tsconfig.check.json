@@ -1,0 +1,11 @@
+{
+  // The type check takes the engine's public exports from their source, not from its last build. The packed test covers the built package.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "..",
+    "paths": {
+      "@sellright/api": ["../api/src/sdk/index.ts"],
+      "@sellright/api/*": ["../api/src/exports/*.ts"]
+    }
+  }
+}
