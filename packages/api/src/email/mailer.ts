@@ -11,7 +11,7 @@ import { withStore } from '../db/client.js';
 import * as s from '../db/schema.js';
 import { eq } from 'drizzle-orm';
 import { resolveField } from '../security/settings-resolver.js';
-import { smtpConfigFromStoreConfig } from './smtp-settings.js';
+import { resolveSmtpDestination, SmtpDestinationError, smtpConfigFromStoreConfig } from './smtp-settings.js';
 
 export interface SendEmailInput {
   to: string;
@@ -112,20 +112,29 @@ async function resolveTransport(storeId?: string): Promise<{ tx: Transporter; fr
   if (!storeId) return null;
   const hit = cachedByStore.get(storeId);
   if (hit && Date.now() - hit.at < STORE_TRANSPORT_TTL_MS) return hit;
-  const built = await withStore(storeId, async (tx) => {
+  const saved = await withStore(storeId, async (tx) => {
     const [row] = await tx.select({ config: s.store.config }).from(s.store).where(eq(s.store.id, storeId)).limit(1);
     const cfg = smtpConfigFromStoreConfig(row?.config);
     if (!cfg) return null;
     const credential = await resolveField(tx, { storeId, provider: 'smtp', mode: 'default', field: 'authCredential' }, undefined);
-    return {
+    return { cfg, pass: credential.value };
+  });
+  let built: { tx: Transporter; from?: string } | null = null;
+  if (saved) {
+    const { cfg, pass } = saved;
+    // #511: the same rule as the settings test (G10). The name is resolved here, outside the transaction, and the connection
+    // goes to the address that was checked; TLS still verifies the configured name.
+    const dest = await resolveSmtpDestination(cfg.host, cfg.port);
+    built = {
       tx: nodemailer.createTransport({
-        host: cfg.host, port: cfg.port, secure: cfg.secure,
-        auth: cfg.user ? { user: cfg.user, pass: credential.value } : undefined,
+        host: dest.address, port: cfg.port, secure: cfg.secure,
+        tls: { servername: dest.host },
+        auth: cfg.user ? { user: cfg.user, pass } : undefined,
         ...SMTP_TIMEOUTS,
       }),
       from: cfg.from,
     };
-  });
+  }
   if (built) cachedByStore.set(storeId, { ...built, at: Date.now() });
   else cachedByStore.delete(storeId);
   return built;
@@ -134,7 +143,14 @@ async function resolveTransport(storeId?: string): Promise<{ tx: Transporter; fr
 /** Send an email. No-op (with a log line) when SMTP is not configured (env,
  *  or — when `storeId` is given — that store's own saved settings). */
 export async function sendEmail(input: SendEmailInput, storeId?: string): Promise<{ delivered: boolean; reason?: string }> {
-  const transport = await resolveTransport(storeId);
+  let transport: { tx: Transporter; from?: string } | null;
+  try {
+    transport = await resolveTransport(storeId);
+  } catch (e) {
+    if (!(e instanceof SmtpDestinationError)) throw e;
+    logErr.error('email blocked: SMTP destination', e, { storeId, to: input.to, subject: input.subject });
+    return { delivered: false, reason: e.message }; // a failed try: the outbox repeats it, so a passing DNS failure loses nothing
+  }
   // A store's own SMTP account (Settings > Email) sends as its saved sender (the address that account is
   // authorized for) whenever the caller asked for no specific sender or only the install-wide default.
   // Env-managed SMTP (SMTP_HOST) is unchanged: it never carries a per-store sender.

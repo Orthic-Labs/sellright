@@ -174,6 +174,12 @@ async function claimDuePushes(storeId: string, limit: number): Promise<ClaimedPu
   });
 }
 
+/** #511: see confirmEmailClaim in email/outbox.ts. */
+async function confirmPushClaim(storeId: string, d: ClaimedPush): Promise<boolean> {
+  return withStore(storeId, async (tx) => (await tx.execute(sql`UPDATE push_outbox SET updated_at = now()
+    WHERE id = ${d.id} AND status = 'processing' AND attempts = ${d.attempts} RETURNING id`)).rows.length === 1);
+}
+
 type PushOutcome =
   | { kind: 'sent' }
   | { kind: 'unregistered'; error: string }
@@ -280,6 +286,7 @@ export async function deliverPushes(opts: { limit?: number } = {}): Promise<{ se
   for (const st of stores.rows) {
     const due = await claimDuePushes(st.id, limit);
     for (const d of due) {
+      if (!(await confirmPushClaim(st.id, d))) continue;
       let outcome: PushOutcome;
       // B2.16 review: a queued push is only delivered while its device registration (and the admin session that made
       // it) is still live — a logout, revocation or session expiry after enqueue cancels it.

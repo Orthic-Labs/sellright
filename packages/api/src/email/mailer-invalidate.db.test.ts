@@ -4,11 +4,17 @@
  * sellright_test only (TRUNCATEs).
  */
 import { isDisposablePostgresUrl } from '../db/test-database-url.js';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { pool } from '../db/client.js';
 import { env } from '../env.js';
 import { createServer, type AddressInfo } from 'node:net';
 import { invalidateStoreTransport, sendEmail } from './mailer.js';
+
+// The sink is on loopback, which the destination policy refuses (#511, tested in mailer.test.ts).
+vi.mock('./smtp-settings.js', async (original) => ({
+  ...await original<typeof import('./smtp-settings.js')>(),
+  resolveSmtpDestination: async (host: string) => ({ host, address: host }),
+}));
 
 /** Minimal SMTP sink recording the envelope sender of each message. */
 async function smtpSink(): Promise<{ port: number; senders: string[]; close: () => void }> {

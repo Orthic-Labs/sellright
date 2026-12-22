@@ -123,7 +123,7 @@ describe('sendEmail sender fallback', () => {
 describe('sendEmail explicit SMTP disable', () => {
   const message = { to: 'buyer@example.test', subject: 'Receipt', html: '<p>R</p>', text: 'R' };
 
-  async function savedStoreMailer(smtpEnabled?: 'true' | 'false', host?: string) {
+  async function savedStoreMailer(smtpEnabled?: 'true' | 'false', host?: string, resolvesTo = '93.184.216.34') {
     process.env = { NODE_ENV: 'test', SMTP_ENABLED: smtpEnabled, SMTP_HOST: host };
     const sendMail = vi.fn().mockResolvedValue(undefined);
     const createTransport = vi.fn(() => ({ sendMail }));
@@ -143,6 +143,12 @@ describe('sendEmail explicit SMTP disable', () => {
     vi.doMock('nodemailer', () => ({ default: { createTransport } }));
     vi.doMock('../db/client.js', () => ({ withStore }));
     vi.doMock('../security/settings-resolver.js', () => ({ resolveField }));
+    // The real destination policy, with a synthetic DNS answer.
+    vi.doMock('node:dns/promises', async (original) => {
+      const lookup = vi.fn(async () => [{ address: resolvesTo, family: 4 }]);
+      const real = await original<typeof import('node:dns/promises')>();
+      return { ...real, default: { ...real, lookup }, lookup };
+    });
     const { sendEmail } = await import('./mailer.js');
     const { env } = await import('../env.js');
     return { sendEmail, env, sendMail, createTransport, withStore, select, resolveField };
@@ -191,10 +197,20 @@ describe('sendEmail explicit SMTP disable', () => {
     expect(mailer.resolveField).toHaveBeenCalledTimes(1);
     expect(mailer.createTransport).toHaveBeenCalledWith({
       dnsTimeout: 10_000, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000,
-      host: 'smtp.store.test', port: 587, secure: false,
+      host: '93.184.216.34', port: 587, secure: false, tls: { servername: 'smtp.store.test' }, // #511: the checked address, the configured name
       auth: { user: 'store@example.test', pass: 'synthetic-smtp-password' },
     });
     expect(mailer.sendMail).toHaveBeenCalledWith({ ...message, from: 'store@example.test' });
+  });
+
+  it('#511: never connects to a store SMTP host that is not public, and reports a failed try', async () => {
+    const mailer = await savedStoreMailer(undefined, undefined, '10.0.0.5');
+    const out = await mailer.sendEmail(message, 'private-store');
+    expect(out).toEqual({ delivered: false, reason: 'SMTP host must not point to a private, local or internal address' });
+    expect(mailer.createTransport).not.toHaveBeenCalled();
+    // Nothing is remembered: the next try checks again.
+    await mailer.sendEmail(message, 'private-store');
+    expect(mailer.withStore).toHaveBeenCalledTimes(2);
   });
 });
 

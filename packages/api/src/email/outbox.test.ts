@@ -105,6 +105,22 @@ describe('email outbox (REL-4)', () => {
     expect(after.lastError).toBeNull();
   });
 
+  it('#511: does not send a row that another pass has claimed since', async () => {
+    const first = await enqueueRow('one@example.com', 'first'), second = await enqueueRow('two@example.com', 'second');
+    await makeDue(first); await makeDue(second);
+    let taken = '';
+    vi.mocked(sendEmail).mockImplementationOnce(async (mail) => {
+      // While the first mail hangs, the batch's other claim lapses and another worker takes the row.
+      taken = mail.to === 'one@example.com' ? second : first;
+      await pool.query("UPDATE email_outbox SET attempts = attempts + 1, claimed_at = now(), updated_at = now() WHERE id = $1", [taken]);
+      return { delivered: true };
+    });
+    const res = await deliverEmails({ log: () => {} });
+    expect(sendEmail).toHaveBeenCalledTimes(1);
+    expect(res.sent).toBe(1);
+    expect(await rowStatus(taken)).toMatchObject({ status: 'processing', attempts: 2 }); // the other worker's to finish
+  });
+
   it('keeps a failing row pending with a future next_attempt_at under MAX_ATTEMPTS', async () => {
     vi.mocked(sendEmail).mockResolvedValue({ delivered: false, reason: 'smtp 421 transient' });
 

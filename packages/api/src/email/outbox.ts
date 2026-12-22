@@ -103,6 +103,13 @@ async function claimDueEmails(storeId: string, limit: number): Promise<ClaimedEm
   });
 }
 
+/** #511: true while this pass still owns the row, and holds it for another ten minutes. A batch can outlast its claims when
+ *  the relay is slow; a row that somebody else has claimed since is theirs to send. */
+async function confirmEmailClaim(storeId: string, d: ClaimedEmail): Promise<boolean> {
+  return withStore(storeId, async (tx) => (await tx.execute(sql`UPDATE email_outbox SET updated_at = now()
+    WHERE id = ${d.id} AND status = 'processing' AND attempts = ${d.attempts} RETURNING id`)).rows.length === 1);
+}
+
 async function finalizeEmail(
   storeId: string,
   delivery: ClaimedEmail,
@@ -179,6 +186,7 @@ export async function deliverEmails(opts: { limit?: number; log?: (m: string) =>
   for (const st of stores.rows) {
     const due = await claimDueEmails(st.id, limit);
     for (const d of due) {
+      if (!(await confirmEmailClaim(st.id, d))) continue;
       let outcome: { ok: true } | { ok: false; error: unknown };
       try {
         // canary/marker are routing metadata for the outbox, not mail headers.
