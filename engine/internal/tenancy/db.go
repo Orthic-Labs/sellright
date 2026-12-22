@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"strconv"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -35,6 +36,10 @@ type DB struct {
 	connWait time.Duration
 	alarm    time.Duration
 	log      *slog.Logger
+
+	waiting                 map[*pgxpool.Pool]*atomic.Int64 // callers without a connection yet; the map never changes
+	listener                *pgx.ConnConfig
+	leaseTerm, leaseRenewal time.Duration
 }
 
 // ErrPoolBusy reports that no pooled connection freed up in time. The request is fine; the database is busy.
@@ -42,7 +47,7 @@ var ErrPoolBusy = errors.New("database pool busy")
 
 // Open creates the pools. It does not verify the role or the schema; see AssertUnprivileged and package migrations.
 func Open(ctx context.Context, c config.Config, log *slog.Logger) (*DB, error) {
-	db := &DB{connWait: c.PoolConnTimeout, alarm: c.AdvisoryAlarm, log: log}
+	db := &DB{connWait: c.PoolConnTimeout, alarm: c.AdvisoryAlarm, log: log, waiting: map[*pgxpool.Pool]*atomic.Int64{}, leaseTerm: leaseTerm, leaseRenewal: leaseRenewal}
 	open := func(name string, max int, params map[string]string) (*pgxpool.Pool, error) {
 		pc, err := pgxpool.ParseConfig(c.DatabaseURL)
 		if err != nil {
@@ -56,7 +61,15 @@ func Open(ctx context.Context, c config.Config, log *slog.Logger) (*DB, error) {
 		for k, v := range params {
 			pc.ConnConfig.RuntimeParams[k] = v
 		}
-		return pgxpool.NewWithConfig(ctx, pc)
+		if db.listener == nil {
+			db.listener = pc.ConnConfig.Copy()
+			db.listener.RuntimeParams["application_name"] = c.AppName + "-listen"
+		}
+		p, err := pgxpool.NewWithConfig(ctx, pc)
+		if err == nil {
+			db.waiting[p] = &atomic.Int64{}
+		}
+		return p, err
 	}
 	var err error
 	if db.requests, err = open(c.AppName, c.PoolMax, nil); err == nil {
@@ -177,6 +190,10 @@ func (db *DB) inTx(ctx context.Context, storeID string, fn func(context.Context,
 		ctx, cancel = context.WithTimeout(ctx, DefaultStoreTxTimeout)
 		defer cancel()
 	}
+	return db.inPool(ctx, pool, storeID, fn)
+}
+
+func (db *DB) inPool(ctx context.Context, pool *pgxpool.Pool, storeID string, fn func(context.Context, *Tx) error) error {
 	conn, err := db.acquire(ctx, pool)
 	if err != nil {
 		return err
@@ -201,6 +218,11 @@ func (db *DB) inTx(ctx context.Context, storeID string, fn func(context.Context,
 	if err = fn(ctx, t); err != nil {
 		return err
 	}
+	for _, f := range fences(ctx) {
+		if err = f.held(ctx, t); err != nil {
+			return err
+		}
+	}
 	if err = tx.Commit(ctx); err != nil {
 		return err
 	}
@@ -218,7 +240,9 @@ func (db *DB) acquire(ctx context.Context, pool *pgxpool.Pool) (*pgxpool.Conn, e
 		wait, cancel = context.WithTimeout(ctx, db.connWait)
 		defer cancel()
 	}
+	db.waiting[pool].Add(1)
 	conn, err := pool.Acquire(wait)
+	db.waiting[pool].Add(-1)
 	if err == nil {
 		return conn, nil
 	}
