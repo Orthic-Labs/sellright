@@ -1,0 +1,286 @@
+{
+  "pin": "29a2959eba72a3891283d4870f850dd8236a4a4f",
+  "capturedAt": "2026-12-20T09:59:58.938Z",
+  "vectors": {
+    "nmiOrderReference": [
+      {
+        "orderCode": "SR-1001",
+        "attemptId": "0f8fad5b-d9cb-469f-a165-70867728950e",
+        "out": "SR-1001-0f8fad5b"
+      },
+      {
+        "orderCode": "A",
+        "attemptId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "out": "A-7c9e6679"
+      },
+      {
+        "orderCode": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX",
+        "attemptId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "out": "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX-7c9"
+      },
+      {
+        "orderCode": "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY",
+        "attemptId": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+        "out": "YYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYYY"
+      },
+      {
+        "orderCode": "ORDER-WITH-DASHES-9",
+        "attemptId": "aaaaaaaa-0000-0000-0000-000000000000",
+        "out": "ORDER-WITH-DASHES-9-aaaaaaaa"
+      }
+    ],
+    "chargeAttempt": [
+      {
+        "case": "full",
+        "input": {
+          "orderId": "9168bf74-de17-430a-b5d8-b4cff30abb33",
+          "orderCode": "VEC-FULL",
+          "idempotencyKey": "client-key-1",
+          "amount": 2500,
+          "currency": "USD",
+          "account": {
+            "accountId": "nmi-acct",
+            "storeId": "f0000000-0000-0000-0000-00000000f001",
+            "method": "nmi",
+            "mode": "test",
+            "nmiEnvironment": "sandbox"
+          }
+        },
+        "stored": {
+          "attemptId": "ca9aa19c-2860-44a3-82d7-3151f368cdc7",
+          "idempotencyKey": "client-key-1",
+          "operation": "charge",
+          "fingerprintPreimage": "{\"orderId\":\"9168bf74-de17-430a-b5d8-b4cff30abb33\",\"operation\":\"charge\",\"amount\":2500,\"currency\":\"USD\",\"accountId\":\"nmi-acct\",\"storeId\":\"f0000000-0000-0000-0000-00000000f001\",\"method\":\"nmi\",\"mode\":\"test\",\"nmiEnvironment\":\"sandbox\"}",
+          "fingerprint": "595a53dd71facabedb6650c91d2c45c567213d0db4ba940463654e4a21be7b7f",
+          "context": {
+            "mode": "test",
+            "method": "nmi",
+            "storeId": "f0000000-0000-0000-0000-00000000f001",
+            "accountId": "nmi-acct",
+            "nmiEnvironment": "sandbox",
+            "orderReference": "VEC-FULL-ca9aa19c"
+          }
+        },
+        "providerCalls": [
+          {
+            "kind": "charge",
+            "orderCode": "VEC-FULL",
+            "amount": 2500
+          }
+        ],
+        "status": "settled"
+      },
+      {
+        "case": "balance",
+        "input": {
+          "orderId": "fe2eafb7-eac6-4bbf-bad8-efa4f56e28d6",
+          "orderCode": "VEC-BAL",
+          "idempotencyKey": "client-key-b",
+          "settledPaymentsBefore": 1,
+          "amountDue": 1000
+        },
+        "stored": {
+          "attemptId": "b8143f96-7ecd-4b7b-b719-045d4f70e038",
+          "idempotencyKey": "client-key-b:balance:1",
+          "fingerprintPreimage": "{\"orderId\":\"fe2eafb7-eac6-4bbf-bad8-efa4f56e28d6\",\"operation\":\"charge\",\"amount\":1000,\"currency\":\"USD\",\"accountId\":\"nmi-acct\",\"storeId\":\"f0000000-0000-0000-0000-00000000f001\",\"method\":\"nmi\",\"mode\":\"test\",\"nmiEnvironment\":\"sandbox\"}",
+          "fingerprint": "496e0a93d577e435bfd8befd9b66b7d868a64a4e7be4721176844a6924c70cb9",
+          "context": {
+            "mode": "test",
+            "method": "nmi",
+            "storeId": "f0000000-0000-0000-0000-00000000f001",
+            "accountId": "nmi-acct",
+            "nmiEnvironment": "sandbox",
+            "orderReference": "VEC-BAL-b8143f96"
+          }
+        },
+        "providerCalls": [
+          {
+            "kind": "charge",
+            "orderCode": "VEC-BAL",
+            "amount": 1000
+          }
+        ]
+      }
+    ],
+    "replay": [
+      {
+        "case": "same-key-same-payload",
+        "firstAttemptId": "f628636b-8841-4881-bd60-b4ba7edeb1e4",
+        "secondAttemptId": "f628636b-8841-4881-bd60-b4ba7edeb1e4",
+        "attemptRows": 1,
+        "providerChargeCalls": 1
+      }
+    ],
+    "refundAttempt": [
+      {
+        "input": {
+          "storeId": "f0000000-0000-0000-0000-00000000f001",
+          "orderId": "198f6120-f4b0-44bd-bd59-81ac753c800e",
+          "actor": "test:admin",
+          "idempotencyKey": "refund-key-1",
+          "paymentId": "98d5c7de-84d5-4dea-8988-dac05189a6c2",
+          "amount": 700,
+          "reason": "synthetic"
+        },
+        "stored": {
+          "attemptId": "b5a67e22-7beb-4492-8555-facf68564bf0",
+          "idempotencyKey": "refund:refund-key-1",
+          "fingerprintPreimage": "{\"orderId\":\"198f6120-f4b0-44bd-bd59-81ac753c800e\",\"paymentId\":\"98d5c7de-84d5-4dea-8988-dac05189a6c2\",\"amount\":700,\"lines\":[],\"restock\":false,\"reason\":\"synthetic\",\"returnId\":null,\"source\":null}",
+          "fingerprint": "7abafce17a6d40e2229d9238a779b11e4ec945dd2dcff027d8ee05678c974ec2"
+        },
+        "providerCalls": [
+          {
+            "kind": "refund",
+            "providerRef": "nmi_tx_1",
+            "amount": 700,
+            "currency": "USD",
+            "idempotencyKey": "b5a67e22-7beb-4492-8555-facf68564bf0"
+          }
+        ],
+        "firstRefundId": "8f9c24e5-af4d-4eb9-80af-29a65ddfeb6a",
+        "replayRefundId": "8f9c24e5-af4d-4eb9-80af-29a65ddfeb6a",
+        "sameKeyDifferentAmount": "409 Idempotency key belongs to another refund",
+        "sameKeyOnlyShippingAmountChanged": "accepted refundId=8f9c24e5-af4d-4eb9-80af-29a65ddfeb6a"
+      },
+      {
+        "case": "lines-shipping-replay",
+        "first": {
+          "refundId": "c7092360-b0e4-4990-b10f-130745570539",
+          "refundState": "Settled",
+          "state": "PartiallyRefunded",
+          "refunded": 2500,
+          "pending": 0,
+          "creditRestoration": {
+            "state": "not_applicable",
+            "amount": 0
+          },
+          "stockEffects": {
+            "state": "applied",
+            "requestDigest": "6508121f3bd28d25d6fe50e6d8b42e0d14cf76e9bacca44da941a1a031b3b4c8"
+          },
+          "merchandiseCompletion": null
+        },
+        "second": {
+          "refundId": "c7092360-b0e4-4990-b10f-130745570539",
+          "refundState": "Settled",
+          "state": "PartiallyRefunded",
+          "refunded": 2500,
+          "pending": 0,
+          "creditRestoration": {
+            "state": "not_applicable",
+            "amount": 0
+          },
+          "stockEffects": {
+            "state": "applied",
+            "requestDigest": "6508121f3bd28d25d6fe50e6d8b42e0d14cf76e9bacca44da941a1a031b3b4c8"
+          },
+          "merchandiseCompletion": null
+        },
+        "refundRows": [
+          {
+            "id": "c7092360-b0e4-4990-b10f-130745570539",
+            "amount": 2500,
+            "shippingAmount": 0
+          }
+        ],
+        "providerRefundCalls": [
+          2500
+        ]
+      }
+    ],
+    "settlement": [
+      {
+        "case": "full-charge",
+        "orderState": "Paid",
+        "operations": [
+          {
+            "operationKind": "order_paid_transition",
+            "operationId": "9168bf74-de17-430a-b5d8-b4cff30abb33",
+            "classification": null,
+            "authorizedEffects": [],
+            "disposition": null,
+            "paymentId": null,
+            "licenseId": null,
+            "invoicePaymentId": null,
+            "paymentIntent": null,
+            "providerAccount": null,
+            "providerMode": null,
+            "targetKind": null,
+            "targetId": null,
+            "actor": null,
+            "reason": null,
+            "snapshot": null
+          }
+        ],
+        "effects": [
+          {
+            "operationKind": "order_paid_transition",
+            "operationId": "9168bf74-de17-430a-b5d8-b4cff30abb33",
+            "effectKind": "license_issue",
+            "payloadVersion": 1,
+            "payload": {
+              "paidAt": "2026-12-20T09:59:58.261Z",
+              "orderId": "9168bf74-de17-430a-b5d8-b4cff30abb33",
+              "customerId": null
+            },
+            "status": "done",
+            "claimToken": "d5216526-5adb-4dfb-9baf-0c9e6557c020",
+            "claimedAt": "2026-12-20T09:59:58.272Z",
+            "attempts": 1,
+            "nextAttemptAt": "2026-12-20T09:59:58.243Z",
+            "firstFailedAt": null,
+            "lastError": null,
+            "result": {
+              "issued": 0
+            },
+            "resolution": null,
+            "resolvedBy": null
+          },
+          {
+            "operationKind": "order_paid_transition",
+            "operationId": "9168bf74-de17-430a-b5d8-b4cff30abb33",
+            "effectKind": "loyalty_earn",
+            "payloadVersion": 1,
+            "payload": {
+              "paidAt": "2026-12-20T09:59:58.261Z",
+              "orderId": "9168bf74-de17-430a-b5d8-b4cff30abb33",
+              "variant": "settle"
+            },
+            "status": "done",
+            "claimToken": "8f08c107-c24b-4ef7-bf43-e140e35926ae",
+            "claimedAt": "2026-12-20T09:59:58.280Z",
+            "attempts": 1,
+            "nextAttemptAt": "2026-12-20T09:59:58.243Z",
+            "firstFailedAt": null,
+            "lastError": null,
+            "result": {},
+            "resolution": null,
+            "resolvedBy": null
+          },
+          {
+            "operationKind": "order_paid_transition",
+            "operationId": "9168bf74-de17-430a-b5d8-b4cff30abb33",
+            "effectKind": "notification",
+            "payloadVersion": 1,
+            "payload": {
+              "orderId": "9168bf74-de17-430a-b5d8-b4cff30abb33",
+              "variant": "settle",
+              "itemCount": 0,
+              "guestEmail": null
+            },
+            "status": "done",
+            "claimToken": "90dbee1a-1654-4022-8c62-8fec16f35d02",
+            "claimedAt": "2026-12-20T09:59:58.286Z",
+            "attempts": 1,
+            "nextAttemptAt": "2026-12-20T09:59:58.243Z",
+            "firstFailedAt": null,
+            "lastError": null,
+            "result": {},
+            "resolution": null,
+            "resolvedBy": null
+          }
+        ]
+      }
+    ]
+  }
+}

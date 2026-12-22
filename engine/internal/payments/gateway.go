@@ -1,0 +1,509 @@
+package payments
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"regexp"
+	"strconv"
+
+	"github.com/Orthic-Labs/sellright/engine/internal/auth"
+	"github.com/Orthic-Labs/sellright/engine/internal/effects"
+	"github.com/Orthic-Labs/sellright/engine/internal/gateway"
+	"github.com/Orthic-Labs/sellright/engine/internal/gateway/nmi"
+	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
+	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
+	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
+	"github.com/Orthic-Labs/sellright/engine/internal/locks"
+	"github.com/Orthic-Labs/sellright/engine/internal/orderstate"
+	"github.com/Orthic-Labs/sellright/engine/internal/policy"
+	"github.com/Orthic-Labs/sellright/engine/internal/refunds"
+	"github.com/Orthic-Labs/sellright/engine/internal/refunds/input"
+	"github.com/Orthic-Labs/sellright/engine/internal/settlement"
+	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
+)
+
+// Attempt is a payment_attempt row.
+type Attempt = refunds.Attempt
+
+// View is an attempt as a client sees it: its id and status, then whatever its stored result holds, in stored order.
+type View struct {
+	AttemptID, Status string
+	result            json.RawMessage
+}
+
+func viewOf(a *Attempt) *View { return &View{a.ID, a.Status, a.Result} }
+
+func (v *View) MarshalJSON() ([]byte, error) {
+	head, err := jsonx.Marshal(struct {
+		AttemptID string `json:"attemptId"`
+		Status    string `json:"status"`
+	}{v.AttemptID, v.Status})
+	if err != nil || len(fields(v.result)) == 0 {
+		return head, err
+	}
+	rest, err := jsonx.Marshal(v.result)
+	if err != nil {
+		return nil, err
+	}
+	return append(append(head[:len(head)-1], ','), rest[1:]...), nil
+}
+
+const attemptOperation = "charge"
+
+// sezzleRefused says what this build does with Sezzle: nothing. No row is written and no provider is called.
+func sezzleRefused() error {
+	return &Error{Status: http.StatusServiceUnavailable, Code: "PAYMENT_METHOD_UNAVAILABLE", Message: "Sezzle payments are not served by this engine"}
+}
+
+// Charge asks for one NMI card payment.
+type Charge struct {
+	Code, IdempotencyKey string
+	Token                json.RawMessage // the tokenized card, never card data
+	Card                 json.RawMessage // brand and last four digits for the receipt, already checked
+	By                   owner
+}
+
+func policyError(err error) error {
+	var veto *policy.VetoError
+	var unavailable *policy.UnavailableError
+	switch {
+	case errors.As(err, &veto):
+		code := veto.Veto.Code
+		if code == "" {
+			code = "PAYMENT_POLICY_VETO"
+		}
+		return &Error{http.StatusConflict, veto.Veto.Message, code, veto.Veto.State}
+	case errors.As(err, &unavailable):
+		return &Error{Status: http.StatusServiceUnavailable, Message: unavailableMessage, Code: "PAYMENT_POLICY_UNAVAILABLE"}
+	}
+	return err
+}
+
+// StartCharge charges a card once for what the order owes. The attempt row is committed before NMI is called, and while it
+// is unresolved no other attempt can start.
+func (s *Service) StartCharge(ctx context.Context, st *tenancy.StoreRow, in Charge) (out *View, err error) {
+	err = s.locked(context.WithoutCancel(ctx), st.ID, in.Code, func(ctx context.Context) (err error) {
+		out, err = s.startCharge(ctx, st, in)
+		return err
+	})
+	return out, err
+}
+
+func (s *Service) startCharge(ctx context.Context, st *tenancy.StoreRow, in Charge) (*View, error) {
+	orderID, found, err := locks.OrderIDByCode(ctx, s.DB, st.ID, in.Code)
+	if err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, refuse(http.StatusNotFound, "Order not found")
+	}
+	var attempt, existing *Attempt
+	var o *order
+	var account gateway.Account
+	err = s.Locker.WithLockedSet(ctx, st.ID, orderSubject(orderID), func(ctx context.Context, tx *tenancy.Tx, held *locks.Held) (err error) {
+		attempt, existing = nil, nil
+		if o, err = s.ownedOrder(ctx, tx, in.Code, in.By); err != nil {
+			return err
+		}
+		if o == nil {
+			return refuse(http.StatusNotFound, "Order not found")
+		}
+		if err := assertReconciled(o); err != nil {
+			return err
+		}
+		// Asked before the replay lookup: a policy that refuses now refuses a repeated request too.
+		if err := s.Policies.CheckAttempt(ctx, tx, held, policy.NMI, o.purpose(), o.policy(st.ID)); err != nil {
+			return policyError(err)
+		}
+		attempt, existing, account, err = s.prepareCharge(ctx, tx, st, o, in)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	if existing != nil {
+		return viewOf(existing), nil
+	}
+	billing := o.billing
+	if len(billing) == 0 || string(billing) == "null" {
+		billing = o.shippingAddress
+	}
+	var address map[string]any
+	_ = json.Unmarshal(billing, &address)
+	result := s.NMI.CreatePayment(ctx, gateway.PaymentInput{OrderCode: in.Code, StoreID: st.ID, AttemptID: attempt.ID, Account: &account, BillingAddress: address,
+		Amount: attempt.Amount, Currency: attempt.Currency, Token: in.Token})
+	if len(in.Card) > 0 && result.State == gateway.Settled {
+		if result.Metadata, err = with(result.Metadata, "card", in.Card); err != nil {
+			return nil, err
+		}
+	}
+	return s.finish(ctx, st.ID, attempt.ID, result)
+}
+
+func (s *Service) prepareCharge(ctx context.Context, tx *tenancy.Tx, st *tenancy.StoreRow, o *order, in Charge) (created, existing *Attempt, account gateway.Account, err error) {
+	none := gateway.Account{}
+	durable, err := s.Settlement.RetryPreparedEdit(ctx, tx, o.id, settlement.EditMatch{Method: string(gateway.NMI), IdempotencyKey: in.IdempotencyKey})
+	if err != nil {
+		return nil, nil, none, err
+	}
+	if durable != nil {
+		existing, err = refunds.FindAttempt(ctx, tx, "id = $2", durable.PaymentAttemptID)
+		return nil, existing, none, err
+	}
+	if !gateway.Enabled(st.Config, string(gateway.NMI)) {
+		return nil, nil, none, conflict("Payment method disabled")
+	}
+	if account, err = s.Accounts.ForStore(ctx, st.ID, gateway.NMI, st.Config); err != nil {
+		return nil, nil, none, refuse(http.StatusServiceUnavailable, "Payment account is not configured")
+	}
+	tender, err := s.tender(ctx, tx, o)
+	var pending *refunds.PendingEditError
+	if errors.As(err, &pending) {
+		return nil, nil, none, &Error{Status: http.StatusConflict, Message: err.Error(), Code: refunds.PendingEditCode}
+	}
+	if err != nil {
+		return nil, nil, none, err
+	}
+	// A balance is a second payment, so its key carries the count of settled payments. The bare key is looked up as well:
+	// a repeated checkout request must get its old answer, not a charge for the balance.
+	balance := o.state.InPaidLifecycle()
+	key, keys := in.IdempotencyKey, []string{in.IdempotencyKey}
+	switch {
+	case tender != nil:
+		key += ":edit:" + tender.EditID
+		keys = []string{key}
+	case balance:
+		n, err := settledTenders(ctx, tx, o.id)
+		if err != nil {
+			return nil, nil, none, err
+		}
+		key += ":balance:" + strconv.FormatInt(n, 10)
+		keys = append(keys, key)
+	}
+	for _, k := range keys {
+		if existing, err = refunds.FindAttempt(ctx, tx, "idempotency_key = $2", k); err != nil {
+			return nil, nil, none, err
+		}
+		if existing != nil {
+			err = s.checkReplay(ctx, tx, o, existing, account)
+			if err == nil && tender != nil && existing.Status != "settled" {
+				err = s.Edits.BindTender(ctx, tx, o.id, tender.EditID, existing.ID)
+			}
+			return nil, existing, account, err
+		}
+	}
+	if o.state != orderstate.PendingPayment && !balance {
+		return nil, nil, none, conflict("Order is not payable")
+	}
+	var active bool
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM payment_attempt WHERE store_id = $1 AND order_id = $2 AND status IN ('processing', 'unknown', 'pending'))", st.ID, o.id).Scan(&active); err != nil {
+		return nil, nil, none, err
+	}
+	if active {
+		return nil, nil, none, conflict("Resolve the existing payment before starting another")
+	}
+	var amount int64
+	if tender != nil {
+		amount = tender.Amount
+		if tender.Currency != o.currency {
+			return nil, nil, none, conflict("Order edit tender currency differs")
+		}
+	} else if amount, err = orderstate.AmountDue(ctx, tx, o.id, o.grandTotal); err != nil {
+		return nil, nil, none, err
+	}
+	if amount <= 0 {
+		return nil, nil, none, conflict("Order is already paid")
+	}
+	if len(in.Token) == 0 {
+		return nil, nil, none, refuse(http.StatusBadRequest, "Payment token required")
+	}
+	id := newID()
+	fingerprint, err := chargeFingerprint(o.id, amount, o.currency, account)
+	if err != nil {
+		return nil, nil, none, err
+	}
+	identity, err := with(account.Identity(), "orderReference", nmi.OrderReference(o.code, id))
+	if err != nil {
+		return nil, nil, none, err
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO payment_attempt (id, store_id, order_id, operation, method, account_id, mode, amount, currency, idempotency_key, fingerprint, context)
+		VALUES ($1, $2, $3, 'charge', 'nmi', $4, $5, $6, $7, $8, $9, $10::text::jsonb)`, id, st.ID, o.id, account.AccountID, string(account.Mode), amount, o.currency, key, fingerprint, string(identity)); err != nil {
+		return nil, nil, none, err
+	}
+	if tender != nil {
+		if err := s.Edits.BindTender(ctx, tx, o.id, tender.EditID, id); err != nil {
+			return nil, nil, none, err
+		}
+	}
+	created, err = refunds.FindAttempt(ctx, tx, "id = $2", id)
+	return created, nil, account, err
+}
+
+// chargeFingerprint hashes what is charged and through which account, in the source's field order.
+func chargeFingerprint(orderID string, amount int64, currency string, account gateway.Account) (string, error) {
+	b, err := jsonx.Marshal(struct {
+		OrderID   string `json:"orderId"`
+		Operation string `json:"operation"`
+		Amount    int64  `json:"amount"`
+		Currency  string `json:"currency"`
+	}{orderID, attemptOperation, amount, currency})
+	if err != nil {
+		return "", err
+	}
+	return hashHex(string(b[:len(b)-1]) + "," + string(account.Identity()[1:])), nil
+}
+
+func (s *Service) checkReplay(ctx context.Context, tx *tenancy.Tx, o *order, a *Attempt, account gateway.Account) error {
+	other := conflict("Idempotency key belongs to a different payment")
+	if a.OrderID != o.id || a.Method != string(gateway.NMI) || a.Operation != attemptOperation {
+		return other
+	}
+	if a.Status == "settled" {
+		_, err := s.Settlement.RetryPreparedEdit(ctx, tx, o.id, settlement.EditMatch{PaymentAttemptID: a.ID})
+		return err
+	}
+	if a.AccountID != account.AccountID || a.Mode != string(account.Mode) {
+		return other
+	}
+	if gateway.AssertEnvironment(account, a.Context) != nil {
+		return errEnvironment
+	}
+	return nil
+}
+
+var errEnvironment = &Error{Status: http.StatusConflict, Message: "Payment gateway environment changed; restore the original account configuration"}
+
+// finish records a provider's answer on the attempt and the order. It runs after money may have moved, so it waits for
+// its locks however long that takes. An attempt that settled before is left alone.
+func (s *Service) finish(ctx context.Context, storeID, attemptID string, result gateway.PaymentResult) (out *View, err error) {
+	ctx = context.WithoutCancel(ctx)
+	var orderID string
+	err = s.DB.WithStore(ctx, storeID, func(ctx context.Context, tx *tenancy.Tx) error {
+		return tx.QueryRow(ctx, "SELECT order_id::text FROM payment_attempt WHERE id = $1 AND store_id = $2 LIMIT 1", attemptID, storeID).Scan(&orderID)
+	})
+	if tenancy.NoRows(err) {
+		return nil, refuse(http.StatusNotFound, "Payment not found")
+	}
+	if err != nil {
+		return nil, err
+	}
+	err = s.Locker.WithLockedSet(ctx, storeID, orderSubject(orderID), func(ctx context.Context, tx *tenancy.Tx, _ *locks.Held) (err error) {
+		out, err = s.finishLocked(ctx, tx, attemptID, result)
+		return err
+	}, locks.MustCommit())
+	return out, err
+}
+
+func (s *Service) finishLocked(ctx context.Context, tx *tenancy.Tx, attemptID string, result gateway.PaymentResult) (*View, error) {
+	a, err := refunds.FindAttempt(ctx, tx, "id = $2 LIMIT 1 FOR UPDATE", attemptID)
+	if err != nil {
+		return nil, err
+	}
+	if a == nil {
+		return nil, refuse(http.StatusNotFound, "Payment not found")
+	}
+	if a.Status == "settled" {
+		_, err := s.Settlement.RetryPreparedEdit(ctx, tx, a.OrderID, settlement.EditMatch{PaymentAttemptID: a.ID})
+		return viewOf(a), err
+	}
+	o, err := findOrder(ctx, tx, "id = $2 LIMIT 1 FOR UPDATE", a.OrderID)
+	if err != nil {
+		return nil, err
+	}
+	if o == nil {
+		return nil, refuse(http.StatusNotFound, "Order not found")
+	}
+	// NMI's test mode is a switch on their side. A charge proven to be a test is recorded as one, whatever mode the store is
+	// set to, so it can never pass for money.
+	mode := a.Mode
+	source := ""
+	if a.Method == string(gateway.NMI) && a.Mode == string(gateway.Live) && result.State == gateway.Settled {
+		if source = testMark(result.Metadata); source != "" {
+			mode = string(gateway.Test)
+		}
+	}
+	identity := map[string]any{"accountId": a.AccountID, "storeId": tx.StoreID(), "method": a.Method, "mode": mode}
+	if a.Method == string(gateway.NMI) {
+		env, err := gateway.RecordedEnvironment(a.Context, gateway.Mode(a.Mode))
+		if err != nil {
+			return nil, err
+		}
+		identity["nmiEnvironment"] = env
+	}
+	pairs := []any{"gateway", identity}
+	if source != "" {
+		pairs = append(pairs, "testMode", map[string]any{"detected": true, "source": source, "configuredMode": a.Mode})
+	}
+	reconcile := result.NeedsReconciliation()
+	if result.Metadata, err = with(result.Metadata, pairs...); err != nil {
+		return nil, err
+	}
+	ref := deref(result.ProviderRef)
+	applied := o.state
+	var paymentID *string
+	if ref != "" {
+		out, err := s.Settlement.ApplyPayment(ctx, tx, settlement.PaymentApplication{OrderID: o.id, Method: a.Method, Result: result, Amount: &a.Amount, PaymentAttemptID: &a.ID})
+		if err != nil {
+			return nil, err
+		}
+		applied = out.Order
+		err = tx.QueryRow(ctx, `SELECT id::text FROM payment WHERE store_id = $1 AND order_id = $2 AND method = $3 AND provider_ref = $4 AND coalesce(gateway_account, '') = $5
+			AND coalesce(gateway_mode, '') = $6 LIMIT 1`, tx.StoreID(), o.id, a.Method, ref, a.AccountID, mode).Scan(&paymentID)
+		if err != nil && !tenancy.NoRows(err) {
+			return nil, err
+		}
+	}
+	status := "pending"
+	switch result.State {
+	case gateway.Settled:
+		status = "settled"
+	case gateway.Failed, gateway.Declined:
+		status = "failed"
+	case gateway.Pending, gateway.Authorized:
+		if reconcile {
+			status = "unknown"
+		}
+	}
+	stored := map[string]any{"state": applied, "payment": result.State}
+	if status == "unknown" {
+		stored["error"] = "Payment requires reconciliation"
+	}
+	if (status == "failed" || status == "unknown") && deref(result.ErrorMessage) != "" {
+		stored["message"] = *result.ErrorMessage // written for the shopper; the gateway's own words are never in it
+	}
+	b, err := jsonx.Marshal(stored)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE payment_attempt SET status = $3, provider_ref = $4, mode = $5, payment_id = coalesce($6, payment_id), result = $7::text::jsonb, updated_at = $8
+		WHERE id = $1 AND store_id = $2`, a.ID, tx.StoreID(), status, result.ProviderRef, mode, paymentID, string(b), effects.Now()); err != nil {
+		return nil, err
+	}
+	if a, err = refunds.FindAttempt(ctx, tx, "id = $2", a.ID); err != nil {
+		return nil, err
+	}
+	return viewOf(a), nil
+}
+
+// testMark is what proved an NMI transaction to be a test, or "".
+func testMark(metadata json.RawMessage) string {
+	m := fields(fields(metadata)["testMode"])
+	if string(m["detected"]) != "true" {
+		return ""
+	}
+	return text(m["source"])
+}
+
+var (
+	brandShape = regexp.MustCompile(`^[A-Za-z][A-Za-z ]{0,19}$`)
+	last4Shape = regexp.MustCompile(`^[0-9]{4}$`)
+)
+
+// chargeBody checks the request strictly: an unknown field, such as a card number, refuses it.
+func chargeBody(raw json.RawMessage) (method string, token, card json.RawMessage, ok bool) {
+	var o map[string]json.RawMessage
+	if json.Unmarshal(raw, &o) != nil || o == nil {
+		return "", nil, nil, false
+	}
+	known := 0
+	method = text(o["method"])
+	if method != string(gateway.NMI) && method != string(gateway.Sezzle) {
+		return "", nil, nil, false
+	}
+	known++
+	if t, sent := o["token"]; sent {
+		v := text(t)
+		if n := jsnum.Len(v); n < 1 || n > 4096 {
+			return "", nil, nil, false
+		}
+		token = t
+		known++
+	}
+	if c, sent := o["card"]; sent {
+		m := fields(c)
+		if len(m) != 2 || !brandShape.MatchString(text(m["brand"])) || !last4Shape.MatchString(text(m["last4"])) {
+			return "", nil, nil, false
+		}
+		card = c
+		known++
+	}
+	return method, token, card, known == len(o)
+}
+
+// writeError answers a refused gateway payment.
+func (e *Error) write(w http.ResponseWriter, r *http.Request) error {
+	code := e.Code
+	if code == "" {
+		code = httpx.SlugifyCode(e.Message)
+	}
+	if e.State != nil {
+		return failWith(w, r, e.Status, code, e.Message, state(*e.State))
+	}
+	return failWith(w, r, e.Status, code, e.Message)
+}
+
+// StartGatewayPayment is POST /v1/shop/orders/{code}/gateway-payment.
+func (s *Service) StartGatewayPayment(w http.ResponseWriter, r *http.Request) error {
+	key, _ := auth.Header(r, "Idempotency-Key")
+	if key == "" || jsnum.Len(key) > 200 {
+		return httpx.WriteJSON(w, http.StatusBadRequest, struct {
+			Error struct {
+				Code      string `json:"code"`
+				Message   string `json:"message"`
+				Param     string `json:"param"`
+				RequestID string `json:"requestId,omitempty"`
+			} `json:"error"`
+		}{struct {
+			Code      string `json:"code"`
+			Message   string `json:"message"`
+			Param     string `json:"param"`
+			RequestID string `json:"requestId,omitempty"`
+		}{"IDEMPOTENCY_KEY_REQUIRED", "Idempotency-Key required (maximum 200 characters)", "idempotency-key", httpx.RequestID(r.Context())}})
+	}
+	raw, err := input.Raw(r)
+	if err != nil {
+		return err
+	}
+	method, token, card, ok := chargeBody(raw)
+	if !ok {
+		return httpx.NewError(http.StatusBadRequest, "INVALID_PAYMENT_REQUEST", "Invalid payment request")
+	}
+	st, err := s.StoreFor(r)
+	if err != nil {
+		return err
+	}
+	if err := s.throttle(r, "gateway:", "Too many payment attempts"); err != nil {
+		return err
+	}
+	if method == string(gateway.Sezzle) {
+		err = sezzleRefused()
+	} else {
+		var v *View
+		if v, err = s.StartCharge(r.Context(), st, Charge{Code: r.PathValue("code"), IdempotencyKey: key, Token: token, Card: card, By: ownerOf(r)}); err == nil {
+			return httpx.WriteJSON(w, http.StatusOK, v)
+		}
+	}
+	return answerGateway(w, r, err)
+}
+
+func (s *Service) throttle(r *http.Request, bucket, message string) error {
+	ip := s.ClientIP(r)
+	retry, err := s.Limiter.AttemptRetryAfter(r.Context(), ip, bucket+ip)
+	if err != nil {
+		return err
+	}
+	if retry > 0 {
+		return httpx.NewError(http.StatusTooManyRequests, "RATE_LIMITED", message)
+	}
+	return nil
+}
+
+func answerGateway(w http.ResponseWriter, r *http.Request, err error) error {
+	var known *Error
+	if errors.As(err, &known) {
+		return known.write(w, r)
+	}
+	return unreconciled(err)
+}
