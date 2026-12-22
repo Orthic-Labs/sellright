@@ -64,18 +64,17 @@ describe('/shop/ shell grid (#412)', () => {
 		for (const i of [4, 5]) expect(attr(i, 'loading')).toBe('lazy');
 	});
 
-	it('DP-6: the pending grid is gated (hidden until the live in-stock filter), each card is in a data-slug wrapper, the end sentinel follows the grid', async () => {
+	it('#425: the pending grid is shown from the cached HTML (no gate, nothing hidden), each card is in a data-slug wrapper, the notice follows the grid', async () => {
 		const document = await render({ totalItems: 3, products: ['tee', 'cap', 'hat'].map((s) => shellShopItem(listItem(s))), fallback: false, deferred: true });
 		const grid = document.querySelector('[data-listing-pending]')!;
-		expect(grid.hasAttribute('data-live-gate')).toBe(true);
+		expect(document.querySelector('[data-live-gate], [data-live-gate-end]')).toBeFalsy();
+		expect(grid.hasAttribute('hidden')).toBe(false);
 		expect(Array.from(grid.children).map((c) => c.getAttribute('data-slug'))).toEqual(['tee', 'cap', 'hat']);
 		for (const wrapper of Array.from(grid.children)) expect(wrapper.querySelectorAll('a')).toHaveLength(1); // the card (link) is inside the wrapper
-		const sentinel = grid.nextElementSibling!;
-		expect(sentinel.hasAttribute('data-live-gate-end')).toBe(true);
-		expect(sentinel.hasAttribute('hidden')).toBe(true);
 		// the "still checking" notice is in the shell (hidden by CSS until the read is late or failed): copy only, no value
-		expect(document.querySelector('[data-shop-slow]')!.textContent).toContain('Still checking');
-		// no stock or price anywhere, including the gate, the sentinel and the notice
+		expect(grid.nextElementSibling!.hasAttribute('data-shop-slow')).toBe(true);
+		expect(grid.nextElementSibling!.textContent).toContain('Still checking');
+		// no stock or price anywhere, including the notice
 		const page = document.documentElement.outerHTML.split('In stock only').join('');
 		expect(priceFree(page)).toEqual([]);
 		expect(stockFree(page)).toEqual([]);

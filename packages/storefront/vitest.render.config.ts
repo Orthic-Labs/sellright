@@ -9,7 +9,8 @@ import tsconfigPaths from 'vite-tsconfig-paths';
  * brand modules are stubs: no brand data, and the shipped default slots (src/brand-slots).
  */
 export default defineConfig({
-  plugins: [qwikVite(), tsconfigPaths()],
+  // Without hot reload: its hook adds markup to some components and not others, and the tests compare markup.
+  plugins: [qwikVite({ devTools: { hmr: false } }), tsconfigPaths()],
   resolve: {
     alias: {
       'virtual:sellright-brand-data': fileURLToPath(new URL('./src/platform/brand-data/__stubs__/empty.ts', import.meta.url)),

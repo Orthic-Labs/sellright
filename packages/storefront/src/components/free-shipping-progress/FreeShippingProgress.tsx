@@ -1,5 +1,5 @@
 import { component$ } from '@qwik.dev/core';
-import { formatPrice } from '~/utils';
+import { formatPrice } from '~/utils/price-format';
 import type { SlotProps } from '~/components/slots/registry';
 
 /**

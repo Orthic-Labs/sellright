@@ -1,7 +1,6 @@
 import { component$ } from '@qwik.dev/core';
-import { formatPrice } from '~/utils/price-format';
+import { PRICE_PLACEHOLDER, formatPrice } from '~/utils/price-format';
 import { priceParts } from './price-parts';
-import { PRICE_PLACEHOLDER } from '~/platform/live-values';
 
 interface PriceProps {
   /** Regular unit price, integer cents. Native primary prop. */

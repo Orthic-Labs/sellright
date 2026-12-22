@@ -78,8 +78,7 @@ export function cardState(status: LiveReadStatus, deferred: boolean): { pending:
 	return { pending: status === 'idle' || status === 'loading', pricePending: status !== 'ready' };
 }
 
-/** Figure spaces: digit-wide blanks that hold a price's place in the shell (no digits, so nothing reads as a price). */
-export const PRICE_PLACEHOLDER = '    ';
+export { PRICE_PLACEHOLDER } from '~/utils/price-format';
 
 // ---------------------------------------------------------------------------------------------------- the browser read
 

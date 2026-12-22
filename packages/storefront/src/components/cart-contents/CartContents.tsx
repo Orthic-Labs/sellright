@@ -159,6 +159,10 @@ export default component$<{
 					// ("Small - Storm grey") after a sync or reload is shown the same way (hyphens inside a word stay).
 					const vLabel = normalizeOptionSeparators(line.options ?? (line.productName ? line.name : variantLabel(line.name, productName)));
 
+					// Also the image's key: Qwik keeps a server-rendered child's first props, so a newer cart's image must be a new one.
+					const imageAlt = line.productName ? `${line.productName}, ${line.name}` : `Image of: ${line.name}`;
+					const imageSrc = resolveAssetPath(line.image) || '/asset_placeholder.webp';
+
 					return (
 						<li key={line.sku} class="py-5 grid grid-cols-[88px_minmax(0,1fr)_auto] gap-4 w-full">
 							{/* Image — square crop, no border radius for editorial feel */}
@@ -166,24 +170,26 @@ export default component$<{
 								{/* #412: a separate element, so a render without priority serializes exactly as before. */}
 								{props.priorityThumbnails ? (
 									<OptimizedImage
+										key={`${imageSrc} ${imageAlt}`}
 										class="w-full h-full object-center object-cover"
-										src={resolveAssetPath(line.image) || '/asset_placeholder.webp'}
+										src={imageSrc}
 										width={160}
 										height={200}
 										loading={isCheckoutView ? 'eager' : 'lazy'}
 										priority
 										responsive="thumbnail"
-										alt={line.productName ? `${line.productName}, ${line.name}` : `Image of: ${line.name}`}
+										alt={imageAlt}
 									/>
 								) : (
 									<OptimizedImage
+										key={`${imageSrc} ${imageAlt}`}
 										class="w-full h-full object-center object-cover"
-										src={resolveAssetPath(line.image) || '/asset_placeholder.webp'}
+										src={imageSrc}
 										width={160}
 										height={200}
 										loading={isCheckoutView ? 'eager' : 'lazy'}
 										responsive="thumbnail"
-										alt={line.productName ? `${line.productName}, ${line.name}` : `Image of: ${line.name}`}
+										alt={imageAlt}
 									/>
 								)}
 							</div>

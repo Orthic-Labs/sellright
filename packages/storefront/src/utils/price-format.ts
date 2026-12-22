@@ -17,3 +17,6 @@ export function formatPrice(value = 0, currencyCode?: string) {
 		maximumFractionDigits: hasDecimals ? 2 : 0,
 	}).format(amount);
 }
+
+/** Figure spaces: digit-wide blanks that hold a price's place in the shell (no digits, so nothing reads as a price). */
+export const PRICE_PLACEHOLDER = '    ';
