@@ -1,5 +1,6 @@
 /** Concrete catalog/settings mutations for B2.8; source-only, never packed. */
 import { randomUUID, createHash } from 'node:crypto';
+import { invalidateStoreCache } from '../store-context.js';
 import type { MatrixCase, MatrixCell, MatrixPrincipal, MatrixProof } from './authorization-matrix.testkit.js';
 
 export interface MatrixMutationFixture {
@@ -348,6 +349,9 @@ export function createMutationCases(fixture: MatrixMutationFixture): MatrixCase[
     return { url: '/v1/admin/settings/publish', body: { published: false }, async verify(response: Response, proof: MatrixProof) {
       proof.equal(await json(response), { published: false }, 'exact unpublish response');
       proof.equal(await one("select config->'published' as published from store where id=$1", [fixture.storeId]), { published: false }, 'unpublished config committed', 'state');
+      // The fixture store is shared: an unpublished store answers 404 on every shop route the later cases call.
+      await query("update store set config=config||'{\"published\":true}'::jsonb where id=$1", [fixture.storeId]);
+      invalidateStoreCache(fixture.storeSlug);
     } };
   });
   add('PATCH /v1/admin/settings/order-numbering', 'manage', async () => {

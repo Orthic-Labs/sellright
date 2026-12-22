@@ -216,7 +216,7 @@ export function createIdentityCases(fixture: MatrixIdentityFixture): MatrixCase[
     url: '/v1/admin/agents/browser-session', async verify(response: Response, proof: MatrixProof) {
       const body = await json(response), token = cookiesToken(response), who = fixture.identityFor('agent');
       proof.equal(body.ok, true, 'agent bootstrap success'); proof.ok(typeof body.csrfToken === 'string' && body.csrfToken.length >= 32, 'csrf secret returned');
-      proof.ok(body.expiresInSeconds > 0 && body.expiresInSeconds <= 3600, 'session bounded by fixture token expiry');
+      proof.ok(body.expiresInSeconds > 0 && body.expiresInSeconds <= 12 * 3600, 'session bounded at 12 h (the fixture token lives longer)');
       const stored = await one('SELECT admin_user_id,api_token_id FROM session WHERE token_hash=$1', [digest(token)]);
       proof.equal(stored.admin_user_id, who.id, 'cookie session belongs to actual agent', 'state');
       proof.equal(await query('SELECT id FROM admin_api_token WHERE token_hash=$1', [hashAgentToken(who.token)]), [{ id: stored.api_token_id }], 'cookie bound to supplied live token', 'state');

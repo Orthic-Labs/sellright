@@ -10,6 +10,8 @@ import { syncBuiltinESMExports } from 'node:module';
 import nodemailer from 'nodemailer';
 import { STRIPE_API_VERSION } from '../payments/stripe-client.js';
 
+/** What every synthetic host resolves to: a public address, never contacted. */
+const SYNTHETIC_ADDRESS = '93.184.216.34';
 export const MATRIX_PROVIDER = {
   listmonkUrl: 'https://listmonk.matrix.synthetic.invalid',
   listId: 731,
@@ -81,11 +83,11 @@ export function installAuthorizationTransport(calls: unknown[], options: Authori
     Object.defineProperty(target, key, { ...descriptor, value: replacement });
     restorers.push(() => Object.defineProperty(target, key, descriptor));
   };
-  // No DNS fallback: only synthetic Listmonk & registered SheerID fixtures may resolve.
+  // No DNS fallback: only synthetic Listmonk, the synthetic SMTP host (checked when settings are saved) & registered SheerID fixtures may resolve.
   spy(dns, 'lookup', async (hostname: string, options: { all?: boolean } = {}) => {
     const configuredSheerId = sheerId.size > 0 && ['auth.sheerid.com', 'services.sheerid.com'].includes(hostname);
-    if (hostname !== new URL(MATRIX_PROVIDER.listmonkUrl).hostname && !configuredSheerId) return forbidden('DNS', hostname);
-    const record = { address: '93.184.216.34', family: 4 };
+    if (![new URL(MATRIX_PROVIDER.listmonkUrl).hostname, MATRIX_PROVIDER.smtpHost].includes(hostname) && !configuredSheerId) return forbidden('DNS', hostname);
+    const record = { address: SYNTHETIC_ADDRESS, family: 4 };
     return options.all ? [record] : record;
   });
 
@@ -252,7 +254,9 @@ export function installAuthorizationTransport(calls: unknown[], options: Authori
     return new Response(null, { status: 202 });
   });
   spy(nodemailer, 'createTransport', (settings: Record<string, unknown>) => {
-    assert.equal(settings.host, MATRIX_PROVIDER.smtpHost, 'SMTP fixture refuses non-synthetic host');
+    // The settings test-send connects to the address it vetted and verifies TLS against the configured name (G10).
+    const pinned = settings.host === SYNTHETIC_ADDRESS && (settings.tls as { servername?: string } | undefined)?.servername === MATRIX_PROVIDER.smtpHost;
+    assert.ok(settings.host === MATRIX_PROVIDER.smtpHost || pinned, 'SMTP fixture refuses non-synthetic host');
     assert.equal(settings.port, 587);
     assert.equal(settings.secure, false);
     assert.deepEqual(settings.auth, { user: MATRIX_PROVIDER.smtpUser, pass: MATRIX_PROVIDER.smtpPassword });

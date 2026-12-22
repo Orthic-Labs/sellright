@@ -224,7 +224,7 @@ export function createOrderCases(fixture: Fixture): MatrixCase[] {
     const body = await json(response);
     proof.ok(uuid.test(body.fulfillmentId), 'partial fulfillment UUID');
     proof.equal(body, { code: seed.code, fulfillmentId: body.fulfillmentId, state: 'Shipped' }, 'partial fulfillment response');
-    proof.equal(await one('select order_id,state,notify_customer from fulfillment where id=$1', [body.fulfillmentId]), { order_id: seed.orderId, state: 'Shipped', notify_customer: false }, 'partial shipment committed', 'state');
+    proof.equal(await one('select order_id,state,notify_customer from fulfillment where id=$1', [body.fulfillmentId]), { order_id: seed.orderId, state: 'Shipped', notify_customer: true }, 'partial shipment committed; the customer is always notified, even when an old client sends false (#380)', 'state');
     proof.equal(await query('select order_line_id,quantity from fulfillment_line where fulfillment_id=$1', [body.fulfillmentId]), [{ order_line_id: seed.lineId, quantity: 1 }], 'partial line binding committed', 'state'); await shipped(seed, 1, proof);
   } }));
   add('POST /v1/admin/orders/bulk-fulfill', 'write', true, async seed => ({ url: '/v1/admin/orders/bulk-fulfill', body: { orders: [{ code: seed.code, state: 'Shipped', trackingCode: seed.code, carrier: 'Matrix' }] }, async verify(response: Response, proof: MatrixProof) {
