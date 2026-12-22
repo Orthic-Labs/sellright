@@ -113,7 +113,15 @@ func (a *App) Start(ctx context.Context) error {
 // finished and before the database closes. What it cuts off is marked in the database, and the next drain publishes it.
 func (a *App) Close(ctx context.Context) {
 	done := make(chan struct{})
-	go func() { a.wake.Wait(); a.trigger.Wait(); a.build.edge.Wait(); close(done) }()
+	go func() {
+		for _, end := range a.build.closers {
+			end(ctx)
+		}
+		a.wake.Wait()
+		a.trigger.Wait()
+		a.build.edge.Wait()
+		close(done)
+	}()
 	select {
 	case <-done:
 	case <-ctx.Done():
@@ -164,6 +172,9 @@ type build struct {
 	backOffice
 
 	routes map[string]server.Handler
+
+	// closers end work that routes left running after their answer; each returns within its context.
+	closers []func(context.Context)
 }
 
 func (b *build) add(routes map[string]server.Handler) error {
@@ -192,7 +203,7 @@ func assemble(ctx context.Context, cfg config.Config, db *tenancy.DB, log *slog.
 	steps := []func() error{
 		b.settings,
 		func() (err error) { b.trigger, err = b.publishing(base); return err },
-		b.ledger, b.shop, b.money, b.people, b.apps, b.staff,
+		b.ledger, b.shop, b.money, b.people, b.apps, b.staff, b.identity,
 	}
 	if worker != nil {
 		steps = append(steps, func() error { return worker(b) })

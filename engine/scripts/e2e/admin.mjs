@@ -2,10 +2,11 @@
  *  changes the shop shows with the next request, orders that are paid, shipped, cancelled and refunded, settings, discounts,
  *  gift cards, credit, reviews, images and reports; then what the audit log says about all of it.
  *  Usage: STORE_ID=… admin.mjs <baseTS> <baseGo>. The databases are identical clones seeded with journey.sql and admin.sql, and
- *  each engine has its own ASSET_DIR. */
+ *  each engine has its own ASSET_DIR.
+ *  Nothing is signed in beforehand: the staff sign in with the password that admin.sql sets. */
 import { finish, get, post, step, want } from './lockstep.mjs';
 
-const as = (who) => ({ authorization: `Bearer journey-${who}`, 'x-store-id': process.env.STORE_ID, 'x-store-slug': null });
+const as = (who) => ({ authorization: (s) => `Bearer ${s[who]}`, 'x-store-id': process.env.STORE_ID, 'x-store-slug': null });
 const owner = as('admin'), clerk = as('clerk'), reader = as('reader'), text = (v, s) => (typeof v === 'function' ? v(s) : v);
 /** One staff request that must be answered with `status`. The path and the body may use what earlier answers saved. */
 async function staff(status, name, method, path, body, after, headers = owner) {
@@ -14,11 +15,17 @@ async function staff(status, name, method, path, body, after, headers = owner) {
 const shop = async (status, name, path) => want(await step(`shop: ${name}`, (s) => ({ method: 'GET', path: '/v1/shop/' + text(path, s) })), status, name);
 const id = (key) => (s, j) => { s[key] = j.id; };
 
+// ── sign in: every token below is one this engine issued in answer to the password
+const password = 'journey password 1', signIn = (who, secret) => post('/v1/admin/login', { email: `journey-${who}@example.com`, password: secret, returnToken: true });
+want(await step('a wrong password', signIn('admin', 'not the password')), 401, 'wrong password');
+for (const who of ['admin', 'clerk', 'reader']) want(await step(`${who} signs in`, signIn(who, password), (s, j) => { s[who] = j.token; }), 200, `${who} signs in`);
+await staff(200, 'me', 'GET', 'me'); await staff(200, 'step up', 'POST', 'step-up', { password });
+
 // ── who may
-for (const [name, headers] of Object.entries({ nobody: { 'x-store-id': process.env.STORE_ID }, 'a wrong token': { ...owner, authorization: 'Bearer no' }, 'a cookie without its token': { 'x-store-id': process.env.STORE_ID, cookie: 'sr_admin=journey-admin' } })) {
+for (const [name, headers] of Object.entries({ nobody: { 'x-store-id': process.env.STORE_ID }, 'a wrong token': { ...owner, authorization: 'Bearer no' }, 'a cookie without its token': { 'x-store-id': process.env.STORE_ID, cookie: (s) => `sr_admin=${s.admin}` } })) {
   await step(`${name} reads`, get('/v1/admin/products', { headers })); await step(`${name} writes`, post('/v1/admin/products', { name: 'X' }, { headers }));
 }
-want(await step('a cookie with its token', post('/v1/admin/locations', { name: 'Back room', code: 'back' }, { headers: { ...owner, authorization: null, cookie: 'sr_admin=journey-admin; sr_csrf=c5', 'x-csrf-token': 'c5' } }), (s, j) => { s.room = j.id; }), 200, 'cookie');
+want(await step('a cookie with its token', post('/v1/admin/locations', { name: 'Back room', code: 'back' }, { headers: { ...owner, authorization: null, cookie: (s) => `sr_admin=${s.admin}; sr_csrf=c5`, 'x-csrf-token': 'c5' } }), (s, j) => { s.room = j.id; }), 200, 'cookie');
 await staff(403, 'a reader writes', 'POST', 'products', { name: 'X' }, undefined, reader); await staff(200, 'a reader reads', 'GET', 'products', undefined, undefined, reader);
 await staff(403, 'a clerk changes settings', 'PATCH', 'settings/store', { name: 'X' }, undefined, clerk);
 await step('preflight', () => ({ method: 'OPTIONS', path: '/v1/admin/products', headers: { origin: 'http://localhost:4300', 'access-control-request-method': 'PATCH' } }));
@@ -108,5 +115,12 @@ await staff(200, 'images', 'GET', 'assets'); await staff(200, 'show it', 'POST',
 
 // ── reports, and the record of it all
 for (const p of ['dashboard', 'reports/sales', 'reports/top-products', 'reports/top-customers', 'reports/metrics', 'search?q=whole', 'customers', 'export/products.csv', 'export/customers.csv', 'export/orders', 'export/orders/columns', 'order-export/count', 'warehouse', 'returns', 'disputes', 'payment-reconciliation']) await staff(200, p, 'GET', p);
+
+// ── accounts and the installation
+for (const p of ['me', '2fa', 'passkeys', 'agents', 'settings/security', 'system/checklist']) await staff(200, p, 'GET', p);
+for (const p of ['capabilities', 'branding']) want(await step(p, get('/v1/admin/' + p)), 200, p);
+await step('setup is closed', get('/v1/setup/status'));
+await staff(200, 'register a device', 'POST', 'devices', { token: 'journey-device-0123456789abcdef0123456789' }); await staff(200, 'unregister it', 'DELETE', 'devices/journey-device-0123456789abcdef0123456789');
 await staff(200, 'the audit log', 'GET', 'activity?limit=200');
+await staff(200, 'sign out', 'POST', 'logout', undefined, undefined, reader); await staff(401, 'after signing out', 'GET', 'me', undefined, undefined, reader);
 finish();

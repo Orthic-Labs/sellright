@@ -14,6 +14,8 @@ let sent = 0, bad = 0; const resets = {};
 function send(arm, c, n) {
   const u = new URL(arm.base), body = c.body === undefined ? undefined : typeof c.body === 'string' || Buffer.isBuffer(c.body) ? c.body : JSON.stringify(c.body);
   const headers = { 'x-request-id': `j-${n}`, 'x-store-slug': 'phase0-shop', 'x-real-ip': `198.51.100.${n % 250}`, ...(body === undefined ? {} : { 'content-type': 'application/json', 'content-length': Buffer.byteLength(body) }), ...c.headers };
+  // A header may be made from what this engine answered before, such as the token of its own sign-in.
+  for (const k of Object.keys(headers)) if (typeof headers[k] === 'function') headers[k] = headers[k](arm.saved);
   for (const k of Object.keys(headers)) if (headers[k] === null) delete headers[k];
   if (c.signedIn) { headers.cookie = Object.entries(arm.cookies).map(([k, v]) => `${k}=${v}`).join('; '); if (arm.cookies.sr_cust_csrf) headers['x-csrf-token'] = arm.cookies.sr_cust_csrf; }
   return new Promise((ok, no) => {
