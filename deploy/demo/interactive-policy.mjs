@@ -123,8 +123,9 @@ export function interactiveBody(path, body) {
   if (new RegExp(`^/v1/admin/reviews/${uuid}/(approve|reject)$`).test(path)) return only(body, []);
   if (new RegExp(`^/v1/admin/reviews/${uuid}/reply$`).test(path)) return only(body, ['reply']) && 'reply' in body && (body.reply === null || (typeof body.reply === 'string' && text(body.reply, 2000)));
   if (new RegExp(`^/v1/admin/orders/${id}/edit/preview$`).test(path)) return only(body, ['ops']) && opList(body.ops, 0);
-  if (new RegExp(`^/v1/admin/orders/${id}/edit/commit$`).test(path)) return only(body, ['ops', 'expectedGrandTotal', 'expectedBalance', 'idempotencyKey', 'settlement', 'notifyCustomer', 'reason']) &&
+  if (new RegExp(`^/v1/admin/orders/${id}/edit/commit$`).test(path)) return only(body, ['ops', 'expectedGrandTotal', 'expectedBalance', 'previewAcceptanceHash', 'idempotencyKey', 'settlement', 'notifyCustomer', 'reason']) &&
     opList(body.ops, 1) && int(body.expectedGrandTotal, 0, 10000000) && optInt(body.expectedBalance, -10000000, 10000000) &&
+    (body.previewAcceptanceHash === undefined || (typeof body.previewAcceptanceHash === 'string' && /^[0-9a-f]{64}$/.test(body.previewAcceptanceHash))) &&
     typeof body.idempotencyKey === 'string' && body.idempotencyKey.length >= 1 && body.idempotencyKey.length <= 100 && /^[A-Za-z0-9_.:-]+$/.test(body.idempotencyKey) &&
     settlement(body.settlement) && optBool(body.notifyCustomer) && text(body.reason, 1000);
   if (new RegExp(`^/v1/admin/orders/${id}/address$`).test(path)) return only(body, ['kind', 'address', 'saveToAddressBook', 'reason']) && ['shipping', 'billing'].includes(body.kind) && addressBody(body.address) && optBool(body.saveToAddressBook) && text(body.reason, 1000);

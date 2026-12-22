@@ -4,6 +4,7 @@
 //	sellright-engine worker   answer HTTP requests and run the scheduled jobs (JOBS_ENABLED=1)
 //	sellright-engine verify   check configuration, role and schema, then exit
 //	sellright-engine routes   print every API route as JSON, and whether this build serves it
+//	sellright-engine demo     the isolated hosted demo (package demo); nothing else
 //
 // and the operator commands of package operator, which alone may change the schema:
 //
@@ -27,6 +28,7 @@ import (
 
 	"github.com/Orthic-Labs/sellright/engine/internal/compose"
 	"github.com/Orthic-Labs/sellright/engine/internal/config"
+	"github.com/Orthic-Labs/sellright/engine/internal/demo"
 	"github.com/Orthic-Labs/sellright/engine/internal/migrations"
 	"github.com/Orthic-Labs/sellright/engine/internal/operator"
 	"github.com/Orthic-Labs/sellright/engine/internal/server"
@@ -38,6 +40,13 @@ func main() {
 		os.Exit(operator.Run(context.Background(), os.Args[1], os.Args[2:], host()))
 	}
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", "sellright-engine")
+	if len(os.Args) == 2 && os.Args[1] == "demo" {
+		if err := demo.Run(context.Background(), os.Environ(), log); err != nil {
+			log.Error("demo stopped", "err", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(context.Background(), os.Args[1:], log); err != nil {
 		log.Error("engine stopped", "err", err)
 		os.Exit(1)

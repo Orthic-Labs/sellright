@@ -39,3 +39,9 @@ totp-secrets | functional-check` are the scripts of `packages/api/src/scripts` w
 output and exit codes (`internal/operator`). `migrate` is the only thing that changes the schema (`internal/migrator`,
 owner credential in `DATABASE_URL`, folder in `MIGRATIONS_DIR`, else `SELLRIGHT_MIGRATIONS_DIR`); either engine can
 continue where the other stopped. Serving and the worker still only verify.
+
+## Hosted demo
+
+`sellright-engine demo` is the isolated demo of `deploy/demo` (`internal/demo`): the same gates, visitor sandboxes,
+request policy and limits. `scripts/e2e/demo.mjs` puts both through the same visit and compares answers and rows. Two
+things stay in the TypeScript demo: its read-only mode, and `run.mjs --seed` / `--migrate`, which prepare the database.

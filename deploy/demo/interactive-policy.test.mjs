@@ -201,11 +201,12 @@ test('order edit preview is bounded and commit settles only without gateway or e
   const commit='/v1/admin/orders/SR1/edit/commit';
   const base={ops:[{op:'set_quantity',lineId:U,quantity:2}],expectedGrandTotal:4200,expectedBalance:1200,idempotencyKey:'7f1c2b8e-1111-4222-8333-444455556666',notifyCustomer:true,reason:'Customer request'};
   assert.equal(interactiveBody(commit,base),true);
+  assert.equal(interactiveBody(commit,{...base,previewAcceptanceHash:'0a'.repeat(32)}),true); // the admin sends the preview it accepted
   for(const s of [undefined,{type:'leave_due'},{type:'leave_credit'},{type:'record_payment',method:'cash',reference:'Cash at counter'},{type:'record_payment',method:'zelle',amount:1200},{type:'record_payment',method:'check'}])
     assert.equal(interactiveBody(commit,{...base,settlement:s}),true,JSON.stringify(s));
   for(const s of [{type:'refund_now'},{type:'refund_now',paymentId:U},{type:'send_pay_link'},{type:'record_payment',method:'stripe'},{type:'record_payment',method:'cash',reference:'x'.repeat(201)},{type:'record_payment',method:'cash',amount:0},{type:'leave_due',paymentId:U},{type:'other'},'refund_now'])
     assert.equal(interactiveBody(commit,{...base,settlement:s}),false,JSON.stringify(s));
-  for(const bad of [{ops:[]},{expectedGrandTotal:-1},{expectedGrandTotal:1.5},{idempotencyKey:''},{idempotencyKey:'x'.repeat(101)},{reason:'x'.repeat(1001)},{notifyCustomer:'yes'},{amount:1}])
+  for(const bad of [{ops:[]},{expectedGrandTotal:-1},{expectedGrandTotal:1.5},{idempotencyKey:''},{idempotencyKey:'x'.repeat(101)},{reason:'x'.repeat(1001)},{notifyCustomer:'yes'},{amount:1},{previewAcceptanceHash:null},{previewAcceptanceHash:'0A'.repeat(32)},{previewAcceptanceHash:'0a'}])
     assert.equal(interactiveBody(commit,{...base,...bad}),false,JSON.stringify(bad));
 });
 test('order address edit is bounded; names that look like other routes cannot bypass the new rules',()=>{
