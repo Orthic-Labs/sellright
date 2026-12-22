@@ -93,16 +93,18 @@ type waiting struct {
 }
 
 // The claims of notify. Leaving the state it looks for is what keeps a second run from mailing anybody again.
+// The rows are chosen in an ARRAY, which runs once: under IN the planner may run the choice again per row, and each run
+// takes LIMIT more rows.
 const (
 	claimRequests = `UPDATE restock_request SET status = 'notified', notified_at = now(), updated_at = now() WHERE store_id = $1 AND variant_id = $2 AND status = 'pending'
 		RETURNING id::text, email, product_name, variant_name, product_slug, token::text, NULL::text`
-	claimSomeRequests = `UPDATE restock_request SET status = 'notified', notified_at = now(), updated_at = now() WHERE id IN (SELECT id FROM restock_request
-		WHERE store_id = $1 AND variant_id = $2 AND status = 'pending' ORDER BY created_at, id LIMIT $3 FOR UPDATE SKIP LOCKED)
+	claimSomeRequests = `UPDATE restock_request SET status = 'notified', notified_at = now(), updated_at = now() WHERE id = ANY(ARRAY(SELECT id FROM restock_request
+		WHERE store_id = $1 AND variant_id = $2 AND status = 'pending' ORDER BY created_at, id LIMIT $3 FOR UPDATE SKIP LOCKED))
 		RETURNING id::text, email, product_name, variant_name, product_slug, token::text, NULL::text`
 	claimSubscribers = `UPDATE subscriber SET status = 'unsubscribed', unsubscribed_at = now(), updated_at = now() WHERE store_id = $1 AND kind = 'waitlist' AND topic = $2 AND status = 'confirmed'
 		RETURNING id::text, email, '', '', '', '', signup_group`
-	claimSomeSubscribers = `UPDATE subscriber SET status = 'unsubscribed', unsubscribed_at = now(), updated_at = now() WHERE id IN (SELECT id FROM subscriber
-		WHERE store_id = $1 AND kind = 'waitlist' AND topic = $2 AND status = 'confirmed' ORDER BY created_at, id LIMIT $3 FOR UPDATE SKIP LOCKED)
+	claimSomeSubscribers = `UPDATE subscriber SET status = 'unsubscribed', unsubscribed_at = now(), updated_at = now() WHERE id = ANY(ARRAY(SELECT id FROM subscriber
+		WHERE store_id = $1 AND kind = 'waitlist' AND topic = $2 AND status = 'confirmed' ORDER BY created_at, id LIMIT $3 FOR UPDATE SKIP LOCKED))
 		RETURNING id::text, email, '', '', '', '', signup_group`
 )
 
@@ -217,7 +219,7 @@ func (s *Service) SweepRestock(ctx context.Context, storeID string, limit int) (
 			}
 			mailed = 0
 			variants, err := collect(ctx, tx, func(scan func(...any) error) (id string, err error) { return id, scan(&id) },
-				`UPDATE restock_event SET processed_at = now() WHERE id IN (SELECT id FROM restock_event WHERE store_id = $1 AND processed_at IS NULL ORDER BY created_at, id LIMIT $2 FOR UPDATE SKIP LOCKED)
+				`UPDATE restock_event SET processed_at = now() WHERE id = ANY(ARRAY(SELECT id FROM restock_event WHERE store_id = $1 AND processed_at IS NULL ORDER BY created_at, id LIMIT $2 FOR UPDATE SKIP LOCKED))
 				RETURNING variant_id::text`, storeID, take)
 			if err != nil {
 				return err

@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -73,6 +74,11 @@ func Select(area string) map[int]Scenario {
 			out[i+1] = s
 		}
 	}
+	for i, s := range sezzleStories() {
+		if strings.HasPrefix(s.Name, area+"/") && slices.ContainsFunc(only, func(part string) bool { return strings.Contains(s.Name, part) }) {
+			out[firstSezzle+i] = s
+		}
+	}
 	return out
 }
 
@@ -136,11 +142,8 @@ func Compare(t *testing.T, area, recorded string, arms []*Arm, live bool) {
 	}
 	counts := map[string]*Counts{}
 	var keep []*Transcript
-	for n := 1; n <= len(Scenarios()); n++ {
-		s, ok := selected[n]
-		if !ok {
-			continue
-		}
+	for _, n := range slices.Sorted(maps.Keys(selected)) {
+		s := selected[n]
 		t.Run(strings.ReplaceAll(s.Name, "/", ": "), func(t *testing.T) {
 			if s.GoOnly {
 				if _, err := goArm(arms).Play(n, s); err != nil {

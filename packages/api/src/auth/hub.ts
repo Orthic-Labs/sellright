@@ -168,16 +168,23 @@ export async function completeEnrolment(cfg: HubConfig, hubSessionId: string, ta
   }
   if (reply.issuer !== target.origin) { await revokeTargetToken(target, reply.token); return { ok: false, reason: 'issuer_mismatch' }; }
   const expiresAt = new Date(Date.now() + reply.expiresInSeconds * 1000);
-  const replaced = await db.transaction(async (tx) => {
-    const [old] = await tx.select().from(s.hubAccountSlot)
-      .where(and(eq(s.hubAccountSlot.hubSessionId, hubSessionId), eq(s.hubAccountSlot.targetId, target.id), eq(s.hubAccountSlot.adminId, reply.admin.id)))
-      .for('update').limit(1);
-    const slotId = old?.id ?? randomUUID();
-    const tokenSealed = seal(cfg.keys, reply.token, slotAad(slotId, hubSessionId, target.id));
-    if (old) await tx.update(s.hubAccountSlot).set({ tokenSealed, adminEmail: reply.admin.email, expiresAt }).where(eq(s.hubAccountSlot.id, slotId));
-    else await tx.insert(s.hubAccountSlot).values({ id: slotId, hubSessionId, targetId: target.id, adminId: reply.admin.id, adminEmail: reply.admin.email, tokenSealed, expiresAt });
-    return { slotId, old };
-  });
+  let replaced: { slotId: string; old: SlotRow | undefined };
+  try {
+    replaced = await db.transaction(async (tx) => {
+      const [old] = await tx.select().from(s.hubAccountSlot)
+        .where(and(eq(s.hubAccountSlot.hubSessionId, hubSessionId), eq(s.hubAccountSlot.targetId, target.id), eq(s.hubAccountSlot.adminId, reply.admin.id)))
+        .for('update').limit(1);
+      const slotId = old?.id ?? randomUUID();
+      const tokenSealed = seal(cfg.keys, reply.token, slotAad(slotId, hubSessionId, target.id));
+      if (old) await tx.update(s.hubAccountSlot).set({ tokenSealed, adminEmail: reply.admin.email, expiresAt }).where(eq(s.hubAccountSlot.id, slotId));
+      else await tx.insert(s.hubAccountSlot).values({ id: slotId, hubSessionId, targetId: target.id, adminId: reply.admin.id, adminEmail: reply.admin.email, tokenSealed, expiresAt });
+      return { slotId, old };
+    });
+  } catch (error) {
+    // The target has issued a session that nothing here will keep.
+    await revokeTargetToken(target, reply.token);
+    throw error;
+  }
   if (replaced.old) await revokeSlotToken(cfg, replaced.old);
   return { ok: true, slotId: replaced.slotId };
 }
@@ -203,7 +210,8 @@ async function revokeSlotToken(cfg: HubConfig, slot: SlotRow): Promise<void> {
 
 export async function listSlots(cfg: HubConfig, hubSessionId: string) {
   const rows = await db.select().from(s.hubAccountSlot)
-    .where(and(eq(s.hubAccountSlot.hubSessionId, hubSessionId), gt(s.hubAccountSlot.expiresAt, sql`clock_timestamp()`)));
+    .where(and(eq(s.hubAccountSlot.hubSessionId, hubSessionId), gt(s.hubAccountSlot.expiresAt, sql`clock_timestamp()`)))
+    .orderBy(s.hubAccountSlot.createdAt, s.hubAccountSlot.id);
   return rows.flatMap((r) => {
     const target = cfg.targets.find((t) => t.id === r.targetId);
     return target ? [{ id: r.id, targetId: r.targetId, targetLabel: target.label, adminEmail: r.adminEmail,

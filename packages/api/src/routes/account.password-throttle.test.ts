@@ -6,7 +6,7 @@ const attemptRetryAfter = vi.fn(async () => 0);
 vi.mock('../db/client.js', () => ({ withStore: vi.fn(async () => ({ id: 'customer-1' })), pool: {}, db: {} }));
 vi.mock('./store-context.js', () => ({ resolveStoreFromCtx: vi.fn(async () => ({ id: 'store-1', config: {} })) }));
 vi.mock('../auth/session.js', () => ({ customerToken: () => 'tok', resolveCustomer: vi.fn() }));
-vi.mock('../auth/password.js', () => ({ verifyPassword, hashPassword: vi.fn(async () => 'hash') }));
+vi.mock('../auth/password.js', () => ({ verifyPasswordBounded: verifyPassword, hashPassword: vi.fn(async () => 'hash') }));
 vi.mock('../auth/rate-limit.js', () => ({ attemptRetryAfter, clientIp: () => '203.0.113.7' }));
 
 const { account } = await import('./account.js');

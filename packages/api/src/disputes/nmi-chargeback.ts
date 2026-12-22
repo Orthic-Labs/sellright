@@ -24,6 +24,7 @@ import { dispute } from '../db/schema-ops.js';
 import { canTransition, type OrderState } from '../money/fsm.js';
 import { releaseOrderLoyalty } from '../loyalty/ledger.js';
 import { importedFinancialReconciliationRequired } from '../orders/imported-financial-reconciliation.js';
+import { lockStockOfLines } from '../orders/stock-fulfilment.js';
 import { release } from '../payments/reservation.js';
 import { recordSettlementOperation } from '../payments/settlement/record.js';
 
@@ -71,6 +72,7 @@ export async function applyNmiChargebackToOrder(tx: Tx, storeId: string, input: 
     // Same stock/line bookkeeping as the admin cancel route; no payment-gateway call (no refund).
     let stockChanged = false;
     const lines = await t.select().from(s.orderLine).where(eq(s.orderLine.orderId, o.id));
+    await lockStockOfLines(t, storeId, lines);
     for (const l of lines) {
       const rel = l.quantity - l.fulfilledQty - l.cancelledQty;
       if (rel > 0) {

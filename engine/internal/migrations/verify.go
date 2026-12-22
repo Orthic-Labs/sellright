@@ -1,5 +1,5 @@
-// Package migrations checks that the database is current. The Go engine never applies a migration in this build: the
-// TypeScript migrator stays the only thing that does, against the same files, journal and applied-version records.
+// Package migrations checks that the database is current. It never applies a migration: only the migrate command does
+// (package migrator), against the same files, journal and applied-version records as the TypeScript migrator.
 package migrations
 
 import (

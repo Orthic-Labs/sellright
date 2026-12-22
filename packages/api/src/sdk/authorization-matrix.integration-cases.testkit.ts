@@ -37,7 +37,7 @@ const secretShape = (value: unknown) => typeof value === 'string' && /^[0-9a-f]{
 
 const COLUMN_GROUPS: Array<[string, Array<[string, string]>]> = [
   ['Order', [['code', 'Order'], ['date', 'Date']]],
-  ['Customer', [['email', 'Email'], ['customerName', 'Customer name']]],
+  ['Customer', [['email', 'Email'], ['customerName', 'Customer name'], ['customerPhone', 'Customer phone']]],
   ['Status', [['state', 'Internal state'], ['paymentStatus', 'Payment status'], ['fulfillmentStatus', 'Fulfillment status'], ['orderStatus', 'Order status']]],
   ['Order', [['preOrder', 'Pre-order']]],
   ['Status', [['fulfillment', 'Latest fulfillment state']]],
@@ -158,7 +158,7 @@ export function createIntegrationCases(fixture: MatrixIntegrationFixture): Matri
   }, method === 'DELETE' ? 'delete' : 'credentials');
 
   add('GET /v1/admin/export/products.csv', 'read', async ({ productId }) => {
-    const rows = await query(fixture, 'select p.slug,p.name,p.status,v.sku,v.price,v.sale_price,v.barcode from product p left join product_variant v on v.product_id=p.id and v.store_id=$1 and v.deleted_at is null where p.store_id=$1 and p.deleted_at is null order by p.name', [fixture.storeId]);
+    const rows = await query(fixture, 'select p.slug,p.name,p.status,v.sku,v.price,v.sale_price,v.barcode from product p left join product_variant v on v.product_id=p.id and v.store_id=$1 and v.deleted_at is null where p.store_id=$1 and p.deleted_at is null order by p.name, p.id, v.sku', [fixture.storeId]);
     if (!rows.some(row => row.slug != null)) throw new Error('product export fixture has no data');
     const target = await one(fixture, 'select slug from product where id=$1', [productId]);
     return { url: '/v1/admin/export/products.csv', async verify(response: Response, proof: MatrixProof) {
@@ -172,7 +172,7 @@ export function createIntegrationCases(fixture: MatrixIntegrationFixture): Matri
   add('GET /v1/admin/export/customers.csv', 'read', async ({ unique }) => {
     const email = 'export-' + unique + '@matrix.invalid';
     await query(fixture, 'insert into customer(store_id,email,first_name,last_name,email_verified) values ($1,$2,$3,$4,true)', [fixture.storeId,email,'=Matrix','Export']);
-    const rows = await query(fixture, 'select email,first_name,last_name,phone,email_verified,created_at from customer where store_id=$1 and deleted_at is null order by created_at desc', [fixture.storeId]);
+    const rows = await query(fixture, 'select email,first_name,last_name,phone,email_verified,created_at from customer where store_id=$1 and deleted_at is null order by created_at desc, id desc', [fixture.storeId]);
     return { url: '/v1/admin/export/customers.csv', async verify(response: Response, proof: MatrixProof) {
       proof.equal(response.headers.get('content-disposition'), 'attachment; filename="customers.csv"', 'customer export filename');
       proof.equal(response.headers.get('content-type'), 'text/csv', 'customer CSV media type');
@@ -188,8 +188,8 @@ export function createIntegrationCases(fixture: MatrixIntegrationFixture): Matri
     const order = await paidOrder(unique);
     return { url: '/v1/admin/export/orders' + suffix + '?columns=code,total,currency&q=' + order.code, async verify(response: Response, proof: MatrixProof) {
       proof.equal(response.headers.get('content-disposition'), 'attachment; filename="orders-' + fixture.storeSlug + (suffix || '.csv') + '"', 'tenant order download filename');
-      proof.equal(response.headers.get('x-export-rows'), '1', 'one matching fresh paid order');
-      proof.equal(response.headers.get('x-export-capped'), '0', 'export not capped');
+      proof.equal(response.headers.get('x-export-rows'), suffix ? null : '1', 'one matching fresh paid order (the xlsx is streamed, so it has no count)');
+      proof.equal(response.headers.get('x-export-capped'), suffix ? null : '0', 'CSV says it is not capped (the xlsx is streamed, so it cannot say)');
       if (!suffix) {
         proof.equal(response.headers.get('content-type'), 'text/csv; charset=utf-8', 'order CSV media type');
         proof.equal(await response.text(), 'code,total,currency\n' + order.code + ',100.00,USD', 'exact selected order CSV fields');
@@ -275,15 +275,15 @@ export function createIntegrationCases(fixture: MatrixIntegrationFixture): Matri
     const promo = await promotion(unique);
     return { url: base + '/' + promo.id, async verify(response: Response, proof: MatrixProof) {
       proof.equal(await json(response), { id: promo.id, code: promo.code, type: 'percentage', value: 20, freeShipping: false, conditions: null, enabled: true,
-        usedCount: 0, usageLimit: null, perCustomerUsageLimit: null, startsAt: null, endsAt: null, usage: [] }, 'exact existing tenant discount detail');
+        usedCount: 0, usageLimit: null, perCustomerUsageLimit: null, priority: 0, exclusionGroup: null, affiliateEmail: null, startsAt: null, endsAt: null, usage: [] }, 'exact existing tenant discount detail');
     } };
   });
   add('GET /v1/admin/affiliates/{id}', 'read', async ({ unique }) => {
     const aff = await affiliate(unique), order = await paidOrder(unique, aff.promotionId);
     return { url: '/v1/admin/affiliates/' + aff.id, async verify(response: Response, proof: MatrixProof) {
-      proof.equal(await json(response), { id: aff.id, email: aff.email, code: aff.code, accessToken: aff.token, commissionPct: 10,
-        earned: 1000, settled: 0, unsettled: 1000, subtotals: 10000,
-        orders: [{ code: order.code, subtotal: 10000, state: 'Paid', placedAt: order.placedAt, createdAt: order.createdAt, commission: 1000 }], settlements: [] }, 'exact affiliate detail with attributed paid order');
+      proof.equal(await json(response), { id: aff.id, email: aff.email, code: aff.code, status: 'Active', accessToken: aff.token, commissionPct: 10,
+        earned: 1000, settled: 0, unsettled: 1000, subtotals: 10000, lastSettledAt: null, topSellers: [],
+        orders: [{ code: order.code, state: 'Paid', subtotal: 10000, discountTotal: 0, refundedMerchandise: 0, basis: 10000, placedAt: order.placedAt, createdAt: order.createdAt, commission: 1000 }], settlements: [] }, 'exact affiliate detail with attributed paid order');
     } };
   });
   add('GET /v1/admin/affiliates/{id}/stats', 'read', async ({ unique }) => {
@@ -338,7 +338,7 @@ export function createIntegrationCases(fixture: MatrixIntegrationFixture): Matri
       proof.equal(await one(fixture, 'select (select coalesce(sum(greatest(subtotal-discount_total,0)),0)::int from "order" where promotion_id=$1 and state in (\'Paid\',\'PartiallyRefunded\')) as revenue,(select coalesce(sum(amount_cents),0)::int from affiliate_settle where promotion_id=$1) as settled', [aff.promotionId]),
         { revenue: 10000, settled: 400 }, 'commission basis preserved & remaining commission is 600 cents', 'state');
       proof.equal(await one(fixture, 'select state,grand_total from "order" where id=$1', [order.id]), { state: 'Paid', grand_total: 10000 }, 'payout record leaves paid order intact', 'state');
-      await audit(proof, principal, 'affiliate', aff.id, 'settle', { amountCents: 400 });
+      await audit(proof, principal, 'affiliate', aff.id, 'settle', { amountCents: 400, txRef, notes });
     } };
   }, 'money_out');
   return cases;

@@ -8,11 +8,12 @@ import (
 	"time"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
+	"github.com/Orthic-Labs/sellright/engine/internal/orders"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
 type mailLine struct {
-	name, sku                      string
+	id, name, sku                  string
 	quantity, unitPrice, lineTotal int64
 	notice                         string // "" = ships now
 }
@@ -102,14 +103,14 @@ func shipsLater(metadata json.RawMessage) string {
 
 // loadOrderDetails also returns the app each line belongs to.
 func loadOrderDetails(ctx context.Context, tx *tenancy.Tx, orderID string) (d orderDetails, apps []*string, err error) {
-	var shipping, billing, metadata json.RawMessage
+	var shipping, billing, metadata, snapshot json.RawMessage
 	var customerEmail, method *string
 	var created time.Time
 	var placed *time.Time
 	err = tx.QueryRow(ctx, `SELECT o.placed_at, o.created_at, o.currency, o.subtotal, o.discount_total, o.shipping_total, o.tax_total, o.grand_total, o.coupon_codes,
-		o.shipping_method_name, o.shipping_address, o.billing_address, o.metadata, c.email
+		o.shipping_method_name, o.shipping_address, o.billing_address, o.metadata, o.pricing_snapshot, c.email
 		FROM "order" o LEFT JOIN customer c ON c.id = o.customer_id WHERE o.id = $1 AND o.store_id = $2`, orderID, tx.StoreID()).
-		Scan(&placed, &created, &d.currency, &d.subtotal, &d.discount, &d.shipping, &d.tax, &d.total, &d.coupons, &method, &shipping, &billing, &metadata, &customerEmail)
+		Scan(&placed, &created, &d.currency, &d.subtotal, &d.discount, &d.shipping, &d.tax, &d.total, &d.coupons, &method, &shipping, &billing, &metadata, &snapshot, &customerEmail)
 	if err != nil {
 		return d, nil, err
 	}
@@ -122,9 +123,7 @@ func loadOrderDetails(ctx context.Context, tx *tenancy.Tx, orderID string) (d or
 	d.shippingMethod = deref(method)
 	d.shippingAddress, d.billingAddress = object(shipping), object(billing)
 
-	// Neither engine orders the lines. The subquery keeps the plan the source has, one scan of order_line, so untouched
-	// lines come in the order they were written; a join would shuffle them.
-	rows, err := tx.Query(ctx, `SELECT l.variant_name, l.product_name, l.variant_sku, l.quantity - l.edit_removed_qty, l.unit_price, l.line_total, l.metadata,
+	rows, err := tx.Query(ctx, `SELECT l.id::text, l.variant_name, l.product_name, l.variant_sku, l.quantity - l.edit_removed_qty, l.unit_price, l.line_total, l.metadata,
 		(SELECT v.app_key FROM product_variant v WHERE v.id = l.variant_id)
 		FROM order_line l WHERE l.order_id = $1 AND l.store_id = $2`, orderID, tx.StoreID())
 	if err != nil {
@@ -136,7 +135,7 @@ func loadOrderDetails(ctx context.Context, tx *tenancy.Tx, orderID string) (d or
 		var variant string
 		var product, app *string
 		var meta json.RawMessage
-		if err := rows.Scan(&variant, &product, &l.sku, &l.quantity, &l.unitPrice, &l.lineTotal, &meta, &app); err != nil {
+		if err := rows.Scan(&l.id, &variant, &product, &l.sku, &l.quantity, &l.unitPrice, &l.lineTotal, &meta, &app); err != nil {
 			return d, nil, err
 		}
 		apps = append(apps, app)
@@ -149,6 +148,7 @@ func loadOrderDetails(ctx context.Context, tx *tenancy.Tx, orderID string) (d or
 	if err := rows.Err(); err != nil {
 		return d, nil, err
 	}
+	orders.InSavedOrder(d.lines, func(l mailLine) string { return l.id }, snapshot)
 	rows, err = tx.Query(ctx, "SELECT method, metadata FROM payment WHERE order_id = $1 AND store_id = $2 AND state IN ('Settled', 'Authorized')", orderID, tx.StoreID())
 	if err != nil {
 		return d, nil, err

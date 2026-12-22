@@ -15,6 +15,8 @@
  * Mapping (#458): `metadata.warehouseOrderId` names the VeraCore order that really carries this order (a duplicate or
  * re-entered order there). The tracking pull reads that order instead of the order code, and the order push never sends
  * a mapped order.
+ * Marked first (#516): an order is marked `unknown` in a committed statement, which also checks again that it is still due,
+ * before the warehouse hears of it. A process that dies during a send so leaves an order that is looked up, not re-sent.
  * No duplicates (#455): before any send the pass asks VeraCore whether it already holds the order (sent the old way, by
  * file, or by an earlier unanswered send). An order it holds is recorded as sent and never posted again.
  *
@@ -97,6 +99,22 @@ async function loadFacts(storeId: string, orderId: string): Promise<VeracoreOrde
   });
 }
 
+/** An outcome nobody knows yet: looked up again after a growing pause, and handed to a person after MAX_TRIES. */
+function unanswered(tries: number, now: Date, detail: string): VeracoreOrderState {
+  const at = now.toISOString();
+  return tries >= MAX_TRIES ? { status: 'failed', tries, at, detail }
+    : { status: 'unknown', tries, at, nextAt: new Date(now.getTime() + backoffMs(tries)).toISOString(), detail };
+}
+
+/** Mark a due order as being sent. False when it is not due any more: put on hold, cancelled or shipped since the pass
+ *  selected it, or marked by another process. */
+async function claim(storeId: string, orderId: string, tries: number, since: Date, now: Date): Promise<boolean> {
+  const mark = unanswered(Math.min(tries, MAX_TRIES - 1), now, 'the send did not finish');
+  const r = await withStore(storeId, (tx) => tx.execute(sql`UPDATE "order" AS o SET metadata = jsonb_set(coalesce(o.metadata, '{}'::jsonb), '{veracore}', ${JSON.stringify(mark)}::jsonb)
+    WHERE o.id = ${orderId} AND ${dueSql(storeId, since, now)}`));
+  return (r as { rowCount?: number | null }).rowCount === 1;
+}
+
 async function saveState(storeId: string, orderId: string, state: VeracoreOrderState): Promise<void> {
   await withStore(storeId, (tx) => tx.execute(sql`UPDATE "order" SET metadata = jsonb_set(coalesce(metadata, '{}'::jsonb), '{veracore}', ${JSON.stringify(state)}::jsonb) WHERE id = ${orderId}`));
 }
@@ -125,10 +143,9 @@ export async function veracoreOrdersPass(opts: PassOpts & { batchLimit?: number 
   for (const row of rows) {
     const tries = Number(row.tries) + 1;
     const at = now.toISOString();
-    const unknown = (detail: string): VeracoreOrderState => (tries >= MAX_TRIES
-      ? { status: 'failed', tries, at, detail }
-      : { status: 'unknown', tries, at, nextAt: new Date(now.getTime() + backoffMs(tries)).toISOString(), detail });
+    const unknown = (detail: string) => unanswered(tries, now, detail);
     let state: VeracoreOrderState;
+    if (!await claim(st.id, row.id, tries, cfg.ordersSince, now)) continue;
     const facts = await loadFacts(st.id, row.id);
     if (!facts) continue;
     let resend = true;

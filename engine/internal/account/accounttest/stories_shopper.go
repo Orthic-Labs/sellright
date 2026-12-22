@@ -310,12 +310,17 @@ func restockSweep(r *R) {
 		r.wait(i, 0, fmt.Sprintf("many%d.%d@example.com", i, r.N))
 	}
 	r.wait(300, 1, r.Mail("other"))
+	r.Loose()
+	sweep := func() { r.JobsTogether(1, "/restock", url.Values{"store": {r.Store}}) }
 	r.SQL("UPDATE stock SET on_hand = 5")
-	r.Job("/restock", url.Values{"store": {r.Store}})
-	r.Job("/restock", url.Values{"store": {r.Store}})
+	sweep()
+	r.Note("%s mailed in one pass", r.Value("SELECT count(*)::text FROM restock_request WHERE status = 'notified'")) // 200 of the first, and the other
+	sweep()
 	r.SQL("UPDATE stock SET on_hand = 0")
 	r.SQL("UPDATE stock SET on_hand = 1")
-	r.Job("/restock", url.Values{"store": {r.Store}})
+	sweep()
+	r.Note("notified %s, mails %s, people %s, events open %s", r.Value("SELECT count(*)::text FROM restock_request WHERE status = 'notified'"), r.Value("SELECT count(*)::text FROM email_outbox"),
+		r.Value("SELECT count(DISTINCT recipient)::text FROM email_outbox"), r.Value("SELECT count(*)::text FROM restock_event WHERE processed_at IS NULL"))
 }
 
 func trackOrder(r *R) {

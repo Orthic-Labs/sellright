@@ -5,7 +5,7 @@
 // provider's webhook, the recovery job and staff all record through the same settlement, in any order and any number of
 // times, so an order is charged once and fulfilled once.
 //
-// NMI and Stripe are served. Sezzle is not: its attempts are refused, never touched.
+// Capture, release and webhooks of Sezzle sessions are in internal/sezzle, which records through Finish.
 package payments
 
 import (
@@ -25,6 +25,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/nmi"
+	"github.com/Orthic-Labs/sellright/engine/internal/gateway/sezzle"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/stripe"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
@@ -53,7 +54,7 @@ type Tender struct {
 	Amount           int64
 }
 
-// NoEdits is used until the order-edit package exists. A staged edit then reads as pending, which refuses the payment.
+// NoEdits is for an engine that does not serve order edits. A staged edit then reads as pending, which refuses the payment.
 type NoEdits struct{}
 
 func (NoEdits) PreparedTender(context.Context, *tenancy.Tx, string) (*Tender, error) { return nil, nil }
@@ -96,6 +97,7 @@ type Service struct {
 	Deps
 	http   *http.Client
 	origin string
+	sezzle *sezzle.Client
 
 	mu      sync.Mutex
 	checked map[string]time.Time
@@ -112,10 +114,14 @@ func New(d Deps) (*Service, error) {
 	if err != nil {
 		return nil, err
 	}
+	hosted, err := sezzle.New(d.Endpoint)
+	if err != nil {
+		return nil, err
+	}
 	if d.IntentDeadline == 0 {
 		d.IntentDeadline = time.Hour
 	}
-	return &Service{Deps: d, http: gateway.NewHTTPClient(false), origin: origin(stripeHost), checked: map[string]time.Time{}}, nil
+	return &Service{Deps: d, http: gateway.NewHTTPClient(false), origin: origin(stripeHost), sezzle: hosted, checked: map[string]time.Time{}}, nil
 }
 
 // Error is a refusal of a gateway payment. Code "" is derived from the message.

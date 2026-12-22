@@ -27,6 +27,7 @@ type Config struct {
 	AdminRequireTOTP      TOTPMode
 	AgentTokenTTLDays     int // 0 = never expires
 	MasterKey             string
+	PasskeysOff           bool // PASSKEYS_ENABLED is not 1
 }
 
 // ConfigFromLookup reads the variables with env.ts's names, defaults and validation.
@@ -76,6 +77,7 @@ func ConfigFromLookup(get func(string) (string, bool)) (Config, error) {
 		})),
 	}
 	c.MasterKey, _ = get("SELLRIGHT_MASTER_KEY")
+	c.PasskeysOff = enum("PASSKEYS_ENABLED", "1", "0", "1") != "1"
 	return c, errors.Join(errs...)
 }
 

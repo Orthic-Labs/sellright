@@ -16,4 +16,13 @@ describe('normalizeStorefrontUrl', () => {
       expect(normalizeStorefrontUrl(bad), bad).toBeNull();
     }
   });
+  it('rejects hosts the URL parser allows but no shop has, and shorthand IPv4', () => {
+    for (const bad of ['https://a"b.example', "https://a'b.example", 'https://a!b.example', 'https://{x}.example', 'https://a..b', 'https://a.1b', 'http://127.1', 'https://1.2.3']) {
+      expect(normalizeStorefrontUrl(bad), bad).toBeNull();
+    }
+    expect(normalizeStorefrontUrl('https://U@Shop.Example.COM.:8443/a')).toBeNull();
+    expect(normalizeStorefrontUrl('https://192.0.2.7:443/a')).toBe('https://192.0.2.7/a');
+    expect(normalizeStorefrontUrl('http://[::1]:4300')).toBe('http://[::1]:4300');
+    expect(normalizeStorefrontUrl('https://b\u00fccher.example')).toBe('https://xn--bcher-kva.example');
+  });
 });

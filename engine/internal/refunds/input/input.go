@@ -5,7 +5,6 @@ package input
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -25,16 +24,13 @@ var (
 	UUID = regexp.MustCompile(`^(?:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$`)
 )
 
-// ErrNoBody is a request with neither a content type nor a body. The other engine skips its checks then and fails on the
-// missing value with a 500; so does this one.
-var ErrNoBody = errors.New("the request has no body")
-
 // Invalid is the admin API's answer to a value that fails its schema.
 func Invalid(param string) error {
 	return &httpx.Error{Status: http.StatusBadRequest, Code: "VALIDATION_ERROR", Message: "invalid request", Param: param}
 }
 
-// Raw reads a JSON body.
+// Raw reads a JSON body. A request with neither a content type nor a body reads as {}: the caller's own checks then say what
+// is missing, and a request whose fields are all optional is complete.
 func Raw(r *http.Request) (json.RawMessage, error) {
 	contentType, _ := auth.Header(r, "Content-Type")
 	unsupported := httpx.NewError(http.StatusUnsupportedMediaType, "BAD_REQUEST", "bad request")
@@ -52,7 +48,7 @@ func Raw(r *http.Request) (json.RawMessage, error) {
 		if len(raw) > 0 {
 			return nil, unsupported
 		}
-		return nil, ErrNoBody
+		return json.RawMessage("{}"), nil
 	}
 	raw = bytes.TrimPrefix(raw, []byte("\xEF\xBB\xBF"))
 	if !json.Valid(raw) {

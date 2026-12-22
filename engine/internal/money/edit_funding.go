@@ -260,13 +260,14 @@ func EditLedgerDigest(redemption json.RawMessage, history []json.RawMessage) (di
 	return sha(serial(newObject("redemption", toValue(redemption), "history", list(sortedByID(rows.items)...)))), nil
 }
 
-// EditRefundsDigest identifies the refunds an edit was planned on, without the one that settles the edit itself. That one
-// may not carry merchandise.
-func EditRefundsDigest(refunds []CreditRefund, ownRefundID string) (digest string, err error) {
+// EditRefundsDigest identifies the refunds an edit was planned on. own are the edit's own refunds: the one that settles it
+// and those that failed before it. An edit is planned before it asks for any, so leaving them out gives the digest of the
+// plan again. They may not carry merchandise.
+func EditRefundsDigest(refunds []CreditRefund, own map[string]bool) (digest string, err error) {
 	defer catchMalformed(&err)
 	kept := []CreditRefund{}
 	for _, r := range refunds {
-		if r.ID != ownRefundID {
+		if !own[r.ID] {
 			kept = append(kept, r)
 		} else if len(r.Lines) > 0 {
 			return "", errors.New("Prepared settlement refund cannot consume merchandise.")

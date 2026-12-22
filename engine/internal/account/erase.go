@@ -13,8 +13,8 @@ import (
 // needs a proven address, because it also reaches rows found by address alone, and no running subscription, which would go
 // on charging.
 //
-// As in the source, a customer with a verification attempt or a store purchase cannot be erased: those tables still point
-// at the customer, and the delete at the end fails. See the port's report.
+// Every table that references customer needs a step here, or the delete at the end fails; TestErasureCoversTheSchema reads
+// the references from the live schema.
 func (s *Service) Erase(w http.ResponseWriter, r *http.Request) error {
 	st, err := s.StoreFor(r)
 	if err != nil {
@@ -67,6 +67,8 @@ func erase(ctx context.Context, tx *tenancy.Tx, c *auth.Customer) error {
 			- 'contact' - 'email' - 'phone' - 'customerEmail' - 'guestEmail' - 'customerName' - 'customerNote' WHERE store_id = $1 AND id = ANY($2::text[]::uuid[])`, []any{store, erased}},
 		{`UPDATE order_edit SET before = before - 'shippingAddress' - 'billingAddress' - 'addresses', after = after - 'shippingAddress' - 'billingAddress' - 'addresses', reason = NULL
 			WHERE store_id = $1 AND order_id = ANY($2::text[]::uuid[])`, []any{store, erased}},
+		{`UPDATE imported_order_modification SET shipping_address_change = NULL, billing_address_change = NULL, source_record = '{}'
+			WHERE store_id = $1 AND order_id = ANY($2::text[]::uuid[]) AND (shipping_address_change IS NOT NULL OR billing_address_change IS NOT NULL)`, []any{store, erased}},
 		{`UPDATE audit_log SET data = coalesce(data, '{}'::jsonb) - 'before' - 'after' - 'reason' WHERE store_id = $1 AND entity = 'order' AND action = 'edit_address' AND entity_id = ANY($2::text[])`, []any{store, erased}},
 		// Afterwards nobody could find these devices again.
 		{`UPDATE license_activation SET state = 'revoked', revoked_at = $3, updated_at = $3, generation = generation + 1 WHERE store_id = $1 AND license_id = ANY($2::text[]::uuid[]) AND state = 'active'`, []any{store, licences, now()}},
@@ -76,6 +78,8 @@ func erase(ctx context.Context, tx *tenancy.Tx, c *auth.Customer) error {
 		{"UPDATE promotion_usage SET customer_id = NULL WHERE store_id = $1 AND customer_id = $2", []any{store, id}},
 		{"UPDATE subscription SET customer_id = NULL WHERE store_id = $1 AND customer_id = $2", []any{store, id}},
 		{"UPDATE license SET customer_id = NULL WHERE store_id = $1 AND customer_id = $2", []any{store, id}},
+		{"UPDATE storekit_purchase SET customer_id = NULL WHERE store_id = $1 AND customer_id = $2", []any{store, id}}, // stays with its licence
+		{"DELETE FROM sheerid_verification WHERE store_id = $1 AND customer_id = $2", []any{store, id}},
 		{"DELETE FROM loyalty_ledger WHERE store_id = $1 AND customer_id = $2", []any{store, id}},
 		{"DELETE FROM product_review WHERE store_id = $1 AND (customer_id = $2 OR author_email = $3)", []any{store, id, c.Email}},
 		{"DELETE FROM payment_method WHERE store_id = $1 AND customer_id = $2", []any{store, id}},
@@ -84,8 +88,14 @@ func erase(ctx context.Context, tx *tenancy.Tx, c *auth.Customer) error {
 		{"UPDATE cart SET customer_id = NULL WHERE store_id = $1 AND customer_id = $2", []any{store, id}},
 		{"DELETE FROM address WHERE store_id = $1 AND customer_id = $2", []any{store, id}},
 		{"DELETE FROM customer_address_draft WHERE store_id = $1 AND customer_id = $2", []any{store, id}},
-		{"UPDATE email_outbox SET recipient = 'erased@deleted.invalid', payload = jsonb_build_object('erased', true) WHERE store_id = $1 AND recipient = $2", []any{store, c.Email}},
+		{"UPDATE email_outbox SET recipient = 'erased@deleted.invalid', payload = jsonb_build_object('erased', true) WHERE store_id = $1 AND (recipient = $2 OR payload ->> 'replyTo' = $2)", []any{store, c.Email}}, // the team's copy of a contact message names the writer
 		{"DELETE FROM subscriber WHERE store_id = $1 AND email = $2", []any{store, c.Email}},
+		{"DELETE FROM restock_request WHERE store_id = $1 AND email = $2", []any{store, c.Email}},
+		{"DELETE FROM contact_submission WHERE store_id = $1 AND email = $2", []any{store, c.Email}},
+		{"UPDATE cart SET email = NULL WHERE store_id = $1 AND lower(btrim(email)) = $2", []any{store, c.Email}},
+		// The audit trail stays, under the customer's id instead of the address.
+		{"UPDATE audit_log SET actor = 'customer:' || $3 WHERE store_id = $1 AND actor = $2", []any{store, c.Email, id}},
+		{"UPDATE audit_log SET data = data - 'email' - 'previousEmail' WHERE store_id = $1 AND entity = 'customer' AND entity_id = $2 AND action = 'email_changed'", []any{store, id}},
 		{"DELETE FROM customer WHERE store_id = $1 AND id = $2", []any{store, id}},
 	} {
 		if _, err := tx.Exec(ctx, step.sql, step.args...); err != nil {

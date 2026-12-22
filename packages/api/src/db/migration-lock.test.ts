@@ -80,4 +80,13 @@ describe('DDL lock timeout (DB-L2)', () => {
     const other = new Error('syntax error');
     expect(explainMigrationError(other)).toBe(other);
   });
+
+  it('explains a lock timeout that drizzle wrapped (#521)', () => {
+    const cause = Object.assign(new Error('canceling statement due to lock timeout'), { code: '55P03' });
+    const wrapped = new Error('Failed query: ALTER TABLE store ADD COLUMN x int;\nparams: ', { cause });
+    const explained = explainMigrationError(wrapped) as Error;
+    expect(explained.name).toBe('MigrationLockTimeoutError');
+    expect(explained.message).toContain('Cause: canceling statement due to lock timeout');
+    expect((explained as Error & { cause?: unknown }).cause).toBe(wrapped);
+  });
 });

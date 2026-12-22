@@ -256,16 +256,18 @@ async function processRestockTx(
   const storefront = appValue(env.STOREFRONT_URL_BY_APP, info.app_key) ?? env.STOREFRONT_URL;
   const fromEmail = appValue(env.EMAIL_FROM_BY_APP, info.app_key) ?? env.SMTP_FROM;
 
+  // The capped choice is an ARRAY, which runs once (#517): under `id IN (SELECT … LIMIT n FOR UPDATE SKIP LOCKED)` the planner
+  // may run it again per row, and each run claims up to n more.
   const claimed = await tx.execute(cap
     ? sql`UPDATE restock_request
           SET status = 'notified', notified_at = now(), updated_at = now()
-          WHERE id IN (
+          WHERE id = ANY(ARRAY(
             SELECT id FROM restock_request
             WHERE variant_id = ${variantId} AND store_id = ${storeId} AND status = 'pending'
             ORDER BY created_at, id
             LIMIT ${cap}
             FOR UPDATE SKIP LOCKED
-          ) AND status = 'pending'
+          )) AND status = 'pending'
           RETURNING email, product_name, variant_name, product_slug, token`
     : sql`UPDATE restock_request
           SET status = 'notified', notified_at = now(), updated_at = now()
@@ -297,13 +299,13 @@ async function processRestockTx(
   const claimedSubs = await tx.execute(cap
     ? sql`UPDATE subscriber
           SET status = 'unsubscribed', unsubscribed_at = now(), updated_at = now()
-          WHERE id IN (
+          WHERE id = ANY(ARRAY(
             SELECT id FROM subscriber
             WHERE store_id = ${storeId} AND kind = 'waitlist' AND topic = ${topic} AND status = 'confirmed'
             ORDER BY created_at, id
             LIMIT ${cap}
             FOR UPDATE SKIP LOCKED
-          ) AND status = 'confirmed'
+          )) AND status = 'confirmed'
           RETURNING id, email, signup_group`
     : sql`UPDATE subscriber
           SET status = 'unsubscribed', unsubscribed_at = now(), updated_at = now()
@@ -414,13 +416,13 @@ export async function sweepRestockEvents(opts: { limit?: number; perTx?: number;
       const res = await withStore(st.id, async (tx) => {
         const claimed = await tx.execute(
           sql`UPDATE restock_event SET processed_at = now()
-              WHERE id IN (
+              WHERE id = ANY(ARRAY(
                 SELECT id FROM restock_event
                 WHERE processed_at IS NULL
                 ORDER BY created_at, id
                 LIMIT ${take}
                 FOR UPDATE SKIP LOCKED
-              )
+              ))
               RETURNING variant_id`,
         );
         const variantIds = [...new Set((claimed.rows as Array<{ variant_id: string }>).map((r) => r.variant_id))];

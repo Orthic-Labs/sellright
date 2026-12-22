@@ -117,8 +117,9 @@ func transport(r *R) {
 			r.Do(Req{Method: "POST", Path: login, Body: M{"email": r.Mail("x"), "password": "y"}, H: h})
 		}
 	}
-	// Not the same request to a route with required fields: there the source runs its handler on an empty body and fails with
-	// 500, where the port names the missing fields.
+	r.Do(Req{Method: "POST", Path: login, H: map[string]string{"Content-Type": "-"}})
+	r.Do(Req{Method: "PUT", Path: "/v1/shop/account/birthday", As: as, H: map[string]string{"Content-Type": "-"}})
+	r.Do(Req{Method: "PATCH", Path: "/v1/shop/account/me", As: as, H: map[string]string{"Content-Type": "-"}})
 	r.Do(Req{Method: "POST", Path: "/v1/shop/auth/passkey/login/options", H: map[string]string{"Content-Type": "-"}})
 	r.Do(Req{Method: "POST", Path: login, Body: "\xEF\xBB\xBF{\"email\":\"a@b.co\",\"password\":\"\\ud83d\\ude00\"}"})
 	for _, m := range []string{"GET", "PUT", "HEAD"} {
@@ -729,6 +730,7 @@ func google1(r *R) {
 	}
 	r.Post("/v1/shop/auth/google", M{"credential": googleAnswer(400, `{"error":"invalid_token"}`)})
 	r.Post("/v1/shop/auth/google", M{"credential": googleAnswer(200, `<html>not json</html>`)})
+	r.Post("/v1/shop/auth/google", M{"credential": googleAnswer(503, `{}`)})
 	for i, c := range []M{{"googleClientId": "mine"}, {"googleClientId": ""}, {"googleClientId": nil}, {"googleClientId": 5}} {
 		slug := fmt.Sprint(r.Slug, "-", i)
 		r.shop(ID(1, r.N*10+1000+i), slug, c)

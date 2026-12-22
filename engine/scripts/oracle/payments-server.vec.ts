@@ -8,7 +8,7 @@ import https from 'node:https';
 import { syncBuiltinESMExports } from 'node:module';
 
 const fake = new URL(process.env.PAY_FAKE!);
-const PROVIDERS = new Set(['sandbox.nmi.com', 'secure.nmi.com', 'api.stripe.com']);
+const PROVIDERS = new Set(['sandbox.nmi.com', 'secure.nmi.com', 'api.stripe.com', 'sandbox.gateway.sezzle.com', 'gateway.sezzle.com']);
 const LOCAL = new Set(['127.0.0.1', 'localhost', '::1', '[::1]']);
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: any, init: any) => {
@@ -38,12 +38,16 @@ const { registerPolicies } = await import('./settlement-lib.js');
 registerPolicies();
 await app.start({ handleSignals: false });
 
-const { recoverGatewayAttempts } = await import('../src/jobs/gateway-recovery.js');
+const { recoverGatewayAttempts, verifyReturnedSezzleAttempts } = await import('../src/jobs/gateway-recovery.js');
+const { reconcileGatewayEvents } = await import('../src/jobs/reconcile-gateway-events.js');
 const sweeps = await import('../src/payments/stripe-reconcile.js');
 const { withStore } = await import('../src/db/client.js');
 const { sql } = await import('drizzle-orm');
 const jobs: Record<string, (store: string, now: Date) => Promise<unknown>> = {
   recover: async (_store, now) => recoverGatewayAttempts({ apply: true, ageMin: 0, sezzleSessionExpiryMin: 60, maxAttempts: 3, backoffBaseMin: 5, now }),
+  'recover-dry': async (_store, now) => recoverGatewayAttempts({ apply: false, ageMin: 0, sezzleSessionExpiryMin: 60, maxAttempts: 3, backoffBaseMin: 5, now }),
+  events: async () => reconcileGatewayEvents(),
+  returns: async () => verifyReturnedSezzleAttempts({ maxAgeMin: 15 }),
   stale: async (store, now) => sweeps.sweepStaleStripeIntents(store, now, 50, () => {}, now),
   balance: async (store, now) => sweeps.sweepStaleBalanceIntents(store, 50, () => {}, now),
   orphans: async (store, now) => sweeps.sweepOrphanPreMints(store, 50, () => {}, now),

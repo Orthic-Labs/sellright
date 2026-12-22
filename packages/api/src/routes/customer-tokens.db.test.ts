@@ -298,7 +298,7 @@ describe('email-address-change flow (emailAddressChangeHandler parity)', () => {
   it('keeps one credential budget when destinations rotate, including concurrent guesses', async () => {
     const cust = await seedCustomer(STORE_B, 'rotating-destinations@b.test');
     const token = await sessionFor(STORE_B, cust.id);
-    const spy = vi.spyOn(passwordAuth, 'verifyPassword');
+    const spy = vi.spyOn(passwordAuth, 'verifyPasswordBounded');
     try {
       const results = await Promise.all(Array.from({ length: 12 }, (_, i) =>
         requestChange(token, `rotated-${i}@b.test`, 'wrong-password')));
@@ -315,7 +315,7 @@ describe('email-address-change flow (emailAddressChangeHandler parity)', () => {
     const backend = createMemoryRateLimitBackend();
     const consume = vi.spyOn(backend, 'consume');
     _setRateLimitBackendForTest(backend);
-    const spy = vi.spyOn(passwordAuth, 'verifyPassword');
+    const spy = vi.spyOn(passwordAuth, 'verifyPasswordBounded');
     try {
       for (let i = 0; i < 50; i++) {
         expect((await requestChange(`unknown-session-${i}`, `invalid-${i}@b.test`)).status).toBe(401);

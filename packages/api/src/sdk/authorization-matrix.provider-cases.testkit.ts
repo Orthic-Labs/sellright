@@ -45,7 +45,7 @@ function providerSource(fixture: Fixture, transport: AuthorizationTransport) {
   const captured = (start: number) => transport.calls.slice(start) as MatrixTransportCall[];
   const actor = (principal: MatrixPrincipal) => fixture.identityFor(principal).email;
   const lmCall = (call: MatrixTransportCall, method: string, path: string, body: unknown, proof: MatrixProof) => {
-    proof.equal({ kind: call.kind, method: call.method, url: call.url }, { kind: 'listmonk', method, url: P.listmonkUrl + path }, 'exact configured provider operation', 'state');
+    proof.equal({ kind: call.kind, method: call.method, url: call.url }, { kind: 'listmonk', method, url: new URL(P.listmonkUrl + path).toString() }, 'exact configured provider operation', 'state');
     proof.equal(call.headers?.authorization, 'Basic ' + Buffer.from(P.apiUser + ':' + P.apiToken).toString('base64'), 'only synthetic configured provider credential transmitted', 'state');
     proof.equal(call.body ? JSON.parse(call.body) : null, body, 'exact remote provider body', 'state');
   };

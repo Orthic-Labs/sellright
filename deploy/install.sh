@@ -136,6 +136,8 @@ write_env() {
   {
     printf 'SELLRIGHT_IMAGE_PREFIX=%s\n' "$IMAGE_PREFIX"
     printf 'SELLRIGHT_IMAGE_TAG=%s\n' "$IMAGE_TAG"
+    # SELLRIGHT_API_SUFFIX=-go in the installer's environment installs the Go engine (see compose.yaml).
+    [ -z "${SELLRIGHT_API_SUFFIX:-}" ] || printf 'SELLRIGHT_API_SUFFIX=%s\n' "$SELLRIGHT_API_SUFFIX"
     printf 'POSTGRES_PASSWORD=%s\n' "$(gen_secret 32)"
     printf 'POSTGRES_APP_PASSWORD=%s\n' "$(gen_secret 32)"
     printf 'SELLRIGHT_MASTER_KEY=%s\n' "$(gen_secret 32)"

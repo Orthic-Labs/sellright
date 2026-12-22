@@ -178,6 +178,10 @@ func inspect(file, raw string) []Violation {
 	text = notWrites.ReplaceAllString(text, " ")
 	var out []Violation
 	report := func(table, detail string) {
+		// The migrator writes the journal it was given, a plugin's too: the name cannot be a literal.
+		if file == "internal/migrator/migrator.go" && detail == "insert into with a table name built at run time" {
+			return
+		}
 		if !slices.Contains(moneyWriters[table], file) {
 			out = append(out, Violation{file, "settlement", detail})
 		}

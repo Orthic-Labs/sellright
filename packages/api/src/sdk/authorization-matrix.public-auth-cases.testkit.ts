@@ -198,7 +198,7 @@ export function createPublicAuthCases(fixture: Fixture): MatrixCase[] {
     } },
     { key: 'POST /v1/shop/auth/magic-link/consume-code', contract: 'capability', async prepare(principal) {
       const s = await seed(false), capability = await issue(s, 'magic_link');
-      const code = /letter-spacing:4px;text-align:center">(\d{6})</.exec(String((capability.mail.payload as Json).html))?.[1];
+      const code = /monospace;[^>]*>(\d{6})<\/p>/.exec(String((capability.mail.payload as Json).html))?.[1];
       assert.ok(code, 'real magic-link email carries the one-time code');
       return request('/v1/shop/auth/magic-link/consume-code', principal, { email: s.email, code }, async (response: Response, proof: MatrixProof) => {
         await sessionResponse(response, proof, s, true, s.sessionHashes); await consumed(capability.row.id, proof);

@@ -92,7 +92,7 @@ func Payments(ctx context.Context, tx *tenancy.Tx, ids ...string) (map[string][]
 		var at time.Time
 		var metadata json.RawMessage
 		err = scan(&id, &p.Method, &p.State, &p.Amount, &p.ProviderRef, &p.ErrorMessage, &at, &metadata)
-		p.State, p.CreatedAt = wirePaymentState(p.State), *iso(&at)
+		p.State, p.CreatedAt = WirePaymentState(p.State), *iso(&at)
 		p.CardBrand, p.CardLast4 = CardFacts(metadata)
 		return id, p, err
 	})

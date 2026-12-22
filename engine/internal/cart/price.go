@@ -260,6 +260,9 @@ func priceable(in *money.StackInput) error {
 	}
 	total := gross(float64(in.Shipping), in.ShippingIncludesTax, in.ShippingTaxRateBps)
 	for _, l := range in.Lines {
+		if l.Quantity > MaxLineQuantity { // the pricing stack holds one number per unit, whatever the price
+			return lineTooLong()
+		}
 		listed := float64(float64(l.UnitListPrice) * float64(l.Quantity))
 		total += gross(listed, l.PriceIncludesTax, l.TaxRateBps)
 		if listed > money.MaxCents {

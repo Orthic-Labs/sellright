@@ -93,14 +93,14 @@ async function claimDueWebhooks(storeTransaction: StoreTransaction, storeId: str
           WHERE we.id = wd.endpoint_id
             AND wd.store_id = ${storeId}
             AND we.store_id = ${storeId}
-            AND wd.id IN (
+            AND wd.id = ANY(ARRAY(
               SELECT id FROM webhook_delivery
               WHERE store_id = ${storeId}
                 AND status = 'pending' AND next_attempt_at <= ${cutoff}::timestamptz
               ORDER BY next_attempt_at, id
               LIMIT 1
               FOR UPDATE SKIP LOCKED
-            )
+            ))
           RETURNING wd.id, wd.topic, wd.payload, we.url, we.secret, wd.attempts`,
     );
     return (claim as unknown as { rows: ClaimedDelivery[] }).rows;

@@ -73,7 +73,7 @@ export async function createAuthorizationFixtures(options: {
     let token: string;
     if (agent) {
       token = newAgentToken();
-      await queryGlobal(`INSERT INTO admin_api_token(admin_user_id,store_id,name,token_hash,expires_at) VALUES($1,$2,'Synthetic matrix',$3,now()+interval '1 hour')`, [id, target, hashAgentToken(token)]);
+      await queryGlobal(`INSERT INTO admin_api_token(admin_user_id,store_id,name,token_hash,expires_at) VALUES($1,$2,'Synthetic matrix',$3,now()+interval '1 day')`, [id, target, hashAgentToken(token)]);
       const resolved = await resolveAgentByToken(token);
       if (resolved?.kind !== 'agent' || resolved.stores.length !== 1 || resolved.stores[0]?.storeId !== storeId || resolved.stores[0]?.role !== 'staff') throw new Error('matrix agent binding failed');
     } else {

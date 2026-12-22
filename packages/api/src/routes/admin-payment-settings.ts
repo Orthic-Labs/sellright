@@ -18,7 +18,8 @@ import { encryptSecret, decryptSecret, last4 as computeLast4, type EncryptedSecr
 import { resolveField, isEnvManaged, type FieldScope } from '../security/settings-resolver.js';
 import { stripeCreds } from '../payments/stripe.js';
 import { newStripeClient } from '../payments/stripe-client.js';
-import { configuredGatewayAccount, resolveSezzleField, sezzleSecretModes } from '../payments/gateway-account.js';
+import { boundedGatewayResponse, configuredGatewayAccount, resolveSezzleField, sezzleSecretModes, type GatewayFetch } from '../payments/gateway-account.js';
+import { err as logErr } from '../lib/logger.js';
 import { verifyNmiKey, verifySezzleKeys, verifyStripeKey } from '../payments/settings-verify.js';
 import { ensureStripeWebhook, type StripeWebhookClient } from '../payments/stripe-webhook-provision.js';
 import { ensurePaymentMethodDomains, storePaymentDomains, type StripePaymentMethodDomainClient } from '../payments/stripe-payment-method-domains.js';
@@ -31,6 +32,37 @@ function asProviderObject(v: unknown): Record<string, unknown> {
   if (v === true) return { enabled: true };
   if (v === false) return { enabled: false };
   return v && typeof v === 'object' && !Array.isArray(v) ? { ...(v as Record<string, unknown>) } : {};
+}
+
+/** Stripe's own words stay in the log (#518): the admin gets one of these. */
+function stripeRefusal(e: unknown): Error {
+  const { statusCode, type } = (e ?? {}) as { statusCode?: unknown; type?: unknown };
+  logErr.error('stripe refused an account call', e, { statusCode });
+  if (type === 'StripeConnectionError') return new Error('Stripe could not be reached');
+  switch (statusCode) {
+    case 401: return new Error('Stripe rejected the key');
+    case 403: return new Error('The Stripe key does not have the permission this needs');
+    case 429: return new Error('Stripe is busy, try again shortly');
+    default: return new Error('Stripe refused the request');
+  }
+}
+const asStripe = <T>(call: Promise<unknown>): Promise<T> => call.catch((e: unknown) => { throw stripeRefusal(e); }) as Promise<T>;
+
+/** fetch for a credential check. What the network or the provider wrote never becomes the check's error text. */
+function checkFetch(name: string, opts: { json?: boolean } = {}): GatewayFetch {
+  return async (url, init) => {
+    let res: Response;
+    try { res = await fetch(url, init); } catch (e) {
+      logErr.error(`${name} credential check failed`, e);
+      throw new Error(`${name} could not be reached`);
+    }
+    if (!opts.json || !res.ok) return res;
+    const text = await boundedGatewayResponse(res);
+    let answer: unknown;
+    try { answer = JSON.parse(text); } catch { answer = null; }
+    if (!answer || typeof answer !== 'object' || Array.isArray(answer)) throw new Error(`${name} verification failed`);
+    return new Response(text, { status: res.status });
+  };
 }
 
 export const adminPaymentSettings = new OpenAPIHono();
@@ -151,7 +183,8 @@ adminPaymentSettings.openapi(
           last4: computeLast4(plaintext), updatedBy: admin.email,
         }).onConflictDoUpdate({
           target: [s.storeSecret.storeId, s.storeSecret.provider, s.storeSecret.mode, s.storeSecret.field],
-          set: { keyVersion: sealed.v, iv: sealed.iv, ciphertext: sealed.ct, authTag: sealed.tag, last4: computeLast4(plaintext), updatedBy: admin.email, updatedAt: new Date() },
+          // metadata: a webhook secret typed by hand does not belong to the endpoint an earlier setup made, so its id goes.
+          set: { keyVersion: sealed.v, iv: sealed.iv, ciphertext: sealed.ct, authTag: sealed.tag, last4: computeLast4(plaintext), updatedBy: admin.email, updatedAt: new Date(), metadata: null },
         });
         await tx.insert(s.auditLog).values({
           storeId: st.storeId, actor: admin.email, entity: 'store_secret', entityId: `${provider}:${mode}:${field}`,
@@ -197,18 +230,18 @@ adminPaymentSettings.openapi(
         const secretKey = await resolveField(tx, scopeFor(st.storeId, 'stripe', mode, 'secretKey'), envValueForStripe(mode as 'test' | 'live', 'secretKey'));
         if (!secretKey.value) return { ok: false, error: 'No secret key configured' };
         const client = newStripeClient(secretKey.value);
-        return verifyStripeKey(secretKey.value, mode as 'test' | 'live', client);
+        return verifyStripeKey(secretKey.value, mode as 'test' | 'live', { balance: { retrieve: () => asStripe(client.balance.retrieve()) } });
       }
       if (provider === 'nmi') {
         const securityKey = await resolveField(tx, scopeFor(st.storeId, 'nmi', mode, 'securityKey'), undefined);
         if (!securityKey.value) return { ok: false, error: 'No security key configured' };
-        return verifyNmiKey(securityKey.value, mode === 'test' ? 'sandbox' : 'production');
+        return verifyNmiKey(securityKey.value, mode === 'test' ? 'sandbox' : 'production', checkFetch('NMI'));
       }
       // sezzle
       const pub = await resolveSezzleField(tx, st.storeId, mode, 'publicKey');
       const priv = await resolveSezzleField(tx, st.storeId, mode, 'privateKey');
       if (!pub.value || !priv.value) return { ok: false, error: 'Public/private key not fully configured' };
-      return verifySezzleKeys(pub.value, priv.value, mode as 'sandbox' | 'production');
+      return verifySezzleKeys(pub.value, priv.value, mode as 'sandbox' | 'production', checkFetch('Sezzle', { json: true }));
     });
 
     await withStore(st.storeId, (tx) => tx.insert(s.auditLog).values({
@@ -260,9 +293,9 @@ adminPaymentSettings.openapi(
       const stripe = newStripeClient(secretKey.value);
       const client: StripeWebhookClient = {
         webhookEndpoints: {
-          list: (p) => stripe.webhookEndpoints.list(p) as unknown as Promise<{ data: never[] }>,
-          create: (p) => stripe.webhookEndpoints.create(p as never) as unknown as Promise<{ id: string; url: string; secret?: string }>,
-          del: (id) => stripe.webhookEndpoints.del(id),
+          list: (p) => asStripe(stripe.webhookEndpoints.list(p)),
+          create: (p) => asStripe(stripe.webhookEndpoints.create(p as never)),
+          del: (id) => asStripe(stripe.webhookEndpoints.del(id)),
         },
       };
       const url = `${env.STOREFRONT_URL}/v1/webhooks/stripe`;
@@ -274,7 +307,7 @@ adminPaymentSettings.openapi(
       const outcome = await ensureStripeWebhook(client, {
         storeId: st.storeId, mode, url,
         hasStoredSecret: (id) => id === storedEndpointId && existingRow.length > 0,
-      });
+      }).catch((e: unknown) => { throw new HttpError(502, `Stripe did not set up the webhook: ${e instanceof Error ? e.message : 'unknown error'}`, 'STRIPE_ERROR'); });
 
       if (outcome.newSecret) {
         const scope = scopeFor(st.storeId, 'stripe', mode, 'webhookSecret');
@@ -335,10 +368,10 @@ adminPaymentSettings.openapi(
     const stripe = newStripeClient(secretKey);
     const client: StripePaymentMethodDomainClient = {
       paymentMethodDomains: {
-        list: (p) => stripe.paymentMethodDomains.list(p) as unknown as ReturnType<StripePaymentMethodDomainClient['paymentMethodDomains']['list']>,
-        create: (p) => stripe.paymentMethodDomains.create(p) as unknown as ReturnType<StripePaymentMethodDomainClient['paymentMethodDomains']['create']>,
-        update: (id, p) => stripe.paymentMethodDomains.update(id, p) as unknown as ReturnType<StripePaymentMethodDomainClient['paymentMethodDomains']['update']>,
-        validate: (id) => stripe.paymentMethodDomains.validate(id) as unknown as ReturnType<StripePaymentMethodDomainClient['paymentMethodDomains']['validate']>,
+        list: (p) => asStripe(stripe.paymentMethodDomains.list(p)),
+        create: (p) => asStripe(stripe.paymentMethodDomains.create(p)),
+        update: (id, p) => asStripe(stripe.paymentMethodDomains.update(id, p)),
+        validate: (id) => asStripe(stripe.paymentMethodDomains.validate(id)),
       },
     };
     const results = await ensurePaymentMethodDomains(client, domains);

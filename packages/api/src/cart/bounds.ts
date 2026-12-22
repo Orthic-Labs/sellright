@@ -19,6 +19,7 @@ export function cartTooLargeFields(error: CartTooLargeError) {
 
 /** #495: the most units one line may ask for, on every route (the legacy migration always had it). */
 export const MAX_LINE_QUANTITY = 9999;
+export const LINE_TOO_LONG = `a cart line holds at most ${MAX_LINE_QUANTITY} units`;
 /** The largest number the integer columns (quantities and cents) hold. */
 export const MAX_CART_INTEGER = 2_147_483_647;
 /** The shopper asked for more than a cart can hold or price: a 400 on every route that prices a cart, never a 500. */

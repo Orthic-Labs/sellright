@@ -1,5 +1,5 @@
 // Package accounttest drives the shopper routes of two engines through the same stories and compares everything they answer and
-// leave behind. Only the tests of internal/account and internal/shopper import it.
+// leave behind. A package with routes of its own adds them through Extra; only tests import this one.
 package accounttest
 
 import (
@@ -55,12 +55,17 @@ func legacyKeys() string {
 	return string(b)
 }
 
+// Warehouse is the host of the synthetic warehouse system.
+const Warehouse = "warehouse.example"
+
 // settings is what both engines run with. Every value is synthetic.
 func settings() map[string]string {
 	return map[string]string{"NODE_ENV": "test", "HOST": "127.0.0.1", "JOBS_ENABLED": "0", "RATE_LIMIT_BACKEND": "postgres", "PGPOOL_MAX": "6", "PGJOBS_POOL_MAX": "2", "PGLOCKS_POOL_MAX": "1",
 		"PGADVISORY_POOL_MAX": "2", "TRUSTED_PROXY_HEADER": "x-real-ip", "COOKIE_SECRET": "synthetic-cookie-secret-of-forty-letters", "STOREFRONT_URL": "https://default.example.com/",
 		"SMTP_FROM": "shop@default.example.com", "STOREFRONT_URL_BY_APP": "viewright=https://view.example.com/", "EMAIL_FROM_BY_APP": "viewright=hello@view.example.com", "MAGIC_LINK_ENABLED": "true",
-		"GOOGLE_CLIENT_ID": "google-client", "APPLE_CLIENT_IDS": "com.example.app, com.example.web", "CONTACT_EMAIL": "team@default.example.com", "LEGACY_CONTACT_COMPAT_JSON": legacyKeys(), "PASSKEYS_ENABLED": "1"}
+		"GOOGLE_CLIENT_ID": "google-client", "APPLE_CLIENT_IDS": "com.example.app, com.example.web", "CONTACT_EMAIL": "team@default.example.com", "LEGACY_CONTACT_COMPAT_JSON": legacyKeys(), "PASSKEYS_ENABLED": "1",
+		"SELLRIGHT_MASTER_KEY": strings.Repeat("ab", 32), "VERACORE_BASE_URL": "https://" + Warehouse, "VERACORE_USERNAME": "synthetic-user", "VERACORE_PASSWORD": "synthetic<&>password", "VERACORE_STORE_SLUG": "warehouse",
+		"VERACORE_ORDERS_SINCE": "2026-01-01T00:00:00Z", "VERACORE_STOCK_APPLY": "1", "VERACORE_FREIGHT_CODES": `{"express":"FX2","bad":1}`}
 }
 
 // engine answers requests at base, and runs jobs at jobs.
@@ -130,8 +135,32 @@ func (t redirect) Do(ctx context.Context, q outbound.Request) (*outbound.Respons
 
 var parameter = regexp.MustCompile(`\{([A-Za-z]+)\}`)
 
+// Route is a handler of the Go engine; Job one of its background jobs.
+type (
+	Route = func(http.ResponseWriter, *http.Request) error
+	Job   = func(ctx context.Context, q url.Values) (any, error)
+)
+
+// Parts are the pieces of the Go engine that every package's routes share.
+type Parts struct {
+	DB       *tenancy.DB
+	Stores   *stores.Resolver
+	StoreFor func(*http.Request) (*stores.Store, error)
+	Locker   *locks.Locker
+	Sessions *auth.Service
+	Limiter  *ratelimit.Limiter
+	ClientIP func(*http.Request) string
+	HTTP     *http.Client // every request goes to the arm's fake
+	Mail     effects.Config
+	Setting  func(string) (string, bool)
+	Log      *slog.Logger
+}
+
+// Extra makes more routes and jobs of the Go engine. The TypeScript server has all of its routes anyway.
+type Extra func(Parts) (map[string]Route, map[string]Job, error)
+
 // handler assembles the Go routes behind the engine's middleware, in the server's order.
-func handler(db *tenancy.DB, fake string, log *slog.Logger) (http.Handler, error) {
+func handler(db *tenancy.DB, fake string, log *slog.Logger, extra Extra) (http.Handler, error) {
 	values := settings()
 	get := func(k string) (string, bool) { v, ok := values[k]; return v, ok }
 	at, err := url.Parse(fake)
@@ -166,8 +195,12 @@ func handler(db *tenancy.DB, fake string, log *slog.Logger) (http.Handler, error
 	if err != nil {
 		return nil, err
 	}
-	type route = func(http.ResponseWriter, *http.Request) error
-	routes := map[string]route{}
+	routes, jobs := map[string]Route{}, map[string]Job{}
+	if extra != nil {
+		if routes, jobs, err = extra(Parts{db, resolver, storeFor, locker, sessions, limiter, limits.ClientIP, client, mails, get, log}); err != nil {
+			return nil, err
+		}
+	}
 	for pattern, h := range a.Routes() {
 		routes[pattern] = h
 	}
@@ -212,14 +245,16 @@ func handler(db *tenancy.DB, fake string, log *slog.Logger) (http.Handler, error
 	h = httpx.CachePolicy(httpx.RequestIDs(h))
 	all := http.NewServeMux()
 	all.Handle("/", h)
-	job := func(path string, run func(ctx context.Context, q url.Values) (any, error)) {
+	job := func(path string, run Job) {
 		all.HandleFunc("/__job"+path, func(w http.ResponseWriter, r *http.Request) {
 			out, err := run(r.Context(), r.URL.Query())
 			if err != nil {
 				http.Error(w, err.Error(), http.StatusInternalServerError)
 				return
 			}
-			_ = json.NewEncoder(w).Encode(out)
+			e := json.NewEncoder(w)
+			e.SetEscapeHTML(false)
+			_ = e.Encode(out)
 		})
 	}
 	job("/restock", func(ctx context.Context, q url.Values) (any, error) {
@@ -234,11 +269,14 @@ func handler(db *tenancy.DB, fake string, log *slog.Logger) (http.Handler, error
 		n, err := s.SweepVerifications(ctx, q.Get("store"))
 		return map[string]int{"expired": n}, err
 	})
+	for path, run := range jobs {
+		job(path, run)
+	}
 	return all, nil
 }
 
-func startGo(db *tenancy.DB, fake string, log *slog.Logger) (engine, func(), error) {
-	h, err := handler(db, fake, log)
+func startGo(db *tenancy.DB, fake string, log *slog.Logger, extra Extra) (engine, func(), error) {
+	h, err := handler(db, fake, log, extra)
 	if err != nil {
 		return engine{}, nil, err
 	}
@@ -252,10 +290,28 @@ type Fake struct {
 	mu      sync.Mutex
 	calls   []string
 	details map[string]string // SheerID's answer per verification id
+	hosts   map[string]Host
+}
+
+// Host plays one more outside service. It is called with a lock held, one request at a time.
+type Host func(w http.ResponseWriter, r *http.Request, body string)
+
+// Host lets the story answer for a host. What it is asked is recorded with its body.
+func (r *R) Host(name string, h Host) {
+	r.arm.fake.mu.Lock()
+	defer r.arm.fake.mu.Unlock()
+	r.arm.fake.hosts[name] = h
+}
+
+// ForgetCalls drops what the outside services were asked so far.
+func (r *R) ForgetCalls() {
+	r.arm.fake.mu.Lock()
+	defer r.arm.fake.mu.Unlock()
+	r.arm.fake.calls = nil
 }
 
 func newFake() *Fake {
-	f := &Fake{details: map[string]string{}}
+	f := &Fake{details: map[string]string{}, hosts: map[string]Host{}}
 	f.Server = httptest.NewServer(f)
 	return f
 }
@@ -266,6 +322,11 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	form, _ := url.ParseQuery(string(body))
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if h := f.hosts[host]; h != nil {
+		f.calls = append(f.calls, fmt.Sprintf("%s %s/%s %s %s\n%s", r.Method, host, path, r.Header.Get("Content-Type"), r.Header.Get("Soapaction"), body))
+		h(w, r, string(body))
+		return
+	}
 	if host != "appleid.apple.com" { // its keys are cached for an hour by either engine
 		f.calls = append(f.calls, fmt.Sprintf("%s %s/%s?%s %s %s", r.Method, host, path, r.URL.Query().Encode(), form.Encode(), r.Header.Get("Authorization")))
 	}
@@ -304,5 +365,5 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func (f *Fake) reset() {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	f.calls, f.details = nil, map[string]string{}
+	f.calls, f.details, f.hosts = nil, map[string]string{}, map[string]Host{}
 }

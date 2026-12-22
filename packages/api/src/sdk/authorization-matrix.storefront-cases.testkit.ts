@@ -110,15 +110,18 @@ function source(fixture: Fixture) {
       const a = await affiliate(s), before = await fixture.snapshot();
       return { url: '/v1/shop/affiliate?t=' + a.token, async verify(response: Response, proof: MatrixProof) {
         const body = await json(response);
+        const [sold] = await rows('SELECT o.placed_at, o.created_at, l.product_name, l.variant_name FROM "order" o JOIN order_line l ON l.order_id=o.id WHERE o.id=$1', [s.orderId]);
+        const placed = new Date(sold!.placed_at ?? sold!.created_at).toISOString();
         proof.equal({ success: body.success, email: body.email, couponCode: body.couponCode, rate: body.rate, currency: body.currency,
           totals: body.totals, topProducts: body.topProducts },
           { success: true, email: s.email, couponCode: a.code, rate: 0.1, currency: 'USD',
-            totals: { earnedUsd: 2, paidUsd: 0.5, owedUsd: 1.5, orderCount: 1, rangeStart: null, rangeEnd: null }, topProducts: [] },
+            totals: { earnedUsd: 2, paidUsd: 0.5, owedUsd: 1.5, orderCount: 1, rangeStart: placed, rangeEnd: placed },
+            topProducts: [{ name: sold!.product_name + ' · ' + sold!.variant_name, sku: s.sku, qtySold: 1, revenueUsd: 25 }] },
           'opaque affiliate capability selects exact paid-order commission & settlement');
         proof.equal(body.orders.length, 1, 'one attributed order');
         proof.equal({ redactedCode: body.orders[0].redactedCode, itemCount: body.orders[0].itemCount, subtotalUsd: body.orders[0].subtotalUsd,
           commissionUsd: body.orders[0].commissionUsd, state: body.orders[0].state },
-          { redactedCode: s.orderCode.slice(-4), itemCount: 1, subtotalUsd: 20, commissionUsd: 2, state: 'Paid' }, 'affiliate order code is redacted');
+          { redactedCode: s.orderCode.slice(-4).toUpperCase(), itemCount: 1, subtotalUsd: 20, commissionUsd: 2, state: 'Paid' }, 'affiliate order code is redacted');
         proof.equal(body.settles.map((r: Json) => ({ amountUsd: r.amountUsd, txRef: r.txRef, periodStartAt: r.periodStartAt })),
           [{ amountUsd: 0.5, txRef: 'matrix-paid', periodStartAt: null }], 'actual settlement returned');
         proof.equal(await fixture.snapshot(), before, 'affiliate read changes no state', 'state');

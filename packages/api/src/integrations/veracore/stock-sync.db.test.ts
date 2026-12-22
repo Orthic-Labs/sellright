@@ -109,6 +109,18 @@ describe('veracoreStockPass', () => {
     expect(await stockOf('DOWN')).toEqual({ on_hand: 10, incoming: 0 });
   });
 
+  it('leaves a SKU alone whose count the warehouse does not state (#516)', async () => {
+    const level = (counts: string) => `<WarehouseLevels><PartNumber>DOWN</PartNumber>${counts}</WarehouseLevels>`;
+    for (const counts of ['', '<OnHand></OnHand><Available>7</Available>', '<OnHand> </OnHand><Available>7</Available>', '<OnHand/><Available>7</Available>', '<Available>7</Available>', '<OnHand>7</OnHand>', '<OnHand>7</OnHand><Available></Available>', '<OnHand>many</OnHand><Available>7</Available>', '<OnHand>1.5</OnHand><Available>1</Available>']) {
+      const others = warehouse({ SAME: 5, UP: 2, ARRIVED: 0, GONE: 0, montibb: 32 });
+      const fetchImpl: VeracoreFetch = async (url, init) => (String(init.body).includes('<partNumber>DOWN<') ? new Response(level(counts)) : others(url, init));
+      const report = await veracoreStockPass({ config: cfg, fetchImpl });
+      expect(report?.changes, counts).toEqual([]);
+      expect(report?.skipped, counts).toEqual([{ sku: 'DOWN', reason: 'lookup failed: unreadable stock levels' }]);
+      expect(await stockOf('DOWN'), counts).toEqual({ on_hand: 10, incoming: 0 });
+    }
+  });
+
   it('writes nothing when lookups keep failing', async () => {
     const failing = (async () => new Response('oops', { status: 503 })) as unknown as VeracoreFetch;
     const report = await veracoreStockPass({ config: cfg, fetchImpl: failing });

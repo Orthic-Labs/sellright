@@ -9,17 +9,13 @@
  * transaction, because the person claiming a fresh install is, by
  * definition, both.
  *
- * Concurrency: two requests racing to claim with the DIFFERENCE tokens
- * cannot happen (issueSetupClaimToken invalidates every prior unused token
- * before minting a new one, and /v1/setup/* 404s once ANY admin_user exists
- * — see hasAnyAdmin()). Two requests racing with the SAME token are decided
- * by the atomic `UPDATE ... WHERE used_at IS NULL
- * RETURNING id`: Postgres row-level locking on that UPDATE means exactly one
- * concurrent transaction observes a returned row; the loser sees zero rows
- * and fails with InvalidClaimTokenError. The partial unique index added in
- * drizzle/0072_installation_admin.sql
- * (admin_user_installation_admin_unique) is a second, independent backstop:
- * even a bug in the token logic could never commit two installation admins.
+ * Concurrency: claims run one at a time (a transaction-scoped advisory lock),
+ * and each looks again for an admin_user once it holds the lock. So of any two
+ * requests, with the same link or different ones, one claims and the other gets
+ * InvalidClaimTokenError, the answer of a used link. The atomic
+ * `UPDATE ... WHERE used_at IS NULL RETURNING id` still spends the link once,
+ * and the partial unique index of drizzle/0072_installation_admin.sql
+ * (admin_user_installation_admin_unique) stays an independent backstop.
  */
 import { createHash, randomBytes } from 'node:crypto';
 import { eq, isNull, sql } from 'drizzle-orm';
@@ -147,6 +143,10 @@ export async function claimInstallation(input: ClaimInput): Promise<ClaimResult>
   const passwordHash = await hashPassword(input.password);
 
   return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended('setup-claim', 0))`);
+    const taken = await tx.execute(sql`SELECT 1 FROM admin_user LIMIT 1`);
+    if (taken.rows.length > 0) throw new InvalidClaimTokenError();
+
     // Atomic claim of the token — see module doc comment. `sql` template
     // params are parameterized by drizzle, not string-interpolated.
     const claimed = await tx.execute(sql`

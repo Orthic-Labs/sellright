@@ -392,8 +392,8 @@ func (s *Service) sheerCall(ctx context.Context, what string, req outbound.Reque
 	if res.Status/100 != 2 {
 		return nil, fmt.Errorf("SheerID %s failed: HTTP %d", what, res.Status)
 	}
-	if !json.Valid(res.Body) { // the source mistakes a bad answer of SheerID for a bad request
-		return nil, fail(http.StatusBadRequest, "INVALID_JSON", "request body is not valid JSON")
+	if !json.Valid(res.Body) {
+		return nil, fail(http.StatusBadGateway, "UPSTREAM_UNAVAILABLE", "SheerID sent an unreadable answer")
 	}
 	return jsval.Parse(res.Body), nil
 }

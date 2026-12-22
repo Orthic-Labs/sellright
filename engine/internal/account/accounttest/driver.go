@@ -39,6 +39,7 @@ type R struct {
 	steps []string
 	err   error
 	jar   map[string]string // the browser's cookies
+	loose bool              // see Loose
 }
 
 func (r *R) fail(format string, args ...any) {
@@ -191,6 +192,7 @@ func (r *R) send(e engine, req Req) (Response, string, error) {
 	if err != nil {
 		return Response{}, "", err
 	}
+	h.Close = true // Node closes an idle connection just when the next request may be on its way
 	h.Header.Set("X-Request-Id", "req-1")
 	h.Header.Set("X-Store-Slug", r.Slug)
 	h.Header.Set("X-Real-Ip", fmt.Sprintf("10.1.%d.%d", r.N/250, r.N%250+1))
@@ -229,6 +231,9 @@ func (r *R) send(e engine, req Req) (Response, string, error) {
 	b, err := io.ReadAll(res.Body)
 	if err != nil {
 		return Response{}, "", err
+	}
+	if res.Header.Get("Content-Type") == sheetType && res.StatusCode == http.StatusOK {
+		b = []byte(readSheet(b)) // what the file says, not its bytes
 	}
 	out := Response{Status: res.StatusCode, Body: string(b), Header: res.Header}
 	_ = json.Unmarshal(b, &out.JSON)
@@ -311,8 +316,70 @@ func (r *R) Together(reqs ...Req) []Response {
 	return out
 }
 
+// Race sends requests at the same time and returns the answers. It records nothing: who wins differs from run to run. Check
+// what must hold whoever won, and Note it.
+func (r *R) Race(reqs ...Req) []Response {
+	out := make([]Response, len(reqs))
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	for i, req := range reqs {
+		e := r.engine()
+		r.turn++
+		wg.Go(func() {
+			p, _, err := r.send(e, req)
+			if err != nil {
+				mu.Lock()
+				r.fail("%s: %v", req.Path, err)
+				mu.Unlock()
+			}
+			out[i] = p
+		})
+	}
+	wg.Wait()
+	return out
+}
+
+// Note records a finding of the story's own.
+func (r *R) Note(format string, args ...any) {
+	r.steps = append(r.steps, "note: "+fmt.Sprintf(format, args...))
+}
+
+// Forget drops the answers recorded so far and keeps the notes, for a story whose requests depended on who won a race.
+func (r *R) Forget() {
+	r.steps = slices.DeleteFunc(r.steps, func(s string) bool { return !strings.HasPrefix(s, "note: ") })
+}
+
+// Loose leaves the rows of this story out of the comparison, for one that ran races.
+func (r *R) Loose() { r.loose = true }
+
+// Staff makes a member of staff of the story's store, signs them in and returns the token.
+func (r *R) Staff(i int, role string, permissions M) string {
+	id, token := r.ID(9, i), fmt.Sprintf("%064x", 1_000_000+r.N*1000+i)
+	r.Insert("admin_user", M{"id": id, "email": r.Mail(fmt.Sprint(role, i)), "created_at": old})
+	r.Insert("admin_user_store", M{"admin_user_id": id, "role": role, "permissions": permissions})
+	r.SQL("INSERT INTO session (admin_user_id, token_hash, expires_at) VALUES (" + q(id) + ", " + q(sha(token)) + ", now() + interval '20 days')")
+	return token
+}
+
+// Agent makes an agent with a role and returns its token.
+func (r *R) Agent(i int, role string) string {
+	id, token := r.ID(9, i), fmt.Sprintf("sra_agent-%030d", r.N*1000+i)
+	r.Insert("admin_user", M{"id": id, "email": r.Mail(fmt.Sprint("agent", i)), "kind": "agent", "created_at": old})
+	r.Insert("admin_user_store", M{"admin_user_id": id, "role": role})
+	r.Insert("admin_api_token", M{"admin_user_id": id, "name": "agent", "token_hash": sha(token)})
+	return token
+}
+
+// handOver passes what the story and a Host share from one to the other.
+func (r *R) handOver() {
+	r.arm.fake.mu.Lock()
+	defer r.arm.fake.mu.Unlock()
+}
+
 // Job runs a background job on the next engine.
 func (r *R) Job(path string, query url.Values) {
+	r.handOver()
+	defer r.handOver()
 	e := r.engine()
 	r.turn++
 	p, err := http.Get(e.jobs + path + "?" + query.Encode())
@@ -323,6 +390,35 @@ func (r *R) Job(path string, query url.Values) {
 	defer p.Body.Close()
 	b, _ := io.ReadAll(p.Body)
 	r.steps = append(r.steps, fmt.Sprintf("job %s\n%d %s", path, p.StatusCode, strings.TrimSpace(string(b))))
+}
+
+// While holds what the statements lock and changed until run has had time to reach it, then commits.
+func (r *R) While(statements []string, run func()) {
+	r.SQL("BEGIN")
+	for _, sql := range statements {
+		r.SQL(sql)
+	}
+	done := make(chan struct{})
+	go func() { defer close(done); run() }()
+	time.Sleep(1500 * time.Millisecond)
+	r.SQL("COMMIT")
+	<-done
+}
+
+// JobsTogether runs a job n times at once and records nothing.
+func (r *R) JobsTogether(n int, path string, query url.Values) {
+	r.handOver()
+	defer r.handOver()
+	e := r.engine()
+	var wg sync.WaitGroup
+	for range n {
+		wg.Go(func() {
+			if p, err := http.Get(e.jobs + path + "?" + query.Encode()); err == nil {
+				p.Body.Close()
+			}
+		})
+	}
+	wg.Wait()
 }
 
 func (r *R) lastMail(kind, to string) string {

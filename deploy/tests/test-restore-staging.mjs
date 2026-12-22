@@ -19,6 +19,8 @@ const excelRequire = createRequire(appRequire.resolve('exceljs'));
 const tar = createRequire(excelRequire.resolve('archiver'))('tar-stream');
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'sellright-restore-fixtures-'));
 let serial = 0;
+// SELLRIGHT_TEST_ENGINE_BIN=<sellright-engine> runs the same fixtures against the Go image's `restore` command.
+const goBinary = process.env.SELLRIGHT_TEST_ENGINE_BIN;
 async function archive(root, entries = [{ name: `${root}/`, type: 'directory' }, { name: `${root}/sentinel`, data: 'restored' }]) {
   const pack = tar.pack(), chunks = [];
   const done = (async () => { for await (const chunk of pack) chunks.push(chunk); })();
@@ -45,7 +47,10 @@ function fixture(injectCopyFailure = false) {
   }
   const script = path.join(dir, 'helper.cjs'); fs.writeFileSync(script, helper);
   function run(op, part, input) {
-    return spawnSync(process.execPath, [script, op, ...(part ? [part] : [])], { input, encoding: 'utf8' });
+    const argv = [op, ...(part ? [part] : [])];
+    return goBinary
+      ? spawnSync(goBinary, ['restore', '--base', stage, '--live', live, ...argv], { input, encoding: 'utf8' })
+      : spawnSync(process.execPath, [script, ...argv], { input, encoding: 'utf8' });
   }
   function success(op, part, input) {
     const result = run(op, part, input); assert.equal(result.status, 0, `${op}: ${result.stderr}`);
@@ -120,6 +125,8 @@ try {
     }
   }
   const f = fixture(true); await f.receive(); f.success('stage'); f.success('snapshot');
+  // The binary takes no injected code: a pipe among the next downloads stops its copy at the same point.
+  if (goBinary) assert.equal(spawnSync('mkfifo', [path.join(f.stage, 'next/downloads/pipe')]).status, 0);
   assert.notEqual(f.run('promote').status, 0, 'copy failure not injected');
   f.success('rollback'); f.original();
   console.log('ok - real archive/hash validation, safe staging, promotion & file rollback fixtures');

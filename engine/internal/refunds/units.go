@@ -6,6 +6,7 @@ import (
 	"math"
 	"slices"
 
+	"github.com/Orthic-Labs/sellright/engine/internal/credit"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
 	"github.com/Orthic-Labs/sellright/engine/internal/money"
 )
@@ -18,11 +19,11 @@ type basis struct {
 	units []int64 // per unit, when the order's snapshot knows each one
 }
 
-func pricing(o *order, lines []line, evidence *creditEvidence) (*money.CurrentOrderPricing, error) {
+func pricing(o *order, lines []line, evidence *credit.Evidence) (*money.CurrentOrderPricing, error) {
 	c := money.CurrentPricingContext{SnapshotContext: money.SnapshotContext{Currency: o.currency, OrderLines: quantities(lines), Mode: "refund"}}
 	raw := o.pricingSnapshot
 	if evidence != nil {
-		c.Evidence, c.Sources = &evidence.CreditEvidence, evidence.sources
+		c.Evidence, c.Sources = &evidence.CreditEvidence, evidence.Sources
 		if len(raw) == 0 || string(raw) == "null" {
 			raw = evidence.ImportedOrigin
 		}
@@ -35,7 +36,7 @@ func pricing(o *order, lines []line, evidence *creditEvidence) (*money.CurrentOr
 
 // unitBases reads the order's own snapshot, which governs every line. Only an order without one falls back to the facts an
 // import kept on the line.
-func unitBases(o *order, lines []line, evidence *creditEvidence) (map[string]basis, error) {
+func unitBases(o *order, lines []line, evidence *credit.Evidence) (map[string]basis, error) {
 	p, err := pricing(o, lines, evidence)
 	if err != nil {
 		return nil, err
@@ -162,15 +163,15 @@ func refundableQuantity(l *line) int64 {
 
 // selection says which units of an order paid with credit can still be returned.
 type selection struct {
-	funding   *funding
+	funding   money.CreditFundingState
 	pricing   *money.CurrentOrderPricing
 	indexes   map[string][]*int64
 	unitIDs   map[string][]string
 	available map[string][]int64
 }
 
-func selectUnits(o *order, lines []line, e *creditEvidence) (*selection, error) {
-	f, err := readFunding(e.Redemption, e.History)
+func selectUnits(o *order, lines []line, e *credit.Evidence) (*selection, error) {
+	f, err := money.ReadCreditFundingState(&e.CreditEvidence)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +194,7 @@ func selectUnits(o *order, lines []line, e *creditEvidence) (*selection, error) 
 			used[id] = true
 		}
 	} else {
-		for id, units := range f.remaining {
+		for id, units := range f.Remaining {
 			for i := range units {
 				n := int64(i)
 				s.indexes[id], s.unitIDs[id] = append(s.indexes[id], &n), append(s.unitIDs[id], originalUnitID(e.Redemption.ID, id, n))
@@ -202,7 +203,7 @@ func selectUnits(o *order, lines []line, e *creditEvidence) (*selection, error) 
 	}
 	for id, indexes := range s.indexes {
 		for position, i := range indexes {
-			if i != nil && f.isReturned(id, *i) {
+			if i != nil && isReturned(&f, id, *i) {
 				used[s.unitIDs[id][position]] = true
 			}
 		}
@@ -321,7 +322,7 @@ func (s *selection) freeze(o *order, redemptionID string, selected []Line) (*uni
 		for _, p := range r.Positions {
 			cents := int64(0)
 			if i := indexes[p]; i != nil {
-				remaining := s.funding.remaining[l.OrderLineID]
+				remaining := s.funding.Remaining[l.OrderLineID]
 				if *i >= int64(len(remaining)) {
 					return nil, errors.New("Selected line lacks current funding identity")
 				}
@@ -349,11 +350,11 @@ func (s *selection) freeze(o *order, redemptionID string, selected []Line) (*uni
 }
 
 // proveCreditReturn allows a refund of no cash: every selected unit must be proven to have carried store credit.
-func proveCreditReturn(e *creditEvidence, selected []Line, u *unitReturns) error {
+func proveCreditReturn(e *credit.Evidence, selected []Line, u *unitReturns) error {
 	if len(selected) == 0 {
 		return errors.New("Posted credit redemption with selected merchandise links required")
 	}
-	f, err := readFunding(e.Redemption, e.History)
+	f, err := money.ReadCreditFundingState(&e.CreditEvidence)
 	if err != nil {
 		return err
 	}
@@ -362,14 +363,12 @@ func proveCreditReturn(e *creditEvidence, selected []Line, u *unitReturns) error
 		if r := u.line(l.OrderLineID); r != nil {
 			indexes = r.OriginalIndexes
 		} else {
-			for _, i := range f.open(l.OrderLineID, l.Quantity) {
-				indexes = append(indexes, &i)
-			}
+			indexes = openUnits(&f, l.OrderLineID, l.Quantity)
 		}
 		if l.Quantity < 1 || int64(len(indexes)) != l.Quantity {
 			return errors.New("Selected merchandise lacks proven credit unit identities")
 		}
-		if _, err := planUnitReturn(f, e.Redemption, restoreOperation{Kind: "manual_return", ID: "refund-proof"}, l.OrderLineID, indexes); err != nil {
+		if _, err := money.PlanManualCreditReturn(&e.CreditEvidence, "refund-proof", l.OrderLineID, indexes); err != nil {
 			return err
 		}
 	}

@@ -195,6 +195,12 @@ export async function verifyPasswordBounded(password: string, stored: string | n
   }
 }
 
+/** verifyPasswordAgainstDummy behind the same gate: false, or 'busy' when saturated. */
+export async function verifyDummyBounded(password: string): Promise<false | 'busy'> {
+  dummyHash ??= hashPassword(randomBytes(16).toString('hex'));
+  return (await verifyPasswordBounded(password, await dummyHash)) === 'busy' ? 'busy' : false;
+}
+
 /** Test-only: current gate occupancy. */
 export function _passwordVerifyGateForTest(): { active: number; queued: number; maxConcurrent: number; maxQueued: number } {
   return { active: verifyActive, queued: verifyWaiters.length, maxConcurrent: VERIFY_MAX_CONCURRENT, maxQueued: VERIFY_MAX_QUEUED };

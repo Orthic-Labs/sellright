@@ -11,7 +11,6 @@ import * as s from '../db/schema.js';
 import { env, getEnvSource } from '../env.js';
 import { getAdminCredentialsById, getRecoveryKitDownloadedAt, markRecoveryKitDownloaded } from '../auth/admin-staff.js';
 import { markStepUpVerifiedIfCurrent } from '../auth/admin-session.js';
-import { verifyPassword } from '../auth/password.js';
 import { verifyLoginFactor } from '../auth/second-factor.js';
 import { adminPasskeyCount } from '../auth/admin-auth-challenge.js';
 import { clientIp, reserveAdminAuthAttempt, clearAdminAuthFailures } from '../auth/rate-limit.js';
@@ -20,9 +19,9 @@ import { isEnvManaged } from '../security/settings-resolver.js';
 // kit identity comes from that engine's resolved source, including explicit SDK config.
 import { configuredGatewayAccount } from '../payments/gateway-account.js';
 import { stripeCreds } from '../payments/stripe.js';
-import { HttpError, J, errBody, guard, requireAdmin, requireHuman, requireInstallationAdmin, requireStepUp, requireStepUpEpoch, requireStore, requireWrite } from './admin-helpers.js';
+import { HttpError, J, errBody, guard, requireAdmin, requireHuman, requireInstallationAdmin, requireStepUp, requireStepUpEpoch, requireStore, requireWrite, verifyAdminPassword } from './admin-helpers.js';
 import { mutateStoreConfig } from './admin-settings.js';
-import { CANARY_CHANNELS, CANARY_EMAIL_KINDS, canaryRetryAfter, emitHealthCanary, recordCanaryEmit } from '../canary/health-canary.js';
+import { CANARY_CHANNELS, CANARY_EMAIL_KINDS, emitHealthCanary, reserveCanaryEmit } from '../canary/health-canary.js';
 
 export const adminSystem = new OpenAPIHono();
 
@@ -165,11 +164,14 @@ adminSystem.openapi(
     // Same gate as /v1/admin/login (rate-limit.ts, P1a) and the same per-account
     // budget — step-up IS a second password check.
     const retry = await reserveAdminAuthAttempt(ip, admin.email);
-    if (retry > 0) throw new HttpError(429, `too many attempts — try again in ${retry}s`);
+    if (retry > 0) {
+      c.header('Retry-After', String(retry));
+      throw new HttpError(429, `too many attempts — try again in ${retry}s`, 'RATE_LIMITED');
+    }
 
     const { password, totp } = c.req.valid('json');
     const creds = await getAdminCredentialsById(admin.id);
-    if (!creds || !(await verifyPassword(password, creds.passwordHash))) {
+    if (!(await verifyAdminPassword(c, password, creds?.passwordHash)) || !creds) {
       
       throw new HttpError(401, 'invalid password or 2FA code');
     }
@@ -262,12 +264,17 @@ adminSystem.openapi(
     requireInstallationAdmin(admin);
     const st = requireStore(admin, c);
     const body = c.req.valid('json');
-    const retryAfterSeconds = await canaryRetryAfter(st.storeId, body.channels);
-    if (retryAfterSeconds > 0) {
-      throw new HttpError(429, 'canary rate limit: one emit per channel per minute', 'canary_rate_limited', undefined, { retryAfterSeconds });
+    const budget = await reserveCanaryEmit(st.storeId, body.channels);
+    let result: Awaited<ReturnType<typeof emitHealthCanary>>;
+    try {
+      if (budget.retryAfter > 0) {
+        throw new HttpError(429, 'canary rate limit: one emit per channel per minute', 'canary_rate_limited', undefined, { retryAfterSeconds: budget.retryAfter });
+      }
+      result = await emitHealthCanary(st.storeId, body);
+    } catch (error) {
+      await budget.release();
+      throw error;
     }
-    const result = await emitHealthCanary(st.storeId, body);
-    await recordCanaryEmit(st.storeId, body.channels);
     await auditSystemAction(admin, 'health_canary_emit');
     return c.json(result, 200);
   }),

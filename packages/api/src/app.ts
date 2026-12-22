@@ -70,6 +70,7 @@ import { subscriptions } from './routes/subscriptions.js';
 import { apps } from './routes/apps.js';
 import { wellKnown } from './routes/well-known.js';
 import { HttpError } from './routes/admin-helpers.js';
+import { emptyJsonBody } from './lib/empty-json-body.js';
 import { apiErrorCodeSchema, errorEnvelope, errJson } from './lib/api-error.js';
 import { csrfValid, customerCsrfValid, getCustomerSessionToken, cookie, SESSION_COOKIE } from './auth/cookies.js';
 import { bearer } from './auth/session.js';
@@ -304,6 +305,9 @@ export function buildHttpApp(options: HttpAppOptions = {}): OpenAPIHono {
     if (streamed) return streamed.middleware(c, next);
     return (c.req.method === 'POST' && c.req.path === '/v1/admin/assets' ? uploadLimit : defaultLimit)(c, next);
   });
+
+  // #506: an empty mutation is validated as {} instead of skipping its schema.
+  app.use('*', emptyJsonBody(app));
 
   // P2: validation failures on the admin API answer the generic error envelope (no raw zod issue dump).
   app.use('/v1/admin/*', async (c, next) => {

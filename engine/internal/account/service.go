@@ -22,6 +22,7 @@ import (
 	"math"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account/mail"
@@ -94,13 +95,15 @@ type Service struct {
 	apple   appleKeys
 	linkKey []byte // nil: links are unavailable
 	hashing chan struct{}
+	// noAccount is the hash of a password nobody knows.
+	noAccount func() string
 }
 
 func New(cfg Config, d Deps) (*Service, error) {
 	if d.DB == nil || d.StoreFor == nil || d.Auth == nil || d.Gate == nil || d.Limiter == nil || d.ClientIP == nil || d.Locker == nil || d.Loyalty == nil || d.HTTP == nil || d.Log == nil {
 		return nil, errors.New("account: a dependency is missing")
 	}
-	s := &Service{Deps: d, cfg: cfg, hashing: make(chan struct{}, 4)}
+	s := &Service{Deps: d, cfg: cfg, hashing: make(chan struct{}, 4), noAccount: sync.OnceValue(func() string { return auth.HashPassword(newToken()) })}
 	secret := []byte(cfg.LinkSecret)
 	if jsnum.Len(cfg.LinkSecret) < 32 {
 		if secret = nil; !cfg.Production { // links then die with the process
@@ -130,7 +133,7 @@ func hash(s string) string {
 
 func now() time.Time { return effects.Now() }
 
-// slow runs password work. Each hash takes 19 MiB, so a flood of them waits here instead of exhausting memory.
+// slow runs password hashing. Each hash takes 19 MiB, so a flood of them waits here instead of exhausting memory.
 func (s *Service) slow(ctx context.Context, fn func()) error {
 	select {
 	case s.hashing <- struct{}{}:
@@ -147,11 +150,19 @@ func (s *Service) hashPassword(ctx context.Context, password string) (h string, 
 	return h, err
 }
 
-func (s *Service) verifyPassword(ctx context.Context, password string, stored *string) (ok bool, err error) {
+// verifyPassword checks a password at the process's gate. A full queue is 503 BUSY, which is not a wrong password.
+func (s *Service) verifyPassword(ctx context.Context, password string, stored *string) (bool, error) {
 	if stored == nil || *stored == "" {
 		return false, nil
 	}
-	err = s.slow(ctx, func() { ok = auth.VerifyPassword(password, *stored) })
+	return s.atGate(ctx, password, *stored)
+}
+
+func (s *Service) atGate(ctx context.Context, password, stored string) (bool, error) {
+	ok, err := s.Gate.Verify(ctx, password, stored)
+	if errors.Is(err, auth.ErrVerifyBusy) {
+		return false, &httpx.Error{Status: http.StatusServiceUnavailable, Code: "BUSY", Message: "sign-in is busy — try again in a moment", RetryAfter: 2 * time.Second}
+	}
 	return ok, err
 }
 

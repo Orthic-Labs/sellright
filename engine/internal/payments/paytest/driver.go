@@ -1,6 +1,7 @@
 package paytest
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"crypto/hmac"
@@ -10,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -48,6 +50,11 @@ func accountsJSON() string {
 			a["storeId"], a["method"], a["securityKey"] = ID(1, n), "nmi", "synthetic-not-a-key"
 			rows = append(rows, a)
 		}
+	}
+	for i := range sezzleStories() {
+		store := ID(1, firstSezzle+i)
+		rows = append(rows, map[string]string{"accountId": "acct", "mode": "test", "storeId": store, "method": "nmi", "nmiEnvironment": "sandbox", "privateKey": nmiSigningKey, "securityKey": "synthetic-not-a-key"},
+			map[string]string{"accountId": "szacct", "mode": "test", "storeId": store, "method": "sezzle", "publicKey": "sz-public", "privateKey": sezzleKey})
 	}
 	return text(rows)
 }
@@ -103,7 +110,7 @@ func (e *Engine) Kill() {
 // Env is what both engines run with.
 func Env(databaseURL, fake string, port, jobs int) []string {
 	return []string{"NODE_ENV=test", "HOST=127.0.0.1", fmt.Sprintf("PORT=%d", port), fmt.Sprintf("PAY_JOBS_PORT=%d", jobs), "PAY_FAKE=" + fake, "DATABASE_URL=" + databaseURL,
-		"JOBS_ENABLED=0", "RATE_LIMIT_BACKEND=memory", "PGPOOL_MAX=6", "PGJOBS_POOL_MAX=2", "PGLOCKS_POOL_MAX=1", "PGADVISORY_POOL_MAX=2", "TRUSTED_PROXY_HEADER=x-real-ip",
+		"JOBS_ENABLED=0", "RATE_LIMIT_BACKEND=memory", "PGPOOL_MAX=6", "PGJOBS_POOL_MAX=2", "PGLOCKS_POOL_MAX=1", "PGADVISORY_POOL_MAX=4", "TRUSTED_PROXY_HEADER=x-real-ip",
 		"SELLRIGHT_MASTER_KEY=" + masterKey, "STRIPE_SECRET_KEY_TEST=sk_test_synthetic", "STRIPE_PUBLISHABLE_KEY_TEST=pk_test_synthetic", "STRIPE_WEBHOOK_SECRET_TEST=" + webhookSecret,
 		"STOREFRONT_URL=https://default.example.com", "SMTP_FROM=orders@default.example.com", "GATEWAY_ACCOUNTS_JSON=" + accountsJSON(),
 		"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
@@ -123,19 +130,20 @@ type Arm struct {
 
 // R runs one scenario on one arm. Its methods record what they see; nothing is compared until the scenario ends.
 type R struct {
-	arm    *Arm
-	N      int // the scenario's number; every id derives from it
-	Store  string
-	Slug   string
-	Code   string // the order most steps are about
-	Now    time.Time
-	turn   int
-	start  time.Time
-	pauses []pause
-	log    []entry
-	Last   Response
-	Err    error
-	masks  []mask
+	arm       *Arm
+	N         int // the scenario's number; every id derives from it
+	Store     string
+	Slug      string
+	Code      string // the order most steps are about
+	Now       time.Time
+	turn      int
+	start     time.Time
+	pauses    []pause
+	committed string // the body of the last order edit
+	log       []entry
+	Last      Response
+	Err       error
+	masks     []mask
 	// chance: the engines may finish in any order, so only what the provider did and what Want, State and Rows assert counts.
 	chance bool
 }
@@ -213,6 +221,7 @@ func (r *R) send(ctx context.Context, method, path, body string, h Header) (Resp
 	if err != nil {
 		return Response{}, "", err
 	}
+	req.Close = true // a kept connection can be one the server is closing, as it does after a body that is too large
 	req.Header.Set("X-Request-Id", "req-1")
 	req.Header.Set("X-Store-Slug", r.Slug)
 	req.Header.Set("X-Real-Ip", fmt.Sprintf("10.0.%d.%d", r.N/250, r.N%250+1))
@@ -226,7 +235,11 @@ func (r *R) send(ctx context.Context, method, path, body string, h Header) (Resp
 			req.Header.Set(k, v)
 		}
 	}
-	res, err := http.DefaultClient.Do(req)
+	do := http.DefaultClient.Do
+	if len(body) > 256<<10 {
+		do = headersOnly
+	}
+	res, err := do(req)
 	if err != nil {
 		return Response{}, "", err
 	}
@@ -243,7 +256,41 @@ func (r *R) send(ctx context.Context, method, path, body string, h Header) (Resp
 			heads = append(heads, k+": "+strings.Join(v, ", "))
 		}
 	}
+	if out.JSON["settlement"] != nil {
+		// An edit's settlement is an open object. The TypeScript engine writes its keys as they were set, and as Postgres
+		// stores them on a replay; package orderedit sorts them. Only this object's order is not compared.
+		b = []byte(text(out.JSON))
+	}
 	return out, fmt.Sprintf("%d\n%s\n%s", res.StatusCode, strings.Join(heads, "\n"), b), nil
+}
+
+// headersOnly announces the body and never sends it. Both engines refuse a body that is too large by its announced length
+// and hang up, so a client that is still sending may or may not see the answer.
+func headersOnly(req *http.Request) (*http.Response, error) {
+	conn, err := net.DialTimeout("tcp", req.URL.Host, 10*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	defer conn.Close()
+	if err := conn.SetDeadline(time.Now().Add(60 * time.Second)); err != nil {
+		return nil, err
+	}
+	var head bytes.Buffer
+	fmt.Fprintf(&head, "%s %s HTTP/1.1\r\nHost: %s\r\nContent-Length: %d\r\nConnection: close\r\n", req.Method, req.URL.RequestURI(), req.URL.Host, req.ContentLength)
+	if err := req.Header.Write(&head); err != nil {
+		return nil, err
+	}
+	head.WriteString("\r\n")
+	if _, err := conn.Write(head.Bytes()); err != nil {
+		return nil, err
+	}
+	res, err := http.ReadResponse(bufio.NewReader(conn), req)
+	if err != nil {
+		return nil, err
+	}
+	b, err := io.ReadAll(res.Body)
+	res.Body = io.NopCloser(bytes.NewReader(b))
+	return res, err
 }
 
 // Do sends one request and records the answer.
@@ -294,7 +341,14 @@ func (r *R) Admin(label, method, path, body string) Response {
 }
 
 func (r *R) Refund(key string, more string) Response {
+	r.orderLines()
 	return r.Admin("refund "+key, "POST", "/orders/"+r.Code+"/refund", `{"idempotencyKey":"`+key+`"`+more+`}`)
+}
+
+// orderLines puts the order lines on disk in the order of their ids. Both engines read them for a refund without ORDER BY,
+// so what they write follows the table's layout, which other sessions influence.
+func (r *R) orderLines() {
+	r.SQL("CLUSTER order_line USING order_line_pkey")
 }
 
 // Attempt is the newest attempt of an operation.
@@ -495,8 +549,8 @@ func (r *R) CutDatabase(label, match string, lock, unlock func(), request func()
 	}
 	unlock()
 	<-done
-	// The TypeScript engine does not survive this: the driver's client has no error listener while it is in use, so the
-	// process exits. Both are restarted, and what counts is what they find afterwards.
+	// How the request itself is answered depends on where the connection was lost. Both engines are restarted, and what
+	// counts is what they find afterwards.
 	r.Err = failed
 	r.log = append(r.log[:was], entry{label: label, text: "database connection lost"})
 	r.turn = at + 1
@@ -540,7 +594,12 @@ var orderRef = regexp.MustCompile(`(PAY-\d+)-[0-9a-f]{8}\b`)
 
 func (r *R) finish(name string) (*Transcript, error) {
 	if r.Err != nil {
-		return nil, r.Err
+		var seen strings.Builder
+		for _, e := range r.log {
+			_, body, _ := strings.Cut(e.text, "\n{")
+			fmt.Fprintf(&seen, "\n  %s: %.3s {%.400s", e.label, e.text, body)
+		}
+		return nil, fmt.Errorf("%w%s", r.Err, seen.String())
 	}
 	tables, err := r.arm.Owner.Texts(`SELECT c.table_name::text FROM information_schema.columns c JOIN information_schema.tables t USING (table_schema, table_name)
 		WHERE c.table_schema = 'public' AND c.column_name = 'store_id' AND t.table_type = 'BASE TABLE' ORDER BY 1`)
@@ -558,9 +617,6 @@ func (r *R) finish(name string) (*Transcript, error) {
 		}
 		for _, s := range list {
 			v := plain(json.RawMessage(r.hide(s)))
-			if m := v.(map[string]any); table == "email_outbox" && m["kind"] == "points_earned" || m["kind"] == "points-earned" {
-				m["kind"], m["payload"] = "points", nil // this mail has no Go template yet
-			}
 			rows[table] = append(rows[table], v)
 		}
 	}

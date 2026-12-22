@@ -1,5 +1,6 @@
 import { backorderSnapshot, orderHasBackorder } from './order-facts.js';
-import { consumeStockForShipment } from '../orders/stock-fulfilment.js';
+import { consumeStockForShipment, lockStockOfLines } from '../orders/stock-fulfilment.js';
+import { anyOnPreOrder, PRE_ORDER_REFUSAL, shipOrder } from '../orders/ship-order.js';
 import { assertImportedFinancialReconciliationAllowed, importedFinancialReconciliationRequired, ImportedFinancialReconciliationError } from '../orders/imported-financial-reconciliation.js';
 import { billedLines } from '../orders/line-quantity.js';
 import { isEditRefund } from '../payments/edit-refund.js';
@@ -11,7 +12,7 @@ import { hasUnresolvedPayment } from '../payments/hold.js';
 import { assertNoPendingOrderEdit } from '../orders/edit-stage.js';
 import { OrderEditError } from '../orders/order-edit.js';
 import { errJson } from '../lib/api-error.js';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
 import { withAdvisoryLock, withStore } from '../db/client.js';
 import { withLockedSet, orderIdByCode } from '../db/locks.js';
 import * as s from '../db/schema.js';
@@ -19,7 +20,7 @@ import { cancelOrderStripeIntents, stripeDiscoverable } from '../payments/stripe
 import { release } from '../payments/reservation.js';
 import { releaseOrderLoyalty } from '../loyalty/ledger.js';
 import { bearer } from '../auth/session.js';
-import { ADMIN_PASSWORD_MIN, hashPassword, passwordNeedsRehash, verifyPassword, verifyPasswordAgainstDummy } from '../auth/password.js';
+import { ADMIN_PASSWORD_MIN, hashPassword, passwordNeedsRehash } from '../auth/password.js';
 import { createAdminSessionIfCredential, deleteAdminSession, findAdminByEmail, rehashAdminPasswordIfUnchanged, resolveAdmin } from '../auth/admin-session.js';
 import { adminAuthFacts, adminMailStore, adminPasskeyCount, attemptLoginChallenge, issueLoginChallenge, redeemLoginChallenge, issuePasswordReset, adminPasskeyLabels, LOGIN_CHALLENGE_TTL_SECONDS, PASSWORD_RESET_TTL_SECONDS, peekLoginChallenge, peekPasswordReset, redeemPasswordReset } from '../auth/admin-auth-challenge.js';
 import { sendAdminPasswordReset } from '../email/dispatch.js';
@@ -31,7 +32,7 @@ import { log } from '../lib/logger.js';
 import { secondFactorEnrollmentRequired } from '../auth/mfa-policy.js';
 import type { Context } from 'hono';
 import { canTransition, type OrderState } from '../money/fsm.js';
-import { HttpError, J, errBody, requireAdmin, requireStore, requireWrite, requirePermission, guard, Page } from './admin-helpers.js';
+import { HttpError, J, errBody, requireAdmin, requireStore, requireWrite, requirePermission, guard, Page, verifyAdminPassword } from './admin-helpers.js';
 import { clientIp, reserveAdminAuthAttempt, reserveAdminSecondStepAttempt, reserveAdminResetRequest, reserveAdminResetTokenUse, clearAdminAuthFailures } from '../auth/rate-limit.js';
 import { setAuthCookies, clearAuthCookies, newCsrf, cookie, csrfValid, SESSION_COOKIE } from '../auth/cookies.js';
 import { verifyLoginFactor } from '../auth/second-factor.js';
@@ -47,6 +48,8 @@ import { variantShippingLabel } from '../lib/shipping-label.js';
 import { ORDER_TABS, orderTabFilterSql, orderTabSql, orderTabCountsSql, openQtySql, openPreOrderQtySql, removedQtySql, shippedQtySql } from '../orders/tabs-sql.js';
 import { fulfillmentStatusSql, paymentStatusWithBalanceSql } from '../orders/status-sql.js';
 import { orderAttribution } from '../orders/attribution.js';
+import { isCalendarDay, orderStateIs } from '../orders/export.js';
+import { inSavedOrder } from '../orders/line-order.js';
 import { orderLineLabel } from '../orders/line-label.js';
 import { loadOrderEmailDetails } from '../email/order-details.js';
 
@@ -109,7 +112,7 @@ admin.openapi(
     // P1a: an unknown address (or an agent identity) still pays one full Argon2id
     // verification, so timing does not reveal which admin e-mails exist. Unknown e-mail and wrong password answer the
     // same generic 401.
-    const passwordOk = u && u.kind !== 'agent' && u.passwordHash ? await verifyPassword(password, u.passwordHash) : await verifyPasswordAgainstDummy(password);
+    const passwordOk = await verifyAdminPassword(c, password, u && u.kind !== 'agent' ? u.passwordHash : null);
     if (!u || !passwordOk) { throw new HttpError(401, bad, 'INVALID_CREDENTIALS'); }
     // Issue #333 (supersedes WP1.5's single-request rule for browsers): the second step is revealed only AFTER the
     // password verified, so it tells nothing to anyone without the password; both steps spend the same budgets, and the
@@ -358,7 +361,7 @@ admin.openapi(
       // 'active' = open + completed (the owner-facing "Open": not cancelled, not archived).
       status: z.enum(['open', 'completed', 'cancelled', 'archived', 'active']).optional(),
       // Inclusive YYYY-MM-DD bounds (UTC) on the order date (placed, else created).
-      from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay, 'not a calendar date').optional(), to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDay, 'not a calendar date').optional(),
       paymentStatus: z.enum(['pending', 'authorized', 'paid', 'partially_refunded', 'refunded', 'voided', 'failed', 'balance_due']).optional(),
       shippingMethod: z.string().max(120).optional(), // shipping_method_code; '__none__' = no recorded method
       fulfillmentStatus: z.enum(['unfulfilled', 'partially_fulfilled', 'fulfilled', 'partially_delivered', 'delivered']).optional(),
@@ -379,7 +382,7 @@ admin.openapi(
       // shows only live ones. Without this, trashed orders leak into every list.
       conds.push((trashed ? sql`${s.order.deletedAt} is not null` : sql`${s.order.deletedAt} is null`) as never);
       if (excludeDemo === '1') conds.push(eq(s.order.isDemo, false) as never);
-      if (state) conds.push(sql`${s.order.state} = ${state}` as never);
+      if (state) conds.push(orderStateIs(state) as never);
       if (status === 'active') conds.push(sql`${s.order.status} in ('open', 'completed')` as never);
       else if (status) conds.push(eq(s.order.status, status) as never);
       if (from) conds.push(sql`coalesce(${s.order.placedAt}, ${s.order.createdAt}) >= ${`${from}T00:00:00Z`}::timestamptz` as never);
@@ -465,7 +468,7 @@ admin.openapi(
       const [o] = await tx.select().from(s.order).where(eq(s.order.code, code)).limit(1);
       if (!o) return null;
       // The BILLED view (quantity less edit-removed units): refund quotes, status and the response all reason in it.
-      const lines = billedLines(await tx.select().from(s.orderLine).where(eq(s.orderLine.orderId, o.id)));
+      const lines = billedLines(inSavedOrder(await tx.select().from(s.orderLine).where(eq(s.orderLine.orderId, o.id)), o.pricingSnapshot));
       // #406: per-line pre-order flag + ship label from the variant (current), for the order page's Pre-order card.
       const lineVariantIds = [...new Set(lines.map((l) => l.variantId).filter((v): v is string => !!v))];
       const preOrderByVariant = new Map((lineVariantIds.length ? await tx.select({ id: s.productVariant.id, isPreOrder: s.productVariant.isPreOrder, metafields: s.productVariant.metafields })
@@ -481,6 +484,11 @@ admin.openapi(
       const refundLines = refunds.length
         ? await tx.select().from(s.refundLine).where(inArray(s.refundLine.refundId, refunds.map((r) => r.id)))
         : [];
+      // A box and a refund list their lines as the order does (#517).
+      const place = new Map(lines.map((l, i) => [l.id, i]));
+      const byLine = (a: { orderLineId: string }, b: { orderLineId: string }) => (place.get(a.orderLineId) ?? 0) - (place.get(b.orderLineId) ?? 0);
+      fulfillmentLines.sort(byLine);
+      refundLines.sort(byLine);
       const refundQuotes = new Map<string, { unitPrice: number | null; cashAmounts: number[]; quantity: number; totalQuantity: number }>();
       try {
         const evidence = await readCurrentCreditEvidence(tx, { storeId: st.storeId, orderId: o.id });
@@ -520,7 +528,7 @@ admin.openapi(
       // Order editing (G13): what the customer still owes after an edit (+) or is
       // owed back (-); a positive amount reads as paymentStatus `balance_due`.
       const amountDue = importedFinancialReconciliationRequired(o.metadata) ? null : await amountDueForOrder(tx, st.storeId, o.id, o.grandTotal);
-      const adjustments = await tx.select().from(s.orderAdjustment).where(eq(s.orderAdjustment.orderId, o.id));
+      const adjustments = await tx.select().from(s.orderAdjustment).where(eq(s.orderAdjustment.orderId, o.id)).orderBy(asc(s.orderAdjustment.createdAt), asc(s.orderAdjustment.id));
       const paymentStatus = derivePaymentStatus(o.state, payments, amountDue);
       const fulfillmentStatus = deriveFulfillmentStatus(lines, fulfillments);
       return {
@@ -620,75 +628,14 @@ admin.openapi(
     requireWrite(st);
     const { code } = c.req.valid('param');
     const { state, trackingCode, carrier } = c.req.valid('json');
-    let stockChanged = false;
-    const res = await withStore(st.storeId, async (tx) => {
-      // Shared with bulk/partial fulfillment: serialize before reading shipment
-      // state or remaining quantities, including the first fulfillment row.
-      const [o] = await tx.select().from(s.order).where(eq(s.order.code, code)).limit(1).for('update');
-      if (!o) return { kind: 'notfound' as const };
-      assertImportedFinancialReconciliationAllowed(o.metadata);
-      if (o.state !== 'Paid' && o.state !== 'PartiallyRefunded') return { kind: 'badstate' as const, state: o.state };
-      const [existing] = await tx.select().from(s.fulfillment).where(eq(s.fulfillment.orderId, o.id)).orderBy(desc(s.fulfillment.createdAt)).limit(1);
-      // Fulfillment state only advances: Pending -> Shipped -> Delivered. Block
-      // a backward move (e.g. re-shipping an already-Delivered order).
-      if (existing && existing.state === 'Delivered' && state === 'Shipped') return { kind: 'regress' as const, state: existing.state };
-      if (state === 'Delivered' && (!existing || existing.state !== 'Shipped')) return { kind: 'badstate' as const, state: existing?.state ?? 'Unfulfilled' };
-      const advancingToShipped = state === 'Shipped' && (!existing || existing.state === 'Pending');
-      let fid: string;
-      if (existing) {
-        await tx.update(s.fulfillment).set({ state, trackingCode: trackingCode ?? existing.trackingCode, carrier: carrier ?? existing.carrier, updatedAt: new Date() }).where(eq(s.fulfillment.id, existing.id));
-        fid = existing.id;
-      } else {
-        const [f] = await tx.insert(s.fulfillment).values({ storeId: st.storeId, orderId: o.id, state, trackingCode: trackingCode ?? null, carrier: carrier ?? null }).returning({ id: s.fulfillment.id });
-        fid = f!.id;
-      }
-      // On the transition INTO Shipped (not on a repeat call), ship every line in
-      // full (all-or-nothing fulfillment — partial qty is a v2 feature). Shipping
-      // consumes reserved stock: decrement on_hand AND release allocated for the
-      // shipped units, and record the movement.
-      if (advancingToShipped) {
-        const lines = await tx.select().from(s.orderLine).where(eq(s.orderLine.orderId, o.id));
-        for (const l of lines) {
-          const ship = l.quantity - l.fulfilledQty - l.cancelledQty;
-          if (ship <= 0) continue;
-          await tx.update(s.orderLine).set({ fulfilledQty: l.quantity - l.cancelledQty }).where(eq(s.orderLine.id, l.id));
-          if (l.variantId) {
-            await consumeStockForShipment(tx, st.storeId, { variantId: l.variantId, sku: l.variantSku, quantity: ship });
-            await tx.insert(s.stockMovement).values({ storeId: st.storeId, variantId: l.variantId, delta: -ship, reason: 'fulfillment', refOrderId: o.id, actor: admin.email });
-            stockChanged = true;
-          }
-        }
-      }
-      await tx.insert(s.auditLog).values({ storeId: st.storeId, actor: admin.email, entity: 'order', entityId: o.id, action: 'fulfill', toState: state });
-      // WP2: emit order.shipped (existing webhook pattern) + durable customer
-      // email via the outbox. Only on the first Shipped transition so we don't
-      // double-email a re-fulfill that just refreshes tracking. Webhook emit,
-      // email enqueue and the Shipped state all commit in the same txn — SR-12:
-      // the notification can no longer be lost to an SMTP blip after the state
-      // committed (the old inline send failed silently).
-      // Webhook fires for ALL orders (3rd-party fulfillment/analytics subscribers);
-      // the customer email goes to the resolved recipient (contact email, else account).
-      if (state === 'Shipped' && advancingToShipped) {
-        await emitEvent(tx, st.storeId, 'order.shipped', { code, trackingCode: trackingCode ?? null, carrier: carrier ?? null });
-        // Guests have no customerId: resolveOrderRecipient falls back to the
-        // checkout contact email, exactly like the refund email.
-        const recipient = await resolveOrderRecipient(tx, o);
-        if (recipient) {
-          const [storeRow] = await tx.select({ config: s.store.config }).from(s.store).where(eq(s.store.id, st.storeId)).limit(1);
-          // SR-05: per-store sender + storefront URL from store.config.
-          await enqueueShippingNotification(tx, st.storeId,
-            { name: st.name, currency: st.currency, config: storeRow?.config ?? null },
-            recipient,
-            { code, trackingCode: trackingCode ?? null, carrier: carrier ?? null, details: await loadOrderEmailDetails(tx, o.id), dedupeKey: `shipping_notification:${o.id}:Shipped` });
-        }
-      }
-      return { kind: 'ok' as const, fid, state };
-    });
-    if (stockChanged) onStockChanged(st.slug);
+    const res = await withStore(st.storeId, (tx) => shipOrder(tx, st, admin.email, { code, state, trackingCode, carrier }));
+    if (res.kind === 'ok' && res.stockChanged) onStockChanged(st.slug);
     if (res.kind === 'notfound') throw new HttpError(404, 'order not found');
+    if (res.kind === 'quarantined') throw new ImportedFinancialReconciliationError();
+    if (res.kind === 'preorder') throw new HttpError(409, PRE_ORDER_REFUSAL);
     if (res.kind === 'badstate') throw new HttpError(409, `order not fulfillable in state ${res.state}`);
     if (res.kind === 'regress') throw new HttpError(409, `cannot move fulfillment from ${res.state} back to Shipped`);
-    return c.json({ code, fulfillment: res.state }, 200);
+    return c.json({ code, fulfillment: state }, 200);
   }),
 );
 
@@ -757,12 +704,8 @@ admin.openapi(
         if (line.quantity > remaining) return { kind: 'badlines' };
       }
       // #406: a line whose variant is still on pre-order cannot ship yet (the UI disables it; this is the commit-time rule).
-      const fulfilVariantIds = body.lines.map((l) => byId.get(l.orderLineId)!.variantId).filter((v): v is string => !!v);
-      if (fulfilVariantIds.length) {
-        const pre = await tx.select({ id: s.productVariant.id }).from(s.productVariant)
-          .where(and(inArray(s.productVariant.id, fulfilVariantIds), eq(s.productVariant.isPreOrder, true))).limit(1);
-        if (pre.length) return { kind: 'preorder' };
-      }
+      const shipping = body.lines.map((l) => byId.get(l.orderLineId)!);
+      if (await anyOnPreOrder(tx, shipping.map((l) => l.variantId))) return { kind: 'preorder' };
       const [f] = await tx.insert(s.fulfillment).values({
         storeId: st.storeId, orderId: o.id, state: 'Shipped',
         trackingCode: body.trackingCode ?? null, carrier: body.carrier ?? null,
@@ -771,6 +714,7 @@ admin.openapi(
       }).returning({ id: s.fulfillment.id });
       const fulfillmentId = f!.id;
       await tx.insert(s.fulfillmentLine).values(body.lines.map((l) => ({ storeId: st.storeId, fulfillmentId, orderLineId: l.orderLineId, quantity: l.quantity })));
+      await lockStockOfLines(tx, st.storeId, shipping);
       for (const line of body.lines) {
         const row = byId.get(line.orderLineId)!;
         await tx.update(s.orderLine).set({ fulfilledQty: sql`${s.orderLine.fulfilledQty} + ${line.quantity}` }).where(eq(s.orderLine.id, row.id));
@@ -808,7 +752,7 @@ admin.openapi(
     if (res.kind === 'badstate') throw new HttpError(409, `order not fulfillable in state ${res.state}`);
     if (res.kind === 'badlocation') throw new HttpError(409, 'location not found or disabled');
     if (res.kind === 'badlines') throw new HttpError(409, 'duplicate, foreign, or over-quantity line in fulfillment request');
-    if (res.kind === 'preorder') throw new HttpError(409, 'pre-order items cannot be fulfilled until the pre-order ends');
+    if (res.kind === 'preorder') throw new HttpError(409, PRE_ORDER_REFUSAL);
     return c.json({ code, fulfillmentId: res.fulfillmentId, state: 'Shipped' }, 200);
   }),
 );
@@ -860,60 +804,22 @@ admin.openapi(
     for (const o of orders) seen.set(o.code, o);
     const deduped = [...seen.values()];
     for (const o of deduped) {
-      let stockChanged = false;
-      const res = await withStore(st.storeId, async (tx): Promise<{ kind: 'ok' | 'notfound' | 'badstate' | 'regress' | 'quarantined'; state?: string }> => {
-        // Match single/partial fulfillment's order lock before shipment reads.
-        // Each order commits separately, preserving the batch's lock ordering.
-        const [order] = await tx.select().from(s.order).where(eq(s.order.code, o.code)).limit(1).for('update');
-        if (!order) return { kind: 'notfound' };
-        if (importedFinancialReconciliationRequired(order.metadata)) return { kind: 'quarantined' };
-        if (order.state !== 'Paid' && order.state !== 'PartiallyRefunded') return { kind: 'badstate', state: order.state };
-        const [existing] = await tx.select().from(s.fulfillment).where(eq(s.fulfillment.orderId, order.id)).orderBy(desc(s.fulfillment.createdAt)).limit(1);
-        if (existing && existing.state === 'Delivered' && o.state === 'Shipped') return { kind: 'regress', state: existing.state };
-        if (o.state === 'Delivered' && (!existing || existing.state !== 'Shipped')) return { kind: 'badstate', state: existing?.state ?? 'Unfulfilled' };
-        const advancingToShipped = o.state === 'Shipped' && (!existing || existing.state === 'Pending');
-        if (existing) {
-          await tx.update(s.fulfillment).set({ state: o.state, trackingCode: o.trackingCode ?? existing.trackingCode, carrier: o.carrier ?? existing.carrier, updatedAt: new Date() }).where(eq(s.fulfillment.id, existing.id));
-        } else {
-          await tx.insert(s.fulfillment).values({ storeId: st.storeId, orderId: order.id, state: o.state, trackingCode: o.trackingCode ?? null, carrier: o.carrier ?? null });
-        }
-        if (advancingToShipped) {
-          const lines = await tx.select().from(s.orderLine).where(eq(s.orderLine.orderId, order.id));
-          for (const l of lines) {
-            const ship = l.quantity - l.fulfilledQty - l.cancelledQty;
-            if (ship <= 0) continue;
-            await tx.update(s.orderLine).set({ fulfilledQty: l.quantity - l.cancelledQty }).where(eq(s.orderLine.id, l.id));
-            if (l.variantId) {
-              await consumeStockForShipment(tx, st.storeId, { variantId: l.variantId, sku: l.variantSku, quantity: ship });
-              await tx.insert(s.stockMovement).values({ storeId: st.storeId, variantId: l.variantId, delta: -ship, reason: 'fulfillment', refOrderId: order.id, actor: admin.email });
-              stockChanged = true;
-            }
-          }
-        }
-        await tx.insert(s.auditLog).values({ storeId: st.storeId, actor: admin.email, entity: 'order', entityId: order.id, action: 'fulfill', toState: o.state });
-        // SR-12: shipping notification is enqueued in the SAME txn as the
-        // Shipped transition (durable retry, no post-commit silent drop).
-        if (o.state === 'Shipped' && advancingToShipped) {
-          await emitEvent(tx, st.storeId, 'order.shipped', { code: o.code, trackingCode: o.trackingCode ?? null, carrier: o.carrier ?? null });
-          const recipient = await resolveOrderRecipient(tx, order);
-          if (recipient) {
-            const [storeRow] = await tx.select({ config: s.store.config }).from(s.store).where(eq(s.store.id, st.storeId)).limit(1);
-            await enqueueShippingNotification(tx, st.storeId,
-              { name: st.name, currency: st.currency, config: storeRow?.config ?? null },
-              recipient,
-              { code: o.code, trackingCode: o.trackingCode ?? null, carrier: o.carrier ?? null, details: await loadOrderEmailDetails(tx, order.id), dedupeKey: `shipping_notification:${order.id}:Shipped` });
-          }
-        }
-        return { kind: 'ok', state: o.state };
-      });
-      if (stockChanged) onStockChanged(st.slug);
+      // Each order commits on its own. A shipment that is refused (e.g. INSUFFICIENT_ON_HAND) is that order's outcome: it
+      // must not end the request after earlier orders have already shipped (#517).
+      const res = await withStore(st.storeId, (tx) => shipOrder(tx, st, admin.email, o))
+        .catch((e: unknown) => { if (e instanceof HttpError) return { kind: 'refused' as const, message: e.message }; throw e; });
+      if (res.kind === 'ok' && res.stockChanged) onStockChanged(st.slug);
       if (res.kind === 'ok') {
-        results.push({ code: o.code, ok: true, fulfillment: res.state });
+        results.push({ code: o.code, ok: true, fulfillment: o.state });
       } else if (res.kind === 'quarantined') {
         const refusal = new ImportedFinancialReconciliationError();
         results.push({ code: o.code, ok: false, error: refusal.message, errorCode: refusal.code });
       } else if (res.kind === 'notfound') {
         results.push({ code: o.code, ok: false, error: 'not found' });
+      } else if (res.kind === 'preorder') {
+        results.push({ code: o.code, ok: false, error: PRE_ORDER_REFUSAL });
+      } else if (res.kind === 'refused') {
+        results.push({ code: o.code, ok: false, error: res.message });
       } else if (res.kind === 'badstate') {
         results.push({ code: o.code, ok: false, error: `not fulfillable in state ${res.state}` });
       } else {
@@ -968,6 +874,7 @@ admin.openapi(
       // Release stock still reserved for unshipped units. Shipped units already
       // had their allocation released (see fulfill), so release = unfulfilled qty.
       const lines = await tx.select().from(s.orderLine).where(eq(s.orderLine.orderId, o.id));
+      await lockStockOfLines(tx, st.storeId, lines);
       for (const l of lines) {
         const release = l.quantity - l.fulfilledQty - l.cancelledQty;
         if (release > 0) {

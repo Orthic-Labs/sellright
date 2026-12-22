@@ -94,10 +94,26 @@ export async function canaryRetryAfter(storeId: string, channels: CanaryChannel[
   return worst;
 }
 
-export async function recordCanaryEmit(storeId: string, channels: CanaryChannel[]): Promise<void> {
-  for (const ch of channels) {
-    await rateLimitBackend().recordFailure(RATE_BUCKET, `${storeId}|${ch}`, MINUTE_MS);
+/** Takes each channel's minute before anything is emitted, so of two emits at once only one goes through. A request
+ *  that does not emit calls release() to give back what it took. */
+export async function reserveCanaryEmit(storeId: string, channels: CanaryChannel[]): Promise<{ retryAfter: number; release: () => Promise<void> }> {
+  const taken: string[] = [];
+  const release = async () => {
+    for (const key of taken) await rateLimitBackend().clear(RATE_BUCKET, key);
+  };
+  let retryAfter = 0;
+  try {
+    for (const ch of new Set(channels)) {
+      const key = `${storeId}|${ch}`;
+      const r = await rateLimitBackend().consume(RATE_BUCKET, key, MINUTE_MS, 1);
+      if (r === 0) taken.push(key);
+      retryAfter = Math.max(retryAfter, r);
+    }
+  } catch (error) {
+    await release();
+    throw error;
   }
+  return { retryAfter, release };
 }
 
 /** Shape-check the request before any DB work. Throws HttpError 422. */

@@ -8,6 +8,7 @@ import { and, eq, inArray } from 'drizzle-orm';
 import type { Tx } from '../db/client.js';
 import * as s from '../db/schema.js';
 import { billedQuantitySql } from '../orders/line-quantity-sql.js';
+import { inSavedOrder } from '../orders/line-order.js';
 import { orderLineLabel } from '../orders/line-label.js';
 import { escape, colorsOf, sectionHeading, type StoreCtx } from './layout.js';
 import { backorderSnapshot } from '../routes/order-facts.js';
@@ -55,10 +56,10 @@ const lineNotice = (metadata: unknown): string | null => {
 export async function loadOrderEmailDetails(tx: Tx, orderId: string): Promise<OrderEmailDetails | null> {
   const [o] = await tx.select().from(s.order).where(eq(s.order.id, orderId)).limit(1);
   if (!o) return null;
-  const lines = await tx.select({
-    variantName: s.orderLine.variantName, productName: s.orderLine.productName, sku: s.orderLine.variantSku,
+  const lines = inSavedOrder(await tx.select({
+    id: s.orderLine.id, variantName: s.orderLine.variantName, productName: s.orderLine.productName, sku: s.orderLine.variantSku,
     quantity: billedQuantitySql, unitPrice: s.orderLine.unitPrice, lineTotal: s.orderLine.lineTotal, metadata: s.orderLine.metadata,
-  }).from(s.orderLine).where(eq(s.orderLine.orderId, o.id));
+  }).from(s.orderLine).where(eq(s.orderLine.orderId, o.id)), o.pricingSnapshot);
   const pays = await tx.select({ method: s.payment.method, metadata: s.payment.metadata, createdAt: s.payment.createdAt })
     .from(s.payment).where(and(eq(s.payment.orderId, o.id), inArray(s.payment.state, ['Settled', 'Authorized'])));
   const methods = [...new Set(pays.map((p) => paymentLabel(p.method, p.metadata)))];

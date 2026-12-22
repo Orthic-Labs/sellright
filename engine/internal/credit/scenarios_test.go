@@ -155,7 +155,7 @@ func TestMatchesTypeScriptScenarios(t *testing.T) {
 			if err != nil || e == nil {
 				return nil, err
 			}
-			digest, err := money.EditRefundsDigest(e.Refunds, "")
+			digest, err := money.EditRefundsDigest(e.Refunds, nil)
 			return map[string]any{"refunds": digest, "sources": len(e.Sources), "account": e.Redemption.AccountCreditID, "history": len(e.History)}, err
 		case "preview":
 			return credit.PreviewAvailable(ctx, tx, c.Code, c.Currency, c.OrderID, now)

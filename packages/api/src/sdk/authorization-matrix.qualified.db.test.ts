@@ -118,7 +118,7 @@ describe('B2.8 FULL qualified authorization matrix — dedicated fresh DB', () =
     releasePolicy.serviceCredential!.storeSlug = fixture.storeSlug;
     apple = await installAppleAuthorization(fixture);
     expect(apple.trust).toBe('synthetic-test-root-only; real ES256/x5c; online OCSP disabled');
-    const legacyContact = { legacyContactSecret: randomBytes(32).toString('hex'), legacyIssuedBefore: Date.now() + 3600000 };
+    const legacyContact = { legacyContactSecret: randomBytes(32).toString('hex'), legacyIssuedBefore: Date.now() + 86400000 };
     process.env.LEGACY_CONTACT_COMPAT_JSON = JSON.stringify({ [fixture.storeId]: { secret: legacyContact.legacyContactSecret, issuedBefore: legacyContact.legacyIssuedBefore } });
     const adapters = { transport, federated, apple, legacyContact };
     const cases = createQualifiedAuthorizationCases(fixture, adapters, receipt);
@@ -151,5 +151,5 @@ describe('B2.8 FULL qualified authorization matrix — dedicated fresh DB', () =
     expect(providerCalls.filter(call => (call as { kind?: string }).kind === 'forbidden')).toEqual([]);
     expect(engine.port).toBeNull(); expect(engine.executedPhases).not.toContain('jobs');
     expect((await ownerQuery('SELECT current_database() AS database')).rows[0]?.database).toBe(expectedDatabase);
-  }, 1_800_000); // 747 s on a loaded 4-core host, >900 s on the CI runner (2026-10-20)
+  }, 10_800_000); // 65 min when several suites share a 4-core host (2026-12-22); 747 s on a loaded 4-core host, >900 s on the CI runner (2026-10-20)
 });

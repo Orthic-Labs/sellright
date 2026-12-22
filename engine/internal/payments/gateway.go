@@ -10,8 +10,10 @@ import (
 
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/effects"
+	labels "github.com/Orthic-Labs/sellright/engine/internal/fulfilment/mail"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/nmi"
+	"github.com/Orthic-Labs/sellright/engine/internal/gateway/sezzle"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
@@ -50,15 +52,17 @@ func (v *View) MarshalJSON() ([]byte, error) {
 	return append(append(head[:len(head)-1], ','), rest[1:]...), nil
 }
 
-const attemptOperation = "charge"
-
-// sezzleRefused says what this build does with Sezzle: nothing. No row is written and no provider is called.
-func sezzleRefused() error {
-	return &Error{Status: http.StatusServiceUnavailable, Code: "PAYMENT_METHOD_UNAVAILABLE", Message: "Sezzle payments are not served by this engine"}
+// operation is what an attempt of a method does: NMI charges a card, Sezzle opens a page the shopper pays on.
+func operation(m gateway.Method) string {
+	if m == gateway.Sezzle {
+		return "session"
+	}
+	return "charge"
 }
 
-// Charge asks for one NMI card payment.
+// Charge asks for one gateway payment.
 type Charge struct {
+	Method               gateway.Method // nmi or sezzle
 	Code, IdempotencyKey string
 	Token                json.RawMessage // the tokenized card, never card data
 	Card                 json.RawMessage // brand and last four digits for the receipt, already checked
@@ -81,8 +85,8 @@ func policyError(err error) error {
 	return err
 }
 
-// StartCharge charges a card once for what the order owes. The attempt row is committed before NMI is called, and while it
-// is unresolved no other attempt can start.
+// StartCharge charges a card once for what the order owes, or opens a Sezzle page for it. The attempt row is committed
+// before the provider is called, and while it is unresolved no other attempt can start.
 func (s *Service) StartCharge(ctx context.Context, st *tenancy.StoreRow, in Charge) (out *View, err error) {
 	err = s.locked(context.WithoutCancel(ctx), st.ID, in.Code, func(ctx context.Context) (err error) {
 		out, err = s.startCharge(ctx, st, in)
@@ -100,6 +104,7 @@ func (s *Service) startCharge(ctx context.Context, st *tenancy.StoreRow, in Char
 		return nil, refuse(http.StatusNotFound, "Order not found")
 	}
 	var attempt, existing *Attempt
+	var session sezzle.SessionInput
 	var o *order
 	var account gateway.Account
 	err = s.Locker.WithLockedSet(ctx, st.ID, orderSubject(orderID), func(ctx context.Context, tx *tenancy.Tx, held *locks.Held) (err error) {
@@ -114,10 +119,10 @@ func (s *Service) startCharge(ctx context.Context, st *tenancy.StoreRow, in Char
 			return err
 		}
 		// Asked before the replay lookup: a policy that refuses now refuses a repeated request too.
-		if err := s.Policies.CheckAttempt(ctx, tx, held, policy.NMI, o.purpose(), o.policy(st.ID)); err != nil {
+		if err := s.Policies.CheckAttempt(ctx, tx, held, policy.Provider(in.Method), o.purpose(), o.policy(st.ID)); err != nil {
 			return policyError(err)
 		}
-		attempt, existing, account, err = s.prepareCharge(ctx, tx, st, o, in)
+		attempt, existing, session, account, err = s.prepareCharge(ctx, tx, st, o, in)
 		return err
 	})
 	if err != nil {
@@ -125,6 +130,9 @@ func (s *Service) startCharge(ctx context.Context, st *tenancy.StoreRow, in Char
 	}
 	if existing != nil {
 		return viewOf(existing), nil
+	}
+	if in.Method == gateway.Sezzle {
+		return s.openSession(ctx, st.ID, attempt.ID, session)
 	}
 	billing := o.billing
 	if len(billing) == 0 || string(billing) == "null" {
@@ -135,36 +143,36 @@ func (s *Service) startCharge(ctx context.Context, st *tenancy.StoreRow, in Char
 	result := s.NMI.CreatePayment(ctx, gateway.PaymentInput{OrderCode: in.Code, StoreID: st.ID, AttemptID: attempt.ID, Account: &account, BillingAddress: address,
 		Amount: attempt.Amount, Currency: attempt.Currency, Token: in.Token})
 	if len(in.Card) > 0 && result.State == gateway.Settled {
-		if result.Metadata, err = with(result.Metadata, "card", in.Card); err != nil {
-			return nil, err
+		if m, err := with(result.Metadata, "card", in.Card); err == nil { // the receipt's card label never costs the record of a charge
+			result.Metadata = m
 		}
 	}
 	return s.finish(ctx, st.ID, attempt.ID, result)
 }
 
-func (s *Service) prepareCharge(ctx context.Context, tx *tenancy.Tx, st *tenancy.StoreRow, o *order, in Charge) (created, existing *Attempt, account gateway.Account, err error) {
-	none := gateway.Account{}
-	durable, err := s.Settlement.RetryPreparedEdit(ctx, tx, o.id, settlement.EditMatch{Method: string(gateway.NMI), IdempotencyKey: in.IdempotencyKey})
+func (s *Service) prepareCharge(ctx context.Context, tx *tenancy.Tx, st *tenancy.StoreRow, o *order, in Charge) (created, existing *Attempt, session sezzle.SessionInput, account gateway.Account, err error) {
+	none, no := gateway.Account{}, sezzle.SessionInput{}
+	durable, err := s.Settlement.RetryPreparedEdit(ctx, tx, o.id, settlement.EditMatch{Method: string(in.Method), IdempotencyKey: in.IdempotencyKey})
 	if err != nil {
-		return nil, nil, none, err
+		return nil, nil, no, none, err
 	}
 	if durable != nil {
 		existing, err = refunds.FindAttempt(ctx, tx, "id = $2", durable.PaymentAttemptID)
-		return nil, existing, none, err
+		return nil, existing, no, none, err
 	}
-	if !gateway.Enabled(st.Config, string(gateway.NMI)) {
-		return nil, nil, none, conflict("Payment method disabled")
+	if !gateway.Enabled(st.Config, string(in.Method)) {
+		return nil, nil, no, none, conflict("Payment method disabled")
 	}
-	if account, err = s.Accounts.ForStore(ctx, st.ID, gateway.NMI, st.Config); err != nil {
-		return nil, nil, none, refuse(http.StatusServiceUnavailable, "Payment account is not configured")
+	if account, err = s.Accounts.ForStore(ctx, st.ID, in.Method, st.Config); err != nil {
+		return nil, nil, no, none, refuse(http.StatusServiceUnavailable, "Payment account is not configured")
 	}
 	tender, err := s.tender(ctx, tx, o)
 	var pending *refunds.PendingEditError
 	if errors.As(err, &pending) {
-		return nil, nil, none, &Error{Status: http.StatusConflict, Message: err.Error(), Code: refunds.PendingEditCode}
+		return nil, nil, no, none, &Error{Status: http.StatusConflict, Message: err.Error(), Code: refunds.PendingEditCode}
 	}
 	if err != nil {
-		return nil, nil, none, err
+		return nil, nil, no, none, err
 	}
 	// A balance is a second payment, so its key carries the count of settled payments. The bare key is looked up as well:
 	// a repeated checkout request must get its old answer, not a charge for the balance.
@@ -177,68 +185,72 @@ func (s *Service) prepareCharge(ctx context.Context, tx *tenancy.Tx, st *tenancy
 	case balance:
 		n, err := settledTenders(ctx, tx, o.id)
 		if err != nil {
-			return nil, nil, none, err
+			return nil, nil, no, none, err
 		}
 		key += ":balance:" + strconv.FormatInt(n, 10)
 		keys = append(keys, key)
 	}
 	for _, k := range keys {
 		if existing, err = refunds.FindAttempt(ctx, tx, "idempotency_key = $2", k); err != nil {
-			return nil, nil, none, err
+			return nil, nil, no, none, err
 		}
 		if existing != nil {
-			err = s.checkReplay(ctx, tx, o, existing, account)
+			err = s.checkReplay(ctx, tx, o, existing, in.Method, account)
 			if err == nil && tender != nil && existing.Status != "settled" {
 				err = s.Edits.BindTender(ctx, tx, o.id, tender.EditID, existing.ID)
 			}
-			return nil, existing, account, err
+			return nil, existing, no, account, err
 		}
 	}
 	if o.state != orderstate.PendingPayment && !balance {
-		return nil, nil, none, conflict("Order is not payable")
+		return nil, nil, no, none, conflict("Order is not payable")
 	}
 	var active bool
 	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM payment_attempt WHERE store_id = $1 AND order_id = $2 AND status IN ('processing', 'unknown', 'pending'))", st.ID, o.id).Scan(&active); err != nil {
-		return nil, nil, none, err
+		return nil, nil, no, none, err
 	}
 	if active {
-		return nil, nil, none, conflict("Resolve the existing payment before starting another")
+		return nil, nil, no, none, conflict("Resolve the existing payment before starting another")
 	}
 	var amount int64
 	if tender != nil {
 		amount = tender.Amount
 		if tender.Currency != o.currency {
-			return nil, nil, none, conflict("Order edit tender currency differs")
+			return nil, nil, no, none, conflict("Order edit tender currency differs")
 		}
 	} else if amount, err = orderstate.AmountDue(ctx, tx, o.id, o.grandTotal); err != nil {
-		return nil, nil, none, err
+		return nil, nil, no, none, err
 	}
 	if amount <= 0 {
-		return nil, nil, none, conflict("Order is already paid")
+		return nil, nil, no, none, conflict("Order is already paid")
 	}
-	if len(in.Token) == 0 {
-		return nil, nil, none, refuse(http.StatusBadRequest, "Payment token required")
+	if in.Method == gateway.NMI && len(in.Token) == 0 {
+		return nil, nil, no, none, refuse(http.StatusBadRequest, "Payment token required")
 	}
 	id := newID()
+	identity := account.Identity()
+	if in.Method == gateway.Sezzle {
+		if session, err = sessionOf(ctx, tx, st.Config, o, account, id, amount, tender != nil); err != nil {
+			return nil, nil, no, none, err
+		}
+	} else if identity, err = with(identity, "orderReference", nmi.OrderReference(o.code, id)); err != nil {
+		return nil, nil, no, none, err
+	}
 	fingerprint, err := chargeFingerprint(o.id, amount, o.currency, account)
 	if err != nil {
-		return nil, nil, none, err
-	}
-	identity, err := with(account.Identity(), "orderReference", nmi.OrderReference(o.code, id))
-	if err != nil {
-		return nil, nil, none, err
+		return nil, nil, no, none, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO payment_attempt (id, store_id, order_id, operation, method, account_id, mode, amount, currency, idempotency_key, fingerprint, context)
-		VALUES ($1, $2, $3, 'charge', 'nmi', $4, $5, $6, $7, $8, $9, $10::text::jsonb)`, id, st.ID, o.id, account.AccountID, string(account.Mode), amount, o.currency, key, fingerprint, string(identity)); err != nil {
-		return nil, nil, none, err
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::text::jsonb)`, id, st.ID, o.id, operation(in.Method), string(in.Method), account.AccountID, string(account.Mode), amount, o.currency, key, fingerprint, string(identity)); err != nil {
+		return nil, nil, no, none, err
 	}
 	if tender != nil {
 		if err := s.Edits.BindTender(ctx, tx, o.id, tender.EditID, id); err != nil {
-			return nil, nil, none, err
+			return nil, nil, no, none, err
 		}
 	}
 	created, err = refunds.FindAttempt(ctx, tx, "id = $2", id)
-	return created, nil, account, err
+	return created, nil, session, account, err
 }
 
 // chargeFingerprint hashes what is charged and through which account, in the source's field order.
@@ -248,16 +260,16 @@ func chargeFingerprint(orderID string, amount int64, currency string, account ga
 		Operation string `json:"operation"`
 		Amount    int64  `json:"amount"`
 		Currency  string `json:"currency"`
-	}{orderID, attemptOperation, amount, currency})
+	}{orderID, operation(account.Method), amount, currency})
 	if err != nil {
 		return "", err
 	}
 	return hashHex(string(b[:len(b)-1]) + "," + string(account.Identity()[1:])), nil
 }
 
-func (s *Service) checkReplay(ctx context.Context, tx *tenancy.Tx, o *order, a *Attempt, account gateway.Account) error {
+func (s *Service) checkReplay(ctx context.Context, tx *tenancy.Tx, o *order, a *Attempt, method gateway.Method, account gateway.Account) error {
 	other := conflict("Idempotency key belongs to a different payment")
-	if a.OrderID != o.id || a.Method != string(gateway.NMI) || a.Operation != attemptOperation {
+	if a.OrderID != o.id || a.Method != string(method) || a.Operation != operation(method) {
 		return other
 	}
 	if a.Status == "settled" {
@@ -274,6 +286,108 @@ func (s *Service) checkReplay(ctx context.Context, tx *tenancy.Tx, o *order, a *
 }
 
 var errEnvironment = &Error{Status: http.StatusConflict, Message: "Payment gateway environment changed; restore the original account configuration"}
+
+// sessionOf describes the order to Sezzle: its lines as they are billed, or one line when an edit waits for its payment.
+func sessionOf(ctx context.Context, tx *tenancy.Tx, config json.RawMessage, o *order, account gateway.Account, attemptID string, amount int64, edit bool) (out sezzle.SessionInput, err error) {
+	in := sezzle.Snapshot{Account: account, AttemptID: attemptID, Amount: amount, Balance: o.state.InPaidLifecycle(), Code: o.code, Currency: o.currency, ReceiptToken: deref(o.receipt), GrandTotal: o.grandTotal,
+		ShippingAddress: o.shippingAddress, BillingAddress: o.billing, StorefrontURL: text(fields(config)["storefrontUrl"]), Email: text(fields(fields(o.metadata)["contact"])["email"])}
+	if o.customerID != nil {
+		var email string
+		err := tx.QueryRow(ctx, "SELECT email, first_name, last_name FROM customer WHERE store_id = $1 AND id = $2 LIMIT 1", tx.StoreID(), *o.customerID).Scan(&email, &in.FirstName, &in.LastName)
+		if err != nil && !tenancy.NoRows(err) {
+			return out, err
+		}
+		in.Named = err == nil
+		if in.Email == "" {
+			in.Email = email
+		}
+	}
+	if edit {
+		in.Subtotal, in.GrandTotal = amount, amount
+		in.Lines = []sezzle.Line{{Name: "Order " + o.code + " balance", SKU: "order-edit-balance", Quantity: 1, UnitPrice: amount}}
+	} else {
+		if err := tx.QueryRow(ctx, `SELECT subtotal, discount_total, shipping_total, tax_total FROM "order" WHERE store_id = $1 AND id = $2`, tx.StoreID(), o.id).
+			Scan(&in.Subtotal, &in.DiscountTotal, &in.ShippingTotal, &in.TaxTotal); err != nil {
+			return out, err
+		}
+		rows, err := tx.Query(ctx, "SELECT product_name, variant_name, variant_sku, quantity - edit_removed_qty, unit_price FROM order_line WHERE store_id = $1 AND order_id = $2", tx.StoreID(), o.id)
+		if err != nil {
+			return out, err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			var product *string
+			var variant string
+			var l sezzle.Line
+			if err := rows.Scan(&product, &variant, &l.SKU, &l.Quantity, &l.UnitPrice); err != nil {
+				return out, err
+			}
+			l.Name = labels.LineLabel(product, variant)
+			in.Lines = append(in.Lines, l)
+		}
+		if err := rows.Err(); err != nil {
+			return out, err
+		}
+		changes, err := tx.Query(ctx, "SELECT label, amount FROM order_adjustment WHERE store_id = $1 AND order_id = $2", tx.StoreID(), o.id)
+		if err != nil {
+			return out, err
+		}
+		defer changes.Close()
+		for changes.Next() {
+			var a sezzle.Adjustment
+			if err := changes.Scan(&a.Label, &a.Amount); err != nil {
+				return out, err
+			}
+			in.Adjustments = append(in.Adjustments, a)
+		}
+		if err := changes.Err(); err != nil {
+			return out, err
+		}
+	}
+	if out, err = sezzle.Prepare(in); err != nil {
+		return out, refuse(http.StatusBadRequest, err.Error())
+	}
+	return out, nil
+}
+
+// openSession asks Sezzle for the page. A session whose answer was lost is held as unknown: the shopper never saw it, and
+// Sezzle's webhooks name the attempt.
+func (s *Service) openSession(ctx context.Context, storeID, attemptID string, in sezzle.SessionInput) (out *View, err error) {
+	status, ref := "pending", (*string)(nil)
+	var stored any
+	session, failed := s.sezzle.CreateSession(ctx, in)
+	if failed != nil {
+		s.Log.Error("Sezzle session failed", "attemptId", attemptID, "err", failed)
+		status, stored = "unknown", map[string]string{"error": "Sezzle session requires reconciliation"}
+	} else {
+		ref, stored = &session.ProviderRef, map[string]string{"checkoutUrl": session.CheckoutURL}
+	}
+	b, err := jsonx.Marshal(stored)
+	if err != nil {
+		return nil, err
+	}
+	err = s.DB.WithStore(ctx, storeID, func(ctx context.Context, tx *tenancy.Tx) error {
+		if _, err := tx.Exec(ctx, `UPDATE payment_attempt SET status = $3, provider_ref = coalesce($4, provider_ref), result = $5::text::jsonb, updated_at = $6 WHERE id = $1 AND store_id = $2`,
+			attemptID, storeID, status, ref, string(b), effects.Now()); err != nil {
+			return err
+		}
+		a, err := refunds.FindAttempt(ctx, tx, "id = $2", attemptID)
+		if err == nil && a != nil {
+			out = viewOf(a)
+		}
+		return err
+	})
+	if err == nil && failed != nil {
+		err = conflict("Sezzle session could not be confirmed; contact the store")
+	}
+	return out, err
+}
+
+// Finish records what a provider says about an attempt, for a caller that asked it: the Sezzle capture, release and
+// expiry. The caller holds the order's payment lock (LockKey).
+func (s *Service) Finish(ctx context.Context, storeID, attemptID string, result gateway.PaymentResult) (*View, error) {
+	return s.finish(ctx, storeID, attemptID, result)
+}
 
 // finish records a provider's answer on the attempt and the order. It runs after money may have moved, so it waits for
 // its locks however long that takes. An attempt that settled before is left alone.
@@ -477,15 +591,11 @@ func (s *Service) StartGatewayPayment(w http.ResponseWriter, r *http.Request) er
 	if err := s.throttle(r, "gateway:", "Too many payment attempts"); err != nil {
 		return err
 	}
-	if method == string(gateway.Sezzle) {
-		err = sezzleRefused()
-	} else {
-		var v *View
-		if v, err = s.StartCharge(r.Context(), st, Charge{Code: r.PathValue("code"), IdempotencyKey: key, Token: token, Card: card, By: ownerOf(r)}); err == nil {
-			return httpx.WriteJSON(w, http.StatusOK, v)
-		}
+	v, err := s.StartCharge(r.Context(), st, Charge{Method: gateway.Method(method), Code: r.PathValue("code"), IdempotencyKey: key, Token: token, Card: card, By: ownerOf(r)})
+	if err != nil {
+		return answerGateway(w, r, err)
 	}
-	return answerGateway(w, r, err)
+	return httpx.WriteJSON(w, http.StatusOK, v)
 }
 
 func (s *Service) throttle(r *http.Request, bucket, message string) error {

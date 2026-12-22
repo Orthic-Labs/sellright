@@ -101,7 +101,7 @@ export function createContentCases(fixture: MatrixContentFixture): MatrixCase[] 
     const id = await seedBlog(unique);
     return { url: `/v1/admin/blog/${id}`, async verify(response, proof) {
       const row = await blogRow(id);
-      proof.equal(await json(response), { ...row, seoRevision: hash(row), seoContract: 'revision-v1' }, 'exact owned blog detail and revision');
+      proof.equal(await json(response), { ...row, featuredAssetPath: null, seoRevision: hash(row), seoContract: 'revision-v1' }, 'exact owned blog detail and revision');
     } };
   });
   add('GET /v1/admin/blog/requests/{key}', 'read', async ({ unique }) => {

@@ -160,6 +160,35 @@ cmd_recovery_kit() {
   cat "${SELLRIGHT_HOME}/recovery-kit.json"
 }
 
+# Compose with the build files of the checkout in SELLRIGHT_SOURCE. The API image is the Go engine's when
+# SELLRIGHT_API_SUFFIX (shell before .env, as Compose reads it) selects it.
+source_compose() {
+  go_build=""
+  if [ "${SELLRIGHT_API_SUFFIX-$(env_get SELLRIGHT_API_SUFFIX)}" = -go ]; then
+    go_build="${SELLRIGHT_SOURCE}/deploy/compose.build.go.yaml"
+    [ -f "$go_build" ] || die "SELLRIGHT_SOURCE has no deploy/compose.build.go.yaml"
+  fi
+  compose --project-directory "${SELLRIGHT_SOURCE}/deploy" -f "${SELLRIGHT_SOURCE}/deploy/compose.build.yaml" ${go_build:+-f "$go_build"} "$@"
+}
+
+# One file step of a restore in the helper container: the Go image has it built in, the TypeScript image is given the
+# script below. restore_engine is what the helper's /app/ENGINE says.
+restore_step() {
+  if [ "$restore_engine" = go ]; then
+    docker exec "$restore_container" sellright-engine restore "$@"
+  else
+    docker exec "$restore_container" node /tmp/restore.js "$@"
+  fi
+}
+
+restore_receive() {
+  if [ "$restore_engine" = go ]; then
+    docker exec -i "$restore_container" sellright-engine restore receive "$1"
+  else
+    docker exec -i "$restore_container" node /tmp/restore.js receive "$1"
+  fi
+}
+
 # Runs in a disposable API container. No archive path is ever handed to tar:
 # the decoder accepts only regular files/directories beneath the expected root.
 restore_helper_source() {
@@ -302,7 +331,7 @@ restore_assert_empty() {
     AND NOT EXISTS (SELECT 1 FROM pg_subscription)
     AND NOT EXISTS (SELECT 1 FROM pg_event_trigger);") || die "could not prove empty restore database"
   [ "$empty_database" = t ] || die "missing API with nonempty/unknown database; safety backup required"
-  docker exec "$restore_container" node /tmp/restore.js assert-empty || die "missing API with nonempty/unknown storage; safety backup required"
+  restore_step assert-empty || die "missing API with nonempty/unknown storage; safety backup required"
 }
 
 # Rollback checks the catalog, rather than trusting a successful client return:
@@ -322,7 +351,7 @@ restore_rollback() {
     compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U sellright -d postgres -c "ALTER DATABASE ${prev_db} RENAME TO sellright;" || return 1
   fi
   if [ "$files_changed" -eq 1 ]; then
-    docker exec "$restore_container" node /tmp/restore.js rollback || return 1
+    restore_step rollback || return 1
   fi
   compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U sellright -d postgres -c "ALTER DATABASE sellright ALLOW_CONNECTIONS true;" || return 1
   if [ "$restore_fresh" -eq 1 ]; then
@@ -338,7 +367,7 @@ cmd_restore() (
   umask 077
   restore_dir=""; restore_container=""; restore_lock=0; temp_created=0
   live_stopped=0; files_changed=0; retain=0; restore_fresh=0
-  restore_helper_id=""; restore_original_api=""; restore_original_metadata=""
+  restore_helper_id=""; restore_original_api=""; restore_original_metadata=""; restore_engine=""
   # Called only by the EXIT trap; ShellCheck cannot track that invocation.
   # shellcheck disable=SC2329
   restore_cleanup() {
@@ -422,7 +451,7 @@ cmd_restore() (
   if [ "$from_source" -eq 1 ]; then
     : "${SELLRIGHT_SOURCE:?--from-source requires SELLRIGHT_SOURCE=/path/to/checked-out/sellright}"
     [ -f "${SELLRIGHT_SOURCE}/deploy/compose.build.yaml" ] || die "SELLRIGHT_SOURCE has no deploy/compose.build.yaml"
-    config_json=$(compose --project-directory "${SELLRIGHT_SOURCE}/deploy" -f "${SELLRIGHT_SOURCE}/deploy/compose.build.yaml" config --format json) || die "could not resolve source restore config"
+    config_json=$(source_compose config --format json) || die "could not resolve source restore config"
     ref=$(printf '%s' "$config_json" | jq -er '.services.api.image | select(type == "string" and length > 0)') || die "could not resolve local API image"
     case "$ref" in -*) die "invalid local API image reference" ;; esac
     image=$(docker image inspect --format '{{.Id}}' "$ref") || die "local API image missing; build explicitly before restore"
@@ -457,12 +486,15 @@ EOF
   restore_compose run --pull never -d --no-deps --name "$restore_container" api node -e 'setInterval(() => {}, 3600000)' >/dev/null
   restore_helper_id=$(docker inspect --format '{{.Id}}' "$restore_container") || die "could not identify restore helper"
   printf '%s\n' "$restore_helper_id" | LC_ALL=C grep -Eq '^[a-f0-9]{64}$' || die "invalid restore helper identity"
-  restore_helper_source | docker exec -i "$restore_container" sh -c 'umask 077; cat > /tmp/restore.js'
+  restore_engine=$(docker exec "$restore_container" cat /app/ENGINE 2>/dev/null) || restore_engine=""
+  if [ "$restore_engine" != go ]; then
+    restore_helper_source | docker exec -i "$restore_container" sh -c 'umask 077; cat > /tmp/restore.js'
+  fi
   for part in database.dump assets.tar.gz downloads.tar.gz manifest.json; do
     [ -f "${work_dir}/${part}" ] || continue
-    docker exec -i "$restore_container" node /tmp/restore.js receive "$part" < "${work_dir}/${part}"
+    restore_receive "$part" < "${work_dir}/${part}"
   done
-  docker exec "$restore_container" node /tmp/restore.js stage
+  restore_step stage
   compose exec -T postgres pg_restore --list < "${work_dir}/database.dump" >/dev/null
   compose exec -T postgres createdb -U sellright "$restore_db"
   temp_created=1
@@ -478,12 +510,12 @@ EOF
   fi
   if [ "$restore_fresh" -eq 1 ]; then
     restore_assert_empty
-    docker exec "$restore_container" node /tmp/restore.js snapshot
+    restore_step snapshot
     live_stopped=1
   else
     live_stopped=1
     compose stop api
-    docker exec "$restore_container" node /tmp/restore.js snapshot
+    restore_step snapshot
   fi
   # Block new connections before terminating existing clients and renaming.
   for db in sellright "$restore_db"; do
@@ -493,7 +525,7 @@ EOF
   compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U sellright -d postgres -c "ALTER DATABASE sellright RENAME TO ${prev_db};"
   compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U sellright -d postgres -c "ALTER DATABASE ${restore_db} RENAME TO sellright;"
   files_changed=1
-  docker exec "$restore_container" node /tmp/restore.js promote
+  restore_step promote
   compose exec -T postgres psql -X -v ON_ERROR_STOP=1 -U sellright -d postgres -c "ALTER DATABASE sellright ALLOW_CONNECTIONS true;"
   restore_compose up --pull never --no-build -d --no-deps --wait --wait-timeout 120 api
   live_stopped=0
@@ -641,7 +673,7 @@ cmd_update() {
     log "3/7 building images from source (${SELLRIGHT_SOURCE}), no registry pull, no cosign verify..."
     # Compose resolves all relative build contexts from its project directory,
     # otherwise the installed first -f file would anchor them at SELLRIGHT_HOME.
-    if ! compose --project-directory "${SELLRIGHT_SOURCE}/deploy" -f "${SELLRIGHT_SOURCE}/deploy/compose.build.yaml" build; then
+    if ! source_compose build; then
       log "source build failed; leaving maintenance on, no changes made"
       exit 1
     fi

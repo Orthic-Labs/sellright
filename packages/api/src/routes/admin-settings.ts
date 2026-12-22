@@ -1,6 +1,6 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import { normalizeStoreCurrency } from '../money/currency-codes.js';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, ne, sql } from 'drizzle-orm';
 import { withStore, type Tx } from '../db/client.js';
 import { formatOrderCode, highestMatchingCode, orderNumberingError, readOrderNumbering, MAX_AFFIX_LENGTH, MAX_MIN_DIGITS, MAX_ORDER_NUMBER, type OrderNumbering } from '../orders/order-number.js';
 import * as s from '../db/schema.js';
@@ -73,40 +73,52 @@ export async function mutateStoreConfig(
   storeId: string,
   mutate: (config: Record<string, unknown>) => Record<string, unknown>,
   audit?: SettingsAudit,
-  hooks?: { before?: (tx: Parameters<Parameters<typeof withStore>[1]>[0]) => Promise<void>; after?: (tx: Parameters<Parameters<typeof withStore>[1]>[0]) => Promise<void> },
+  hooks?: { before?: (tx: Tx) => Promise<void>; after?: (tx: Tx) => Promise<void> },
 ): Promise<Record<string, unknown>> {
-  const { slug, next, prev } = await withStore(storeId, async (tx) => {
-    // Optional same-transaction hooks: `before` runs ahead of the config read (e.g. a re-authorization under a lock),
-    // `after` alongside the write (e.g. a credential that must commit atomically with the config).
-    if (hooks?.before) await hooks.before(tx);
-    const [row] = await tx
-      .select({ slug: s.store.slug, config: s.store.config })
-      .from(s.store)
-      .where(eq(s.store.id, storeId))
-      .for('no key update')
-      .limit(1);
-    const prev = (row?.config as Record<string, unknown> | null) ?? {};
-    const v = mutate(prev);
-    // PERF V54: a mutation that leaves the blob byte-identical (same key order) skips the whole-row rewrite; the audit row and hooks still run.
-    if (JSON.stringify(v) !== JSON.stringify(prev)) await tx.update(s.store).set({ config: v }).where(eq(s.store.id, storeId));
-    if (audit) {
-      await tx.insert(s.auditLog).values({
-        storeId,
-        actor: audit.actor,
-        entity: 'store',
-        entityId: storeId,
-        action: audit.action,
-        data: audit.detail ? audit.detail(prev, v) : undefined,
-      });
-    }
-    if (hooks?.after) await hooks.after(tx);
+  const { slug, next } = await withStore(storeId, async (tx) => {
+    const done = await mutateStoreConfigInTx(tx, storeId, mutate, audit, hooks);
     // ADR-0001 item 5 / I-4: a change to any config key the shell or its CSP can render purges the host. The durable
     // row is written in this transaction; the immediate attempt runs after commit.
-    if (shellConfigChanged(prev, v)) await queueStoreShellConfigPurgeInTx(tx, row!.slug);
-    return { slug: row!.slug, next: v, prev };
+    if (done.shellChanged) await queueStoreShellConfigPurgeInTx(tx, done.slug);
+    return done;
   });
   await broadcastStoreCacheInvalidation(slug);
   return next;
+}
+
+/** mutateStoreConfig inside the caller's transaction. The caller queues the shell purge when `shellChanged` and broadcasts
+ *  the cache invalidation after the commit. */
+async function mutateStoreConfigInTx(
+  tx: Tx, storeId: string,
+  mutate: (config: Record<string, unknown>) => Record<string, unknown>,
+  audit?: SettingsAudit,
+  hooks?: { before?: (tx: Tx) => Promise<void>; after?: (tx: Tx) => Promise<void> },
+): Promise<{ slug: string; next: Record<string, unknown>; shellChanged: boolean }> {
+  // Optional same-transaction hooks: `before` runs ahead of the config read (e.g. a re-authorization under a lock),
+  // `after` alongside the write (e.g. a credential that must commit atomically with the config).
+  if (hooks?.before) await hooks.before(tx);
+  const [row] = await tx
+    .select({ slug: s.store.slug, config: s.store.config })
+    .from(s.store)
+    .where(eq(s.store.id, storeId))
+    .for('no key update')
+    .limit(1);
+  const prev = (row?.config as Record<string, unknown> | null) ?? {};
+  const v = mutate(prev);
+  // PERF V54: a mutation that leaves the blob byte-identical (same key order) skips the whole-row rewrite; the audit row and hooks still run.
+  if (JSON.stringify(v) !== JSON.stringify(prev)) await tx.update(s.store).set({ config: v }).where(eq(s.store.id, storeId));
+  if (audit) {
+    await tx.insert(s.auditLog).values({
+      storeId,
+      actor: audit.actor,
+      entity: 'store',
+      entityId: storeId,
+      action: audit.action,
+      data: audit.detail ? audit.detail(prev, v) : undefined,
+    });
+  }
+  if (hooks?.after) await hooks.after(tx);
+  return { slug: row!.slug, next: v, shellChanged: shellConfigChanged(prev, v) };
 }
 
 /** Config keys that never reach a shell render or its CSP. Everything else fails closed: a change purges the host. */
@@ -117,6 +129,19 @@ export function shellConfigChanged(prev: Record<string, unknown>, next: Record<s
     if (JSON.stringify(prev[k]) !== JSON.stringify(next[k])) return true;
   }
   return false;
+}
+
+/** Refuses a hostname that overlaps another store's. Holds one lock for all stores until the transaction ends, so two tenants
+ *  cannot claim one name at once. */
+async function assertHostnamesFree(tx: Tx, storeId: string, hostnames: readonly string[]): Promise<void> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('store-hostnames'))`);
+  const rows = await tx.execute(sql`SELECT config->'hostnames' AS hostnames FROM store WHERE id <> ${storeId}`);
+  const others: string[] = [];
+  for (const r of rows.rows as Array<{ hostnames: unknown }>) {
+    if (Array.isArray(r.hostnames)) for (const h of r.hostnames) if (typeof h === 'string') others.push(h.trim().toLowerCase());
+  }
+  const clash = findHostnameConflict(hostnames, others);
+  if (clash) throw new HttpError(409, `hostname ${clash.mine} is already used by another store`, 'HOSTNAME_IN_USE');
 }
 
 // ── store details + tax ──────────────────────────────────────────────────────
@@ -201,7 +226,11 @@ adminSettings.openapi(
         storefrontUrl = normalised;
       }
     }
+    // One transaction (#518): a refused hostname must not leave the other fields saved.
     await withStore(st.storeId, async (tx) => {
+      // Hostnames are unique across stores: serialised, and taken before this store's row lock.
+      if (hostnames) await assertHostnamesFree(tx, st.storeId, hostnames);
+      let shellChanged = false;
       // SR-16: lock the row and snapshot the touched columns so the audit row
       // carries a truthful before/after — name/currency/tax flags only, never
       // the config blob.
@@ -227,39 +256,27 @@ adminSettings.openapi(
           action: 'settings_update',
           data: { section: 'store', before: pick(before), after: pick({ ...before, ...b }) },
         });
-        // Name/currency/tax flags render into the shell (header, JSON-LD, price format): queue the host purge atomically with the edit.
-        await queueStoreShellConfigPurgeInTx(tx, st.slug);
+        shellChanged = true; // name, currency and tax flags render into the shell (header, JSON-LD, price format)
       }
+      if (hostnames) {
+        shellChanged = (await mutateStoreConfigInTx(tx, st.storeId, (config) => ({ ...config, hostnames }), {
+          actor: admin.email,
+          action: 'settings_update_hostnames',
+          detail: () => ({ hostnames }),
+        })).shellChanged || shellChanged;
+      }
+      if (storefrontUrl !== undefined) {
+        shellChanged = (await mutateStoreConfigInTx(tx, st.storeId, (config) => {
+          const { storefrontUrl: _drop, ...rest } = config;
+          return storefrontUrl === null ? rest : { ...rest, storefrontUrl };
+        }, {
+          actor: admin.email,
+          action: 'settings_update_storefront_url',
+          detail: (prev, next) => ({ before: prev.storefrontUrl ?? null, after: next.storefrontUrl ?? null }),
+        })).shellChanged || shellChanged;
+      }
+      if (shellChanged) await queueStoreShellConfigPurgeInTx(tx, st.slug);
     });
-    if (hostnames) {
-      await mutateStoreConfig(st.storeId, (config) => ({ ...config, hostnames }), {
-        actor: admin.email,
-        action: 'settings_update_hostnames',
-        detail: () => ({ hostnames }),
-      }, {
-        // Same transaction as the write, serialised across stores so two tenants cannot claim one name at once.
-        before: async (tx) => {
-          await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext('store-hostnames'))`);
-          const rows = await tx.execute(sql`SELECT config->'hostnames' AS hostnames FROM store WHERE id <> ${st.storeId}`);
-          const others: string[] = [];
-          for (const r of rows.rows as Array<{ hostnames: unknown }>) {
-            if (Array.isArray(r.hostnames)) for (const h of r.hostnames) if (typeof h === 'string') others.push(h.trim().toLowerCase());
-          }
-          const clash = findHostnameConflict(hostnames!, others);
-          if (clash) throw new HttpError(409, `hostname ${clash.mine} is already used by another store`, 'HOSTNAME_IN_USE');
-        },
-      });
-    }
-    if (storefrontUrl !== undefined) {
-      await mutateStoreConfig(st.storeId, (config) => {
-        const { storefrontUrl: _drop, ...rest } = config;
-        return storefrontUrl === null ? rest : { ...rest, storefrontUrl };
-      }, {
-        actor: admin.email,
-        action: 'settings_update_storefront_url',
-        detail: (prev, next) => ({ before: prev.storefrontUrl ?? null, after: next.storefrontUrl ?? null }),
-      });
-    }
     await broadcastStoreCacheInvalidation(st.slug);
     return c.json({ ok: true }, 200);
   }),
@@ -469,6 +486,13 @@ adminSettings.openapi(
 // Validates the calculator blob the admin editor sends (shipping/calculator.ts
 // is the interpreter). Unknown keys are kept (passthrough) so a future calculator
 // extension is never silently dropped by an older admin UI; known keys are typed.
+/** Serialises changes of a store's method codes (there is no unique constraint) and refuses one that is taken. */
+async function assertShippingCodeFree(tx: Tx, storeId: string, code: string, exceptId?: string): Promise<void> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${'shipping-codes:' + storeId}, 0))`);
+  const [dup] = await tx.select({ id: s.shippingMethod.id }).from(s.shippingMethod)
+    .where(and(eq(s.shippingMethod.storeId, storeId), eq(s.shippingMethod.code, code), exceptId === undefined ? undefined : ne(s.shippingMethod.id, exceptId))).limit(1);
+  if (dup) throw new HttpError(409, `shipping method code '${code}' is already in use`);
+}
 const cents = z.number().int().min(0).max(100_000_000);
 export const ShippingCalculatorSchema = z.object({
   flat: cents.optional(), min: cents.optional(), max: cents.optional(),
@@ -486,7 +510,7 @@ adminSettings.openapi(
   async (c) => guard(c, async () => {
     const { admin } = await requireAdmin(c);
     const st = requireStore(admin, c);
-    const items = await withStore(st.storeId, async (tx) => tx.select().from(s.shippingMethod).orderBy(s.shippingMethod.name));
+    const items = await withStore(st.storeId, async (tx) => tx.select().from(s.shippingMethod).orderBy(s.shippingMethod.name, s.shippingMethod.id));
     return c.json({ items }, 200);
   }),
 );
@@ -495,13 +519,14 @@ adminSettings.openapi(
   createRoute({
     method: 'post', path: '/v1/admin/shipping-methods', summary: 'Create shipping method',
     request: { body: { content: J(z.object({ code: z.string().trim().min(1).max(64), name: z.string().trim().min(1).max(255), calculator: ShippingCalculatorSchema.default({ flat: 0 }), enabled: z.boolean().default(true) })) } },
-    responses: { 200: { description: 'OK', content: J(z.object({ id: z.string() })) }, 401: { description: 'Unauthorized', ...errBody } },
+    responses: { 200: { description: 'OK', content: J(z.object({ id: z.string() })) }, 409: { description: 'Code in use', ...errBody }, 401: { description: 'Unauthorized', ...errBody } },
   }),
   async (c) => guard(c, async () => {
     const { admin } = await requireAdmin(c);
     const st = requireStore(admin, c); requireManage(st);
     const b = c.req.valid('json');
     const id = await withStore(st.storeId, async (tx) => {
+      await assertShippingCodeFree(tx, st.storeId, b.code);
       const [m] = await tx.insert(s.shippingMethod).values({ storeId: st.storeId, code: b.code, name: b.name, calculator: b.calculator, enabled: b.enabled }).returning({ id: s.shippingMethod.id });
       await tx.insert(s.auditLog).values({ storeId: st.storeId, actor: admin.email, entity: 'shipping_method', entityId: m!.id, action: 'create', data: { code: b.code, name: b.name } });
       return m!.id;
@@ -524,10 +549,8 @@ adminSettings.openapi(
     const ok = await withStore(st.storeId, async (tx) => {
       const [m] = await tx.select().from(s.shippingMethod).where(eq(s.shippingMethod.id, id)).limit(1);
       if (!m) return false;
-      if (b.code && b.code !== m.code) {
-        const [dup] = await tx.select({ id: s.shippingMethod.id }).from(s.shippingMethod).where(and(eq(s.shippingMethod.code, b.code), sql`${s.shippingMethod.id} <> ${id}`)).limit(1);
-        if (dup) throw new HttpError(409, `shipping method code '${b.code}' is already in use`);
-      }
+      if (b.code && b.code !== m.code) await assertShippingCodeFree(tx, st.storeId, b.code, id);
+      if (Object.keys(b).length === 0) return true; // nothing sent, nothing changed
       await tx.update(s.shippingMethod).set(b).where(eq(s.shippingMethod.id, id));
       await tx.insert(s.auditLog).values({ storeId: st.storeId, actor: admin.email, entity: 'shipping_method', entityId: id, action: 'update', data: { before: { code: m.code, name: m.name, calculator: m.calculator, enabled: m.enabled }, after: b } });
       return true;
@@ -556,6 +579,9 @@ adminSettings.openapi(
   }),
 );
 
+/** What a Postgres integer column holds: a larger number is the client's error, not a failure of the database. */
+const Int4 = z.number().int().min(-2_147_483_648).max(2_147_483_647);
+
 // ── tax zones (destination rates; override the store flat taxRate) ────────────
 adminSettings.openapi(
   createRoute({
@@ -565,7 +591,7 @@ adminSettings.openapi(
   async (c) => guard(c, async () => {
     const { admin } = await requireAdmin(c);
     const st = requireStore(admin, c);
-    const items = await withStore(st.storeId, async (tx) => tx.select().from(s.taxZone).orderBy(desc(s.taxZone.priority), s.taxZone.name));
+    const items = await withStore(st.storeId, async (tx) => tx.select().from(s.taxZone).orderBy(desc(s.taxZone.priority), s.taxZone.name, s.taxZone.id));
     return c.json({ items }, 200);
   }),
 );
@@ -573,7 +599,7 @@ adminSettings.openapi(
 adminSettings.openapi(
   createRoute({
     method: 'post', path: '/v1/admin/tax-zones', summary: 'Create a tax zone',
-    request: { body: { content: J(z.object({ name: z.string().trim().min(1).max(255), countries: z.array(z.string().trim().length(2)).min(1).max(300), rate: z.number().int().min(0).max(10000), priority: z.number().int().default(0), enabled: z.boolean().default(true) })) } },
+    request: { body: { content: J(z.object({ name: z.string().trim().min(1).max(255), countries: z.array(z.string().trim().length(2)).min(1).max(300), rate: z.number().int().min(0).max(10000), priority: Int4.default(0), enabled: z.boolean().default(true) })) } },
     responses: { 200: { description: 'OK', content: J(z.object({ id: z.string() })) }, 401: { description: 'Unauthorized', ...errBody } },
   }),
   async (c) => guard(c, async () => {
@@ -592,7 +618,7 @@ adminSettings.openapi(
 adminSettings.openapi(
   createRoute({
     method: 'patch', path: '/v1/admin/tax-zones/{id}', summary: 'Update a tax zone',
-    request: { params: z.object({ id: z.string() }), body: { content: J(z.object({ name: z.string().trim().min(1).max(255).optional(), countries: z.array(z.string().trim().length(2)).min(1).max(300).optional(), rate: z.number().int().min(0).max(10000).optional(), priority: z.number().int().optional(), enabled: z.boolean().optional() })) } },
+    request: { params: z.object({ id: z.string() }), body: { content: J(z.object({ name: z.string().trim().min(1).max(255).optional(), countries: z.array(z.string().trim().length(2)).min(1).max(300).optional(), rate: z.number().int().min(0).max(10000).optional(), priority: Int4.optional(), enabled: z.boolean().optional() })) } },
     responses: { 200: { description: 'OK', content: J(z.object({ id: z.string() })) }, 404: { description: 'Not found', ...errBody }, 401: { description: 'Unauthorized', ...errBody } },
   }),
   async (c) => guard(c, async () => {
@@ -605,6 +631,7 @@ adminSettings.openapi(
     const ok = await withStore(st.storeId, async (tx) => {
       const [z2] = await tx.select().from(s.taxZone).where(eq(s.taxZone.id, id)).limit(1);
       if (!z2) return false;
+      if (Object.keys(patch).length === 0) return true; // nothing sent, nothing changed
       await tx.update(s.taxZone).set(patch).where(eq(s.taxZone.id, id));
       await tx.insert(s.auditLog).values({ storeId: st.storeId, actor: admin.email, entity: 'tax_zone', entityId: id, action: 'update', data: { before: { name: z2.name, countries: z2.countries, rate: z2.rate, priority: z2.priority, enabled: z2.enabled }, after: patch } });
       return true;

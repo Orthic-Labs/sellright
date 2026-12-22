@@ -8,6 +8,7 @@ import { z } from '@hono/zod-openapi';
 import type { Context } from 'hono';
 import { sql } from 'drizzle-orm';
 import { bearer } from '../auth/session.js';
+import { verifyDummyBounded, verifyPasswordBounded } from '../auth/password.js';
 import { cookie, SESSION_COOKIE } from '../auth/cookies.js';
 import { resolveAdmin, type AdminPrincipal, type AdminStoreAccess } from '../auth/admin-session.js';
 import { isAgentToken, resolveAgentByToken } from '../auth/admin-api-token.js';
@@ -68,6 +69,18 @@ export function requireStore(admin: AdminPrincipal, c: ReqCtx): AdminStoreAccess
   const st = admin.stores.find((x) => x.slug === slug);
   if (!st) throw new HttpError(403, `no access to store: ${slug ?? '(none)'}`);
   return st;
+}
+
+/** Every password check of the admin surface: behind the bounded gate of auth/password.ts, shared with customer
+ *  sign-in. An account without a hash does the same work and is false. A full queue is 503 BUSY, which is not a wrong
+ *  password. */
+export async function verifyAdminPassword(c: Context, password: string, stored: string | null | undefined): Promise<boolean> {
+  const verified = stored ? await verifyPasswordBounded(password, stored) : await verifyDummyBounded(password);
+  if (verified === 'busy') {
+    c.header('Retry-After', '2');
+    throw new HttpError(503, 'sign-in is busy — try again in a moment', 'BUSY');
+  }
+  return verified;
 }
 
 // Roles allowed to mutate. `read_only` may view but not change anything.

@@ -1,8 +1,10 @@
 package shipping
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"slices"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
@@ -15,9 +17,9 @@ type Method struct {
 }
 
 // EnabledMethods lists the store's active methods. As in the TypeScript engine, row-level security is what confines the
-// query to the store of tx.
+// query to the store of tx. The cheapest comes first, then by code: a storefront may preselect the first one.
 func EnabledMethods(ctx context.Context, tx *tenancy.Tx) ([]Method, error) {
-	rows, err := tx.Query(ctx, "SELECT id::text, code, name, calculator::text FROM shipping_method WHERE enabled = true")
+	rows, err := tx.Query(ctx, "SELECT id::text, code, name, calculator::text FROM shipping_method WHERE enabled = true ORDER BY code, id")
 	if err != nil {
 		return nil, err
 	}
@@ -32,7 +34,12 @@ func EnabledMethods(ctx context.Context, tx *tenancy.Tx) ([]Method, error) {
 		m.Calculator = json.RawMessage(calculator)
 		out = append(out, m)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rate := func(m Method) int64 { r, _ := Rate(m.Calculator); return r } // a bad calculator is reported where the rate is used
+	slices.SortStableFunc(out, func(a, b Method) int { return cmp.Compare(rate(a), rate(b)) })
+	return out, nil
 }
 
 // Choose resolves the method a checkout of physical goods named and its rate. Eligibility is checked later, once the

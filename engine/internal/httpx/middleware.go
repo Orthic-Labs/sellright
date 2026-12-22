@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"regexp"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
@@ -135,29 +136,87 @@ var staticCacheable = []*regexp.Regexp{
 	regexp.MustCompile(`^/v1/pro/revocations$`),
 }
 
+// Cacheable is a route of a plugin that may keep the Cache-Control its handler sets.
+type Cacheable struct {
+	Path    string         // exact; or
+	Pattern *regexp.Regexp // anchored at both ends
+}
+
+// A plugin can never make these shared: shop reads carry price and stock, the rest is one visitor's own.
+var (
+	deniedPrefix  = regexp.MustCompile(`^/v1/(shop|checkout)(/|$)|^/v1/openapi\.json$|^/v1/apps/[^/]*/updates(/|$)`)
+	deniedSegment = regexp.MustCompile(`(^|/)(stock|stocks|inventory|availability|prices?|pricing|products?|catalog|cart|carts|checkout|feeds?|collections?|jsonld|latest|admin|account|accounts|auth|orders?|customers?|sessions?|me)([/.\-_]|$)`)
+	repeatedSlash = regexp.MustCompile(`/{2,}`)
+	dotSegment    = regexp.MustCompile(`/\.(/|$)`)
+	cacheableSet  = regexp.MustCompile(`(?i)\bpublic\b|\bs-maxage=[1-9]|\bmax-age=[1-9]`)
+	uncacheable   = regexp.MustCompile(`(?i)\b(no-store|no-cache|private)\b`)
+)
+
+var credentialHeaders = []string{"Authorization", "Proxy-Authorization", "Cookie", "X-Api-Key", "X-Viewright-License", "X-Activation-Token"}
+
+// deniedCachePath checks the path as sent and decoded.
+func deniedCachePath(forms ...string) bool {
+	for _, p := range forms {
+		p = dotSegment.ReplaceAllString(repeatedSlash.ReplaceAllString(strings.ToLower(p), "/"), "$1")
+		if deniedPrefix.MatchString(p) || deniedSegment.MatchString(p) {
+			return true
+		}
+	}
+	return false
+}
+
 // CachePolicy forces private, no-store on every response unless the path is on the reviewed list, the request is a
 // read, the status is 200 and no x-store-slug header selected another tenant. A new route therefore fails closed.
-func CachePolicy(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, slugged := r.Header["X-Store-Slug"]
-		next.ServeHTTP(&headerWriter{ResponseWriter: w, before: func(status int) {
-			h := w.Header()
-			h.Del("Cache-Tag")
-			if !slugged && status == http.StatusOK && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
-				for _, p := range staticCacheable {
-					if p.MatchString(r.URL.Path) {
+func CachePolicy(next http.Handler) http.Handler { return CachePolicyWith(nil)(next) }
+
+// CachePolicyWith also keeps a plugin's listed routes cacheable, when the handler said so and the request carried no
+// credential; licenseHeaders are further headers that count as one.
+func CachePolicyWith(extra []Cacheable, licenseHeaders ...string) func(http.Handler) http.Handler {
+	credentials := slices.Clone(credentialHeaders)
+	for _, h := range licenseHeaders {
+		if h = strings.TrimSpace(h); h != "" {
+			credentials = append(credentials, h)
+		}
+	}
+	registered := func(r *http.Request, value string) bool {
+		if !slices.ContainsFunc(extra, func(c Cacheable) bool {
+			return c.Path == r.URL.Path || c.Pattern != nil && c.Pattern.MatchString(r.URL.Path)
+		}) || deniedCachePath(r.URL.Path, r.URL.EscapedPath()) {
+			return false
+		}
+		for name, v := range r.Header {
+			if len(v) > 0 && v[0] != "" && slices.ContainsFunc(credentials, func(h string) bool { return strings.EqualFold(h, name) }) {
+				return false
+			}
+		}
+		return !uncacheable.MatchString(value) && cacheableSet.MatchString(value)
+	}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			_, slugged := r.Header["X-Store-Slug"]
+			next.ServeHTTP(&headerWriter{ResponseWriter: w, before: func(status int) {
+				h := w.Header()
+				h.Del("Cache-Tag")
+				value := strings.Join(h.Values("Cache-Control"), ", ")
+				if !slugged && status == http.StatusOK && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+					for _, p := range staticCacheable {
+						if p.MatchString(r.URL.Path) {
+							return
+						}
+					}
+					if registered(r, value) {
 						return
 					}
 				}
-			}
-			if !isNoStoreOnly(strings.Join(h.Values("Cache-Control"), ", ")) {
-				h.Set("Cache-Control", NoStore)
-			}
-			for _, name := range []string{"Cdn-Cache-Control", "Cloudflare-Cdn-Cache-Control", "Surrogate-Control", "Expires"} {
-				h.Del(name)
-			}
-		}}, r)
-	})
+				if !isNoStoreOnly(value) {
+					h.Set("Cache-Control", NoStore)
+				}
+				for _, name := range []string{"Cdn-Cache-Control", "Cloudflare-Cdn-Cache-Control", "Surrogate-Control", "Expires"} {
+					h.Del(name)
+				}
+			}}, r)
+		})
+	}
 }
 
 var directive = regexp.MustCompile(`^([A-Za-z-]+)(?:=([0-9]+))?$`)

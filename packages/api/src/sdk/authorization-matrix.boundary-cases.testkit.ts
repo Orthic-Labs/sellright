@@ -14,8 +14,8 @@ export function createBoundaryCases(fixture: Fixture): MatrixCase[] {
   publicRead('/v1/health', (body: Record<string, any>, proof: MatrixProof) => { proof.equal(body.status, 'ok', 'public health'); proof.ok(typeof body.version === 'string' && body.version.length > 0, 'engine version'); });
   publicRead('/v1/readyz', (body: Record<string, any>, proof: MatrixProof) => {
     proof.equal({ status: body.status, db: body.db }, { status: 'ok', db: 'ok' }, 'actual database readiness');
-    // #358 / #360: per-pool connection counts ride along with the readiness answer.
-    proof.equal(Object.keys(body.pools ?? {}).sort(), ['advisory', 'jobs', 'locks', 'requests'], 'readiness pool gauges');
+    // Pool and job gauges are operator data since 45ecc7fa: only a caller that passes the metrics access check sees them.
+    proof.ok(!('pools' in body) && !('jobs' in body), 'no operator gauges in the public readiness answer');
   });
   // Operator surface gated by METRICS_ACCESS (app.ts metricsAccess). Its default, `off`, answers 404 to every caller as if
   // the route did not exist; the loopback and admin modes are proven in app.metrics.test.ts.

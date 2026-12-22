@@ -94,12 +94,20 @@ describe('#495 cart input', () => {
     expect(await quantityOf(token, DEAR)).toBe(300);
   });
 
-  it('refuses a merge past the integer column and leaves both carts alone', async () => {
-    const signedIn = { authorization: 'Bearer ' + auth }, donor = await make({ items: [{ sku: 'UNKNOWN', quantity: 1 }] }), target = await make({ items: [{ sku: 'UNKNOWN', quantity: 1 }] });
-    await withStore(STORE, async (tx) => { await tx.execute(sql`UPDATE cart SET customer_id = ${CUSTOMER} WHERE token = ${donor.token}`); await tx.execute(sql`UPDATE cart_line SET quantity = 2147483647 WHERE cart_id = (SELECT id FROM cart WHERE token = ${donor.token})`); });
-    await refused(await send('POST', `/${target.token}/merge?expectedRevision=${target.revision}`, undefined, signedIn), 'cart line quantity is too large');
-    expect(await quantityOf(target.token, 'UNKNOWN')).toBe(1);
-    expect(await quantityOf(donor.token, 'UNKNOWN')).toBe(2147483647);
+  it('#514 stops a merged line at 9999 units instead of refusing the merge', async () => {
+    const signedIn = { authorization: 'Bearer ' + auth }, donor = await make({ items: [{ sku: 'UNKNOWN', quantity: 6000 }, { sku: 'OTHER', quantity: 1 }] }), target = await make({ items: [{ sku: 'UNKNOWN', quantity: 6000 }, { sku: 'OLD', quantity: 1 }] });
+    await withStore(STORE, async (tx) => { await tx.execute(sql`UPDATE cart SET customer_id = ${CUSTOMER} WHERE token = ${donor.token}`);
+      for (const [sku, cart] of [['OTHER', donor], ['OLD', target]] as const) await tx.execute(sql`UPDATE cart_line SET quantity = 2147483647 WHERE sku = ${sku} AND cart_id = (SELECT id FROM cart WHERE token = ${cart.token})`); });
+    expect((await send('POST', `/${target.token}/merge?expectedRevision=${target.revision}`, undefined, signedIn)).status).toBe(200);
+    for (const sku of ['UNKNOWN', 'OTHER', 'OLD']) expect(await quantityOf(target.token, sku)).toBe(9999);
+  });
+
+  it('#514 refuses to price a stored line above the bound, also when it costs nothing', async () => {
+    await withStore(STORE, async (tx) => { await tx.execute(sql`UPDATE product_variant SET price = 0 WHERE sku = ${DEAR}`); });
+    const { token, revision } = await make({ items: [{ sku: DEAR, quantity: 1 }] });
+    await withStore(STORE, async (tx) => { await tx.execute(sql`UPDATE cart_line SET quantity = 10000 WHERE cart_id = (SELECT id FROM cart WHERE token = ${token})`); });
+    await refused(await send('GET', `/${token}`), 'a cart line holds at most 9999 units');
+    expect((await send('PATCH', `/${token}/lines`, { lines: [{ sku: DEAR, quantity: 9999 }], expectedRevision: revision })).status).toBe(200); // and lets the shopper repair it
   });
 
   it('keeps lines in the order of the request, and later lines after earlier ones', async () => {

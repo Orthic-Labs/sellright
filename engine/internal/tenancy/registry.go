@@ -57,18 +57,21 @@ func (db *DB) registryQuery(ctx context.Context, sql string, args ...any) ([]Sto
 // installed by migration 0095 first.
 func (db *DB) MigrationLastApplied(ctx context.Context, schema, table string) (*int64, error) {
 	var last *int64
-	err := db.requests.QueryRow(ctx, "SELECT public.sellright_migration_last_applied($1, $2)", schema, table).Scan(&last)
-	if err == nil {
-		return last, nil
-	}
-	if code := SQLState(err); code != "42883" && code != "42501" { // undefined_function, insufficient_privilege
-		return nil, err
+	// The probe serves the drizzle schema only; a plugin's journal is read with the caller's own rights.
+	if schema == "drizzle" {
+		err := db.requests.QueryRow(ctx, "SELECT public.sellright_migration_last_applied($1, $2)", schema, table).Scan(&last)
+		if err == nil {
+			return last, nil
+		}
+		if code := SQLState(err); code != "42883" && code != "42501" { // undefined_function, insufficient_privilege
+			return nil, err
+		}
 	}
 	ident := pgx.Identifier{schema, table}.Sanitize()
 	var reg *string
 	if err := db.requests.QueryRow(ctx, "SELECT to_regclass($1)::text", ident).Scan(&reg); err != nil || reg == nil {
 		return nil, err
 	}
-	err = db.requests.QueryRow(ctx, "SELECT max(created_at) FROM "+ident).Scan(&last)
+	err := db.requests.QueryRow(ctx, "SELECT max(created_at) FROM "+ident).Scan(&last)
 	return last, err
 }

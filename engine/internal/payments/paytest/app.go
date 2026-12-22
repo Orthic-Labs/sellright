@@ -21,15 +21,18 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/config"
 	"github.com/Orthic-Labs/sellright/engine/internal/credit"
+	letters "github.com/Orthic-Labs/sellright/engine/internal/delivery/mail"
 	"github.com/Orthic-Labs/sellright/engine/internal/disputes"
 	"github.com/Orthic-Labs/sellright/engine/internal/effects"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/nmi"
+	sezzlegate "github.com/Orthic-Labs/sellright/engine/internal/gateway/sezzle"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/stripe"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
 	"github.com/Orthic-Labs/sellright/engine/internal/locks"
 	"github.com/Orthic-Labs/sellright/engine/internal/loyalty"
+	"github.com/Orthic-Labs/sellright/engine/internal/orderedit"
 	"github.com/Orthic-Labs/sellright/engine/internal/payments"
 	"github.com/Orthic-Labs/sellright/engine/internal/policy"
 	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
@@ -39,6 +42,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/secrets"
 	"github.com/Orthic-Labs/sellright/engine/internal/settlement"
 	"github.com/Orthic-Labs/sellright/engine/internal/settlement/settletest"
+	"github.com/Orthic-Labs/sellright/engine/internal/sezzle"
 	"github.com/Orthic-Labs/sellright/engine/internal/stores"
 	"github.com/Orthic-Labs/sellright/engine/internal/subscriptions"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
@@ -105,7 +109,11 @@ func Serve() error {
 	if err != nil {
 		return err
 	}
-	registry, err := gateway.NewRegistry(stripes, nmis)
+	sezzles, err := sezzlegate.New(endpoint)
+	if err != nil {
+		return err
+	}
+	registry, err := gateway.NewRegistry(stripes, nmis, sezzles)
 	if err != nil {
 		return err
 	}
@@ -128,20 +136,22 @@ func Serve() error {
 	if err != nil {
 		return err
 	}
-	points := loyalty.New(locker, func(ctx context.Context, tx *tenancy.Tx, m loyalty.PointsMail) error {
-		_, err := effects.EnqueueEmail(ctx, tx, effects.Email{Kind: "points_earned", Recipient: m.To, DedupeKey: m.DedupeKey})
-		return err
-	})
+	letters := letters.New(fxConfig)
+	points := loyalty.New(locker, letters.Points)
 	l := ledger{credits, points}
-	settle, err := settlement.New(settlement.Deps{DB: db, Locker: locker, Reservations: holds, Policies: host, Effects: fx, Credit: l, Rewards: l, Edits: payments.NoEdits{}, Log: log, StrictLockOrder: true})
-	if err != nil {
-		return err
-	}
 	authConfig, err := auth.ConfigFromLookup(env)
 	if err != nil {
 		return err
 	}
 	sessions := auth.New(authConfig, db, log)
+	edits, err := orderedit.New(orderedit.Deps{DB: db, Locker: locker, Policies: host, Credit: credits, Loyalty: points, Mail: letters, Auth: sessions, StockChanged: func(string) {}, Log: log})
+	if err != nil {
+		return err
+	}
+	settle, err := settlement.New(settlement.Deps{DB: db, Locker: locker, Reservations: holds, Policies: host, Effects: fx, Credit: l, Rewards: l, Edits: edits, Log: log, StrictLockOrder: true})
+	if err != nil {
+		return err
+	}
 	limits, err := ratelimit.ConfigFromLookup(env)
 	if err != nil {
 		return err
@@ -153,20 +163,25 @@ func Serve() error {
 	}
 	mails := mail.New(fxConfig)
 	accounts := gateway.NewAccounts(db, key, get("GATEWAY_ACCOUNTS_JSON"))
-	rf, err := refunds.New(refunds.Deps{DB: db, Locker: locker, Accounts: accounts, Providers: registry, Reservations: holds, Settlement: settle, Loyalty: points, Mail: mails, Edits: refunds.NoEdits{},
-		Auth: sessions, Log: log, AnchorImported: func(ctx context.Context, tx *tenancy.Tx, orderID string) error {
-			_, _, err := credits.AnchorImported(ctx, tx, orderID)
-			return err
-		}})
+	rf, err := refunds.New(refunds.Deps{DB: db, Locker: locker, Accounts: accounts, Providers: registry, Reservations: holds, Settlement: settle, Loyalty: points, Mail: mails, Edits: edits,
+		Auth: sessions, Log: log})
 	if err != nil {
 		return err
 	}
 	pay, err := payments.New(payments.Deps{DB: db, Locker: locker, Policies: host, Reservations: holds, Settlement: settle, Refunds: rf, Accounts: accounts, Stripe: stripes, Endpoint: endpoint, NMI: nmis,
-		Mail: mails, Edits: payments.NoEdits{}, Auth: sessions, Limiter: limiter, ClientIP: limits.ClientIP, StoreFor: storeFor, Log: log})
+		Mail: mails, Edits: edits, Auth: sessions, Limiter: limiter, ClientIP: limits.ClientIP, StoreFor: storeFor, Log: log})
 	if err != nil {
 		return err
 	}
 	disputed, err := disputes.New(disputes.Deps{DB: db, Locker: locker, Accounts: accounts, Settlement: settle, Reservations: holds, Loyalty: points, Mail: mails, Auth: sessions, Log: log})
+	if err != nil {
+		return err
+	}
+	if err := edits.Link(orderedit.Links{Settlement: settle, Refunds: rf, RetireIntents: pay.CancelIntents}); err != nil {
+		return err
+	}
+	hosted, err := sezzle.New(sezzle.Deps{DB: db, Locker: locker, Policies: host, Accounts: accounts, Client: sezzles, Payments: pay, Refunds: rf, Reservations: holds, Settlement: settle, Disputes: disputed,
+		Mail: mails, Log: log})
 	if err != nil {
 		return err
 	}
@@ -194,6 +209,10 @@ func Serve() error {
 		"POST /v1/admin/payment-reconciliation/{id}/verify":                        pay.VerifyAttempt,
 		"POST /v1/admin/payment-reconciliation/events/{id}/retry":                  pay.RetryEvent,
 		"POST /v1/admin/payment-reconciliation/orders/{code}/stripe-reconcile":     pay.ReconcileStripe,
+		"POST /v1/admin/orders/{code}/edit/preview":                                edits.PreviewEdit,
+		"POST /v1/admin/orders/{code}/edit/commit":                                 edits.CommitEdit,
+		"PUT /v1/admin/orders/{code}/address":                                      edits.PutAddress,
+		"POST /v1/admin/orders/{code}/edit/{editId}/refund":                        edits.RetryEditRefund,
 		"POST /v1/admin/orders/{code}/refund":                                      rf.RefundOrder,
 		"POST /v1/admin/orders/{code}/returns":                                     rf.OpenReturn,
 		"GET /v1/admin/returns":                                                    rf.ListReturns,
@@ -202,6 +221,7 @@ func Serve() error {
 		"GET /v1/admin/disputes":                                                   disputed.List,
 		"POST /v1/webhooks/nmi/{storeId}/{accountId}":                              disputed.NMIWebhook,
 		"POST /v1/webhooks/stripe":                                                 hooks.StripeWebhook,
+		"POST /v1/webhooks/sezzle/{storeId}/{accountId}":                           hosted.Webhook,
 	} {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			if err := h(w, r); err != nil {
@@ -213,7 +233,7 @@ func Serve() error {
 	h = auth.RequireAdminCredential(auth.AdminCSRF(auth.ShopCSRF(h)))
 	h = httpx.CORS(func(*http.Request, string) bool { return false })(h)
 	h = httpx.CachePolicy(httpx.RequestIDs(h))
-	go func() { _ = http.ListenAndServe("127.0.0.1:"+get("PAY_JOBS_PORT"), jobs(pay, db)) }()
+	go func() { _ = http.ListenAndServe("127.0.0.1:"+get("PAY_JOBS_PORT"), jobs(pay, hosted, db)) }()
 	listener, err := net.Listen("tcp", "127.0.0.1:"+get("PORT"))
 	if err != nil {
 		return err
@@ -222,7 +242,7 @@ func Serve() error {
 	return http.Serve(listener, h)
 }
 
-func jobs(pay *payments.Service, db *tenancy.DB) http.Handler {
+func jobs(pay *payments.Service, hosted *sezzle.Service, db *tenancy.DB) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
 		store := q.Get("store")
@@ -235,8 +255,16 @@ func jobs(pay *payments.Service, db *tenancy.DB) http.Handler {
 			return map[string]int{"checked": s.Checked, "settled": s.Settled, "held": s.Held, "cancelled": s.Cancelled, "errors": s.Errors, "flagged": s.Flagged}, err
 		}
 		switch q.Get("job") {
-		case "recover":
-			c, res, m, e := pay.RecoverCharges(ctx, store, payments.RecoverOptions{MaxAttempts: 3, Backoff: 5 * time.Minute, Now: now})
+		case "events":
+			n, e := hosted.ReconcileEvents(ctx, store)
+			out, err = map[string]int{"processed": n}, e
+		case "returns":
+			c, res, e := hosted.VerifyReturned(ctx, store, 15*time.Minute)
+			out, err = map[string]int{"checked": c, "resolved": res}, e
+		case "recover", "recover-dry":
+			dry := q.Get("job") == "recover-dry"
+			c, res, m, e := pay.RecoverCharges(ctx, store, payments.RecoverOptions{MaxAttempts: 3, Backoff: 5 * time.Minute, Now: now, DryRun: dry,
+				Session: hosted.Recovery(sezzle.RecoverOptions{Expiry: time.Hour, DryRun: dry})})
 			out, err = map[string]int{"checked": c, "resolved": res, "manual": m}, e
 		case "stale":
 			out, err = stats(pay.SweepStaleIntents(ctx, store, now, now, 50))

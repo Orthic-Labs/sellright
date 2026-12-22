@@ -100,7 +100,7 @@ adminAssets.openapi(
     const st = requireStore(admin, c);
     const { page, pageSize } = c.req.valid('query');
     const out = await withStore(st.storeId, async (tx) => {
-      const rows = await tx.select({ id: s.asset.id, path: s.asset.path, width: s.asset.width, height: s.asset.height, alt: s.asset.alt, createdAt: s.asset.createdAt }).from(s.asset).orderBy(s.asset.createdAt).limit(pageSize).offset((page - 1) * pageSize);
+      const rows = await tx.select({ id: s.asset.id, path: s.asset.path, width: s.asset.width, height: s.asset.height, alt: s.asset.alt, createdAt: s.asset.createdAt }).from(s.asset).orderBy(s.asset.createdAt, s.asset.id).limit(pageSize).offset((page - 1) * pageSize);
       const [cnt] = await tx.select({ n: sql<number>`count(*)::int` }).from(s.asset);
       return { items: rows, total: cnt?.n ?? 0 };
     });

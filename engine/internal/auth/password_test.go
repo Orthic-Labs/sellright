@@ -79,7 +79,9 @@ func TestPasswordGate(t *testing.T) {
 	if ok, err := g.Verify(t.Context(), "x", ""); ok || err != nil {
 		t.Error("an account without a password must fail")
 	}
-	g.VerifyDummy("x")
+	if err := g.VerifyDummy(t.Context(), "x"); err != nil {
+		t.Error(err)
+	}
 }
 
 func TestConfigValidation(t *testing.T) {

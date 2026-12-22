@@ -17,8 +17,8 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
-// The restoration half of the store-credit ledger: returned merchandise gives back the credit its units carried. It
-// belongs in package credit; it is here because refunds need it and credit has no restoration yet.
+// The credit a settled refund gives back. It belongs beside credit.RestoreManual; package credit has no restoration by
+// refund yet.
 
 func creditFail(code credit.Code, message string) error {
 	return &credit.Error{Code: code, Message: message}
@@ -26,188 +26,9 @@ func creditFail(code credit.Code, message string) error {
 
 const importedCreditKind = "vendure-retained-credit-v1"
 
-// ErrImportedOrigin refuses an imported order that was paid with credit and has never been priced by the engine since the
-// import. Its first refund has to be made by an engine that can rebuild the imported placement; after that the order
-// carries the proof and refunds normally.
-var ErrImportedOrigin = errors.New("Imported credit placement is not anchored on this order yet")
-
-// creditEvidence is everything known about the credit an order was paid with.
-type creditEvidence struct {
-	money.CreditEvidence
-	sources   []money.PricingSource
-	account   creditAccount
-	orderCode *string // as the redemption recorded it
-}
-
 type creditAccount struct {
 	id, currency string
 	balance      int64
-}
-
-// redemption returns nil when the order was not paid with credit.
-func redemption(ctx context.Context, tx *tenancy.Tx, orderID string) (r *money.CreditRedemption, code *string, source json.RawMessage, err error) {
-	rows, err := tx.Query(ctx, `SELECT id::text, order_id::text, account_credit_id::text, kind, status, amount, delta, operational_allocation, order_code,
-		CASE WHEN source_key IS NOT NULL OR source_id IS NOT NULL THEN true ELSE false END,
-		jsonb_build_object('id', id, 'storeId', store_id, 'orderId', order_id, 'accountCreditId', account_credit_id, 'kind', kind, 'status', status, 'amount', amount,
-		  'delta', delta, 'operationalAllocation', operational_allocation, 'sourceKey', source_key, 'sourceId', source_id, 'sourceRecord', source_record,
-		  'sourceDigest', source_digest, 'allocation', allocation, 'sourceOrderId', source_order_id)
-		FROM account_credit_transaction WHERE store_id = $1 AND order_id = $2 AND kind = 'REDEEM' AND status = 'POSTED'`, tx.StoreID(), orderID)
-	if err != nil {
-		return nil, nil, nil, err
-	}
-	defer rows.Close()
-	n := 0
-	for rows.Next() {
-		var x money.CreditRedemption
-		var allocation, facts json.RawMessage
-		var imported bool
-		if err := rows.Scan(&x.ID, &x.OrderID, &x.AccountCreditID, &x.Kind, &x.Status, &x.Amount, &x.Delta, &allocation, &code, &imported, &facts); err != nil {
-			return nil, nil, nil, err
-		}
-		if json.Unmarshal(allocation, &x.OperationalAllocation) != nil { // unreadable: the funding proof refuses it
-			x.OperationalAllocation = nil
-		}
-		source = nil
-		if imported {
-			source = facts
-		}
-		r = &x
-		n++
-	}
-	if err := rows.Err(); err != nil {
-		return nil, nil, nil, err
-	}
-	if n > 1 {
-		return nil, nil, nil, creditFail(credit.Conflict, "Multiple redemptions require explicit reconciliation")
-	}
-	return r, code, source, nil
-}
-
-func restorations(ctx context.Context, tx *tenancy.Tx, orderID string) ([]money.CreditRestoration, error) {
-	rows, err := tx.Query(ctx, `SELECT id::text, idempotency_key, order_id::text, account_credit_id::text, related_transaction_id::text, order_line_id::text, refund_id::text, kind,
-		status, quantity, amount, delta, allocation, operational_allocation FROM account_credit_transaction WHERE store_id = $1 AND order_id = $2 AND kind = 'RESTORE'`, tx.StoreID(), orderID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	out := []money.CreditRestoration{}
-	for rows.Next() {
-		var h money.CreditRestoration
-		var allocation json.RawMessage
-		if err := rows.Scan(&h.ID, &h.IdempotencyKey, &h.OrderID, &h.AccountCreditID, &h.RelatedTransactionID, &h.OrderLineID, &h.RefundID, &h.Kind, &h.Status, &h.Quantity,
-			&h.Amount, &h.Delta, &h.Allocation, &allocation); err != nil {
-			return nil, err
-		}
-		_ = json.Unmarshal(allocation, &h.OperationalAllocation)
-		out = append(out, h)
-	}
-	return out, rows.Err()
-}
-
-// readEvidence loads the whole credit history of an order, unfiltered, so that a malformed row is refused by the proof
-// and not overlooked. nil means the order was not paid with credit.
-func readEvidence(ctx context.Context, tx *tenancy.Tx, orderID string) (*creditEvidence, error) {
-	r, code, redemptionSource, err := redemption(ctx, tx, orderID)
-	if err != nil || r == nil {
-		return nil, err
-	}
-	e := &creditEvidence{orderCode: code}
-	e.Redemption, e.HistoryComplete, e.RefundsComplete = *r, true, true
-	if e.History, err = restorations(ctx, tx, orderID); err != nil {
-		return nil, err
-	}
-	var accountImported bool
-	var promotion *string
-	var accountSource json.RawMessage
-	err = tx.QueryRow(ctx, `SELECT a.id::text, a.currency, a.balance, a.source_key IS NOT NULL OR a.source_id IS NOT NULL, p.type::text,
-		jsonb_build_object('id', a.id, 'storeId', a.store_id, 'promotionId', a.promotion_id, 'currency', a.currency, 'sourceKey', a.source_key, 'sourceId', a.source_id,
-		  'sourceRecord', a.source_record, 'sourcePromotionRecord', a.source_promotion_record, 'sourceDigest', a.source_digest,
-		  'promotion', jsonb_build_object('id', p.id, 'storeId', p.store_id, 'type', p.type))
-		FROM account_credit a LEFT JOIN promotion p ON p.id = a.promotion_id AND p.store_id = a.store_id WHERE a.store_id = $1 AND a.id = $2`, tx.StoreID(), r.AccountCreditID).
-		Scan(&e.account.id, &e.account.currency, &e.account.balance, &accountImported, &promotion, &accountSource)
-	if tenancy.NoRows(err) {
-		return nil, creditFail(credit.Allocated, "Credit source account is missing")
-	}
-	if err != nil {
-		return nil, err
-	}
-	if deref(promotion) != "account_credit" {
-		return nil, creditFail(credit.Allocated, "Credit source promotion linkage differs")
-	}
-	all, err := queryRefunds(ctx, tx, "order_id = $2", orderID)
-	if err != nil {
-		return nil, err
-	}
-	e.Refunds = []money.CreditRefund{}
-	for _, x := range all {
-		out := money.CreditRefund{ID: x.ID, State: string(x.State), Metadata: x.Metadata, Amount: &x.Amount, Lines: []money.CreditRefundLine{}}
-		if len(out.Metadata) == 0 {
-			out.Metadata = json.RawMessage("null")
-		}
-		if !orderstate.IsEditRefund(x.Metadata) { // an edit refund's lines name units that are no longer billed
-			rows, err := tx.Query(ctx, "SELECT id::text, order_line_id::text, quantity, amount FROM refund_line WHERE store_id = $1 AND refund_id = $2", tx.StoreID(), x.ID)
-			if err != nil {
-				return nil, err
-			}
-			for rows.Next() {
-				var l money.CreditRefundLine
-				if err := rows.Scan(&l.ID, &l.OrderLineID, &l.Quantity, &l.Amount); err != nil {
-					rows.Close()
-					return nil, err
-				}
-				out.Lines = append(out.Lines, l)
-			}
-			rows.Close()
-			if err := rows.Err(); err != nil {
-				return nil, err
-			}
-		}
-		e.Refunds = append(e.Refunds, out)
-	}
-	rows, err := tx.Query(ctx, `SELECT id::text, order_id::text, before, after, settlement FROM order_edit WHERE store_id = $1 AND order_id = $2`, tx.StoreID(), orderID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	e.sources = []money.PricingSource{}
-	for rows.Next() {
-		var p money.PricingSource
-		if err := rows.Scan(&p.ID, &p.OrderID, &p.Before, &p.After, &p.Settlement); err != nil {
-			return nil, err
-		}
-		if len(p.Settlement) == 0 {
-			p.Settlement = json.RawMessage("null")
-		}
-		e.sources = append(e.sources, p)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	if redemptionSource == nil && !accountImported {
-		return e, nil
-	}
-	if redemptionSource == nil {
-		if err := tx.QueryRow(ctx, `SELECT jsonb_build_object('id', id, 'storeId', store_id, 'orderId', order_id, 'accountCreditId', account_credit_id, 'kind', kind, 'status', status,
-			'amount', amount, 'delta', delta, 'operationalAllocation', operational_allocation, 'sourceKey', source_key, 'sourceId', source_id, 'sourceRecord', source_record,
-			'sourceDigest', source_digest, 'allocation', allocation, 'sourceOrderId', source_order_id) FROM account_credit_transaction WHERE store_id = $1 AND id = $2`,
-			tx.StoreID(), r.ID).Scan(&redemptionSource); err != nil {
-			return nil, err
-		}
-	}
-	if e.ImportedSource, err = jsonx.Marshal(map[string]json.RawMessage{"accountSource": accountSource, "redemptionSource": redemptionSource}); err != nil {
-		return nil, err
-	}
-	var snapshot json.RawMessage
-	if err := tx.QueryRow(ctx, `SELECT pricing_snapshot FROM "order" WHERE store_id = $1 AND id = $2`, tx.StoreID(), orderID).Scan(&snapshot); err != nil {
-		return nil, err
-	}
-	if len(snapshot) == 0 || string(snapshot) == "null" {
-		return nil, ErrImportedOrigin
-	}
-	if text(fields(snapshot)["kind"]) == importedCreditKind { // proven when the snapshot is read
-		e.ImportedOrigin = snapshot
-	}
-	return e, nil
 }
 
 func lockAccount(ctx context.Context, tx *tenancy.Tx, id string) (a creditAccount, err error) {
@@ -240,14 +61,14 @@ func (s *Service) restoreRefund(ctx context.Context, tx *tenancy.Tx, orderID, re
 	if refund == nil || refund.State != gateway.Settled {
 		return 0, 0, creditFail(credit.Unavailable, "Credit restoration requires settled refund in store")
 	}
-	r, _, _, err := redemption(ctx, tx, orderID)
-	if err != nil || r == nil {
+	ledger, err := credit.ReadFunding(ctx, tx, orderID)
+	if err != nil || ledger == nil {
 		return 0, 0, err
 	}
-	if r.OperationalAllocation == nil {
+	if ledger.Redemption.OperationalAllocation == nil {
 		return 0, 0, creditFail(credit.Allocated, "Proven native redemption allocation required before restoration")
 	}
-	account, err := lockAccount(ctx, tx, r.AccountCreditID)
+	account, err := lockAccount(ctx, tx, ledger.Redemption.AccountCreditID)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -255,7 +76,7 @@ func (s *Service) restoreRefund(ctx context.Context, tx *tenancy.Tx, orderID, re
 	if err != nil {
 		return 0, 0, err
 	}
-	e, err := readEvidence(ctx, tx, orderID)
+	e, err := credit.ReadEvidence(ctx, tx, orderID)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -266,7 +87,7 @@ func (s *Service) restoreRefund(ctx context.Context, tx *tenancy.Tx, orderID, re
 	if account.currency != o.currency {
 		return 0, 0, creditFail(credit.Conflict, "Restoration currency differs from order")
 	}
-	if frozen != nil && frozen.RedemptionID != r.ID {
+	if frozen != nil && frozen.RedemptionID != e.Redemption.ID {
 		return 0, 0, creditFail(credit.Conflict, "Frozen refund unit closure differs from refund lines")
 	}
 	if frozen == nil && string(fields(o.pricingSnapshot)["version"]) == "2" {
@@ -301,7 +122,7 @@ func (s *Service) restoreRefund(ctx context.Context, tx *tenancy.Tx, orderID, re
 }
 
 // proveFrozen checks that the units frozen at reservation are still the same units under the order's current prices.
-func proveFrozen(ctx context.Context, tx *tenancy.Tx, o *order, e *creditEvidence, frozen *unitReturns) error {
+func proveFrozen(ctx context.Context, tx *tenancy.Tx, o *order, e *credit.Evidence, frozen *unitReturns) error {
 	if frozen.Version == 1 {
 		d, err := digest(o.pricingSnapshot)
 		if err != nil {
@@ -355,12 +176,13 @@ func proveFrozen(ctx context.Context, tx *tenancy.Tx, o *order, e *creditEvidenc
 
 const restoreReason = "Settled merchandise refund"
 
-func (s *Service) postRestoration(ctx context.Context, tx *tenancy.Tx, account *creditAccount, e *creditEvidence, orderID, refundID string, l refundLine, frozen *unitReturn) (amount int64, posted bool, err error) {
-	history, err := restorations(ctx, tx, orderID)
+func (s *Service) postRestoration(ctx context.Context, tx *tenancy.Tx, account *creditAccount, e *credit.Evidence, orderID, refundID string, l refundLine, frozen *unitReturn) (amount int64, posted bool, err error) {
+	ledger, err := credit.ReadFunding(ctx, tx, orderID) // again: the line before may have posted
 	if err != nil {
 		return 0, false, err
 	}
-	f, err := readFunding(e.Redemption, history)
+	history := ledger.History
+	f, err := money.ReadCreditFundingState(&ledger.CreditEvidence)
 	if err != nil {
 		return 0, false, creditFail(credit.Allocated, "Proven credit allocation missing or restoration conflicts: "+err.Error())
 	}
@@ -398,8 +220,11 @@ func (s *Service) postRestoration(ctx context.Context, tx *tenancy.Tx, account *
 			return 0, false, creditFail(credit.Conflict, "Restoration key conflicts with existing operation")
 		}
 		if frozen != nil && prior.Allocation != nil {
-			env, err := parseEnvelope(prior.Allocation)
-			if err == nil && env != nil && env.Type == unitRestore {
+			var env struct { // proven with the rest of the history above
+				Type  string
+				Units []struct{ Index int64 }
+			}
+			if json.Unmarshal([]byte(*prior.Allocation), &env) == nil && env.Type == "account_credit.unit_restore" {
 				var want, got []int64
 				for _, i := range frozen.OriginalIndexes {
 					if i != nil {
@@ -427,14 +252,12 @@ func (s *Service) postRestoration(ctx context.Context, tx *tenancy.Tx, account *
 	if frozen != nil {
 		indexes = frozen.OriginalIndexes
 	} else {
-		for _, i := range f.open(l.orderLineID, l.quantity) {
-			indexes = append(indexes, &i)
-		}
+		indexes = openUnits(&f, l.orderLineID, l.quantity)
 	}
 	if int64(len(indexes)) != l.quantity {
 		return 0, false, creditFail(credit.Allocated, "Proven credit allocation missing for returned units")
 	}
-	p, err := planUnitReturn(f, e.Redemption, restoreOperation{Kind: "refund", ID: refundID}, l.orderLineID, indexes)
+	p, err := planReturn(&ledger.CreditEvidence, refundID, l.orderLineID, indexes)
 	if err != nil {
 		return 0, false, creditFail(credit.Allocated, err.Error())
 	}
@@ -444,28 +267,28 @@ func (s *Service) postRestoration(ctx context.Context, tx *tenancy.Tx, account *
 		}
 		return 0, false, nil
 	}
-	if expected != nil && p.amount != *expected {
+	if expected != nil && p.Amount != *expected {
 		return 0, false, creditFail(credit.Conflict, "Restoration amount conflicts with expected cents")
 	}
-	balance := account.balance + p.amount
+	balance := account.balance + p.Amount
 	if !isCents(balance) {
 		return 0, false, creditFail(credit.InvalidInput, "Balance must fit nonnegative integer cents")
 	}
 	if _, err := tx.Exec(ctx, "UPDATE account_credit SET balance = $3, updated_at = $4 WHERE store_id = $1 AND id = $2", tx.StoreID(), account.id, balance, effects.Now()); err != nil {
 		return 0, false, err
 	}
-	operational, err := jsonx.Marshal(p.operational)
+	operational, err := jsonx.Marshal(map[string][]int64{l.orderLineID: p.Units})
 	if err != nil {
 		return 0, false, err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO account_credit_transaction (store_id, account_credit_id, kind, status, amount, delta, balance_after, related_transaction_id,
 		idempotency_key, reason, order_id, order_code, refund_id, order_line_id, quantity, allocation, operational_allocation)
-		VALUES ($1, $2, 'RESTORE', 'POSTED', $3, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14::text::jsonb)`, tx.StoreID(), account.id, p.amount, balance, e.Redemption.ID,
-		p.key, restoreReason, orderID, e.orderCode, refundID, l.orderLineID, p.quantity, p.allocation, string(operational)); err != nil {
+		SELECT $1, $2, 'RESTORE', 'POSTED', $3, $3, $4, id, $6, $7, order_id, order_code, $8, $9, $10, $11, $12::text::jsonb FROM account_credit_transaction WHERE store_id = $1 AND id = $5`, tx.StoreID(), account.id, p.Amount, balance, e.Redemption.ID,
+		p.IdempotencyKey, restoreReason, refundID, l.orderLineID, p.Quantity, p.Allocation, string(operational)); err != nil {
 		return 0, false, err
 	}
 	account.balance = balance
-	return p.amount, true, nil
+	return p.Amount, true, nil
 }
 
 // restoreCredit runs beside a refund the provider already made. A failure undoes only the credit posting, is kept on the

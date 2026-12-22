@@ -1,4 +1,4 @@
-import { consumeStockForShipment } from '../orders/stock-fulfilment.js';
+import { consumeStockForShipment, lockStockOfLines } from '../orders/stock-fulfilment.js';
 import { importedFinancialReconciliationRequired, ImportedFinancialReconciliationError } from '../orders/imported-financial-reconciliation.js';
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import { PassThrough, Readable } from 'node:stream';
@@ -411,6 +411,8 @@ export async function applyTrackingImport(
         const planned = await planTrackingRows(tx, chunkRows, true, planState, start);
         let cUpdated = 0; let cEmails = 0; let cStock = false;
         const cImported = new Set<number>();
+        // The whole batch at once: orders of one file often share products.
+        await lockStockOfLines(tx, st.storeId, planned.flatMap((r) => (r.status === 'ready' ? r._lines ?? [] : [])));
         for (const row of planned) {
       if (!IMPORTABLE.has(row.status) || !row._order) continue;
       // One order's refusal (e.g. INSUFFICIENT_ON_HAND: a backordered line whose stock was never received) rolls back
@@ -633,6 +635,7 @@ adminOrderOps.openapi(
           throw error;
         }
         const lines = await tx.select().from(s.orderLine).where(eq(s.orderLine.orderId, o.id));
+        await lockStockOfLines(tx, st.storeId, lines);
         for (const l of lines) {
           const rel = l.quantity - l.fulfilledQty - l.cancelledQty;
           if (rel > 0) {

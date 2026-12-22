@@ -102,14 +102,11 @@ func (s *Service) fetch(ctx context.Context, u string) (status int, body []byte,
 // verifyGoogle asks Google about an ID token; nil is a refusal. Google checks the signature and expiry, we the audience.
 func (s *Service) verifyGoogle(ctx context.Context, credential string, clientID any) (*identity, error) {
 	status, body, err := s.fetch(ctx, "https://oauth2.googleapis.com/tokeninfo?id_token="+jsval.EncodeComponent(credential))
-	if err != nil {
-		return nil, err
+	if err != nil || status >= 500 || status/100 == 2 && !json.Valid(body) { // Google's outage, not a bad token
+		return nil, fail(http.StatusBadGateway, "UPSTREAM_UNAVAILABLE", "Google sign-in is not answering — try again in a moment")
 	}
 	if status/100 != 2 {
 		return nil, nil
-	}
-	if !json.Valid(body) { // the source mistakes Google's bad answer for the client's bad JSON
-		return nil, fail(http.StatusBadRequest, "INVALID_JSON", "request body is not valid JSON")
 	}
 	p := jsval.Parse(body)
 	text := func(k string) string { t, _ := jsval.Text(jsval.Get(p, k)); return t }
@@ -351,9 +348,9 @@ func (s *Service) complete(ctx context.Context, tx *tenancy.Tx, st *stores.Store
 	}
 	if i.provider == google {
 		c.EmailVerified = true
-		if _, err := s.Loyalty.GrantSignup(ctx, tx, c.ID); err != nil {
-			return outcome{}, err
-		}
+	}
+	if _, err := s.Loyalty.GrantSignup(ctx, tx, c.ID); err != nil {
+		return outcome{}, err
 	}
 	in, err := s.signIn(ctx, tx, st, c.customerOut)
 	return outcome{in: in}, err

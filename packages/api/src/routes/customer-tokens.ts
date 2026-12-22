@@ -20,7 +20,7 @@ import { withLockedSet } from '../db/locks.js';
 import { type StoreCtx } from '../store-context.js';
 import { resolveStoreFromCtx } from './store-context.js';
 import * as s from '../db/schema.js';
-import { hashPassword, verifyPassword } from '../auth/password.js';
+import { hashPassword, verifyPasswordBounded } from '../auth/password.js';
 import { orderProvenanceFilter } from '../auth/order-access.js';
 import { normalizeEmail } from '../auth/email.js';
 import { customerToken, resolveCustomer } from '../auth/session.js';
@@ -212,6 +212,7 @@ customerTokens.openapi(
       401: { description: 'Unauthenticated or wrong password', content: { 'application/json': { schema: apiErrorSchema() } } },
       409: { description: 'Email unavailable', content: { 'application/json': { schema: apiErrorSchema() } } },
       429: { description: 'Rate limited', content: { 'application/json': { schema: apiErrorSchema() } } },
+      503: { description: 'Sign-in temporarily saturated; retry', content: { 'application/json': { schema: apiErrorSchema() } } },
     },
   }),
   async (c) => {
@@ -237,7 +238,11 @@ customerTokens.openapi(
     // Migrated/OAuth-only accounts must set a password via recovery first.
     // Verify outside the transaction, then bind that proof to the current hash
     // and live session under the same customer-first lock used by recovery.
-    const passwordOk = !!probe.passwordHash && await verifyPassword(password, probe.passwordHash);
+    const passwordOk = probe.passwordHash ? await verifyPasswordBounded(password, probe.passwordHash) : false;
+    if (passwordOk === 'busy') {
+      c.header('Retry-After', '2');
+      return errJson(c, 503, 'BUSY', 'sign-in is busy — try again in a moment');
+    }
     const out = !passwordOk ? 'wrong' : await withStore(st.id, async (tx): Promise<'unauth' | 'wrong' | 'same' | 'taken' | 'ok'> => {
       const [row] = await tx.select({ passwordHash: s.customer.passwordHash }).from(s.customer)
         .where(and(eq(s.customer.storeId, st.id), eq(s.customer.id, probe.id))).limit(1).for('update');

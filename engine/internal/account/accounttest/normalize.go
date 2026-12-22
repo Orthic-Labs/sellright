@@ -42,6 +42,7 @@ var (
 	retryHead = regexp.MustCompile(`(?m)^Retry-After: \d{2,}$`)
 	maxAge    = regexp.MustCompile(`Max-Age=(\d{5,})`)
 	publicKey = regexp.MustCompile(`"public_key": "[^"]{40,}"`)
+	licence   = regexp.MustCompile(`SR-[A-Z0-9]+-[0-9A-F]{32}`)
 	mailCode  = regexp.MustCompile(`Your sign-in code: (\d{6})`)
 )
 
@@ -50,6 +51,7 @@ func made(s string) bool { // a token either engine makes: 43 or 22 characters o
 }
 
 func mask(s string) string {
+	s = licence.ReplaceAllString(s, "<licence>")
 	s = uuidShape.ReplaceAllStringFunc(s, func(u string) string {
 		if strings.Contains(u, seededID) {
 			return u
@@ -84,10 +86,13 @@ func (n *namer) name(kind, value string) string {
 	return s
 }
 
+// clock writes a time near the run as minutes from its start, in steps of five: a story may take a few minutes on a busy
+// machine, and what it sets to expire is due that much later.
 func (n *namer) clock(s string) string {
 	near := func(t time.Time) (string, bool) {
+		const step = 5 * time.Minute
 		d := t.Sub(n.start)
-		return fmt.Sprintf("<%+dm>", int64(math.Round(d.Minutes()))), d.Abs() < 50*24*time.Hour
+		return fmt.Sprintf("<%+dm>", int64(math.Floor(float64(d+2*time.Second)/float64(step)))*5), d.Abs() < 50*24*time.Hour
 	}
 	s = timestamp.ReplaceAllStringFunc(s, func(m string) string {
 		t, err := time.Parse(time.RFC3339, m)
@@ -99,6 +104,9 @@ func (n *namer) clock(s string) string {
 		}
 		return t.UTC().Format(time.RFC3339Nano)
 	})
+	for _, layout := range []string{time.DateOnly, "January 2, 2006"} { // a day on its own: a file name, a letter
+		s = strings.ReplaceAll(s, n.start.UTC().Format(layout), "<today>")
+	}
 	return epochMS.ReplaceAllStringFunc(s, func(m string) string {
 		ms, _ := strconv.ParseInt(m, 10, 64)
 		if text, ok := near(time.UnixMilli(ms)); ok {
@@ -130,6 +138,7 @@ func (n *namer) prepare(s string) string {
 }
 
 func (n *namer) text(s string) string {
+	s = licence.ReplaceAllStringFunc(s, func(k string) string { return n.name("licence", k) })
 	s = uuidShape.ReplaceAllStringFunc(s, func(u string) string {
 		if strings.Contains(u, seededID) {
 			return u
@@ -147,6 +156,9 @@ func (n *namer) text(s string) string {
 func (r *R) finish(name string, tables []string) (*Transcript, error) {
 	if r.err != nil {
 		return nil, r.err
+	}
+	if r.loose {
+		tables = nil
 	}
 	n := &namer{start: r.start, names: map[string]string{}, hashes: map[string]string{}, n: map[string]int{}}
 	rows := map[string][]string{}
@@ -268,7 +280,7 @@ func (want *Transcript) diff(got *Transcript) string {
 		}
 	}
 	if !slices.Equal(want.Calls, got.Calls) {
-		fmt.Fprintf(&out, "outside calls\n want: %q\n  got: %q\n", want.Calls, got.Calls)
+		fmt.Fprintf(&out, "outside calls\n want: %q\n  got: %q\n", lacking(want.Calls, got.Calls), lacking(got.Calls, want.Calls))
 	}
 	return out.String()
 }

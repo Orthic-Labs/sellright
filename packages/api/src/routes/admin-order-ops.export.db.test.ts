@@ -155,6 +155,16 @@ describe('shipping method (migration 0086) + balance_due', () => {
     expect(exp.slice(1)).toEqual(['O-EXPORT-2,balance_due']);
   });
 
+  it('an unknown state matches no order in the list and the export (#524)', async () => {
+    await seedExtra();
+    for (const [state, found] of [['Paid', 2], ['Nope', 0]] as const) {
+      const list = await get(`/v1/admin/orders?state=${state}`);
+      expect([list.status, ((await list.json()) as { total: number }).total]).toEqual([200, found]);
+      const csv = await get(`/v1/admin/export/orders?state=${state}&columns=code`);
+      expect([csv.status, (await csv.text()).trim().split('\n').length - 1]).toEqual([200, found]);
+    }
+  });
+
   it('an edit-handed-back refund is not counted as owed', async () => {
     await seedExtra();
     await withStore(STORE, async (tx) => {

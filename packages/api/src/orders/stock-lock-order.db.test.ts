@@ -12,6 +12,10 @@ vi.mock('../manifest/stock-hook.js', () => ({ onStockChanged: () => {} }));
 import { pool, withStore, type Tx } from '../db/client.js';
 import { env } from '../env.js';
 import { createAdminSession } from '../auth/admin-session.js';
+import { applyNmiChargebackToOrder } from '../disputes/nmi-chargeback.js';
+import { admin } from '../routes/admin.js';
+import { adminOrderOps } from '../routes/admin-order-ops.js';
+import { adminOrders } from '../routes/admin-orders.js';
 import { adminProducts } from '../routes/admin-products.js';
 import { reserveStockOrThrow, type ReservableVariant } from './stock-reservation.js';
 import { lockStockRowsInOrder } from '../db/locks.js';
@@ -25,7 +29,7 @@ const ADMIN = 'eeeeeeee-3333-3333-3333-00000000000a';
 const A = 'eeeeeeee-3333-3333-3333-0000000000a1';
 const B = 'eeeeeeee-3333-3333-3333-0000000000b2';
 const app = new OpenAPIHono();
-app.route('/', adminProducts);
+for (const routes of [adminProducts, adminOrderOps, adminOrders, admin]) app.route('/', routes);
 
 async function wipe() {
   await pool.query('TRUNCATE store CASCADE');
@@ -121,6 +125,48 @@ describe('canonical stock lock order', () => {
     // Movement delta is computed from the locked current row (holder's +1 on B committed first).
     const moves = await withStore(STORE, tx => tx.execute(sql`SELECT variant_id, delta FROM stock_movement WHERE store_id = ${STORE} AND reason = 'admin_bulk_adjust' ORDER BY variant_id`));
     expect(moves.rows).toEqual([{ variant_id: A, delta: 20 }, { variant_id: B, delta: 29 }]);
+  });
+
+  // #517: these routes changed the stock rows in the order of the order's lines. Each order here lists B before A.
+  const ORDER = 'eeeeeeee-3333-3333-3333-0000000000c1';
+  const LINE: Record<string, string> = { [B]: 'eeeeeeee-3333-4333-8333-0000000000d1', [A]: 'eeeeeeee-3333-4333-8333-0000000000d2' };
+  const order = (state: string, deleted: boolean) => withStore(STORE, async (tx) => {
+    await tx.execute(sql`INSERT INTO "order" (id, store_id, code, state, grand_total, deleted_at) VALUES (${ORDER}, ${STORE}, 'O-1', ${state}::order_state, 2000, ${deleted ? sql`now()` : null})`);
+    for (const id of [B, A]) await tx.execute(sql`INSERT INTO order_line (id, store_id, order_id, variant_id, variant_sku, variant_name, quantity, unit_price, line_subtotal, line_total)
+      VALUES (${LINE[id]}, ${STORE}, ${ORDER}, ${id}, ${id === A ? 'SKU-A' : 'SKU-B'}, 'V', 1, 1000, 1000, 1000)`);
+    await tx.execute(sql`UPDATE stock SET allocated = 1 WHERE store_id = ${STORE}`);
+    if (state === 'Paid') await tx.execute(sql`INSERT INTO payment (store_id, order_id, amount, method, state) VALUES (${STORE}, ${ORDER}, 2000, 'manual', 'Settled')`);
+  });
+  const shipped = { onHand: 9, allocated: 0 }, released = { onHand: 10, allocated: 0 };
+  for (const [name, state, deleted, method, path, body, left] of [
+    ['fulfill', 'Paid', false, 'POST', '/v1/admin/orders/O-1/fulfill', {}, shipped],
+    ['fulfillments', 'Paid', false, 'POST', '/v1/admin/orders/O-1/fulfillments', { lines: [{ orderLineId: LINE[B], quantity: 1 }, { orderLineId: LINE[A], quantity: 1 }] }, shipped],
+    ['bulk-fulfill', 'Paid', false, 'POST', '/v1/admin/orders/bulk-fulfill', { orders: [{ code: 'O-1' }] }, shipped],
+    ['import-tracking', 'Paid', false, 'POST', '/v1/admin/import-tracking', { rows: [{ code: 'O-1', tracking: 'T1' }] }, shipped],
+    ['refund', 'Paid', false, 'POST', '/v1/admin/orders/O-1/refund', { idempotencyKey: 'r', lines: [{ orderLineId: LINE[B], quantity: 1 }, { orderLineId: LINE[A], quantity: 1 }] }, released],
+    ['cancel', 'PendingPayment', false, 'POST', '/v1/admin/orders/O-1/cancel', {}, released],
+    ['bulk-cancel', 'PendingPayment', false, 'POST', '/v1/admin/orders/bulk-cancel', { codes: ['O-1'] }, released],
+    ['bulk-purge', 'PendingPayment', true, 'POST', '/v1/admin/orders/bulk-purge', { codes: ['O-1'] }, released],
+    ['line changes', 'PendingPayment', false, 'PATCH', '/v1/admin/orders/O-1/lines', { lines: [{ sku: 'SKU-B', quantity: 1 }, { sku: 'SKU-A', quantity: 1 }] }, { onHand: 10, allocated: 1 }],
+  ] as const) {
+    it(`${name} on an order with lines [B, A] does not deadlock against a canonical writer`, async () => {
+      await order(state, deleted);
+      const [holder, writer] = await canonicalHolder(async () => {
+        const res = await app.request(path, { method, headers: { authorization: `Bearer ${token}`, 'x-store-slug': SLUG, 'content-type': 'application/json' }, body: JSON.stringify(body) });
+        return [res.status, await res.json()];
+      });
+      expect(holder).toMatchObject({ status: 'fulfilled' });
+      expect(writer).toMatchObject({ status: 'fulfilled', value: [200, name.startsWith('bulk') ? { succeeded: 1 } : name === 'import-tracking' ? { updated: 1 } : {}] });
+      expect(await stock()).toEqual({ [A]: left, [B]: { ...left, onHand: left.onHand + 1 } }); // the holder's +1 on B
+    });
+  }
+
+  it('a chargeback on an order with lines [B, A] does not deadlock against a canonical writer', async () => {
+    await order('Paid', false);
+    const [holder, writer] = await canonicalHolder(() => withStore(STORE, (tx) => applyNmiChargebackToOrder(tx, STORE, { orderId: ORDER, disputeRecordId: LINE[A]!, transactionId: 't' })));
+    expect(holder).toMatchObject({ status: 'fulfilled' });
+    expect(writer).toMatchObject({ status: 'fulfilled', value: { outcome: 'cancelled', stockChanged: true } });
+    expect(await stock()).toEqual({ [A]: released, [B]: { ...released, onHand: 11 } });
   });
 
   it('lockStockRowsInOrder locks only this store’s rows, ascending, and returns them', async () => {

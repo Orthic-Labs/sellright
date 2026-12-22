@@ -67,6 +67,19 @@ adminPush.openapi(
       // relaunch, token rotation, or a DIFFERENT operator signing in on a shared
       // device) rebinds the row to whoever is authenticated now. Without the
       // rebind, a device handed over would keep pushing to its previous owner.
+      // That holds across stores too: a phone that now works in this store
+      // leaves the other one. Row security hides another store's row, so it is
+      // removed from inside that store; one registration of a token at a time.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${`admin-device:${body.token}`}, 0))`);
+      const here = await tx.execute(sql`SELECT 1 FROM admin_device_token WHERE token = ${body.token}`);
+      if (here.rows.length === 0) {
+        const others = await tx.execute(sql`SELECT id FROM store WHERE id <> ${st.storeId} ORDER BY id`);
+        for (const other of others.rows as Array<{ id: string }>) {
+          await tx.execute(sql`SELECT set_config('app.current_store', ${other.id}, true)`);
+          await tx.execute(sql`DELETE FROM admin_device_token WHERE token = ${body.token}`);
+        }
+        await tx.execute(sql`SELECT set_config('app.current_store', ${st.storeId}, true)`);
+      }
       await tx
         .insert(s.adminDeviceToken)
         .values({ storeId: st.storeId, adminUserId: admin.id, token: body.token, kind: body.kind ?? 'apns', environment, topics, sessionId })

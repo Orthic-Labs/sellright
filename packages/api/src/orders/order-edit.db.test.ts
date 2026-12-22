@@ -1670,3 +1670,34 @@ describe('order edits keep the ordered quantity and attribute removed units to r
     await expect(itemRefund(o.id, [{ orderLineId: la.id, quantity: 2 }], 2000)).rejects.toMatchObject({ status: 409 });
   });
 });
+
+// #517: the edit released stock in the order of the order's lines, against the order every other stock writer keeps.
+describe('stock lock order', () => {
+  it('an edit that lowers two lines, last variant first, holds neither row while it waits for the other', async () => {
+    const [first, last] = [V.A!, V.B!].sort((a, b) => (a.id < b.id ? -1 : 1));
+    const o = await makeOrder({ lines: [{ sku: last!.sku, qty: 2 }, { sku: first!.sku, qty: 2 }] }), lines = await linesOf(o.code);
+    const ops: EditOpT[] = [last!, first!].map((v) => ({ op: 'set_quantity', lineId: lines.find((l) => l.variantId === v.id)!.id, quantity: 1 }));
+    const input = await acceptedCommit(o.code, ops, {}, { type: 'leave_credit' });
+    let locked!: () => void;
+    const ready = new Promise<void>((resolve) => { locked = resolve; });
+    const other = withStore(STORE, async (tx) => {
+      await tx.execute(sql`SELECT 1 FROM stock WHERE variant_id = ${first!.id} FOR NO KEY UPDATE`);
+      locked();
+      for (let i = 0; ; i++) {
+        const { rows } = await pool.query(`SELECT 1 FROM pg_locks l JOIN pg_stat_activity a USING (pid) WHERE NOT l.granted AND a.datname = current_database() AND a.query ILIKE '%stock%'`);
+        if (rows.length) break;
+        if (i > 500) throw new Error('the edit never waited');
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      // The edit waits for the first row. It must hold no later one: with a plain lock here Postgres would break the
+      // deadlock after a second, and the edit's own retry would hide it.
+      await tx.execute(sql`SELECT 1 FROM stock WHERE variant_id = ${last!.id} FOR NO KEY UPDATE NOWAIT`);
+    });
+    await ready;
+    const [holder, edit] = await Promise.allSettled([other, commitOrderEdit(input)]);
+    expect(holder).toMatchObject({ status: 'fulfilled' });
+    expect(edit).toMatchObject({ status: 'fulfilled' });
+    expect((await stock('A')).allocated).toBe(1);
+    expect((await stock('B')).allocated).toBe(1);
+  });
+});

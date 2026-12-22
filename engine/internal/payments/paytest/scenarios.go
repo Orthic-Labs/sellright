@@ -149,7 +149,7 @@ func (r *R) credited(a, b, c int) {
 
 // Scenarios is every story, in a fixed order: a scenario's number names its rows.
 func Scenarios() []Scenario {
-	return slicesOf(paymentStories(), gatewayStories(), webhookStories(), refundStories(), disputeStories(), adminStories(), differences())
+	return slicesOf(paymentStories(), gatewayStories(), webhookStories(), refundStories(), disputeStories(), adminStories(), differences(), editStories())
 }
 
 func slicesOf(lists ...[]Scenario) (out []Scenario) {
@@ -911,7 +911,9 @@ func webhookStories() []Scenario {
 			r.Hook("evt_3", "invoice.paid", r.invoice("in_1", "subscription_create", 6500)) // the same invoice, another event
 			r.Hook("evt_4", "invoice.paid", r.invoice("in_2", "subscription_cycle", 6500))
 			r.Hook("evt_5", "invoice.payment_failed", r.invoice("in_3", "subscription_cycle", 0))
-			r.Hook("evt_6", "customer.subscription.deleted", `{"id":"sub_1","status":"canceled","metadata":{"storeId":"`+r.Store+`"}}`)
+			for range 2 { // the second is known by its event id alone: nothing else keeps it from being written down again
+				r.Hook("evt_6", "customer.subscription.deleted", `{"id":"sub_1","status":"canceled","metadata":{"storeId":"`+r.Store+`"}}`)
+			}
 			r.Count("payments", 2, "payment WHERE store_id = "+q(r.Store))
 		}},
 		{Name: "webhooks/renewal of a licence of another order", Case: "duplicate callback", Run: func(r *R) {
@@ -919,7 +921,7 @@ func webhookStories() []Scenario {
 			owner := ID(51, r.N)
 			r.SQL(`INSERT INTO "order" (id, store_id, code, state, currency, subtotal, shipping_total, grand_total, receipt_token) VALUES (` + q(owner) + "," + q(r.Store) + "," + q(r.Code+"-B") + `,'Paid','USD',0,0,0,'other')`)
 			r.SQL("UPDATE product_variant SET license_duration_days = 365, updates_duration_days = 30 WHERE id = " + q(ID(20, r.N)))
-			r.SQL("INSERT INTO license (id, store_id, order_id, order_line_id, app_key, license_key, expires_at) VALUES (" + q(ID(50, r.N)) + "," + q(r.Store) + "," + q(owner) + "," + q(r.line(0)) + ",'one','KEY','2030-01-01')")
+			r.SQL("INSERT INTO license (id, store_id, order_id, order_line_id, app_key, license_key, expires_at) VALUES (" + q(ID(50, r.N)) + "," + q(r.Store) + "," + q(owner) + "," + q(r.line(0)) + ",'one','KEY','2090-01-01')")
 			r.SQL("INSERT INTO subscription (id, store_id, stripe_subscription_id, order_id, license_id, status) VALUES (" + q(ID(52, r.N)) + "," + q(r.Store) + ",'sub_1'," + q(ID(6, r.N)) + "," + q(ID(50, r.N)) + ",'active')")
 			r.Hook("evt_1", "invoice.paid", r.invoice("in_2", "subscription_cycle", 6500))
 			r.Hook("evt_2", "invoice.paid", r.invoice("in_2", "subscription_cycle", 6500))
@@ -930,7 +932,7 @@ func webhookStories() []Scenario {
 
 // invoice is a Stripe invoice of subscription sub_1.
 func (r *R) invoice(id, reason string, paid int) string {
-	return fmt.Sprintf(`{"id":%q,"subscription":"sub_1","customer":"cus_1","payment_intent":"pi_%s","amount_paid":%d,"currency":"usd","billing_reason":%q,"status_transitions":{"paid_at":1790000000},"lines":{"data":[{"price":{"id":"price_1"},"period":{"end":1800000000}}]},"subscription_details":{"metadata":{"storeId":%q,"orderCode":%q}},"metadata":{"storeId":%q}}`,
+	return fmt.Sprintf(`{"id":%q,"subscription":"sub_1","customer":"cus_1","payment_intent":"pi_%s","amount_paid":%d,"currency":"usd","billing_reason":%q,"status_transitions":{"paid_at":1500000000},"lines":{"data":[{"price":{"id":"price_1"},"period":{"end":4080000000}}]},"subscription_details":{"metadata":{"storeId":%q,"orderCode":%q}},"metadata":{"storeId":%q}}`,
 		id, id, paid, reason, r.Store, r.Code, r.Store)
 }
 
@@ -1431,7 +1433,7 @@ func differences() []Scenario {
 			r.Refresh()
 			r.State("Paid")
 		}},
-		{Name: "payments/sezzle is refused", Case: "unported", GoOnly: true, Run: func(r *R) {
+		{Name: "payments/sezzle without an account", Case: "input", GoOnly: true, Run: func(r *R) {
 			r.Seed(seed{config: `{"payments":{"sezzle":true}}`})
 			got := r.shop("sezzle", "/gateway-payment", `{"method":"sezzle"}`, Header{"Idempotency-Key": "k"})
 			if got.Status != 503 {

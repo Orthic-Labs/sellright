@@ -1,9 +1,11 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
 import { randomBytes } from 'node:crypto';
-import { and, desc, eq, inArray, sql } from 'drizzle-orm';
+import { and, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { withStore, type Tx } from '../db/client.js';
 import * as s from '../db/schema.js';
-import { assertSafeOutboundUrl, safeOutboundFetch } from '../security/outbound-url.js';
+import { safeOutboundFetch } from '../security/outbound-url.js';
+import { safeUrlFromAdmin } from './admin-outbound-url.js';
+import { hasPgCode } from '../db/locks.js';
 import { withRequestDeadline } from '../security/request-deadline.js';
 import { broadcastStoreCacheInvalidation } from '../store-context.js';
 import { HttpError, J, errBody, money, requireAdmin, requireStore, requireWrite, requireManage, requireHuman, requirePermission, guard, Page } from './admin-helpers.js';
@@ -12,6 +14,26 @@ import { applyGiftCardAdjust } from './admin-marketing-gift-card.js';
 import { syncPromotionAffiliate } from '../affiliate/onboarding.js';
 
 export const adminMarketing = new OpenAPIHono();
+
+/** What a Postgres integer column holds: a larger number is the client's error, not a failure of the database. */
+const INT4_MAX = 2_147_483_647;
+const int4 = money.min(-INT4_MAX - 1).max(INT4_MAX);
+/** The time an admin typed, or null for none. An unreadable one is the admin's error. */
+function dateFrom(value: string | null | undefined, param: string): Date | null {
+  if (!value) return null;
+  const at = new Date(value);
+  if (Number.isNaN(at.getTime())) throw new HttpError(400, 'invalid request', 'VALIDATION_ERROR', param);
+  return at;
+}
+
+/** Serialises changes of a store's discount codes (there is no unique constraint) and refuses one that is taken: a shopper's
+ *  code must name one discount. */
+async function assertDiscountCodeFree(tx: Tx, storeId: string, code: string, exceptId?: string): Promise<void> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${'discount-codes:' + storeId}, 0))`);
+  const [dupe] = await tx.select({ id: s.promotion.id }).from(s.promotion)
+    .where(and(eq(s.promotion.storeId, storeId), eq(s.promotion.code, code), exceptId === undefined ? undefined : ne(s.promotion.id, exceptId))).limit(1);
+  if (dupe) throw new HttpError(409, `discount code already exists: ${code}`);
+}
 
 // ── discounts manager ────────────────────────────────────────────────────────
 // Admin API naming: the primary surface is `/v1/admin/discounts` — matches
@@ -25,15 +47,15 @@ export const adminMarketing = new OpenAPIHono();
 const promoBodyBase = z.object({
   code: z.string().min(1).max(100).nullable().optional(), // null/omitted = AUTOMATIC discount
   type: z.enum(['percentage', 'fixed', 'free_shipping']),
-  value: money.default(0), // percentage: 0–100; fixed: cents
+  value: int4.default(0), // percentage: 0–100; fixed: cents
   // R24: layer free shipping on top of a percentage/fixed discount (DD's
   // combined discount + free_shipping action pair). Redundant (but harmless)
   // when type is already 'free_shipping'.
   freeShipping: z.boolean().default(false),
   conditions: z.array(z.unknown()).max(100).nullable().optional(),
-  usageLimit: z.number().int().nullable().optional(),
-  perCustomerUsageLimit: z.number().int().nullable().optional(),
-  priority: z.number().int().optional(), // automatic-discount tie-break (higher wins)
+  usageLimit: int4.nullable().optional(),
+  perCustomerUsageLimit: int4.nullable().optional(),
+  priority: int4.optional(), // automatic-discount tie-break (higher wins)
   exclusionGroup: z.string().max(100).nullable().optional(),
   startsAt: z.string().max(64).nullable().optional(),
   endsAt: z.string().max(64).nullable().optional(),
@@ -63,7 +85,7 @@ function checkPromoValueBound(type: string | undefined, value: number | undefine
 // PATCH body: every field optional with NO defaults. Zod 4 keeps `.default()` through `.partial()`, so a bare
 // { enabled: false } used to also write value = 0 / freeShipping = false and a bare { value } re-enabled a disabled
 // discount. Re-declare the defaulted fields as plain schemas before `.partial()` so only fields in the request apply.
-const promoPatchBody = promoBodyBase.extend({ value: money, freeShipping: z.boolean(), enabled: z.boolean() }).partial();
+const promoPatchBody = promoBodyBase.extend({ value: int4, freeShipping: z.boolean(), enabled: z.boolean() }).partial();
 const promoBody = promoBodyBase.superRefine((val, ctx) => checkPromoValueBound(val.type, val.value, ctx));
 
 for (const path of ['/v1/admin/discounts', '/v1/admin/promotions']) {
@@ -79,7 +101,7 @@ for (const path of ['/v1/admin/discounts', '/v1/admin/promotions']) {
       const st = requireStore(admin, c);
       const items = await withStore(st.storeId, async (tx) => {
         const rows = await tx.select({ id: s.promotion.id, code: s.promotion.code, type: s.promotion.type, value: s.promotion.value, freeShipping: s.promotion.freeShipping, enabled: s.promotion.enabled, usedCount: s.promotion.usedCount, usageLimit: s.promotion.usageLimit, perCustomerUsageLimit: s.promotion.perCustomerUsageLimit, startsAt: s.promotion.startsAt, endsAt: s.promotion.endsAt })
-          .from(s.promotion).orderBy(desc(s.promotion.enabled), s.promotion.code);
+          .from(s.promotion).orderBy(desc(s.promotion.enabled), s.promotion.code, s.promotion.id);
         const cancelled = await cancelledUsage(tx, rows.map((r) => r.id));
         return rows.map((r) => ({ ...r, usedCount: Math.max(0, r.usedCount - (cancelled.get(r.id) ?? 0)) }));
       });
@@ -98,23 +120,20 @@ for (const path of ['/v1/admin/discounts', '/v1/admin/promotions']) {
       const { admin } = await requireAdmin(c);
       const st = requireStore(admin, c); requireWrite(st);
       const b = c.req.valid('json');
+      const startsAt = dateFrom(b.startsAt, 'startsAt'), endsAt = dateFrom(b.endsAt, 'endsAt');
       const res = await withStore(st.storeId, async (tx) => {
-        if (b.code) {
-          const [dupe] = await tx.select({ id: s.promotion.id }).from(s.promotion).where(eq(s.promotion.code, b.code)).limit(1);
-          if (dupe) return { dupe: true as const };
-        }
+        if (b.code) await assertDiscountCodeFree(tx, st.storeId, b.code);
         const [p] = await tx.insert(s.promotion).values({
           storeId: st.storeId, code: b.code ?? null, type: b.type, value: b.value, freeShipping: b.freeShipping ?? false,
           conditions: b.conditions ?? null, usageLimit: b.usageLimit ?? null, perCustomerUsageLimit: b.perCustomerUsageLimit ?? null,
           priority: b.priority ?? 0, exclusionGroup: b.exclusionGroup ?? null,
-          startsAt: b.startsAt ? new Date(b.startsAt) : null, endsAt: b.endsAt ? new Date(b.endsAt) : null, enabled: b.enabled,
+          startsAt, endsAt, enabled: b.enabled,
           affiliateEmail: b.affiliateEmail ?? null,
         }).returning({ id: s.promotion.id });
         await tx.insert(s.auditLog).values({ storeId: st.storeId, actor: admin.email, entity: 'promotion', entityId: p!.id, action: 'create', data: { code: b.code } });
         await syncPromotionAffiliate(tx, st.storeId, p!.id, admin.email);
         return { id: p!.id };
       });
-      if ('dupe' in res) throw new HttpError(409, `discount code already exists: ${b.code}`);
       return c.json({ id: res.id }, 200);
     }),
   );
@@ -138,7 +157,7 @@ for (const path of ['/v1/admin/discounts', '/v1/admin/promotions']) {
           .from(s.promotionUsage)
           .innerJoin(s.order, eq(s.order.id, s.promotionUsage.orderId))
           .leftJoin(s.customer, eq(s.customer.id, s.promotionUsage.customerId))
-          .where(eq(s.promotionUsage.promotionId, id)).orderBy(desc(s.promotionUsage.createdAt)).limit(50);
+          .where(eq(s.promotionUsage.promotionId, id)).orderBy(desc(s.promotionUsage.createdAt), desc(s.promotionUsage.id)).limit(50);
         const cancelled = (await cancelledUsage(tx, [id])).get(id) ?? 0;
         return {
           id: p.id, code: p.code, type: p.type, value: p.value, freeShipping: p.freeShipping, conditions: p.conditions, enabled: p.enabled,
@@ -159,7 +178,7 @@ for (const path of ['/v1/admin/discounts', '/v1/admin/promotions']) {
       method: 'patch', path: `${path}/{id}`, summary: 'Update a discount',
       ...(deprecated ? { deprecated: true as const, description: 'Deprecated alias for PATCH /v1/admin/discounts/{id} — will be removed in a future release.' } : {}),
       request: { params: z.object({ id: z.string() }), body: { content: J(promoPatchBody) } },
-      responses: { 200: { description: 'OK', content: J(z.object({ id: z.string() })) }, 404: { description: 'Not found', ...errBody }, 400: { description: 'Invalid value', ...errBody }, 401: { description: 'Unauthorized', ...errBody } },
+      responses: { 200: { description: 'OK', content: J(z.object({ id: z.string() })) }, 404: { description: 'Not found', ...errBody }, 409: { description: 'Code exists', ...errBody }, 400: { description: 'Invalid value', ...errBody }, 401: { description: 'Unauthorized', ...errBody } },
     }),
     async (c) => guard(c, async () => {
       const { admin } = await requireAdmin(c);
@@ -167,7 +186,7 @@ for (const path of ['/v1/admin/discounts', '/v1/admin/promotions']) {
       const { id } = c.req.valid('param');
       const b = c.req.valid('json');
       const res = await withStore(st.storeId, async (tx) => {
-        const [p] = await tx.select({ id: s.promotion.id, type: s.promotion.type, value: s.promotion.value }).from(s.promotion).where(eq(s.promotion.id, id)).limit(1);
+        const [p] = await tx.select().from(s.promotion).where(eq(s.promotion.id, id)).for('update').limit(1);
         if (!p) return { kind: 'notfound' as const };
         // A PATCH can change value without type (or vice versa) — validate the
         // EFFECTIVE (merged) type/value pair, not just whatever fields were sent.
@@ -178,9 +197,14 @@ for (const path of ['/v1/admin/discounts', '/v1/admin/promotions']) {
         }
         const patch: Record<string, unknown> = {};
         for (const k of ['code', 'type', 'value', 'freeShipping', 'conditions', 'usageLimit', 'perCustomerUsageLimit', 'priority', 'exclusionGroup', 'enabled', 'affiliateEmail'] as const) if (b[k] !== undefined) patch[k] = b[k];
-        if (b.startsAt !== undefined) patch.startsAt = b.startsAt ? new Date(b.startsAt) : null;
-        if (b.endsAt !== undefined) patch.endsAt = b.endsAt ? new Date(b.endsAt) : null;
-        await tx.update(s.promotion).set(patch).where(eq(s.promotion.id, id));
+        if (b.startsAt !== undefined) patch.startsAt = dateFrom(b.startsAt, 'startsAt');
+        if (b.endsAt !== undefined) patch.endsAt = dateFrom(b.endsAt, 'endsAt');
+        if (b.code && b.code !== p.code) await assertDiscountCodeFree(tx, st.storeId, b.code, id);
+        if (Object.keys(patch).length > 0) {
+          await tx.update(s.promotion).set(patch).where(eq(s.promotion.id, id));
+          const before = Object.fromEntries(Object.keys(patch).map((k) => [k, p[k as keyof typeof p]]));
+          await tx.insert(s.auditLog).values({ storeId: st.storeId, actor: admin.email, entity: 'promotion', entityId: id, action: 'update', data: { before, after: patch } });
+        }
         await syncPromotionAffiliate(tx, st.storeId, id, admin.email);
         return { kind: 'ok' as const };
       });
@@ -202,11 +226,15 @@ for (const path of ['/v1/admin/discounts', '/v1/admin/promotions']) {
       const st = requireStore(admin, c); requireWrite(st);
       const { id } = c.req.valid('param');
       const res = await withStore(st.storeId, async (tx) => {
-        const [p] = await tx.select({ used: s.promotion.usedCount }).from(s.promotion).where(eq(s.promotion.id, id)).limit(1);
+        const [p] = await tx.select({ used: s.promotion.usedCount, code: s.promotion.code, type: s.promotion.type, value: s.promotion.value }).from(s.promotion).where(eq(s.promotion.id, id)).for('update').limit(1);
         if (!p) return 'notfound' as const;
         if (p.used > 0) return 'inuse' as const; // keep history; disable instead
         await tx.delete(s.promotion).where(eq(s.promotion.id, id));
+        await tx.insert(s.auditLog).values({ storeId: st.storeId, actor: admin.email, entity: 'promotion', entityId: id, action: 'delete', data: { code: p.code, type: p.type, value: p.value } });
         return 'ok' as const;
+      }).catch((e: unknown) => {
+        if (hasPgCode(e, ['23503'])) return 'inuse' as const; // an affiliate, an order or account credit still refers to it
+        throw e;
       });
       if (res === 'notfound') throw new HttpError(404, 'discount not found');
       if (res === 'inuse') throw new HttpError(409, 'discount has been used — disable it instead of deleting');
@@ -232,9 +260,18 @@ async function lm(cfg: ListmonkCfg, path: string, init: RequestInit = {}): Promi
   return withRequestDeadline(10_000, async signal => {
     const res = await safeOutboundFetch(`${baseUrl}${path}`, { ...init, signal, headers: { authorization: `Basic ${auth}`, 'content-type': 'application/json', ...(init.headers as Record<string, string>) } });
     const text = await res.text();
-    if (!res.ok) throw new HttpError(409, `listmonk ${path} ${res.status}: ${text.slice(0, 200)}`);
-    return text ? JSON.parse(text) : {};
-  }, init.signal);
+    // What the server wrote never reaches the admin (#518).
+    if (!res.ok) throw new HttpError(409, `listmonk ${path} ${res.status}: refused`, 'LISTMONK_REFUSED');
+    if (!text) return {};
+    let answer: unknown = null;
+    try { answer = JSON.parse(text); } catch { /* answered below */ }
+    if (!answer || typeof answer !== 'object' || Array.isArray(answer)) throw new HttpError(409, `listmonk ${path} gave no usable answer`, 'LISTMONK_BAD_ANSWER');
+    return answer;
+  }, init.signal).catch((e: unknown) => {
+    if (e instanceof HttpError) throw e;
+    logErr.error('listmonk request failed', e, { path });
+    throw new HttpError(409, 'listmonk could not be reached');
+  });
 }
 
 adminMarketing.openapi(
@@ -265,7 +302,11 @@ adminMarketing.openapi(
       tx.select({ config: s.store.config }).from(s.store).where(eq(s.store.id, st.storeId)).limit(1),
     );
     const previous = (snapshot?.config as { listmonk?: ListmonkCfg } | null)?.listmonk;
-    const safeCfg = { ...cfg, url: await withRequestDeadline(10_000, signal => assertSafeOutboundUrl(cfg.url, { signal })) };
+    const safeCfg = { ...cfg, url: await withRequestDeadline(10_000, signal => safeUrlFromAdmin(cfg.url, { signal })).catch((e: unknown) => {
+      if (e instanceof HttpError) throw e;
+      logErr.error('listmonk address check failed', e);
+      throw new HttpError(409, 'listmonk could not be reached');
+    }) };
     const listId = safeCfg.listId ?? previous?.listId;
     if (listId === undefined || !Number.isSafeInteger(listId) || listId <= 0) throw new HttpError(409, 'Configure a positive Listmonk list ID');
     // Both remote checks finish before taking a store-row lock.
@@ -280,6 +321,11 @@ adminMarketing.openapi(
       }
       const config = { ...((row?.config as object) ?? {}), listmonk: { ...safeCfg, listId } };
       await tx.update(s.store).set({ config }).where(eq(s.store.id, st.storeId));
+      // The token never enters the audit log, only whether the login changed.
+      await tx.insert(s.auditLog).values({ storeId: st.storeId, actor: admin.email, entity: 'store', entityId: st.storeId, action: 'settings_update', data: {
+        section: 'listmonk', before: { url: current?.url ?? null, listId: current?.listId ?? null }, after: { url: safeCfg.url, listId },
+        loginChanged: current?.apiUser !== safeCfg.apiUser || current?.apiToken !== safeCfg.apiToken,
+      } });
     });
     await broadcastStoreCacheInvalidation(st.slug); // PERF-2 — match admin-settings.ts pattern
     return c.json({ ok: true, lists: lists.data?.total ?? 0 }, 200);
@@ -297,7 +343,7 @@ adminMarketing.openapi(
     const cfg = await getCfg(st.storeId);
     if (!cfg) throw new HttpError(409, 'Listmonk not configured');
     const data = (await lm(cfg, '/api/lists?per_page=100')) as { data?: { results?: Array<{ id: number; name: string; subscriber_count: number; type: string }> } };
-    return c.json({ lists: (data.data?.results ?? []).map((l) => ({ id: l.id, name: l.name, subscribers: l.subscriber_count, type: l.type })) }, 200);
+    return c.json({ lists: (Array.isArray(data.data?.results) ? data.data.results : []).map((l) => ({ id: l.id, name: l.name, subscribers: l.subscriber_count, type: l.type })) }, 200);
   }),
 );
 
@@ -314,7 +360,7 @@ adminMarketing.openapi(
     const cfg = await getCfg(st.storeId);
     if (!cfg) throw new HttpError(409, 'Listmonk not configured');
     const customers = await withStore(st.storeId, async (tx) =>
-      tx.select({ email: s.customer.email, firstName: s.customer.firstName, lastName: s.customer.lastName }).from(s.customer).where(and(eq(s.customer.emailVerified, true))).limit(5000),
+      tx.select({ email: s.customer.email, firstName: s.customer.firstName, lastName: s.customer.lastName }).from(s.customer).where(and(eq(s.customer.emailVerified, true))).orderBy(s.customer.id).limit(5000),
     );
     let synced = 0; const failures: string[] = [];
     await withRequestDeadline(60_000, async signal => {
@@ -389,7 +435,7 @@ adminMarketing.openapi(
       tx.execute(
         sql`SELECT id, email, name, kind, topic, status, source, listmonk_synced_at AS "listmonkSyncedAt", confirmed_at AS "confirmedAt", created_at AS "createdAt"
             FROM subscriber ${where}
-            ORDER BY created_at DESC
+            ORDER BY created_at DESC, id DESC
             LIMIT ${q.pageSize} OFFSET ${offset}`,
       ).then((r) => r.rows as Array<Record<string, unknown>>),
     );
@@ -427,7 +473,7 @@ adminMarketing.openapi(
       tx.execute(
         sql`SELECT email, name, kind, topic, status, source, confirmed_at AS "confirmedAt", unsubscribed_at AS "unsubscribedAt", created_at AS "createdAt"
             FROM subscriber ${where}
-            ORDER BY created_at DESC`,
+            ORDER BY created_at DESC, id DESC`,
       ).then((r) => r.rows as Array<Record<string, unknown>>),
     );
     // Audit: this is bulk PII access. Pattern matches `marketing/sync` at
@@ -496,7 +542,7 @@ adminMarketing.openapi(
   async (c) => guard(c, async () => {
     const { admin } = await requireAdmin(c);
     const st = requireStore(admin, c);
-    const items = await withStore(st.storeId, async (tx) => tx.select({ id: s.giftCard.id, code: s.giftCard.code, initialBalance: s.giftCard.initialBalance, balance: s.giftCard.balance, enabled: s.giftCard.enabled, expiresAt: s.giftCard.expiresAt }).from(s.giftCard).orderBy(desc(s.giftCard.createdAt)).limit(200));
+    const items = await withStore(st.storeId, async (tx) => tx.select({ id: s.giftCard.id, code: s.giftCard.code, initialBalance: s.giftCard.initialBalance, balance: s.giftCard.balance, enabled: s.giftCard.enabled, expiresAt: s.giftCard.expiresAt }).from(s.giftCard).orderBy(desc(s.giftCard.createdAt), desc(s.giftCard.id)).limit(200));
     return c.json({ items: items.map((g) => ({ ...g, expiresAt: g.expiresAt?.toISOString() ?? null })) }, 200);
   }),
 );
@@ -504,7 +550,7 @@ adminMarketing.openapi(
 adminMarketing.openapi(
   createRoute({
     method: 'post', path: '/v1/admin/gift-cards', summary: 'Issue a gift card',
-    request: { body: { content: J(z.object({ balance: money, code: z.string().min(1).max(100).optional(), expiresAt: z.string().max(64).nullable().optional() })) } },
+    request: { body: { content: J(z.object({ balance: money.min(0).max(INT4_MAX), code: z.string().min(1).max(100).optional(), expiresAt: z.string().max(64).nullable().optional() })) } },
     responses: { 200: { description: 'OK', content: J(z.object({ id: z.string(), code: z.string() })) }, 409: { description: 'Code exists', ...errBody }, 401: { description: 'Unauthorized', ...errBody } },
   }),
   async (c) => guard(c, async () => {
@@ -512,14 +558,16 @@ adminMarketing.openapi(
     const st = requireStore(admin, c); requirePermission(st, 'giftcards');
     const b = c.req.valid('json');
     const code = b.code || giftCode();
+    const expiresAt = dateFrom(b.expiresAt, 'expiresAt');
     const enabled = admin.kind !== 'agent'; // D12: a card an agent issues starts disabled; a human enables it
     const res = await withStore(st.storeId, async (tx) => {
-      const [dupe] = await tx.select({ id: s.giftCard.id }).from(s.giftCard).where(eq(s.giftCard.code, code)).limit(1);
-      if (dupe) return { dupe: true as const };
-      const [g] = await tx.insert(s.giftCard).values({ storeId: st.storeId, code, initialBalance: b.balance, balance: b.balance, enabled, expiresAt: b.expiresAt ? new Date(b.expiresAt) : null }).returning({ id: s.giftCard.id });
-      await tx.insert(s.giftCardTransaction).values({ storeId: st.storeId, giftCardId: g!.id, amount: b.balance });
-      await tx.insert(s.auditLog).values({ storeId: st.storeId, actor: admin.email, entity: 'gift_card', entityId: g!.id, action: 'issue', data: { balance: b.balance, enabled } });
-      return { id: g!.id };
+      // Codes are unique over all stores, so a card of another store takes its code too.
+      const [g] = await tx.insert(s.giftCard).values({ storeId: st.storeId, code, initialBalance: b.balance, balance: b.balance, enabled, expiresAt })
+        .onConflictDoNothing({ target: s.giftCard.code }).returning({ id: s.giftCard.id });
+      if (!g) return { dupe: true as const };
+      await tx.insert(s.giftCardTransaction).values({ storeId: st.storeId, giftCardId: g.id, amount: b.balance });
+      await tx.insert(s.auditLog).values({ storeId: st.storeId, actor: admin.email, entity: 'gift_card', entityId: g.id, action: 'issue', data: { balance: b.balance, enabled } });
+      return { id: g.id };
     });
     if ('dupe' in res) throw new HttpError(409, 'gift card code already exists');
     return c.json({ id: res.id, code }, 200);
@@ -543,7 +591,12 @@ adminMarketing.openapi(
       const [g] = await tx.select().from(s.giftCard).where(eq(s.giftCard.id, id)).limit(1).for('update');
       if (!g) return null;
       const { balance, appliedDelta } = applyGiftCardAdjust(g.balance, b.adjust ?? 0);
-      await tx.update(s.giftCard).set({ enabled: b.enabled ?? g.enabled, balance, updatedAt: new Date() }).where(eq(s.giftCard.id, id));
+      if (balance > INT4_MAX) throw new HttpError(400, 'gift card balance is too large');
+      const enabled = b.enabled ?? g.enabled;
+      if (enabled === g.enabled && appliedDelta === 0) return { balance }; // nothing changed
+      await tx.update(s.giftCard).set({ enabled, balance, updatedAt: new Date() }).where(eq(s.giftCard.id, id));
+      await tx.insert(s.auditLog).values({ storeId: st.storeId, actor: admin.email, entity: 'gift_card', entityId: id, action: 'update',
+        data: { before: { enabled: g.enabled, balance: g.balance }, after: { enabled, balance } } });
       // Ledger records the delta actually applied (clamped), so its sum equals the balance.
       if (appliedDelta !== 0) await tx.insert(s.giftCardTransaction).values({ storeId: st.storeId, giftCardId: id, amount: appliedDelta });
       return { balance };

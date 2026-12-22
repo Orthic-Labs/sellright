@@ -11,9 +11,17 @@
  * and post-commit onStockChanged call; this only replaces the clamped UPDATE.
  */
 import { sql } from 'drizzle-orm';
+import type { Tx } from '../db/client.js';
+import { lockStockRowsInOrder } from '../db/locks.js';
 import { HttpError } from '../routes/admin-helpers.js';
 
 type ExecTx = { execute: (query: any) => PromiseLike<{ rowCount?: number | null; rows?: unknown[] }> };
+
+/** #517: call before the first stock write for these lines. The rows are locked in the shared order (db/locks.ts), so
+ *  they can then be written line by line, in any order, without a deadlock with a checkout, a cancel or another shipment. */
+export async function lockStockOfLines(tx: Tx, storeId: string, lines: ReadonlyArray<{ variantId: string | null }>): Promise<void> {
+  await lockStockRowsInOrder(tx, storeId, lines.flatMap((l) => (l.variantId ? [l.variantId] : [])));
+}
 
 export async function consumeStockForShipment(
   tx: ExecTx, storeId: string, line: { variantId: string; sku: string; quantity: number },

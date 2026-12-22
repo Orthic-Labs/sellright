@@ -7,7 +7,7 @@ import (
 
 func profileStories() []Story {
 	return []Story{{"profile", profile}, {"addresses", addressBook}, {"address drafts", addressDrafts}, {"orders", orderHistory}, {"licenses", licenseList}, {"returns", returns1}, {"returns/together", returnsTogether},
-		{"points", points}, {"birthday", birthday1}, {"erase", erase1}, {"erase/refusals", eraseRefusals}, {"erase/blocked by references", eraseBlocked}, {"erase/together", eraseTogether}}
+		{"points", points}, {"birthday", birthday1}, {"erase", erase1}, {"erase/refusals", eraseRefusals}, {"erase/references", eraseReferences}, {"erase/together", eraseTogether}}
 }
 
 func profile(r *R) {
@@ -279,10 +279,26 @@ func eraseRefusals(r *R) {
 	r.Do(Req{Method: "DELETE", Path: "/v1/shop/account", As: r.Session(id, "erase-subscribed")})
 }
 
-// Two tables still point at the customer when the source deletes the row, so these requests fail and nobody is erased.
-func eraseBlocked(r *R) {
+// Everything that points at the customer, or holds the address as text, must not stop erasure or outlive it.
+func eraseReferences(r *R) {
 	r.Shop(M{"sheerid": M{"programId": "p"}})
-	s := r.Session(r.Customer(1, nil), "erase-verified")
+	r.catalog()
+	id := r.Customer(1, nil)
+	s, mine := r.Session(id, "erase-verified"), r.Mail("c1")
+	r.Insert("license", M{"id": r.ID(7, 0), "customer_id": id, "app_key": "app", "license_key": fmt.Sprint("S-", r.N), "source": "storekit", "created_at": old, "updated_at": old})
+	r.Insert("storekit_purchase", M{"id": r.ID(37, 0), "customer_id": id, "license_id": r.ID(7, 0), "app_key": "app", "environment": "Production", "bundle_id": "b", "product_id": "p", "original_transaction_id": "1", "created_at": old, "updated_at": old})
+	r.shop(ID(1, r.N+500), r.Slug+"-b", M{})
+	for i, store := range []string{r.Store, ID(1, r.N+500)} {
+		r.Insert("contact_submission", M{"id": r.ID(31, i), "store_id": store, "name": "A", "email": mine, "subject": "S", "message": "M", "created_at": old, "updated_at": old})
+		r.Insert("cart", M{"id": r.ID(27, i), "store_id": store, "token": fmt.Sprint("guest-", r.N, i), "email": " " + strings.ToUpper(mine), "created_at": old, "updated_at": old})
+		r.Insert("email_outbox", M{"id": r.ID(28, i), "store_id": store, "kind": "contact_team", "recipient": "team@example.com", "payload": M{"replyTo": mine}, "status": "sent", "created_at": old, "updated_at": old, "next_attempt_at": old})
+		r.Insert("audit_log", M{"id": r.ID(21, i), "store_id": store, "actor": mine, "entity": "return", "entity_id": "x", "action": "create", "data": M{"lines": 1}, "at": old})
+	}
+	r.Insert("audit_log", M{"id": r.ID(21, 5), "actor": "x", "entity": "customer", "entity_id": id, "action": "email_changed", "data": M{"email": mine, "previousEmail": "o", "k": 1}, "at": old})
+	r.wait(0, 0, mine)
+	r.wait(1, 0, r.Mail("other"))
+	o := r.order(1, "Z-1", M{"customer_id": id})
+	r.Insert("imported_order_modification", M{"id": r.ID(38, 0), "order_id": o, "source_key": "k", "source_id": "1", "source_digest": "d", "source_record": "{\"a\":1}", "scope_disposition": "selected_channel", "price_change": 0, "note": "n", "billing_address_change": "x"})
 	r.Do(Req{Method: "POST", Path: "/v1/shop/sheerid/start", Body: M{}, As: s})
 	r.Do(Req{Method: "DELETE", Path: "/v1/shop/account", As: s})
 	r.Do(Req{Method: "GET", Path: "/v1/shop/auth/me", As: s})

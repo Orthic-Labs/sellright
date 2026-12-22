@@ -357,7 +357,7 @@ async function reconcileRefundAttempt(storeId: string, id: string) {
       const view = await finalizeRefund(tx, storeId, id, result);
       const [store] = await tx.select({ slug: s.store.slug }).from(s.store).where(eq(s.store.id, storeId)).limit(1);
       return { finalized: view, storeSlug: store?.slug };
-    });
+    }, { mustCommit: true }); // #512 (X-45)
     // Zero-cache stock rule: finalizeRefund only ever touches stock once it
     // reaches 'Settled' (release of unfulfilled qty + optional restock) — fire
     // AFTER this commit, mirroring payments/refunds.ts's own requestRefund path.

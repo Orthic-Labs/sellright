@@ -4,16 +4,24 @@ package replay
 
 import (
 	"bytes"
+	"context"
+	"crypto/hmac"
+	"crypto/sha1"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"log/slog"
 	"maps"
+	"math"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -29,9 +37,11 @@ import (
 
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog/replay"
+	"github.com/Orthic-Labs/sellright/engine/internal/delivery"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
 	"github.com/Orthic-Labs/sellright/engine/internal/manifest"
+	"github.com/Orthic-Labs/sellright/engine/internal/secrets"
 )
 
 type step struct {
@@ -51,6 +61,17 @@ type step struct {
 	Calls []string          `json:"calls"`
 	Files []string          `json:"files"`
 	Codec map[string]Image  `json:"codec"`
+	// Managed starts a scenario whose credentials the server's configuration holds: GATEWAY_ACCOUNTS_JSON.
+	Managed string `json:"managed"`
+	// Answers are what the providers said during the request, in order.
+	Answers []answer `json:"answers"`
+	// Tied: the TypeScript engine leaves the order of equal rows to the database, so the lists of the answer are compared as sets.
+	Tied bool `json:"tied"`
+}
+
+type answer struct {
+	Status int    `json:"status"`
+	Body   string `json:"body"`
 }
 
 // Image is what the image library made of an upload: the WebP or a refusal. In is the upload itself.
@@ -67,9 +88,132 @@ type World struct {
 	mu       sync.Mutex
 	calls    []string
 	net      string
+	answers  []answer
 	AssetDir string
 	Images   map[string]Image // by SHA-256 of the upload
 	Edge     *httptest.Server // answers as Cloudflare
+	Provider *httptest.Server // answers as whichever provider is asked, with what the TypeScript engine heard
+	Managed  string           // GATEWAY_ACCOUNTS_JSON of a scenario whose credentials are configured on the server
+}
+
+// said records a call to a provider and returns its recorded answer. A stand-in address names the provider first in the path.
+func (w *World) said(rw http.ResponseWriter, r *http.Request) {
+	raw, _ := io.ReadAll(r.Body)
+	address := r.Host + r.URL.RequestURI()
+	if strings.HasPrefix(r.Host, "127.0.0.1") {
+		address = strings.TrimPrefix(r.URL.RequestURI(), "/")
+	}
+	var token, kind any
+	if t := r.Header.Get("Authorization"); t != "" {
+		token = t
+	}
+	if t := r.Header.Get("Content-Type"); t != "" {
+		kind = t
+	}
+	w.record([]any{"http", r.Method, address, token, kind, string(raw)})
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if len(w.answers) == 0 {
+		rw.WriteHeader(http.StatusTeapot) // more calls than the TypeScript engine made
+		return
+	}
+	a := w.answers[0]
+	w.answers = w.answers[1:]
+	if a.Status == 0 { // the line broke
+		panic(http.ErrAbortHandler)
+	}
+	rw.Header().Set("Content-Type", "application/json")
+	rw.WriteHeader(a.Status)
+	_, _ = io.WriteString(rw, a.Body)
+}
+
+// Answer makes the provider stand-in give the same answer n times.
+func (w *World) Answer(status int, body string, n int) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.net, w.answers = "ok", slices.Repeat([]answer{{status, body}}, n)
+}
+
+var linkToken = regexp.MustCompile(`(accept-invite\?token=)[0-9a-f]{64}`)
+
+// Send, Test and Forget stand in for the mailer.
+func (w *World) Send(_ context.Context, storeID string, m delivery.Mail) error {
+	html := linkToken.ReplaceAllString(m.HTML, "$1<hash>")
+	w.record([]any{"mail", storeID, m.To, m.From, m.Subject, linkToken.ReplaceAllString(m.Text, "$1<hash>"), fmt.Sprintf("%x", sha256.Sum256([]byte(html)))})
+	switch w.mode() {
+	case "ok":
+		return nil
+	case "refuse":
+		return delivery.ErrNotConfigured
+	}
+	return errors.New("synthetic")
+}
+
+func (w *World) Test(_ context.Context, host string, port int, implicit bool, user string, pass secrets.Secret, to string) error {
+	w.record([]any{"mailtest", host, port, implicit, user, pass.Reveal(), to})
+	if w.mode() == "ok" {
+		return nil
+	}
+	return errors.New("The SMTP server refused the message")
+}
+
+func (w *World) Forget(storeID string) { w.record([]any{"forget", storeID}) }
+
+func (w *World) mode() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.net
+}
+
+// Lookup is the name service of the outbound checks.
+func Lookup(_ context.Context, host string) ([]netip.Addr, error) {
+	switch {
+	case strings.HasPrefix(host, "missing."):
+		return nil, errors.New("no such host")
+	case strings.HasPrefix(host, "inside."):
+		return []netip.Addr{netip.MustParseAddr("10.0.0.7")}, nil
+	}
+	return []netip.Addr{netip.MustParseAddr("93.184.216.34")}, nil
+}
+
+// Dial leads every outbound connection to the provider stand-in.
+func (w *World) Dial(ctx context.Context, _, _ string) (net.Conn, error) {
+	return (&net.Dialer{}).DialContext(ctx, "tcp", w.Provider.Listener.Addr().String())
+}
+
+// code is what an authenticator with this key shows now.
+func code(key string) string {
+	h := hmac.New(sha1.New, []byte(key))
+	_ = binary.Write(h, binary.BigEndian, time.Now().Unix()/30)
+	sum := h.Sum(nil)
+	return fmt.Sprintf("%06d", binary.BigEndian.Uint32(sum[sum[19]&15:])&0x7fffffff%1_000_000)
+}
+
+// unordered sorts every list in a JSON answer.
+func unordered(s string) string {
+	var v any
+	d := json.NewDecoder(strings.NewReader(s))
+	d.UseNumber()
+	if d.Decode(&v) != nil {
+		return s
+	}
+	var walk func(v any) any
+	walk = func(v any) any {
+		switch v := v.(type) {
+		case []any:
+			for i := range v {
+				v[i] = walk(v[i])
+			}
+			slices.SortFunc(v, func(a, b any) int { return strings.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
+		case map[string]any:
+			for k := range v {
+				v[k] = walk(v[k])
+			}
+		}
+		return v
+	}
+	b, _ := jsonx.Marshal(walk(v))
+	return string(b)
 }
 
 func (w *World) record(v any) {
@@ -124,7 +268,9 @@ func NewWorld(t *testing.T) *World {
 		rw.WriteHeader(status)
 		_, _ = fmt.Fprintf(rw, `{"success":%t}`, status == http.StatusOK)
 	}))
+	w.Provider = httptest.NewServer(http.HandlerFunc(w.said))
 	t.Cleanup(w.Edge.Close)
+	t.Cleanup(w.Provider.Close)
 	return w
 }
 
@@ -178,11 +324,15 @@ var (
 	dayText  = regexp.MustCompile(`"day":"\d{4}-\d\d-\d\d"`)
 	suffixed = regexp.MustCompile(`\b(dup(?:-[a-z]+)?|item)-[0-9a-f]{4}([^0-9a-z-]|$)`)
 	secret   = regexp.MustCompile(`\b[0-9a-f]{48}\b`)
+	expired  = regexp.MustCompile(`("expire:[0-9a-f-]{36}:)\d{13}"`)
 	randomID = regexp.MustCompile(`\b[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\b`)
 	month    = regexp.MustCompile(`/20\d\d-\d\d/<id>`)
 	revision = regexp.MustCompile(`("seoRevision":")[0-9a-f]{64}`)
 	seenText = regexp.MustCompile(`"(id|seoRevision|accessToken|nextCursor|updatedAt)":"([^"]*)"`)
-	filler   = regexp.MustCompile(`\{\{(sql|seen):(.*?)\}\}`)
+	filler   = regexp.MustCompile(`\{\{(sql|seen|totp):(.*?)\}\}`)
+	hash64   = regexp.MustCompile(`((?:"token_hash": |"previewTokenHash": |"previewTokenHash":|accept-invite\?token=)"?)[0-9a-f]{64}`)
+	token43  = regexp.MustCompile(`("token":"|preview_token=)[A-Za-z0-9_-]{43}"`)
+	bearer   = regexp.MustCompile(`\b(?:ACC-[0-9A-F]{24}|GC(?:-[0-9A-F]{4}){3})\b`)
 )
 
 // mask hides what two runs cannot share: random values and the clock. Its twin is in admincatalog-lib.vec.ts.
@@ -197,10 +347,14 @@ func mask(s string, revised bool) string {
 			text = strings.TrimSuffix(text, "+00") + "Z"
 		}
 		t, err := time.Parse(time.RFC3339Nano, text)
-		switch age := now.Sub(t); {
+		age := now.Sub(t)
+		ahead := int(math.Round(-age.Hours() / 24))
+		switch {
 		case err != nil:
 		case age.Abs() < time.Hour:
 			return "<now>"
+		case ahead > 0 && ahead <= 60 && (age+time.Duration(ahead)*24*time.Hour).Abs() < time.Hour:
+			return fmt.Sprintf("<in %d days>", ahead)
 		case age > 0 && age < 60*24*time.Hour:
 			return fmt.Sprintf("<%d days ago %s>", ago(t), t.UTC().Format("15:04:05.000Z"))
 		}
@@ -215,6 +369,10 @@ func mask(s string, revised bool) string {
 	})
 	s = suffixed.ReplaceAllString(s, "$1-<r>$2")
 	s = secret.ReplaceAllString(s, "<token>")
+	s = hash64.ReplaceAllString(s, "$1<hash>")
+	s = token43.ReplaceAllString(s, `$1<token>"`)
+	s = bearer.ReplaceAllString(s, "<code>")
+	s = expired.ReplaceAllString(s, `$1<now>"`)
 	s = randomID.ReplaceAllStringFunc(s, func(m string) string {
 		if strings.HasPrefix(m, "ada") {
 			return m
@@ -301,11 +459,17 @@ func Run(t *testing.T, file, env string, owner Owner, open func(w *World) (http.
 				w.Images = s.Codec
 				continue
 			}
+			if s.Managed != "" {
+				w.Managed = s.Managed
+				continue
+			}
 			if s.Dump != "" {
 				scenarios++
-				dump = s.Dump
-				h, wait = open(w)
+				dump, h = s.Dump, nil
 				continue
+			}
+			if h == nil { // the notes about a scenario come before its first request
+				h, wait = open(w)
 			}
 			requests++
 			statuses[s.S]++
@@ -313,11 +477,14 @@ func Run(t *testing.T, file, env string, owner Owner, open func(w *World) (http.
 				t.Fatal(err)
 			}
 			w.mu.Lock()
-			w.calls, w.net = nil, s.Net
+			w.calls, w.net, w.answers = nil, s.Net, s.Answers
 			w.mu.Unlock()
 			fill := func(text string) string {
 				return filler.ReplaceAllStringFunc(text, func(m string) string {
 					p := filler.FindStringSubmatch(m)
+					if p[1] == "totp" {
+						return code(p[2])
+					}
 					if p[1] == "seen" {
 						if v, ok := seen[p[2]]; ok {
 							return v
@@ -352,12 +519,17 @@ func Run(t *testing.T, file, env string, owner Owner, open func(w *World) (http.
 			var problems []string
 			raw := rec.Body.String()
 			for _, m := range seenText.FindAllStringSubmatch(raw, -1) {
-				seen[m[1]] = m[2]
+				if !s.Tied { // the last of a list without an order is anyone
+					seen[m[1]] = m[2]
+				}
 			}
 			if rec.Code != s.S {
 				problems = append(problems, fmt.Sprintf("status %d, want %d", rec.Code, s.S))
 			}
 			got := mask(raw, s.M != http.MethodGet)
+			if s.Tied {
+				got, s.B = unordered(got), unordered(s.B)
+			}
 			if got != s.B {
 				problems = append(problems, "body"+firstDiff(got, s.B))
 			}
@@ -417,6 +589,9 @@ func Run(t *testing.T, file, env string, owner Owner, open func(w *World) (http.
 			}
 		}
 	})
+	if err := owner.Exec("DELETE FROM edge_purge_pending"); err != nil { // no later test should find them due
+		t.Error(err)
+	}
 	if requests < 100 {
 		t.Errorf("only %d requests recorded", requests)
 	}

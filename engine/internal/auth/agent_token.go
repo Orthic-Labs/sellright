@@ -91,7 +91,8 @@ func (s *Service) ListAgentSeats(ctx context.Context, tx *tenancy.Tx) ([]AgentSe
 	  FROM admin_api_token t
 	  JOIN admin_user au ON au.id = t.admin_user_id
 	  JOIN admin_user_store aus ON aus.admin_user_id = t.admin_user_id AND aus.store_id = t.store_id
-	 WHERE t.store_id = $1 AND t.revoked_at IS NULL`, tx.StoreID())
+	 WHERE t.store_id = $1 AND t.revoked_at IS NULL
+	 ORDER BY t.created_at, t.id`, tx.StoreID())
 	if err != nil {
 		return nil, err
 	}

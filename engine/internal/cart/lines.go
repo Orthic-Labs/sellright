@@ -76,6 +76,10 @@ const (
 	RevisionRequired ConflictCode = "revision_required" // the change needs an expectedRevision
 )
 
+func lineTooLong() error {
+	return tooMuch(fmt.Sprintf("a cart line holds at most %d units", MaxLineQuantity))
+}
+
 // TooLargeError refuses a cart with more than MaxLines SKUs. It is never priced in part.
 type TooLargeError struct {
 	Status   string
@@ -170,7 +174,8 @@ func writeLines(ctx context.Context, tx *tenancy.Tx, cartID string, lines []Item
 		quantity = "excluded.quantity"
 	case addLines:
 	case mergeLines:
-		variant = ""
+		// What a merge moves was asked for before, so it is never refused. The line stops at the bound.
+		quantity, variant = fmt.Sprintf("least(cart_line.quantity::bigint + excluded.quantity, %d)::int", MaxLineQuantity), ""
 	}
 	// Lines are read by created_at, then id. One microsecond apart keeps the order they were asked for.
 	_, err := tx.Exec(ctx, `INSERT INTO cart_line (store_id, cart_id, sku, quantity, variant_id, created_at)
@@ -216,7 +221,7 @@ func (s *Service) applyLines(ctx context.Context, tx *tenancy.Tx, st *Store, r *
 		return nil, tooLarge(r)
 	}
 	if mode == addLines && slices.ContainsFunc(lines, func(l Item) bool { return held[l.SKU]+l.Quantity > MaxLineQuantity }) {
-		return nil, tooMuch(fmt.Sprintf("a cart line holds at most %d units", MaxLineQuantity))
+		return nil, lineTooLong()
 	}
 	if err := writeLines(ctx, tx, r.ID, lines, mode); err != nil {
 		return nil, err

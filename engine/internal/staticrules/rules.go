@@ -15,7 +15,11 @@ import (
 type Violation struct{ File, Rule, Detail string }
 
 // poolOwners are the only packages allowed to import a Postgres driver package.
-var poolOwners = map[string]bool{"internal/tenancy": true, "internal/testdb": true}
+// migrator holds its own owner connections for DDL; only the operator commands may import it (see migratorUsers).
+var poolOwners = map[string]bool{"internal/tenancy": true, "internal/testdb": true, "internal/migrator": true}
+
+// migratorUsers may reach the migrator. Nothing that serves requests or runs jobs applies a migration.
+var migratorUsers = map[string]bool{"internal/operator": true}
 
 // Check walks root, the module directory.
 func Check(root string) ([]Violation, error) {
@@ -34,6 +38,9 @@ func Check(root string) ([]Violation, error) {
 			p, _ := strconv.Unquote(im.Path.Value)
 			if (strings.HasPrefix(p, "github.com/jackc/") || p == "database/sql") && !poolOwners[dir] {
 				out = append(out, Violation{rel, "pool-ownership", "imports " + p + "; store SQL goes through tenancy.WithStore"})
+			}
+			if p == "github.com/Orthic-Labs/sellright/engine/internal/migrator" && !migratorUsers[dir] && !strings.HasSuffix(path, "_test.go") {
+				out = append(out, Violation{rel, "migrate-only-by-command", "imports the migrator"})
 			}
 			if p == "github.com/Orthic-Labs/sellright/engine/internal/testdb" && !strings.HasSuffix(path, "_test.go") {
 				out = append(out, Violation{rel, "test-only", "imports the test database helper"})

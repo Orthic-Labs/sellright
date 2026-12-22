@@ -262,7 +262,7 @@ export function createSheerIdWebhookCases(fixture: MatrixSetupFixture, transport
     cells: explicit<MatrixCell>(principal => ({ effect:'deny',status:401,async prepare() {
       const t = await configure();
       return { url:path,env:peer(),init:{method:'POST',headers:headers(t,principal),body:t.raw},snapshot:fixture.snapshot,
-        async verify(response: Response, proof: MatrixProof) { proof.equal(await response.json(),{error:'invalid signature'},'admin/service/cache identity never substitutes for SheerID HMAC'); } };
+        async verify(response: Response, proof: MatrixProof) { proof.equal(await response.json(),{error:{code:'INVALID_SIGNATURE',message:'invalid signature',requestId:response.headers.get('x-request-id')}},'admin/service/cache identity never substitutes for SheerID HMAC'); } };
     } })),
     async signatureControl() {
       const t = await configure(), start = transport.calls.length;
