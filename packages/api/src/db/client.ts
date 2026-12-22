@@ -88,6 +88,12 @@ export function initPools(e: Env = getEnv()): Pool {
       poolErrors.set(name, (poolErrors.get(name) ?? 0) + 1);
       logErr.error('pg pool error', err, { pool: name });
     });
+    // #512: the pool stops listening to a client while it is checked out. A connection the server ends inside a transaction
+    // then emits an 'error' nobody handles, and Node exits with every other request of the process. The query in flight, or
+    // the next one, rejects as usual and the pool discards the client; this only keeps the process alive and says so.
+    p.on('connect', (client) => {
+      client.on('error', (err) => { logErr.error('pg client error', err, { pool: name }); });
+    });
     return p;
   };
   const pool = make(e.PGAPPNAME, e.PGPOOL_MAX);
@@ -158,7 +164,11 @@ export function _resetPoolsForTest(): void {
 function advisoryPoolOverride(e: Env): number | undefined {
   return e.PGADVISORY_POOL_MAX;
 }
-const advisoryPoolMax = (e: Env) => advisoryPoolOverride(e) ?? Math.max(1, Math.min(4, Math.ceil(e.PGPOOL_MAX / 4)));
+/** #515: a jobs process holds one lock for a gateway event while it takes the order's payment lock, so with a single
+ *  connection it would wait for itself. The minimum also holds against a smaller override. */
+const ADVISORY_POOL_MIN_WITH_JOBS = 2;
+const advisoryPoolMax = (e: Env) => Math.max(e.JOBS_ENABLED === '1' ? ADVISORY_POOL_MIN_WITH_JOBS : 1,
+  advisoryPoolOverride(e) ?? Math.min(4, Math.ceil(e.PGPOOL_MAX / 4)));
 
 /** DB-M4: jobs pool ceiling used by a process that does not run the scheduler (JOBS_ENABLED != 1). Such a process
  *  still draws on the jobs pool for stock-triggered manifest regeneration (manifest/stock-hook.ts), one pass per

@@ -483,7 +483,7 @@ export async function requestRefund(input: RefundRequest, held?: HeldAdvisoryLoc
       const view = await finalizeRefund(tx, input.storeId, prepared.attemptId, result);
       const [store] = await tx.select({ slug: s.store.slug }).from(s.store).where(eq(s.store.id, input.storeId)).limit(1);
       return { view, storeSlug: store?.slug };
-    });
+    }, { mustCommit: true }); // #512 (X-45): the provider may have moved the money; this record must commit.
     // finalizeRefund only ever touches stock.allocated/stock.onHand (unfulfilled
     // release + restock) once it reaches 'Settled' — call the zero-cache hook
     // AFTER this transaction has committed. A harmless superset: an idempotent

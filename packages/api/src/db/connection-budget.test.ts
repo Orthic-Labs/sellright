@@ -35,6 +35,12 @@ describe('connectionBudget', () => {
     expect(connectionBudget(env(10)).parts.advisory).toBe(3);
   });
 
+  it('#515: a process that runs jobs always has two advisory connections; it holds one while it takes the next', () => {
+    expect(connectionBudget(env(3)).parts.advisory).toBe(2);
+    expect(connectionBudget({ ...env(3), PGADVISORY_POOL_MAX: 1 } as Env).parts.advisory).toBe(2);
+    expect(connectionBudget({ ...env(3), JOBS_ENABLED: '0' } as Env).parts.advisory).toBe(1);
+  });
+
   it('counts every Pool and Client the serving process constructs', () => {
     // Runtime constructors and the budget part that counts each one. Operator-only tools run in their own processes
     // (migrations before the server starts, exports, imports) and are listed so a new one has to be classified.
