@@ -38,7 +38,11 @@ vi.mock('../cache/purge-hook.js', () => purgeHook);
 // suites (release-stale-allocations.test.ts, auto-deliver.test.ts). Here it's
 // a pass-through so the in-process generating/trailing coalescing is what's
 // under test, isolated from Postgres.
-vi.mock('../jobs/leader-lock.js', () => ({ withLeaderLock: (...args: Parameters<typeof leader>) => leader(...args) }));
+const retry = vi.hoisted(() => ({ times: Infinity }));
+vi.mock('../jobs/leader-lock.js', () => ({
+  withLeaderLock: (...args: Parameters<typeof leader>) => leader(...args),
+  retryWhileHeld: async (attempt: () => Promise<unknown>) => { for (let i = 1; ; i++) { const r = await attempt(); if (r !== undefined || i >= retry.times) return r; } },
+}));
 vi.mock('../lib/logger.js', () => ({ log: { info: (...a: unknown[]) => logInfo(...a) }, err: { error: (...a: unknown[]) => errError(...a) } }));
 // SELLRIGHT-ISSUES P1 (durable retry): run() resolves the store id for the
 // pending-marker bookkeeping and writes/clears it via manifest-pending.js —
@@ -74,13 +78,25 @@ describe('onStockChanged — zero-cache manifest signal', () => {
     await vi.waitFor(() => expect(clearPending).toHaveBeenCalledWith('store-id-demo-store', 'exact-db-token'));
   });
 
-  it('retains durable retry when the leader lock skips publication', async () => {
-    leader.mockImplementationOnce(async () => undefined);
-    onStockChanged('demo-store');
-    await vi.waitFor(() => expect(leader).toHaveBeenCalledTimes(1));
-    await flush();
-    expect(publishSpy).not.toHaveBeenCalled();
-    expect(clearPending).not.toHaveBeenCalled();
+  it('#498: publishes its own change once the other process that was publishing is done', async () => {
+    leader.mockImplementationOnce(async () => undefined).mockImplementationOnce(async () => undefined);
+    onStockChanged('demo-store', ['v1']);
+    await vi.waitFor(() => expect(clearPending).toHaveBeenCalledTimes(1));
+    expect(leader).toHaveBeenCalledTimes(3);
+    expect(publishSpy).toHaveBeenCalledTimes(1);
+    expect(publishSpy.mock.calls[0]![0].variantIds).toEqual(['v1']);
+  });
+
+  it('retains durable retry when the lease stays held to the limit', async () => {
+    retry.times = 2;
+    try {
+      leader.mockImplementation(async () => undefined);
+      onStockChanged('demo-store');
+      await vi.waitFor(() => expect(leader).toHaveBeenCalledTimes(2));
+      await flush();
+      expect(publishSpy).not.toHaveBeenCalled();
+      expect(clearPending).not.toHaveBeenCalled();
+    } finally { retry.times = Infinity; }
   });
 
   it('marks triggers arriving during an in-flight publish before the trailing run', async () => {

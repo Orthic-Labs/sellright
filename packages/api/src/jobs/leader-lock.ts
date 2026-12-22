@@ -181,3 +181,21 @@ export async function withLeaderLock<T>(job: LeaderLockedJob, fn: () => Promise<
       .catch((e) => logErr.error('scheduler lease release failed (it expires on its own)', e, { lease: name }));
   }
 }
+
+/** How often, and for how long, a caller that must not skip its work asks again for a held lease. The limit is past
+ *  LEASE_TTL_MS, so a crashed holder's lease has lapsed by then. */
+const LEASE_RETRY_MS = 100;
+const LEASE_RETRY_LIMIT_MS = 75_000;
+
+/**
+ * Repeats `attempt` (a withLeaderLock call whose work never returns undefined) while another holder has the lease. For
+ * work the holder may not cover: it can have read its data before this caller's commit. undefined: still held at the limit.
+ */
+export async function retryWhileHeld<T>(attempt: () => Promise<T | undefined>, limitMs = LEASE_RETRY_LIMIT_MS): Promise<T | undefined> {
+  const until = Date.now() + limitMs;
+  for (;;) {
+    const result = await attempt();
+    if (result !== undefined || Date.now() >= until) return result;
+    await new Promise((resolve) => { setTimeout(resolve, LEASE_RETRY_MS).unref(); });
+  }
+}

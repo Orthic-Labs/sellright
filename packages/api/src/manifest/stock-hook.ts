@@ -21,9 +21,10 @@
  *     state is always eventually published and the process never runs an
  *     unbounded number of overlapping generations.
  *   - Across processes, `withLeaderLock('catalog-manifest', ..., storeSlug)`
- *     (a non-blocking Postgres advisory lock, already used by the old polling
- *     job) keeps two instances from writing the same store's manifest at the
- *     same time. `publishCatalogManifest`/`publishGeneration` also write via
+ *     (a non-blocking lease) keeps two instances from writing the same store's
+ *     manifest at the same time. The one that finds it held asks again until it
+ *     is free (#498): the holder may have read stock from before this commit.
+ *     `publishCatalogManifest`/`publishGeneration` also write via
  *     temp-dir + atomic rename, so even a lock miss can't corrupt `current`.
  *
  * Scope: a deployment publishes exactly one store's manifest (env.STORE_SLUG,
@@ -58,7 +59,7 @@
  */
 import { env } from '../env.js';
 import { CatalogPurgeError, publishCatalogManifest } from './catalog.js';
-import { withLeaderLock } from '../jobs/leader-lock.js';
+import { retryWhileHeld, withLeaderLock } from '../jobs/leader-lock.js';
 import { _resetJobAdmissionForTest, AdmissionStoppedError, jobAdmission } from '../jobs/admission.js';
 import { detachFromPass } from '../db/client.js';
 import { resolveStore } from '../store-context.js';
@@ -173,15 +174,16 @@ async function run(storeSlug: string, storeId: string, token: string | null, st:
     const productIds = scope === 'full' ? undefined : tagged.filter((id) => id.startsWith('p:')).map((id) => id.slice(2));
     // #360 N4: an HTTP request triggered this, but the publication is background work: it goes through the shared
     // job admission (jobs pool, concurrency cap), never the request pool the shopper's request is using.
-    const result = await jobAdmission().run('catalog-manifest:stock', () => withLeaderLock(
+    // #498: another process may be publishing from stock it read before this commit, so its run does not cover this one:
+    // ask again until it is done. Each attempt is admitted on its own; waiting holds no job slot and no connection.
+    const result = await retryWhileHeld(() => jobAdmission().run('catalog-manifest:stock', () => withLeaderLock(
       'catalog-manifest',
       () => publishCatalogManifest({ outDir: env.CATALOG_DIR!, storeSlug, ...(variantIds?.length ? { variantIds } : {}), ...(productIds?.length ? { productIds } : {}), ...(purgeHtml ? {} : { purge: false }) }),
       storeSlug,
-    ));
+    )));
     if (result) log.info('catalog manifest regenerated on stock change', { storeSlug, products: result.products, scope: scope === 'full' ? 'full' : `${scope.size} product-scoped variant(s)` });
-    // Only clear the durable marker on an ACTUAL publish. `withLeaderLock`
-    // returns undefined when another instance held the lock for this tick —
-    // that instance's own run is responsible for the marker, not this one.
+    // Only clear the durable marker on an ACTUAL publish. undefined: the lease was held the whole time, so the marker
+    // stays for the drain.
     if (result && token !== null) await clearManifestRegenerationPending(storeId, token);
   } catch (e) {
     // Shutting down: the durable marker stays, the next run's drain publishes.
