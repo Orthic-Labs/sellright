@@ -197,8 +197,10 @@ var errMalformedPricing = errors.New("Invalid current credit pricing: malformed 
 
 // catchMalformed is catch for the credit readers. They follow the source in checking some shapes only by using them, so a
 // value of the wrong type in stored JSON surfaces as a failed type assertion or index: a refusal, not a crash.
-func catchMalformed(err *error) {
-	switch v := recover().(type) {
+func catchMalformed(err *error) { malformed(recover(), err) }
+
+func malformed(raised any, err *error) {
+	switch v := raised.(type) {
 	case nil:
 	case thrown:
 		*err = v.err
@@ -317,4 +319,22 @@ func CurrentShippingSourceFacts(predecessor *CurrentOrderPricing, evidence *Cred
 	v := sourceShipping(clone(predecessor.value).(*jsObject), evidenceValue(evidence), sourcesValue(sources).items, context)
 	err = json.Unmarshal([]byte(plainJSON(v.value())), &out)
 	return out, err
+}
+
+// RestoreCurrentPricing reads a CurrentOrderPricing back from its JSON.
+func RestoreCurrentPricing(raw json.RawMessage) (out *CurrentOrderPricing, err error) {
+	defer catchMalformed(&err)
+	v, ok := toValue(raw).(*jsObject)
+	if !ok {
+		return nil, errMalformedPricing
+	}
+	return viewOf(v)
+}
+
+// CreditEconomicsDigest identifies what a version 2 snapshot says about money, without the ledger rows it was read with.
+func CreditEconomicsDigest(snapshot json.RawMessage) (digest string, err error) {
+	defer catchMalformed(&err)
+	v := toValue(snapshot).(*jsObject)
+	credit := v.get("credit").(*jsObject).omit("atPricingRestoreIds", "atPricingRestoreDigest")
+	return sha(serial(v.omit("quoteHash").with("credit", credit))), nil
 }

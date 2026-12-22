@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
 	"slices"
 	"time"
 
@@ -250,6 +249,29 @@ func enabledMethod(ctx context.Context, tx *tenancy.Tx, code string) (*shipping.
 	return &m, nil
 }
 
+// priceable refuses amounts beyond the integer columns before the pricing stack fails on them. The total is taken before
+// discounts, as the stack checks it, plus shipping. Floats, because a stored quantity times a price can pass int64.
+func priceable(in *money.StackInput) error {
+	gross := func(net float64, inclusive bool, bps int64) float64 {
+		if inclusive {
+			return jsnum.Round(net)
+		}
+		return jsnum.Round(float64(net * (1 + float64(bps)/10000)))
+	}
+	total := gross(float64(in.Shipping), in.ShippingIncludesTax, in.ShippingTaxRateBps)
+	for _, l := range in.Lines {
+		listed := float64(float64(l.UnitListPrice) * float64(l.Quantity))
+		total += gross(listed, l.PriceIncludesTax, l.TaxRateBps)
+		if listed > money.MaxCents {
+			return tooMuch("cart line total is too large")
+		}
+	}
+	if total > money.MaxCents {
+		return tooMuch("cart total is too large")
+	}
+	return nil
+}
+
 // PriceCart is the one place a cart is priced: the estimate, the stored cart, every change to it and the conflict bodies
 // of checkout all use it. It reads only. A *money.StackError is an outcome the shopper can act on.
 func (s *Service) PriceCart(ctx context.Context, tx *tenancy.Tx, st *Store, items []Item, o PriceOptions) (*PricedCart, error) {
@@ -336,13 +358,13 @@ func (s *Service) price(ctx context.Context, tx *tenancy.Tx, st *Store, items []
 	var earning []money.EarningLine
 	for _, l := range out.Lines {
 		if l.Available {
-			if l.Quantity != 0 && l.UnitPrice > math.MaxInt64/l.Quantity {
-				return nil, nil, fmt.Errorf("Line price must fit integer cents")
-			}
 			in.Stack.Lines = append(in.Stack.Lines, money.StackLine{Key: fmt.Sprintf("%d:%s", len(in.Stack.Lines), l.SKU), Quantity: l.Quantity, PlacedQuantity: l.Quantity,
 				UnitListPrice: l.UnitPrice, PriceIncludesTax: st.TaxInclusive, TaxRateBps: taxRate})
 			earning = append(earning, money.EarningLine{ProductID: l.productID, Cents: l.UnitPrice * l.Quantity})
 		}
+	}
+	if err := priceable(&in.Stack); err != nil {
+		return nil, nil, err
 	}
 	totals, err := promotions.Resolve(ctx, tx, in)
 	if err != nil {

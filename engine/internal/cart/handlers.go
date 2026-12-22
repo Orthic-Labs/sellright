@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -19,10 +20,6 @@ import (
 )
 
 // The handlers below serve /v1/shop/cart. Each spends the request budget itself. The path parameter is "token".
-
-// errNoBody is a request without any body where the input is needed. The other engine skips the checks for such a request
-// and fails on the missing value, which it answers with a 500.
-var errNoBody = errors.New("cart: the request has no body")
 
 func newUUID() string {
 	var b [16]byte
@@ -45,16 +42,16 @@ func (s *Service) options(r *http.Request, q quoteFields) ResponseOptions {
 	return ResponseOptions{Token: auth.CustomerToken(r), ShipCountry: q.country, Intent: q.intent, ShippingMethodCode: q.method, RedeemPoints: q.points}
 }
 
-func body(r *http.Request, check func(*checker, *object)) (sent bool, err error) {
-	v, sent, err := readBody(r)
-	if err != nil || !sent {
-		return false, err
+func body(r *http.Request, check func(*checker, *object)) error {
+	v, err := readBody(r)
+	if err != nil {
+		return err
 	}
 	c := &checker{}
 	if o, ok := c.object(v, []any{}); ok {
 		check(c, o)
 	}
-	return true, c.err()
+	return c.err()
 }
 
 // Estimate is POST /v1/shop/cart/estimate: a price for items that are not stored.
@@ -66,7 +63,7 @@ func (s *Service) Estimate(w http.ResponseWriter, r *http.Request) error {
 	var items []Item
 	var q quoteFields
 	var shipping int64
-	sent, err := body(r, func(c *checker, o *object) {
+	err = body(r, func(c *checker, o *object) {
 		items = c.items(o.get("items"), []any{"items"}, 1, 1)
 		if n := c.optionalInteger(o.get("shipping"), []any{"shipping"}, 0, unbounded); n != nil {
 			shipping = *n
@@ -75,9 +72,6 @@ func (s *Service) Estimate(w http.ResponseWriter, r *http.Request) error {
 	})
 	if err != nil {
 		return answer(w, r, err)
-	}
-	if !sent {
-		return errNoBody
 	}
 	codes := q.stored()
 	var out *PricedCart
@@ -101,7 +95,7 @@ func (s *Service) Create(w http.ResponseWriter, r *http.Request) error {
 	var items []Item
 	var email *string
 	var q quoteFields
-	if _, err := body(r, func(c *checker, o *object) {
+	if err := body(r, func(c *checker, o *object) {
 		if v := o.get("items"); v != (missing{}) {
 			items = c.items(v, []any{"items"}, -1, 0)
 		}
@@ -195,7 +189,7 @@ func (s *Service) Get(w http.ResponseWriter, r *http.Request) error {
 	c, query := &checker{}, readQuery(r)
 	word := func(k string) *string { return c.optionalText(query.get(k), []any{k}, -1, -1, nil) }
 	var q quoteFields
-	q.couponCode = word("couponCode")
+	q.couponCode = c.singleCoupon(query.get("couponCode"))
 	q.couponCodes = c.queryCouponCodes(query.get("couponCodes"))
 	q.intent = Intent(c.choice(query.get("pricingIntent"), []any{"pricingIntent"}, "preview", "checkout"))
 	if v := word("shippingMethodCode"); v != nil {
@@ -290,7 +284,7 @@ func (s *Service) ExpressQuote(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	var q quoteFields
-	if _, err := body(r, func(c *checker, o *object) {
+	if err := body(r, func(c *checker, o *object) {
 		country, _ := c.text(o.get("country"), []any{"country"}, -1, -1, anyCaseCountry)
 		q.country = upper(country)
 		if v := c.optionalText(o.get("shippingMethodCode"), []any{"shippingMethodCode"}, 1, 255, nil); v != nil {
@@ -435,16 +429,13 @@ func (s *Service) UpdateLines(w http.ResponseWriter, r *http.Request) error {
 	var lines []Item
 	var q quoteFields
 	var expected *int64
-	sent, err := body(r, func(c *checker, o *object) {
+	err = body(r, func(c *checker, o *object) {
 		lines = c.items(o.get("lines"), []any{"lines"}, -1, 0)
 		q = c.quote(o)
 		expected = c.optionalInteger(o.get("expectedRevision"), []any{"expectedRevision"}, unbounded, unbounded)
 	})
 	if err != nil {
 		return answer(w, r, err)
-	}
-	if !sent {
-		return errNoBody
 	}
 	couponsSent := q.couponCodes != nil || q.couponCode != nil
 	appends := !couponsSent && len(lines) > 0 && !slices.ContainsFunc(lines, func(l Item) bool { return l.Quantity <= 0 })
@@ -489,14 +480,13 @@ func (s *Service) Identify(w http.ResponseWriter, r *http.Request) error {
 	}
 	var email string
 	var expected *int64
-	if _, err := body(r, func(c *checker, o *object) {
+	if err := body(r, func(c *checker, o *object) {
 		email, _ = c.text(o.get("email"), []any{"email"}, -1, -1, emailFormat)
 		expected = c.optionalInteger(o.get("expectedRevision"), []any{"expectedRevision"}, unbounded, unbounded)
 	}); err != nil {
 		return answer(w, r, err)
 	}
 	return s.change(w, r, st, func(ctx context.Context, tx *tenancy.Tx, row *Row) (out changed, err error) {
-		// Without a body there is no revision either, so the change stops here.
 		if code := blocker(row, expected, true); code != "" {
 			out.conflict, err = s.conflict(ctx, tx, st, row, code, ResponseOptions{})
 			return out, err
@@ -599,9 +589,9 @@ func (s *Service) merge(ctx context.Context, tx *tenancy.Tx, st *Store, token st
 	if err != nil {
 		return out, err
 	}
-	union := map[string]bool{}
+	union, held := map[string]bool{}, map[string]int64{}
 	for _, l := range own {
-		union[l.SKU] = true
+		union[l.SKU], held[l.SKU] = true, l.Quantity
 	}
 	// Nothing is written until every cart and their union are known to fit.
 	var moved []Item
@@ -623,7 +613,11 @@ func (s *Service) merge(ctx context.Context, tx *tenancy.Tx, st *Store, token st
 			return out, tooLarge(row)
 		}
 	}
-	if err := writeLines(ctx, tx, row.ID, normalize(moved, addLines), mergeLines); err != nil {
+	added := normalize(moved, addLines)
+	if slices.ContainsFunc(added, func(l Item) bool { return held[l.SKU]+l.Quantity > math.MaxInt32 }) { // the integer column
+		return out, tooMuch("cart line quantity is too large")
+	}
+	if err := writeLines(ctx, tx, row.ID, added, mergeLines); err != nil {
 		return out, err
 	}
 	if len(donors) > 0 {

@@ -1,6 +1,7 @@
 /** Shared parts of the promotions, credit, loyalty, events and cart generators: random scenarios run by the real
  *  TypeScript functions. Go replays the same seed SQL and calls and must return the same results, hold the same row locks
- *  and leave the same rows. Row ids come from a sequence on both sides, so even they compare. */
+ *  and leave the same rows. Row ids come from a sequence on both sides, so even they compare,
+ *  except those of cart lines: nothing may depend on their order. */
 import { closeSync, openSync, writeSync } from 'node:fs';
 import { Client } from 'pg';
 import { sql } from 'drizzle-orm';
@@ -8,7 +9,7 @@ import { withStore } from '../src/db/client.js';
 import { chance, int, pick } from './fuzz-lib.js';
 
 export const q = (v: unknown) => v === null || v === undefined ? 'NULL' : typeof v === 'number' || typeof v === 'boolean' ? String(v) : `'${String(typeof v === 'object' ? JSON.stringify(v) : v).replaceAll("'", "''")}'`;
-const TABLES = ['cart', 'cart_line', 'promotion', 'account_credit', 'account_credit_transaction', 'loyalty_ledger', 'webhook_delivery', 'audit_log'];
+const TABLES = ['cart', 'promotion', 'account_credit', 'account_credit_transaction', 'loyalty_ledger', 'webhook_delivery', 'audit_log'];
 /** Run by the owner on both databases before the first scenario; RESET restores what the other tests expect. */
 export const SETUP = ['CREATE SEQUENCE IF NOT EXISTS port_ids', 'GRANT ALL ON SEQUENCE port_ids TO sellright_app',
   `CREATE OR REPLACE FUNCTION port_id() RETURNS uuid LANGUAGE sql VOLATILE AS $$ SELECT ('99999999-0000-4000-8000-' || lpad(to_hex(nextval('port_ids')), 12, '0'))::uuid $$`,

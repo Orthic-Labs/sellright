@@ -3,6 +3,7 @@ import { it } from 'vitest';
 import { sql } from 'drizzle-orm';
 import { closePools } from '../src/db/client.js';
 import * as c from '../src/account-credit/service.js';
+import { orderEditStoredFingerprint } from '../src/orders/order-edit-stack.js';
 import { around, chance, creditRows, generate, insert, int, NOW, pick, q, spelled, when } from './cart-lib.js';
 
 const entry = (e: any) => e && { ...e, createdAt: null, updatedAt: null, idempotencyKey: String(e.idempotencyKey).replace(/^hold:[0-9a-f-]{36}$/, 'hold:*') };
@@ -26,11 +27,11 @@ it('writes the scenarios', async () => {
     });
     await start();
     const spread = (o: number, total: number) => { const out: Record<string, number[]> = {}; let left = total; const units = lines[o]!.flatMap((l) => Array.from({ length: l.quantity }, () => l.id)); units.forEach((id, i) => { const cents = i === units.length - 1 ? left : int(0, left); left -= cents; (out[id] ??= []).push(cents); }); return chance(0.3) ? Object.fromEntries(Object.entries(out).reverse()) : out; };
-    let last: any = null; const applied = [0, 0, 0];
+    let last: any = null, done: any = null; const applied = [0, 0, 0];
     // Most random walks never complete a lifecycle, so the healthy scenarios start with one on order 0.
     const plan = healthy ? pick([['reserve', 'settle', 'redeem', 'redeem'], ['reserve', 'reserve', 'settle', 'redeemAfter', 'redeemAfter'], ['reserve', 'cancel', 'releaseCancelled', 'releaseCancelled'], ['reserve', 'releaseCoupon', 'reserve', 'settle', 'redeemAfter'], ['reserve', 'disable', 'reserve', 'preview', 'current'], ['reserve', 'adjust', 'expire', 'settle', 'redeem']]) : [];
     for (let k = 0, n = plan.length + int(6, 12); k < n; k++) {
-      const i = plan[k] || chance(0.65) ? 0 : int(0, 2), a = plan[k] || chance(0.75) ? 0 : 1, orderId = !plan[k] && chance(0.02) ? sc.id('9', 9) : orders[i]!, accountId = !plan[k] && chance(0.02) ? sc.id('9', 9) : accounts[a]!, kind = plan[k] ?? pick(['reserve', 'reserve', 'reserve', 'reserve', 'settle', 'redeem', 'redeem', 'redeemAfter', 'redeemAfter', 'releaseCancelled', 'releaseCoupon', 'releaseCoupon', 'cancel', 'adjust', 'adjust', 'disable', 'issue', 'issue', 'preview', 'preview', 'current', 'current', 'find', 'state', 'expire']);
+      const i = plan[k] || chance(0.65) ? 0 : int(0, 2), a = plan[k] || chance(0.75) ? 0 : 1, orderId = !plan[k] && chance(0.02) ? sc.id('9', 9) : orders[i]!, accountId = !plan[k] && chance(0.02) ? sc.id('9', 9) : accounts[a]!, kind = plan[k] ?? (done && chance(0.5) ? pick(['manual', 'manual', 'manual', 'postEdit', 'prepareEdit', 'evidence', 'refunded']) : pick(['reserve', 'reserve', 'reserve', 'reserve', 'settle', 'redeem', 'redeem', 'redeemAfter', 'redeemAfter', 'releaseCancelled', 'releaseCoupon', 'releaseCoupon', 'cancel', 'adjust', 'adjust', 'disable', 'issue', 'issue', 'preview', 'preview', 'current', 'current', 'find', 'state', 'expire']));
       const op3 = { operationKey: pick(['k1', 'k2', 'k3', 'k' + k, ...(chance(0.05) ? ['', 'x'.repeat(154)] : [])]), actor: pick(['ops', 'ops', 'other']), reason: pick(['because', 'because', 'because', 'because', 'other', ' ']) };
       const raw = (s: string) => call({ op: 'sql', sql: s }, async (tx) => { await tx.execute(sql.raw(s)); return null; });
       switch (kind) {
@@ -41,7 +42,18 @@ it('writes the scenarios', async () => {
           const amount = pick([applied[i]!, applied[i]!, applied[i]!, Math.floor(applied[i]! / 2), 0, applied[i]! + 1]), good = spread(i, amount);
           const allocation: any = chance(0.12) ? pick([{}, { ...good, [sc.id('9', 1)]: [1] }, Object.fromEntries(Object.entries(good).slice(1)), Object.fromEntries(Object.entries(good).map(([k, v]) => [k, [...v, 0]])), Object.fromEntries(Object.entries(good).map(([k, v]) => [k, v.map((x) => x + 1)])), Object.fromEntries(Object.entries(good).map(([k, v]) => [k, v.map(() => -1)]))]) : good;
           last = { orderId, amount, allocation };
-          await call({ op: kind, orderId, amount, allocation }, async (tx) => { const input = { storeId: S, orderId, appliedAmount: amount, allocation }; if (kind === 'redeem') return entry(await c.redeem(tx, input)); const r = await c.redeemAfterSettlement(tx, input); return r.ok ? { ok: true, value: entry(r.value) } : r; }); break; }
+          const spent = await call({ op: kind, orderId, amount, allocation }, async (tx) => { const input = { storeId: S, orderId, appliedAmount: amount, allocation }; if (kind === 'redeem') return entry(await c.redeem(tx, input)); const r = await c.redeemAfterSettlement(tx, input); return r.ok ? { ok: true, value: entry(r.value) } : r; }) as any; if (spent && spent.ok !== false && (spent.ok ? spent.value : true)) done = last; break; }
+        case 'manual': { const o = done.orderId, at = Math.max(0, orders.indexOf(o)), line = chance(0.05) ? { id: sc.id('9', 3), quantity: 1 } : pick(lines[at]!.length ? lines[at]! : [{ id: sc.id('9', 3), quantity: 1 }]), unit = done.allocation[line.id]?.[0] ?? 0, quantity = pick([1, 1, 1, 2, ...(chance(0.05) ? [0] : [])]);
+          const input = { accountId: chance(0.95) ? accounts[0]! : accounts[1]!, orderId: o, orderLineId: line.id, quantity, expectedCents: pick([unit * quantity, unit * quantity, unit * quantity, unit * quantity, unit + 1, 0]), ...op3 };
+          await call({ op: kind, ...input }, async (tx) => entry(await c.restoreManual(tx, { storeId: S, ...input }))); break; }
+        case 'prepareEdit': case 'postEdit': { const o = done.orderId, at = Math.max(0, orders.indexOf(o)), editId = sc.id('b', pick([1, 1, 2, 3, 4, 5, 6]));
+          const target = lines[at]!.filter(() => chance(0.9)).map((l) => ({ orderLineId: l.id, units: (done.allocation[l.id] ?? []).map((cents: number, i: number) => ({ originalIndex: i as number | null, maximumCredit: Math.max(0, cents - pick([0, 0, 0, 1, 40])), ...(chance(0.05) ? { consumed: chance(0.5) } : {}) })).filter(() => chance(0.85)).concat(chance(0.2) ? [{ originalIndex: null, maximumCredit: 50 }] : []) }));
+          await call({ op: kind, orderId: o, editId, lines: target }, async (tx) => { const r = await (kind === 'postEdit' ? c.postEditCreditFunding : c.prepareEditCreditFunding)(tx, { storeId: S, orderId: o, editId, lines: target });
+            return r && { digest: r.plan.ok && r.plan.requestDigest, state: r.plan.ok && r.plan.state, allocation: r.plan.ok && !r.plan.replay && r.plan.allocation, keys: r.plan.ok && r.plan.postings.map((x) => [x.idempotencyKey, x.quantity, x.amount, x.allocation]) }; }); break; }
+        case 'evidence': { const o = chance(0.9) ? done.orderId : orders[2]!; await call({ op: kind, orderId: o }, async (tx) => { const e = await c.readCurrentCreditEvidence(tx, { storeId: S, orderId: o });
+          return e && { refunds: orderEditStoredFingerprint([...e.refunds].sort((a, b) => a.id.localeCompare(b.id))), sources: e.pricingSources.length, account: e.redemption.accountCreditId, history: e.history.length }; }); break; }
+        case 'refunded': { const o = done.orderId, at = Math.max(0, orders.indexOf(o)), id = sc.id('c', k), l = pick(lines[at]!.length ? lines[at]! : [{ id: '', quantity: 1 }]); if (!l.id) break;
+          await raw(insert('payment', { id, store_id: S, order_id: o, amount: 5, method: 'x', state: 'Failed' })); await raw(insert('refund', { id, store_id: S, payment_id: id, order_id: o, amount: 5, state: pick(['Settled', 'Pending', 'Failed', 'Failed']), metadata: pick([null, {}, { source: 'order_edit' }]) })); await raw(insert('refund_line', { id, store_id: S, refund_id: id, order_line_id: l.id, quantity: 1, amount: 5 })); break; }
         case 'releaseCancelled': await call({ op: kind, orderId }, (tx) => c.release(tx, { storeId: S, orderId, cause: 'cancelled' })); break;
         case 'releaseCoupon': { const code = spelled(pick(codes)); await call({ op: kind, orderId, code }, (tx) => c.release(tx, { storeId: S, orderId, cause: 'coupon_removed', couponCode: code })); break; }
         case 'cancel': await raw(`UPDATE "order" SET state = 'Cancelled' WHERE id = ${q(orders[i]!)}`); break;

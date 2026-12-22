@@ -23,7 +23,7 @@ const life = (a: string, b: string) => `CASE WHEN ${a} < now() + interval '9 day
 const dump = (s: string) => `SELECT jsonb_build_object(
   'carts', (SELECT jsonb_agg(jsonb_build_object('id', id, 'token', CASE WHEN token LIKE 'tok-%' THEN token ELSE '*' END, 'customer', customer_id, 'status', status, 'order', converted_order_id, 'email', email, 'revision', revision, 'codes', coupon_codes,
      'updated', ${when('updated_at')}, 'life', CASE WHEN ${when('updated_at')} = 'now' THEN ${life('expires_at', 'updated_at')} END) ORDER BY id) FROM cart WHERE store_id = '${s}'),
-  'lines', (SELECT jsonb_agg(jsonb_build_object('id', id, 'cart', cart_id, 'sku', sku, 'quantity', quantity, 'variant', variant_id) ORDER BY id) FROM cart_line WHERE store_id = '${s}'),
+  'lines', (SELECT jsonb_agg(jsonb_build_object('cart', cart_id, 'sku', sku, 'quantity', quantity, 'variant', variant_id) ORDER BY cart_id, created_at, id) FROM cart_line WHERE store_id = '${s}'),
   'claims', (SELECT jsonb_agg(to_jsonb(p) - 'id' - 'created_at' || jsonb_build_object('retired_at', retired_at IS NOT NULL) ORDER BY claim_hash) FROM legacy_cart_claim p WHERE store_id = '${s}'),
   'orders', (SELECT jsonb_agg(jsonb_build_object('id', id, 'state', state, 'metadata', metadata) ORDER BY id) FROM "order" WHERE store_id = '${s}'),
   'orderLines', (SELECT jsonb_agg(jsonb_build_object('id', id, 'cancelled', cancelled_qty) ORDER BY id) FROM order_line WHERE store_id = '${s}'),
@@ -46,12 +46,12 @@ it('writes the scenarios', async () => {
       if (image) sc.seed.push(insert('asset', { id: image, store_id: S, path: `img/p${i}.webp` }));
       sc.seed.push(insert('product', { id: sc.id('6', i), store_id: S, slug: 'prod-' + i, name: pick(['Tee', 'Tee <b>&"', 'Čepice x']), status: 'active', featured_asset_id: image, ...(i ? {} : { tags: ['blue'] }) }));
     }
-    const skus: string[] = [];
+    const skus: string[] = [], bare = chance(0.25); // bare: goods that are free or sold out, so that a credit has nothing to pay for
     for (let i = 0; i < 7; i++) {
       const sku = pick(['SKU-', 'sku/', 'é ']) + i, preorder = chance(0.2), kind = pick(['physical', 'physical', 'physical', 'physical', 'physical', 'digital_download', 'license']); skus.push(sku);
-      sc.seed.push(insert('product_variant', { id: sc.id('7', i), store_id: S, product_id: sc.id('6', i % 2), sku, name: 'V' + i, price: price(), sale_price: pick([null, null, 0, int(1, 900)]), is_pre_order: preorder, pre_order_price: pick([null, 0, int(1, 900)]), ship_date: chance(0.3) ? '2027-03-04T05:06:07.123456Z' : null,
+      sc.seed.push(insert('product_variant', { id: sc.id('7', i), store_id: S, product_id: sc.id('6', i % 2), sku, name: 'V' + i, price: bare && chance(0.6) ? 0 : price(), sale_price: pick([null, null, 0, int(1, 900)]), is_pre_order: preorder, pre_order_price: pick([null, 0, int(1, 900)]), ship_date: chance(0.3) ? '2027-03-04T05:06:07.123456Z' : null,
         enabled: chance(0.93), deleted_at: chance(0.05) ? '2026-01-01' : null, fulfillment_type: kind, backorder_label: pick([null, ' Ships in 3 weeks ', '  ']), metafields: pick([null, { shipDateLabel: 'Spring' }, { shipDateLabel: '' }, { shipDateLabel: 5 }, { vendureId: String(100 + i) }, { vendureId: '777' }]) }));
-      if (chance(0.88)) sc.seed.push(insert('stock', { variant_id: sc.id('7', i), store_id: S, on_hand: pick([0, 2, 5, 50, 50, 50]), incoming: pick([0, 0, 3, 20]), allocated: pick([0, 0, 1, 4]) }));
+      if (chance(0.88)) sc.seed.push(insert('stock', { variant_id: sc.id('7', i), store_id: S, on_hand: bare && chance(0.5) ? 0 : pick([0, 2, 5, 50, 50, 50, 2000000000]), incoming: pick([0, 0, 3, 20]), allocated: pick([0, 0, 1, 4]) }));
       if (chance(0.25)) for (const k of [0, 1]) { sc.seed.push(insert('asset', { id: sc.id('8', i * 2 + k), store_id: S, path: `img/v${i}-${k}.webp` }), insert('variant_asset', { store_id: S, variant_id: sc.id('7', i), asset_id: sc.id('8', i * 2 + k), position: pick([1, 1, 0]) })); }
     }
     for (const i of [0, 1, 2]) if (chance(0.6)) sc.seed.push(insert('tax_zone', { store_id: S, name: 'z' + i, countries: pick([['DE', 'fr'], ['US'], ['de '], ['FR', 'US']]), rate: pick(RATES), priority: pick([i, 1]), enabled: chance(0.85) }));
@@ -81,7 +81,7 @@ it('writes the scenarios', async () => {
         if (chance(0.3)) sc.seed.push(insert('loyalty_ledger', { store_id: S, customer_id: customers[0], order_id: order, kind: 'redeem', points: -20, source_ref: 'redeem:' + order, reason: 'checkout_redemption', created_at: '2026-01-02' }));
         if (codes.includes('CREDIT') && chance(0.3)) sc.seed.push(insert('account_credit_transaction', { store_id: S, account_credit_id: sc.id('e', 0), kind: 'RESERVE', status: 'PENDING', amount: 1, delta: 0, idempotency_key: 'hold:' + i, order_id: order, order_code: 'O' + i, ...T })); }
       sc.seed.push(insert('cart', { id, store_id: S, token: tokens[i], status, converted_order_id: order, customer_id: pick([null, null, customers[0], customers[0], customers[1]]), email: pick([null, 'guest@example.com', emails[0]]), revision: pick([0, 0, 3]), expires_at: '2090-01-01', ...T, coupon_codes: pick([['zz'], ...Array(3).fill(codes.length ? [spelled(pick(codes)).trim()] : ['zz'])]) }).replace("ARRAY['zz']::text[]", "'{}'"));
-      for (let k = 0; k < count; k++) lines.push(insert('cart_line', { store_id: S, cart_id: id, sku: count > 100 ? 'bulk-' + k : skus[(k * 2 + i) % 7], variant_id: null, quantity: pick([1, 1, 2, 3, 60]), created_at: pick(['2026-01-01', '2026-01-02']) }));
+      for (let k = 0; k < count; k++) lines.push(insert('cart_line', { id: sc.id('d', 1000 + i * 300 + k), store_id: S, cart_id: id, sku: count > 100 ? 'bulk-' + k : skus[(k * 2 + i) % 7], variant_id: null, quantity: pick([1, 1, 2, 3, 60, ...(chance(0.1) ? (bare ? [9990] : [9990, 2147483600]) : [])]), created_at: pick(['2026-01-01', '2026-01-02']) }));
       sc.seed.push(...lines.map((l) => l + ' ON CONFLICT DO NOTHING'));
     }
     for (const [i, id] of [sc.id('4', 0), sc.id('4', 1)].entries()) sc.seed.push(insert('legacy_session_grant', { id, store_id: S, source_key: 'v', source_session_id: 's' + i, token_hash: sha(i ? `legacy-${sc.hex}` : `sess-${sc.hex}-0`), authenticated: !i, ...(i ? {} : { source_user_id: 'u', source_customer_id: 'c', customer_id: customers[0], session_id: sc.id('9', 0) }),
@@ -105,8 +105,8 @@ it('writes the scenarios', async () => {
     const token = () => pick([...tokens, ...tokens, ...created.map((_, i) => `{new:${i}}`), 'none']);
     const auth = (): Record<string, string> => pick([{}, { authorization: `Bearer sess-${sc.hex}-0` }, { authorization: `Bearer sess-${sc.hex}-1` }, { authorization: 'Bearer nope' }]);
     const names = () => Array.from({ length: int(0, 3) }, () => codes.length && chance(0.9) ? spelled(pick(codes)) : 'nope');
-    const quote = () => ({ ...(chance(0.2) ? { couponCode: chance(0.1) ? '' : codes.length ? spelled(pick(codes)) : 'nope' } : {}), ...(chance(0.3) ? { couponCodes: names() } : {}), ...(chance(0.4) ? { pricingIntent: pick(['preview', 'checkout']) } : {}), ...(chance(0.4) ? { shippingMethodCode: pick(METHODS) } : {}), ...(chance(0.3) ? { redeemPoints: pick([1, 60, 100, 5000]) } : {}), ...(chance(0.5) ? { shipCountry: pick(COUNTRIES) } : {}) });
-    const items = (zero = true, max = 4) => Array.from({ length: int(0, max) }, () => ({ sku: chance(0.06) ? 'missing' : pick(skus), quantity: zero && chance(0.2) ? 0 : pick([1, 1, 1, 2, 3, 7, 60]) }));
+    const quote = () => ({ ...(chance(0.2) ? { couponCode: chance(0.2) ? '' : chance(0.05) ? 'x'.repeat(256) : codes.length ? spelled(pick(codes)) : 'nope' } : {}), ...(chance(0.3) ? { couponCodes: names() } : {}), ...(chance(0.4) ? { pricingIntent: pick(['preview', 'checkout']) } : {}), ...(chance(0.4) ? { shippingMethodCode: pick(METHODS) } : {}), ...(chance(0.3) ? { redeemPoints: pick([1, 60, 100, 5000]) } : {}), ...(chance(0.5) ? { shipCountry: pick(COUNTRIES) } : {}) });
+    const items = (zero = true, max = 4) => Array.from({ length: int(0, max) }, () => ({ sku: chance(0.06) ? 'missing' : pick(skus), quantity: zero && chance(0.2) ? 0 : pick([1, 1, 1, 2, 3, 7, 60, ...(chance(0.15) ? [9999, 5000] : [])]) }));
     const revision = async (t: string) => { const rows = await withStore(S, (tx) => tx.execute(sql.raw(`SELECT revision FROM cart WHERE token = ${q(t.replace(/\{new:(\d+)\}/, (_, i) => created[Number(i)]!))}`))); return chance(0.12) ? 99 : (rows.rows[0] as any)?.revision ?? 0; };
     for (let k = 0, n = int(8, 18); k < n; k++) {
       const t = token(), base = `/v1/shop/cart/${t}`;

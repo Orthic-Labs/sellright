@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
@@ -176,7 +177,7 @@ func (c *checker) length(v any, path []any, lo, hi int64) bool {
 	origin, unit := "", ""
 	switch x := v.(type) {
 	case string:
-		n, origin, unit = float64(jsnum.Len(x)), "string", "characters"
+		n, origin, unit = float64(utf8.RuneCountInString(x)), "string", "characters" // the library counts characters, not UTF-16 units
 	case []any:
 		n, origin, unit = float64(len(x)), "array", "items"
 	case *object:
@@ -324,7 +325,32 @@ func (c *checker) choice(v any, path []any, values ...string) string {
 	return ""
 }
 
-const maxCouponCodesPerRequest = 20
+const (
+	maxCouponCode            = 255
+	maxCouponCodesPerRequest = 20
+)
+
+// couponCode adds the pricing stack's own bound, which is in UTF-16 units.
+func (c *checker) couponCode(v any, path []any, lo int64) (string, bool) {
+	s, ok := c.text(v, path, lo, maxCouponCode, nil)
+	if ok && jsnum.Len(s) > maxCouponCode {
+		c.add(pair{"code", "custom"}, pair{"path", path}, pair{"message", "coupon code is too long"})
+		ok = false
+	}
+	return s, ok
+}
+
+// singleCoupon is nil when the field is absent.
+func (c *checker) singleCoupon(v any) *string {
+	if v == (missing{}) {
+		return nil
+	}
+	s, ok := c.couponCode(v, []any{"couponCode"}, -1)
+	if !ok {
+		return nil
+	}
+	return &s
+}
 
 // couponCodes returns nil when the field is absent. perRequest applies the stricter bound of request input.
 func (c *checker) couponCodes(v any, path []any, perRequest bool) []string {
@@ -337,7 +363,7 @@ func (c *checker) couponCodes(v any, path []any, perRequest bool) []string {
 	}
 	out := []string{}
 	for i, x := range list {
-		s, good := c.text(x, at(path, i), 1, 255, nil)
+		s, good := c.couponCode(x, at(path, i), 1)
 		ok = ok && good
 		out = append(out, s)
 	}
@@ -357,7 +383,7 @@ func (c *checker) items(v any, path []any, atLeast, minQuantity int64) []Item {
 		here := at(path, i)
 		if o, ok := c.object(x, here); ok {
 			sku, _ := c.text(o.get("sku"), at(here, "sku"), -1, -1, nil)
-			quantity, _ := c.integer(o.get("quantity"), at(here, "quantity"), minQuantity, unbounded)
+			quantity, _ := c.integer(o.get("quantity"), at(here, "quantity"), minQuantity, MaxLineQuantity)
 			out = append(out, Item{sku, quantity})
 		}
 	}
@@ -382,7 +408,7 @@ func (c *checker) quote(o *object) (q quoteFields) {
 		}
 		return ""
 	}
-	q.couponCode = c.optionalText(o.get("couponCode"), key("couponCode"), -1, -1, nil)
+	q.couponCode = c.singleCoupon(o.get("couponCode"))
 	q.couponCodes = c.couponCodes(o.get("couponCodes"), key("couponCodes"), true)
 	q.intent = Intent(c.choice(o.get("pricingIntent"), key("pricingIntent"), "preview", "checkout"))
 	q.method = word("shippingMethodCode")
@@ -404,45 +430,44 @@ func (q quoteFields) stored() []string {
 	return []string{}
 }
 
-// quoted is the codes a price is asked for, nil when none were named. Unlike stored it passes an empty single code on,
-// which pricing then rejects; the other engine does the same.
+// quoted is the codes a price is asked for: nil when the request named none, so that the cart's own apply.
 func (q quoteFields) quoted() []string {
-	if q.couponCodes == nil && q.couponCode != nil {
-		return []string{*q.couponCode}
+	if q.couponCodes == nil && q.couponCode == nil {
+		return nil
 	}
-	return q.couponCodes
+	return q.stored()
 }
 
 var jsonType = regexp.MustCompile(`(?i)^application/([a-z.-]+\+)?json(;[` + jsSpace + `]*[a-zA-Z0-9-]+=([^;]+))*$`)
 
 const jsSpace = `\t\n\v\f\r \x{00A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}`
 
-// readBody decodes a JSON request body. It returns nil for a request with neither a content type nor a body: the other
-// engine passes such a request on unchecked, and every handler has to say what it does then.
-func readBody(r *http.Request) (any, bool, error) {
+// readBody decodes a JSON request body. A request with neither a content type nor a body reads as an empty object, so that
+// the checks name what is missing.
+func readBody(r *http.Request) (any, error) {
 	contentType, _ := auth.Header(r, "Content-Type")
 	unsupported := httpx.NewError(http.StatusUnsupportedMediaType, "BAD_REQUEST", "bad request")
 	if contentType != "" && !jsonType.MatchString(contentType) {
-		return nil, false, unsupported
+		return nil, unsupported
 	}
 	raw := []byte{}
 	if r.Body != nil {
 		var err error
 		if raw, err = io.ReadAll(r.Body); err != nil {
-			return nil, false, err
+			return nil, err
 		}
 	}
 	if contentType == "" {
 		if len(raw) > 0 {
-			return nil, false, unsupported
+			return nil, unsupported
 		}
-		return nil, false, nil
+		return &object{fields: map[string]any{}}, nil
 	}
 	v, err := decode(bytes.TrimPrefix(raw, []byte("\xEF\xBB\xBF")))
 	if err != nil {
-		return nil, false, httpx.NewError(http.StatusBadRequest, "INVALID_JSON", "request body is not valid JSON")
+		return nil, httpx.NewError(http.StatusBadRequest, "INVALID_JSON", "request body is not valid JSON")
 	}
-	return v, true, nil
+	return v, nil
 }
 
 func decode(raw []byte) (any, error) {

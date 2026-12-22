@@ -14,6 +14,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/cart/replay"
 	"github.com/Orthic-Labs/sellright/engine/internal/credit"
 	"github.com/Orthic-Labs/sellright/engine/internal/locks"
+	"github.com/Orthic-Labs/sellright/engine/internal/money"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 	"github.com/Orthic-Labs/sellright/engine/internal/testdb"
 )
@@ -116,6 +117,46 @@ func TestMatchesTypeScriptScenarios(t *testing.T) {
 				code = "ACC-*"
 			}
 			return map[string]any{"account": stable(i.Account), "code": code, "created": i.Created}, nil
+		case "manual":
+			var in struct {
+				OrderLineID             string
+				Quantity, ExpectedCents int64
+			}
+			if err := o.Decode(&in); err != nil {
+				return nil, err
+			}
+			e, err := s.RestoreManual(ctx, tx, credit.ManualReturn{AccountID: c.AccountID, OrderID: c.OrderID, OrderLineID: in.OrderLineID, Quantity: in.Quantity, ExpectedCents: in.ExpectedCents, Operator: op})
+			return stable(e), err
+		case "prepareEdit", "postEdit":
+			var in struct {
+				EditID string
+				Lines  []money.FundingTargetLine
+			}
+			if err := o.Decode(&in); err != nil {
+				return nil, err
+			}
+			run := s.PostEdit
+			if o.Op == "prepareEdit" {
+				run = func(ctx context.Context, tx *tenancy.Tx, orderID, editID string, lines []money.FundingTargetLine) (*credit.EditFunding, error) {
+					return s.PrepareEdit(ctx, tx, orderID, editID, lines, nil)
+				}
+			}
+			f, err := run(ctx, tx, c.OrderID, in.EditID, in.Lines)
+			if err != nil || f == nil {
+				return nil, err
+			}
+			keys := [][]any{}
+			for _, p := range f.Plan.Postings {
+				keys = append(keys, []any{p.IdempotencyKey, p.Quantity, p.Amount, p.Allocation})
+			}
+			return map[string]any{"digest": f.Plan.RequestDigest, "state": f.Plan.State, "allocation": f.Plan.Allocation, "keys": keys}, nil
+		case "evidence":
+			e, err := credit.ReadEvidence(ctx, tx, c.OrderID)
+			if err != nil || e == nil {
+				return nil, err
+			}
+			digest, err := money.EditRefundsDigest(e.Refunds, "")
+			return map[string]any{"refunds": digest, "sources": len(e.Sources), "account": e.Redemption.AccountCreditID, "history": len(e.History)}, err
 		case "preview":
 			return credit.PreviewAvailable(ctx, tx, c.Code, c.Currency, c.OrderID, now)
 		case "current":

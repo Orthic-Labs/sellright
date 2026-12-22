@@ -29,7 +29,7 @@ it('writes the scenarios', async () => {
     for (let k = 0; k < 50; k++) {
       const [method, path, base] = pick(BASES); let body = base;
       if (body.email && chance(0.3)) body = { ...body, email: pick(EMAILS) };
-      for (let c = pick([1, 1, 1, 2, 3]); c > 0; c--) { const p = pick([[], ...paths(body)]); if (!p.length) { body = { ...body, [pick(['zz', '7', '10', 'a"b'])]: 1 }; continue; } let v: any = body; for (const x of p) v = v?.[x]; body = corrupt(body, p, pick(replacements(v))); }
+      for (let c = pick([1, 1, 1, 2, 3]); c > 0; c--) { const p = pick([[], ...paths(body)]); if (!p.length) { body = { ...body, [pick(['zz', '7', '10', 'a"b'])]: 1 }; continue; } let v: any = body; for (const x of p) v = v?.[x]; body = corrupt(body, p, typeof v === 'number' && chance(0.25) ? pick([9999, 10000]) : typeof v === 'string' && chance(0.1) ? pick(['x'.repeat(255), 'x'.repeat(256), '😀'.repeat(128)]) : pick(replacements(v))); }
       await send(method, path, body);
     }
   });

@@ -3,14 +3,25 @@ package cart
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"slices"
 	"time"
 
+	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
-// MaxLines is the most distinct SKUs a cart may hold.
-const MaxLines = 200
+const (
+	// MaxLines is the most distinct SKUs a cart may hold.
+	MaxLines = 200
+	// MaxLineQuantity is the most units one line may ask for, on every route.
+	MaxLineQuantity = 9999
+)
+
+// tooMuch refuses more than a cart can hold or price. It is the shopper's input error, on every route that prices a cart.
+func tooMuch(message string) error {
+	return httpx.NewError(http.StatusBadRequest, "VALIDATION_ERROR", message)
+}
 
 type Item struct {
 	SKU      string
@@ -161,8 +172,10 @@ func writeLines(ctx context.Context, tx *tenancy.Tx, cartID string, lines []Item
 	case mergeLines:
 		variant = ""
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO cart_line (store_id, cart_id, sku, quantity, variant_id)
-		SELECT $1::uuid, $2::uuid, l.sku, l.quantity, (SELECT v.id FROM product_variant v WHERE v.sku = l.sku AND v.deleted_at IS NULL LIMIT 1)
+	// Lines are read by created_at, then id. One microsecond apart keeps the order they were asked for.
+	_, err := tx.Exec(ctx, `INSERT INTO cart_line (store_id, cart_id, sku, quantity, variant_id, created_at)
+		SELECT $1::uuid, $2::uuid, l.sku, l.quantity, (SELECT v.id FROM product_variant v WHERE v.sku = l.sku AND v.deleted_at IS NULL LIMIT 1),
+		       now() + (l.n - 1) * interval '1 microsecond'
 		  FROM unnest($3::text[], $4::int[]) WITH ORDINALITY AS l(sku, quantity, n) ORDER BY l.n
 		ON CONFLICT (cart_id, sku) DO UPDATE SET quantity = `+quantity+variant, tx.StoreID(), cartID, skus, quantities)
 	return err
@@ -181,25 +194,29 @@ func (s *Service) applyLines(ctx context.Context, tx *tenancy.Tx, st *Store, r *
 		}
 	}
 	// The lines being removed are left out in SQL, so that an oversized imported cart can still be made smaller.
-	rows, err := tx.Query(ctx, "SELECT sku FROM cart_line WHERE cart_id = $1 AND NOT (sku = ANY($2::text[])) LIMIT $3", r.ID, removed, MaxLines+1)
+	rows, err := tx.Query(ctx, "SELECT sku, quantity FROM cart_line WHERE cart_id = $1 AND NOT (sku = ANY($2::text[])) LIMIT $3", r.ID, removed, MaxLines+1)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	remaining := 0
+	remaining, held := 0, map[string]int64{}
 	for rows.Next() {
 		var sku string
-		if err := rows.Scan(&sku); err != nil {
+		var quantity int64
+		if err := rows.Scan(&sku, &quantity); err != nil {
 			return nil, err
 		}
 		remaining++
-		kept[sku] = true
+		kept[sku], held[sku] = true, quantity
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	if remaining > MaxLines || len(kept) > MaxLines {
 		return nil, tooLarge(r)
+	}
+	if mode == addLines && slices.ContainsFunc(lines, func(l Item) bool { return held[l.SKU]+l.Quantity > MaxLineQuantity }) {
+		return nil, tooMuch(fmt.Sprintf("a cart line holds at most %d units", MaxLineQuantity))
 	}
 	if err := writeLines(ctx, tx, r.ID, lines, mode); err != nil {
 		return nil, err

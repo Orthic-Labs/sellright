@@ -45,7 +45,7 @@ it('writes the scenarios', async () => {
     rows.splice(0, rows.length, ...rows.map((r) => r.startsWith('INSERT INTO account_credit_transaction') ? r + ' ON CONFLICT DO NOTHING' : r));
     await start();
     for (let k = 0, n = int(4, 8); k < n; k++) {
-      const inclusive = chance(0.4), rate = pick(RATES), lines = Array.from({ length: int(0, 4) }, (_, i) => { const quantity = int(1, 4); return { key: 'l' + i, quantity, placedQuantity: quantity, unitListPrice: price(), priceIncludesTax: inclusive, taxRateBps: rate }; });
+      const free = chance(0.12), inclusive = chance(0.4), rate = pick(RATES), lines = Array.from({ length: chance(0.12) ? 0 : int(0, 4) }, (_, i) => { const quantity = int(1, 4); return { key: 'l' + i, quantity, placedQuantity: quantity, unitListPrice: free ? 0 : price(), priceIncludesTax: inclusive, taxRateBps: rate }; });
       const codes = names.length ? Array.from({ length: int(0, 4) }, () => chance(0.12) ? pick(['nope', 'ñope', '']) : spelled(pick(names))) : pick([[], ['nope']]);
       const products = [0, 1, 2].filter(() => chance(0.6)).map((i) => sc.id('6', i));
       const input: any = { ...(chance(0.5) ? { orderId: chance(0.04) ? sc.id('9', 9) : pick(orders.slice(0, chance(0.7) ? 1 : 6)) } : {}), ...(chance(0.4) ? { customerId: chance(0.05) ? sc.id('9', 8) : pick(customers) } : {}),

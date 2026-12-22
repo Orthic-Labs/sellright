@@ -67,12 +67,9 @@ func (s *Service) MigrateLegacy(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	v, sent, err := readBody(r)
+	v, err := readBody(r)
 	if err != nil {
 		return err
-	}
-	if !sent {
-		return errNoBody
 	}
 	c := &checker{}
 	in := c.legacy(v)

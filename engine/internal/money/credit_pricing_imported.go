@@ -130,6 +130,7 @@ type importedCharge struct {
 	adjustments                 []any
 	methodCode                  any
 	lineIDs                     []any
+	record                      *jsObject
 }
 
 type importedBasis struct {
@@ -173,7 +174,7 @@ func taxRateOf(tax any, message string) float64 {
 }
 
 func readCharge(record *jsObject, id string, shipping bool) *importedCharge {
-	c := &importedCharge{id: id, listPrice: basisInteger(record.get("listPrice"), "source charge list price", true)}
+	c := &importedCharge{id: id, record: record, listPrice: basisInteger(record.get("listPrice"), "source charge list price", true)}
 	var inclusive bool
 	inclusive, isFlag := record.get("listPriceIncludesTax").(bool)
 	taxes, hasTaxes := record.get("taxLines").(*jsArray)
