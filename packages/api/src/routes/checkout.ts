@@ -34,7 +34,7 @@ import { isStorePublished } from '../store-publish.js';
 import { normalizeAttribution, OrderAttributionIn } from '../orders/attribution.js';
 import { adMatchFor, OrderTrackingIn } from '../orders/ad-match.js';
 import { cartResponse, priceCart, promotionStackErrorJson, CartOut, EstimateOut, CouponCodeIn, CouponCodesIn, type PricedCart } from './cart.js';
-import { CartTooLargeError, boundedCartItems, cartTooLargeFields } from '../cart/bounds.js';
+import { CartTooLargeError, MAX_LINE_QUANTITY, boundedCartItems, cartTooLargeFields } from '../cart/bounds.js';
 import { apiErrorSchema, errJson } from '../lib/api-error.js';
 import { checkPlacement, hasCheckoutOrderPolicy, hasCheckoutReplayPolicy, parseCheckoutExtensions, runCheckoutEligibility, runCheckoutReplayAllowed, runLegacyCheckoutFingerprints, runOnCheckoutOrder } from '../payments/policy/host.js';
 import { PaymentPolicyRefusalError, PaymentPolicyUnavailableError, PaymentPolicyVetoError } from '../payments/policy/registry.js';
@@ -263,10 +263,11 @@ checkout.openapi(
     request: {
       headers: z.object({ 'idempotency-key': z.string().min(1).max(200).optional() }),
       body: {
+        required: true, // without it a request with no body skips validation (#502)
         content: {
           'application/json': {
             schema: z.object({
-              items: z.array(z.object({ sku: z.string(), quantity: z.number().int().min(1) })).min(1).max(200),
+              items: z.array(z.object({ sku: z.string(), quantity: z.number().int().min(1).max(MAX_LINE_QUANTITY) })).min(1).max(200),
               // Server-authoritative shipping. The legacy numeric `shipping`
               // field remains accepted for client compatibility but is ignored:
               // physical carts require a configured method; non-physical carts
@@ -364,6 +365,25 @@ checkout.openapi(
     const intent = { couponCode: body.couponCode, giftCardCode: body.giftCardCode, redeemPoints: body.redeemPoints };
 
     type Result = { cartTooLarge: CartTooLargeError } | { pricingError: PromotionStackError } | { creditPaymentUnavailable: PricedCart } | { quoteChanged: PricedCart; revision?: number } | { blocked: string[] } | { backorderChanged: string[] } | { shippingError: string } | { cartError: string } | { legalError: string } | { loyaltyError: RedeemRejection } | { policyVeto: PolicyVeto } | { policyRefusal: CheckoutRefusal } | { policyUnavailable: true } | { replayRefused: CheckoutRefusal } | { reservationConflict: true } | { replayOf: { orderId: string; source: ReplaySource } } | { cartConflict: { code: 'stale' | 'revision_required'; snapshot: z.infer<typeof CartOut> } } | { fingerprintConflict: true } | { lockRetry: true } | { code: string; state: string; grandTotal: number; discountTotal: number; couponApplied: boolean; replay?: boolean; giftCardApplied?: number; receiptToken: string; pointsRedeemed?: number; pointsDiscount?: number };
+    // What a thrown refusal answers, for the attempt and for a replay alike (#502). An error it does not know is rethrown.
+    const refusalFor = (e: unknown): Exclude<Result, { replayOf: unknown }> => {
+      if (e instanceof CartTooLargeError) return { cartTooLarge: e };
+      if (e instanceof CreditPaymentUnavailableError) return { creditPaymentUnavailable: e.quote };
+      if (e instanceof PromotionStackError) return { pricingError: e };
+      if (e instanceof QuoteChangedError) return { quoteChanged: e.quote, revision: e.revision };
+      if (e instanceof LockSetUnstable) return { lockRetry: true };
+      if (e instanceof StockReservationError) return { blocked: e.skus };
+      if (e instanceof BackorderChangedError) return { backorderChanged: e.skus };
+      if (e instanceof ShippingUnavailableError) return { shippingError: e.reason };
+      if (e instanceof LoyaltyRedeemError) return { loyaltyError: e.reason };
+      // PAYMENT-TIMING §3.6: a placement veto rolled the whole checkout back; the request is refused, statelessly.
+      if (e instanceof PaymentPolicyVetoError) return { policyVeto: e.veto };
+      if (e instanceof PaymentPolicyRefusalError) return { policyRefusal: e.refusal };
+      if (e instanceof PaymentPolicyUnavailableError) return { policyUnavailable: true };
+      // PAYMENT-TIMING §3.3 R1: the reservation is held by another live order, or released for this one.
+      if (e instanceof ReservationConflict) return { reservationConflict: true };
+      throw e;
+    };
     // A replay is decided under the STORED order's own lock set (order, licences, reservations — L2/L3/L4), never
     // under the attempt's set, which covers only the rolled-back attempt's new order id. The set is taken in a fresh
     // transaction, so the global lock order holds; the order is reread under the locks before the policy hook runs.
@@ -383,7 +403,7 @@ checkout.openapi(
         if (allowed !== true) return { replayRefused: allowed };
         if (source !== 'cart' && !await replayFingerprintOk(tx, st, o, fingerprint, basis, extensions.value, token, source.origin, held)) return { fingerprintConflict: true as const };
         return orderReplayResult(tx, o);
-      });
+      }).catch(refusalFor);
     // Zero-cache stock rule: set true only by a reserveStockOrThrow call whose
     // surrounding transaction actually reaches COMMIT. Every path below that
     // aborts the transaction (idempotency replay via unique-violation,
@@ -953,22 +973,7 @@ checkout.openapi(
         if (!replayed) throw e;
         return replayed;
       }
-      if (e instanceof CartTooLargeError) return { cartTooLarge: e };
-      if (e instanceof CreditPaymentUnavailableError) return { creditPaymentUnavailable: e.quote };
-      if (e instanceof PromotionStackError) return { pricingError: e };
-      if (e instanceof QuoteChangedError) return { quoteChanged: e.quote, revision: e.revision };
-      if (e instanceof LockSetUnstable) return { lockRetry: true };
-      if (e instanceof StockReservationError) return { blocked: e.skus };
-      if (e instanceof BackorderChangedError) return { backorderChanged: e.skus };
-      if (e instanceof ShippingUnavailableError) return { shippingError: e.reason };
-      if (e instanceof LoyaltyRedeemError) return { loyaltyError: e.reason };
-      // PAYMENT-TIMING §3.6: a placement veto rolled the whole checkout back; the request is refused, statelessly.
-      if (e instanceof PaymentPolicyVetoError) return { policyVeto: e.veto };
-      if (e instanceof PaymentPolicyRefusalError) return { policyRefusal: e.refusal };
-      if (e instanceof PaymentPolicyUnavailableError) return { policyUnavailable: true };
-      // PAYMENT-TIMING §3.3 R1: the reservation is held by another live order, or released for this one.
-      if (e instanceof ReservationConflict) return { reservationConflict: true };
-      throw e;
+      return refusalFor(e);
     });
     // A replay decided under a policy's hook runs in its own locked transaction (see replayUnderOrderLock).
     const out = 'replayOf' in attempt

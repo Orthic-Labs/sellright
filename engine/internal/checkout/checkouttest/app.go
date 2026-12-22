@@ -204,7 +204,7 @@ func (v *scriptVeto) veto() *policy.Veto {
 type scriptRefusal struct {
 	Status        int
 	Code, Message string
-	Extra         map[string]any
+	Extra         policy.Fields
 }
 
 type scriptReserve struct {

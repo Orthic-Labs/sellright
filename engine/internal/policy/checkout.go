@@ -8,6 +8,7 @@ import (
 	"slices"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
+	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
 	"github.com/Orthic-Labs/sellright/engine/internal/locks"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
@@ -33,7 +34,61 @@ type RequestIntent struct {
 type Refusal struct {
 	Status        int // 409 or 422
 	Code, Message string
-	Extra         map[string]any
+	Extra         Fields
+}
+
+// Fields is a JSON object that keeps the order its fields were given in, because clients see the bytes. It encodes as
+// null when nil.
+type Fields []Field
+
+type Field struct {
+	Key   string
+	Value any
+}
+
+func (f Fields) MarshalJSON() ([]byte, error) {
+	if f == nil {
+		return []byte("null"), nil
+	}
+	b := []byte{'{'}
+	for i, x := range f {
+		k, err := jsonx.Marshal(x.Key)
+		if err != nil {
+			return nil, err
+		}
+		v, err := jsonx.Marshal(x.Value)
+		if err != nil {
+			return nil, err
+		}
+		if i > 0 {
+			b = append(b, ',')
+		}
+		b = append(append(append(b, k...), ':'), v...)
+	}
+	return append(b, '}'), nil
+}
+
+// UnmarshalJSON reads an object. Values become what encoding/json decodes into any.
+func (f *Fields) UnmarshalJSON(raw []byte) error {
+	if *f = nil; string(raw) == "null" {
+		return nil
+	}
+	keys, err := objectKeys(raw)
+	if err != nil {
+		return err
+	}
+	var values map[string]any
+	if err := json.Unmarshal(raw, &values); err != nil {
+		return err
+	}
+	*f = Fields{}
+	for _, k := range keys {
+		if v, left := values[k]; left { // a repeated key keeps its first place and its last value
+			*f = append(*f, Field{k, v})
+			delete(values, k)
+		}
+	}
+	return nil
 }
 
 type EligibilityInput struct {

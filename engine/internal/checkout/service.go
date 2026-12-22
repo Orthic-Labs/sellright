@@ -186,10 +186,6 @@ func checkAddresses(c *call) *refusal {
 	return &refusal{e, []extra{{"fields", bad}}}
 }
 
-// errNoBody is a request without any body. The other engine skips its checks for one and fails on the missing items,
-// which it answers with a 500.
-var errNoBody = errors.New("checkout: the request has no body")
-
 // Checkout is POST /v1/shop/checkout.
 func (s *Service) Checkout(w http.ResponseWriter, r *http.Request) error {
 	key, err := readKey(r)
@@ -199,10 +195,6 @@ func (s *Service) Checkout(w http.ResponseWriter, r *http.Request) error {
 	q, err := readRequest(r)
 	if err != nil {
 		return err
-	}
-	noBody := q == nil
-	if noBody {
-		q = &request{}
 	}
 	st, err := s.StoreFor(r)
 	if err != nil {
@@ -223,9 +215,6 @@ func (s *Service) Checkout(w http.ResponseWriter, r *http.Request) error {
 	}
 	if bad := checkAddresses(c); bad != nil {
 		return refuse(w, r, bad)
-	}
-	if noBody {
-		return errNoBody
 	}
 	if c.normalized, c.fingerprint, err = fingerprint(q, c.ext); err != nil {
 		return err

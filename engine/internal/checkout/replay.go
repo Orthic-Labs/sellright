@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"slices"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
@@ -131,14 +130,9 @@ func (s *Service) replayLocked(ctx context.Context, c *call, from replay) (order
 }
 
 func policyRefusal(r policy.Refusal) *refusal {
-	keys := make([]string, 0, len(r.Extra))
-	for k := range r.Extra {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
 	out := &refusal{answer: httpx.NewError(r.Status, r.Code, r.Message)}
-	for _, k := range keys {
-		out.extras = append(out.extras, extra{k, r.Extra[k]})
+	for _, f := range r.Extra {
+		out.extras = append(out.extras, extra{f.Key, f.Value})
 	}
 	return out
 }

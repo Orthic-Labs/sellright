@@ -167,7 +167,7 @@ func Scripted(id string) policy.Policy {
 		_ = json.Unmarshal(in.Extension, &block)
 		switch in.Intent.CouponCode {
 		case "refuse-" + id:
-			return &policy.Refusal{Status: 422, Code: "NO_" + id, Message: "not eligible", Extra: map[string]any{"source": block.Source}}, nil
+			return &policy.Refusal{Status: 422, Code: "NO_" + id, Message: "not eligible", Extra: policy.Fields{{Key: "source", Value: block.Source}}}, nil
 		case "badrefuse-" + id:
 			return &policy.Refusal{Status: 400, Code: "NO_" + id, Message: "not eligible"}, nil
 		case "throw-" + id:

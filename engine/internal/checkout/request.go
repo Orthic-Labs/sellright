@@ -161,8 +161,7 @@ func readKey(r *http.Request) (string, error) {
 	return key, nil
 }
 
-// readRequest reads and checks the body. A request with neither a body nor a content type passes the other engine's
-// checks and fails later, on the missing items; it is returned as nil.
+// readRequest reads and checks the body. One with neither a body nor a content type names no items.
 func readRequest(r *http.Request) (*request, error) {
 	contentType, _ := auth.Header(r, "Content-Type")
 	unsupported := httpx.NewError(http.StatusUnsupportedMediaType, "BAD_REQUEST", "bad request")
@@ -180,7 +179,7 @@ func readRequest(r *http.Request) (*request, error) {
 		if len(raw) > 0 {
 			return nil, unsupported
 		}
-		return nil, nil
+		return nil, errRequest
 	}
 	v, err := jsvalue.Parse(bytes.TrimPrefix(raw, []byte("\xEF\xBB\xBF")))
 	if err != nil {
@@ -316,7 +315,7 @@ func (f *fields) items() []cart.Item {
 			continue
 		}
 		line := fields{o: o, ok: true}
-		sku, quantity := line.text("sku"), line.integer("quantity", 1, jsnum.MaxSafeInteger)
+		sku, quantity := line.text("sku"), line.integer("quantity", 1, cart.MaxLineQuantity)
 		if f.require(line.ok && sku != nil && quantity != nil); !f.ok {
 			return nil
 		}

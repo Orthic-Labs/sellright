@@ -6,7 +6,7 @@
  * Without a registered policy the checkout is unchanged: the first case asserts that directly.
  */
 import { requireDisposablePostgresUrl as assertTestDatabase } from '../db/test-database-url.js';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { OpenAPIHono } from '@hono/zod-openapi';
 import { sql } from 'drizzle-orm';
@@ -20,6 +20,7 @@ import { _resetPaymentPoliciesForTests, registerPaymentPolicy } from '../payment
 import type {
   CheckoutExtensionSchema, CheckoutFingerprintBasis, CheckoutOrderInput, CheckoutReplayInput, CheckoutReplayOrigin, CheckoutRequestIntent, PaymentPolicy,
 } from '../payments/policy/types.js';
+import { HttpError } from './admin-helpers.js';
 import { cart } from './cart.js';
 import { checkout, fingerprintMatches } from './checkout.js';
 
@@ -71,6 +72,8 @@ function policy(over: Partial<PaymentPolicy> = {}): PaymentPolicy {
 const app = new OpenAPIHono();
 app.route('/', checkout);
 app.route('/', cart);
+// The full app maps a route's own client errors; here only that part is needed.
+app.onError((e, c) => e instanceof HttpError ? c.json({ error: { code: e.code, message: e.message } }, e.status) : c.json({ error: { code: 'INTERNAL_ERROR', message: 'internal error' } }, 500));
 
 async function wipe(): Promise<void> {
   await pool.query('TRUNCATE store CASCADE');
@@ -136,6 +139,16 @@ describe('POST /v1/shop/checkout — payment policy hook (X-57)', () => {
     const o = await orderByCode(body.code);
     expect(o?.metadata).not.toHaveProperty('extensions');
     expect(await count('order_adjustment')).toBe(0);
+  });
+
+  it('a request that names no items or too many units is a 400, never a 500 (#502)', async () => {
+    const answer = async (r: Response) => [r.status, (await r.json() as { error: { code: string } }).error.code];
+    expect(await answer(await app.request('/v1/shop/checkout', { method: 'POST', headers: { 'x-store-slug': SLUG } }))).toEqual([400, 'INVALID_CHECKOUT_REQUEST']);
+    expect(await answer(await post({ ...base, items: [{ sku: SKU, quantity: 10_000 }] }))).toEqual([400, 'INVALID_CHECKOUT_REQUEST']);
+    // A hundred lines at the unit limit fit the schema one by one; together they are more than the integer column holds.
+    expect(await answer(await post({ ...base, items: Array.from({ length: 100 }, () => ({ sku: SKU, quantity: 9_999 })) }))).toEqual([400, 'VALIDATION_ERROR']);
+    expect(await count('order')).toBe(0);
+    expect((await post({ ...base, items: [{ sku: SKU, quantity: 9_999 }] })).status).toBe(200);
   });
 
   it('a block that fails its policy schema is a 400 and creates no order', async () => {
@@ -570,6 +583,61 @@ describe('checkout policy wire parity (X-57 ruling)', () => {
       const res = await post(reqBody, { 'idempotency-key': 'idem-d3-custom' });
       expect(res.status).toBe(409);
       expect(await res.json()).toEqual({ reason: 'owner', error: { code: 'OWNER_ONLY', message: 'owner only' } });
+    });
+
+    // #502: a replay used to run outside the error mapping of the first attempt, so these answered 500.
+    const replayOf = async (key: string, cartToken = false): Promise<{ again: () => Promise<Response>; code: string }> => {
+      let reqBody: Record<string, unknown> = { ...base, extensions: EXT_BODY };
+      if (cartToken) {
+        const made = await (await app.request('/v1/shop/cart', { method: 'POST', headers: hdr(), body: JSON.stringify({ items: [{ sku: SKU, quantity: 1 }] }) })).json() as { token: string; revision: number };
+        reqBody = { ...reqBody, cartToken: made.token, expectedRevision: made.revision };
+      }
+      const again = async () => post(reqBody, cartToken ? {} : { 'idempotency-key': key });
+      const first = await again();
+      expect(first.status).toBe(200);
+      return { again, code: (await first.json() as { code: string }).code };
+    };
+
+    it.each([['same key', false], ['converted cart', true]] as const)('%s: a failing replay policy is 409 PAYMENT_POLICY_UNAVAILABLE (#502)', async (_name, cartToken) => {
+      let broken = false;
+      registerPaymentPolicy(policy({ async checkoutReplayAllowed() { if (broken) throw new Error('policy down'); return true; } }));
+      const { again } = await replayOf('idem-502-down', cartToken);
+      broken = true;
+      const res = await again();
+      expect(res.status).toBe(409);
+      expect((await res.json() as { error: { code: string } }).error.code).toBe('PAYMENT_POLICY_UNAVAILABLE');
+      broken = false;
+      expect((await again()).status).toBe(200);
+      expect(await count('order')).toBe(1);
+    });
+
+    it('unique-violation race: a failing replay policy is 409 PAYMENT_POLICY_UNAVAILABLE (#502)', async () => {
+      const gate = holdUntilOtherRequestWaits();
+      registerPaymentPolicy(policy({ async onCheckoutOrder() { await gate(); return {}; }, async checkoutReplayAllowed() { throw new Error('policy down'); } }));
+      const reqBody = { ...base, extensions: EXT_BODY }, h = { 'idempotency-key': 'idem-502-race' };
+      const both = await Promise.all([post(reqBody, h), post(reqBody, h)]);
+      expect(both.map((r) => r.status).sort()).toEqual([200, 409]);
+      expect((await both.find((r) => r.status === 409)!.json() as { error: { code: string } }).error.code).toBe('PAYMENT_POLICY_UNAVAILABLE');
+    });
+
+    it('a lock set of the stored order that never settles is 409 CHECKOUT_RETRY (#502)', async () => {
+      let stored = '';
+      registerPaymentPolicy(policy({
+        // Every plan names another licence, so the set taken is never the set planned.
+        async lockPlan(_tx, subject) { return { purchases: [], orderIds: [], licenseIds: subject.kind === 'order' && subject.orderId === stored ? [randomUUID()] : [] }; },
+      }));
+      const { again, code } = await replayOf('idem-502-locks');
+      stored = await withStore(STORE, async (tx) => (await tx.execute(sql`SELECT id FROM "order" WHERE code = ${code}`)).rows[0]!.id as string);
+      const res = await again();
+      expect(res.status).toBe(409);
+      expect((await res.json() as { error: { code: string } }).error.code).toBe('CHECKOUT_RETRY');
+    });
+
+    it('an unknown failure of a replay stays a 500 (#502)', async () => {
+      registerPaymentPolicy(policy({ async checkoutReplayAllowed() { return { allow: false, message: ' ' }; } })); // a malformed refusal is no refusal
+      const reqBody = { ...base, extensions: EXT_BODY }, h = { 'idempotency-key': 'idem-502-unknown' };
+      expect((await post(reqBody, h)).status).toBe(200);
+      expect((await post(reqBody, h)).status).toBe(500);
     });
   });
 

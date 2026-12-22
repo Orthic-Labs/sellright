@@ -61,11 +61,11 @@ func (s *Service) run(ctx context.Context, c *call) (outcome, error) {
 	if err != nil {
 		return s.recovered(ctx, c, err)
 	}
-	if out.replay != nil { // outside recovered, as in the source: a policy that fails here is a 500
+	if out.replay != nil {
 		from := *out.replay
 		out = outcome{}
 		if out.order, out.refused, err = s.replayLocked(ctx, c, from); err != nil {
-			return outcome{}, err
+			return refusalFor(err)
 		}
 		if out.order == nil && out.refused == nil {
 			if out.refused = errRetry; from.origin == policy.ConvertedCart {
@@ -82,7 +82,7 @@ func (s *Service) run(ctx context.Context, c *call) (outcome, error) {
 
 var errRetry = conflict("CHECKOUT_RETRY", "checkout is busy, retry shortly")
 
-// recovered answers an attempt that rolled back. An error it does not know is returned as it is.
+// recovered answers an attempt that rolled back.
 func (s *Service) recovered(ctx context.Context, c *call, err error) (outcome, error) {
 	if c.key != "" && tenancy.SQLState(err) == "23505" {
 		// The same request ran twice at once and the unique index let one through. The winner has committed.
@@ -98,13 +98,19 @@ func (s *Service) recovered(ctx context.Context, c *call, err error) (outcome, e
 		}
 		order, refused, e := s.replayLocked(ctx, c, replay{winner.id, policy.UniqueViolation})
 		if e != nil {
-			return outcome{}, e
+			return refusalFor(e)
 		}
 		if order == nil && refused == nil {
 			return outcome{}, err
 		}
 		return outcome{order: order, refused: refused}, nil
 	}
+	return refusalFor(err)
+}
+
+// refusalFor is what a refusal that rolled back answers, in the attempt and in a replay alike. An error it does not
+// know is returned as it is.
+func refusalFor(err error) (outcome, error) {
 	var known *refusal
 	var pricing *money.StackError
 	var stocked *stock.UnavailableError

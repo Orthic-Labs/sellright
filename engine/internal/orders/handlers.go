@@ -20,7 +20,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
-// Deps is everything the reads need. All of it is required.
+// Deps is everything the reads need. All of it is required except Claim.
 type Deps struct {
 	DB       *tenancy.DB
 	StoreFor func(*http.Request) (*stores.Store, error)
@@ -28,20 +28,23 @@ type Deps struct {
 	// Reconcile asks Stripe about an unpaid order's payment intents and records what it learns, for the case that the
 	// webhook is late. It is called with no transaction open, and its failure never fails the read.
 	Reconcile func(ctx context.Context, storeID, orderID string) error
-	Log       *slog.Logger
+	// Claim reports whether the order may be asked about now. Payment refreshes share the window, so both take it from one
+	// place; nil keeps a window for these reads alone.
+	Claim func(storeID, orderID string) bool
+	Log   *slog.Logger
 }
 
 // Service serves the shopper's order reads.
-type Service struct {
-	Deps
-	slots *slots
-}
+type Service struct{ Deps }
 
 func New(d Deps) (*Service, error) {
 	if d.DB == nil || d.StoreFor == nil || d.Auth == nil || d.Reconcile == nil || d.Log == nil {
 		return nil, errors.New("orders: a dependency is missing")
 	}
-	return &Service{d, &slots{last: map[string]time.Time{}, now: time.Now}}, nil
+	if d.Claim == nil {
+		d.Claim = (&slots{last: map[string]time.Time{}, now: time.Now}).claim
+	}
+	return &Service{d}, nil
 }
 
 // slots limits the calls to Stripe to one per order and window. It remembers when it asked, never what the answer was:
@@ -267,7 +270,7 @@ func (s *Service) Get(w http.ResponseWriter, r *http.Request) error {
 	}); err != nil {
 		return err
 	}
-	if unpaid != "" && s.slots.claim(st.ID, unpaid) {
+	if unpaid != "" && s.Claim(st.ID, unpaid) {
 		s.reconcile(r.Context(), st.ID, unpaid, who.code)
 	}
 	var out *Order
@@ -426,7 +429,7 @@ func (s *Service) GetState(w http.ResponseWriter, r *http.Request) error {
 	if err := read(); err != nil {
 		return err
 	}
-	if o.unpaid() && s.slots.claim(st.ID, o.ID) {
+	if o.unpaid() && s.Claim(st.ID, o.ID) {
 		s.reconcile(r.Context(), st.ID, o.ID, who.code)
 		if err := read(); err != nil {
 			return err
