@@ -132,3 +132,18 @@ func TestSettlementRuleAllows(t *testing.T) {
 		t.Fatalf("the writer itself: %+v", got)
 	}
 }
+
+func TestSupportPackagesStayOutOfProduction(t *testing.T) {
+	const seed = "func f(tx T) { tx.Exec(ctx, `INSERT INTO payment (id) VALUES ($1)`) }"
+	const use = "import _ \"github.com/Orthic-Labs/sellright/engine/internal/payments/paytest\""
+	for path, want := range map[string]int{"internal/payments/paytest/seed.go": 0, "internal/payments/seed.go": 1} {
+		if got := checkSource(t, path, seed); len(got) != want {
+			t.Errorf("%s: %v", path, got)
+		}
+	}
+	for path, want := range map[string]int{"internal/refunds/refundstest/x.go": 0, "internal/refunds/x_test.go": 0, "internal/refunds/x.go": 1, "cmd/engine/main.go": 1} {
+		if got := checkSource(t, path, use); len(got) != want {
+			t.Errorf("%s: %v", path, got)
+		}
+	}
+}

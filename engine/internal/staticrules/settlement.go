@@ -18,7 +18,8 @@ import (
 // concatenations joined, and what it cannot know becomes a hole. A write whose table is a hole is refused, not trusted.
 //
 // Out of its reach: text assembled a character at a time, or read from outside the binary. Tests are not checked; they
-// seed rows as the database owner.
+// seed rows as the database owner. A test support package (its name ends in "test") counts as tests, and in return nothing
+// but tests and other support packages may import it.
 var moneyWriters = map[string][]string{
 	"payment":                      {"internal/settlement/record.go"},
 	"subscription_invoice_payment": {"internal/settlement/record.go"},
@@ -28,7 +29,10 @@ var moneyWriters = map[string][]string{
 	"":                             {}, // a write to a table the rule cannot name
 }
 
-const hole = "\x00"
+const (
+	hole       = "\x00"
+	modulePath = "github.com/Orthic-Labs/sellright/engine/"
+)
 
 var (
 	sqlComment = regexp.MustCompile(`(?s)/\*.*?\*/|--[^\n]*`)
@@ -83,6 +87,13 @@ func CheckSettlement(root string) ([]Violation, error) {
 				return nil, err
 			}
 			parsed = append(parsed, f)
+			rel, _ := filepath.Rel(root, path)
+			rel = filepath.ToSlash(rel)
+			for _, spec := range f.Imports {
+				if imported, _ := strconv.Unquote(spec.Path.Value); strings.HasPrefix(imported, modulePath) && testSupport(imported) && !testSupport(filepath.ToSlash(filepath.Dir(rel))) {
+					out = append(out, Violation{rel, "settlement", "imports the test support package " + imported})
+				}
+			}
 			ast.Inspect(f, func(n ast.Node) bool {
 				if g, ok := n.(*ast.GenDecl); ok && g.Tok == token.CONST {
 					for _, spec := range g.Specs {
@@ -103,6 +114,9 @@ func CheckSettlement(root string) ([]Violation, error) {
 		for i, f := range parsed {
 			rel, _ := filepath.Rel(root, files[i])
 			rel = filepath.ToSlash(rel)
+			if testSupport(filepath.ToSlash(filepath.Dir(rel))) {
+				continue
+			}
 			ast.Inspect(f, func(n ast.Node) bool {
 				e, ok := n.(ast.Expr)
 				if !ok {
@@ -128,6 +142,8 @@ func CheckSettlement(root string) ([]Violation, error) {
 	slices.SortFunc(out, func(a, b Violation) int { return strings.Compare(a.File+a.Detail, b.File+b.Detail) })
 	return slices.Compact(out), nil
 }
+
+func testSupport(dir string) bool { return strings.HasSuffix(dir, "test") }
 
 // fold is the text of a string expression with a hole for every part it cannot know.
 func fold(e ast.Expr, consts map[string]ast.Expr, depth int) string {

@@ -1,0 +1,53 @@
+{
+ "same key": {
+  "answers": {
+   "200": 12
+  },
+  "rows": "1|1,0"
+ },
+ "same cart": {
+  "answers": {
+   "200": 12
+  },
+  "rows": "1|1,0|converted1"
+ },
+ "last unit": {
+  "answers": {
+   "200": 1,
+   "409 OUT_OF_STOCK": 11
+  },
+  "rows": "1|1,0"
+ },
+ "cart edit": {
+  "answers": {
+   "200": 1,
+   "409": 11
+  },
+  "rows": "1|t|t|t"
+ },
+ "opposite carts": {
+  "answers": {
+   "200": 12
+  },
+  "rows": "12|12,12|12"
+ },
+ "points": {
+  "answers": {
+   "200": 2,
+   "409 LOYALTY_REDEEM_FAILED": 10
+  },
+  "rows": "2|50|2,0"
+ },
+ "gift card": {
+  "answers": {
+   "200": 12
+  },
+  "rows": "12|1|500|1"
+ },
+ "same key replay policy": {
+  "answers": {
+   "200": 12
+  },
+  "rows": "1|1,0"
+ }
+}
