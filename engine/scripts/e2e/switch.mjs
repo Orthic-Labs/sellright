@@ -7,7 +7,7 @@
  *  SELLRIGHT_MIGRATIONS_DIR, OUT_DIR. The database is a sandbox clone with journey.sql; only processes started here are signalled. */
 import { execFileSync, spawn } from 'node:child_process';
 import { createHmac } from 'node:crypto';
-import { closeSync, openSync } from 'node:fs';
+import { closeSync, openSync, readFileSync } from 'node:fs';
 import http from 'node:http';
 import { setTimeout as sleep } from 'node:timers/promises';
 
@@ -33,9 +33,20 @@ const shared = {
   STOREFRONT_URL: 'http://localhost:4300', SMTP_ENABLED: 'false', HARNESS_RECEIVERS: `127.0.0.1:${receiver.address().port}`, JOBS_FAST_INTERVAL_MS: '1000',
   RATE_LIMIT_BACKEND: 'postgres', PGPOOL_MAX: '6', SHUTDOWN_TIMEOUT_MS: '10000', METRICS_ACCESS: 'loopback', SELLRIGHT_MIGRATIONS_DIR: process.env.SELLRIGHT_MIGRATIONS_DIR,
 };
-const kinds = { ts: { api: 47321, jobs: 47322 }, go: { api: 47323, jobs: 47324 } }, children = new Set();
+const kinds = { ts: { api: 27321, jobs: 27322 }, go: { api: 27323, jobs: 27324 } }, children = new Set();
 process.on('exit', () => { for (const p of children) p.kill('SIGKILL'); });
+let restarts = 0;
+/** An outgoing connection can hold the port for a moment, where the system hands out every port above 1023. A process
+ *  manager starts the engine again then, and so does this. */
 async function start(kind, role) {
+  for (let i = 0; ; i++) {
+    try { return await launch(kind, role); } catch (e) {
+      if (i === 9 || !/EADDRINUSE|address already in use/.test(readFileSync(`${OUT}/switch-${kind}-${role}.log`, 'utf8').slice(-1500))) throw e;
+      restarts++; await sleep(200);
+    }
+  }
+}
+async function launch(kind, role) {
   const port = kinds[kind][role], file = `${OUT}/switch-${kind}-${role}.log`, log = openSync(file, 'a');
   const preload = new URL('./worker-preload.mjs', import.meta.url).pathname;
   const [cmd, args] = kind === 'ts' ? [process.execPath, ['--import', 'tsx', '--import', preload, 'src/index.ts']] : [process.env.GO_ENGINE, [role === 'api' ? 'serve' : 'worker']];
@@ -161,5 +172,5 @@ const twice = [...received.values()].filter((n) => n > 1).length, sent = Number(
 if (received.size !== sent) fail(`${received.size} webhooks arrived of ${sent}`);
 if (twice > 25) fail(`${twice} webhooks arrived twice; only those in the killed worker's hands may`);
 if (Object.keys(broken).length) fail(`requests failed outside the crash: ${JSON.stringify(broken)}`);
-console.log(JSON.stringify({ steps, orders: orders.size, ...stats, webhooks: { sent, twice }, answered: { ts: by[kinds.ts.api], go: by[kinds.go.api] }, problems }, null, 1));
+console.log(JSON.stringify({ steps, orders: orders.size, restarts, ...stats, webhooks: { sent, twice }, answered: { ts: by[kinds.ts.api], go: by[kinds.go.api] }, problems }, null, 1));
 process.exit(problems.length ? 1 : 0);
