@@ -115,9 +115,7 @@ func listFilter(b *reqin.Object, storeID string) *where {
 	if b.Text("excludeDemo") == "1" {
 		q.add(`NOT "order".is_demo`)
 	}
-	if v := b.Text("state"); v != "" {
-		q.add(`"order".state = ` + q.bind(v) + "::text::order_state")
-	}
+	q.inState(b.Text("state"))
 	if v := b.Text("status"); v == "active" { // what the owner calls open
 		q.add(`"order".status IN ('open', 'completed')`)
 	} else if v != "" {

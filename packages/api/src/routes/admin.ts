@@ -48,7 +48,7 @@ import { variantShippingLabel } from '../lib/shipping-label.js';
 import { ORDER_TABS, orderTabFilterSql, orderTabSql, orderTabCountsSql, openQtySql, openPreOrderQtySql, removedQtySql, shippedQtySql } from '../orders/tabs-sql.js';
 import { fulfillmentStatusSql, paymentStatusWithBalanceSql } from '../orders/status-sql.js';
 import { orderAttribution } from '../orders/attribution.js';
-import { isCalendarDay } from '../orders/export.js';
+import { isCalendarDay, orderStateIs } from '../orders/export.js';
 import { inSavedOrder } from '../orders/line-order.js';
 import { orderLineLabel } from '../orders/line-label.js';
 import { loadOrderEmailDetails } from '../email/order-details.js';
@@ -382,7 +382,7 @@ admin.openapi(
       // shows only live ones. Without this, trashed orders leak into every list.
       conds.push((trashed ? sql`${s.order.deletedAt} is not null` : sql`${s.order.deletedAt} is null`) as never);
       if (excludeDemo === '1') conds.push(eq(s.order.isDemo, false) as never);
-      if (state) conds.push(sql`${s.order.state} = ${state}` as never);
+      if (state) conds.push(orderStateIs(state) as never);
       if (status === 'active') conds.push(sql`${s.order.status} in ('open', 'completed')` as never);
       else if (status) conds.push(eq(s.order.status, status) as never);
       if (from) conds.push(sql`coalesce(${s.order.placedAt}, ${s.order.createdAt}) >= ${`${from}T00:00:00Z`}::timestamptz` as never);

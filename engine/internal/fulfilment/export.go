@@ -17,6 +17,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
 	"github.com/Orthic-Labs/sellright/engine/internal/orders"
+	"github.com/Orthic-Labs/sellright/engine/internal/orderstate"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
@@ -218,6 +219,18 @@ func (q *where) bind(v any) string {
 
 func (q *where) add(sql string) { q.parts = append(q.parts, sql) }
 
+// inState is the state filter. It is free text: a word that names no state matches no order.
+func (q *where) inState(state string) {
+	if state == "" {
+		return
+	}
+	if _, err := orderstate.Parse(state); err != nil {
+		q.add("false")
+		return
+	}
+	q.add(`"order".state = ` + q.bind(state) + "::text::order_state")
+}
+
 func (q *where) sql() string { return strings.Join(q.parts, " AND ") }
 
 const effectiveDate = `coalesce("order".placed_at, "order".created_at)`
@@ -254,9 +267,7 @@ func exportFilter(p params, storeID string) (*where, error) {
 		}
 		q.add(effectiveDate + " >= now() - (" + q.bind(jsval.Number(days)) + "::text || ' days')::interval")
 	}
-	if v := p.get("state"); v != "" {
-		q.add(`"order".state = ` + q.bind(v) + "::text::order_state")
-	}
+	q.inState(p.get("state"))
 	if v := p.get("status"); v == "active" { // what the owner calls open
 		q.add(`"order".status IN ('open', 'completed')`)
 	} else if v = oneOf(v, orders.Statuses()...); v != "" {

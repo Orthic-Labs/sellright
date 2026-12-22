@@ -10,6 +10,7 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { withStore } from '../db/client.js';
 import { HttpError } from '../routes/admin-helpers.js';
+import { orderState } from '../db/schema.js';
 import { paymentStatusWithBalanceSql, fulfillmentStatusSql } from './status-sql.js';
 import { ORDER_STATUS_VALUES, ORDER_PAYMENT_FILTER_VALUES, ORDER_FULFILLMENT_STATUS_VALUES } from './status.js';
 import { orderLineLabel } from './line-label.js';
@@ -87,6 +88,11 @@ export const EXPORT_COLUMNS: Col[] = [
   { key: 'lineTotal', label: 'Line total', group: 'Line item', money: true, lineOnly: true, get: (r) => cents(r.line_total) },
 ];
 
+/** The `state` filter of the order list and the export. It is free text: a word that names no state matches no order. */
+export function orderStateIs(state: string): SQL {
+  return (orderState.enumValues as readonly string[]).includes(state) ? sql`"order"."state" = ${state}` : sql`false`;
+}
+
 /** Back-compat default column set (the original fixed export). */
 export const DEFAULT_EXPORT_COLUMNS = ['code', 'date', 'email', 'state', 'preOrder', 'fulfillment', 'tracking', 'subtotal', 'discount', 'shipping', 'tax', 'total', 'currency'] as const;
 export const DEFAULT_LINE_COLUMNS = ['sku', 'item', 'quantity', 'unitPrice', 'lineTotal'] as const;
@@ -156,7 +162,7 @@ export function exportConditions(f: ExportFilters): SQL[] {
   } else {
     c.push(sql`${date} >= now() - (${f.days} || ' days')::interval`);
   }
-  if (f.state) c.push(sql`"order"."state" = ${f.state}`);
+  if (f.state) c.push(orderStateIs(f.state));
   // 'active' = open + completed (the owner-facing "Open"); matches the list endpoint.
   if (f.status === 'active') c.push(sql`"order"."status" in ('open', 'completed')`);
   else if (f.status) c.push(sql`"order"."status" = ${f.status}`);
