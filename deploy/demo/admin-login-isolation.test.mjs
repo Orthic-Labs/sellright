@@ -25,7 +25,7 @@ test('the real /v1/admin/login route requires a valid email format and a hashed-
   const src = await readFile(fileURLToPath(new URL('../../packages/api/src/routes/admin.ts', import.meta.url)), 'utf8');
   const loginRoute = src.slice(src.indexOf("path: '/v1/admin/login'"));
   assert.match(loginRoute.slice(0, 800), /email:\s*z\.string\(\)\.email\(\)/, 'login body schema must require RFC email format (rejects the bare literal "admin")');
-  assert.match(loginRoute, /verifyPassword\(password, u\.passwordHash\)/, 'login must verify against a stored password hash, not a literal string');
+  assert.match(loginRoute, /const passwordOk = await verifyAdminPassword\(c, password, u && u\.kind !== 'agent' \? u\.passwordHash : null\);\s*if \(!u \|\| !passwordOk\) \{ throw new HttpError\(401,/, 'login must verify against a stored password hash, not a literal string, and refuse at once when it does not match');
   assert.doesNotMatch(loginRoute, /['"]admin['"]\s*===\s*password|password\s*===\s*['"]admin['"]/, 'no literal "admin" password bypass may exist in the real route');
 });
 
