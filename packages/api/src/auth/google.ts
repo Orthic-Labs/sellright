@@ -1,3 +1,4 @@
+import { HttpError } from '../routes/admin-helpers.js';
 import { normalizeEmail } from './email.js';
 
 export type GoogleIdentity = {
@@ -16,9 +17,13 @@ const GOOGLE_MAIL_DOMAINS = new Set(['gmail.com', 'googlemail.com']);
  *  validates signature + expiry server-side; we additionally check `aud`. */
 export async function verifyGoogleIdToken(credential: string, clientId: string): Promise<GoogleIdentity | null> {
   // A slow upstream must not hold the login request open (security audit 2026-11-02).
-  const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`, { signal: AbortSignal.timeout(5000) });
+  // Google not answering, failing, or answering something else than JSON is Google's outage: 502, never the shopper's error
+  // (#506). Only an answer that refuses the token (4xx) is about the token. The cause is not kept: its URL holds the token.
+  const down = () => new HttpError(502, 'Google sign-in is not answering — try again in a moment', 'UPSTREAM_UNAVAILABLE');
+  const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(credential)}`, { signal: AbortSignal.timeout(5000) }).catch(() => { throw down(); });
+  if (res.status >= 500) throw down();
   if (!res.ok) return null;
-  const p = (await res.json()) as { aud?: string; sub?: string; email?: string; email_verified?: string | boolean; hd?: unknown; given_name?: string; family_name?: string };
+  const p = (await res.json().catch(() => { throw down(); })) as { aud?: string; sub?: string; email?: string; email_verified?: string | boolean; hd?: unknown; given_name?: string; family_name?: string };
   if (!p.sub || !p.email || p.aud !== clientId) return null;
   const emailVerified = p.email_verified === true || p.email_verified === 'true';
   const hostedDomain = typeof p.hd === 'string' && p.hd.trim() ? p.hd.trim().toLowerCase() : null;

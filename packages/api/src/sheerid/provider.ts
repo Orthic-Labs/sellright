@@ -8,6 +8,7 @@
  * store-scoped config (admin-supplied), so the SSRF guard applies the same
  * way it does for the Listmonk integration.
  */
+import { HttpError } from '../routes/admin-helpers.js';
 import { safeOutboundFetch } from '../security/outbound-url.js';
 
 export type SheerIdTransport = (url: string, init: RequestInit) => Promise<Response>;
@@ -66,6 +67,11 @@ export class SheerIdError extends Error {
   constructor(message: string, readonly status?: number) { super(message); this.name = 'SheerIdError'; }
 }
 
+/** The JSON of a provider answer. Anything else is SheerID's failure: 502, so that its webhook is delivered again (#506). */
+async function answerOf<T>(res: Response): Promise<T> {
+  try { return (await res.json()) as T; } catch { throw new HttpError(502, 'SheerID sent an unreadable answer', 'UPSTREAM_UNAVAILABLE'); }
+}
+
 /** Client-credentials token cache (DD parity: refresh 5 min early). */
 export class SheerIdClient {
   private cached: { token: string; expiresAt: number } | null = null;
@@ -92,7 +98,7 @@ export class SheerIdClient {
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) throw new SheerIdError(`SheerID auth failed: HTTP ${res.status}`, res.status);
-    const data = (await res.json()) as { access_token?: string; expires_in?: number };
+    const data = await answerOf<{ access_token?: string; expires_in?: number }>(res);
     if (!data.access_token) throw new SheerIdError('SheerID auth returned no access_token');
     this.cached = { token: data.access_token, expiresAt: Date.now() + (data.expires_in ?? 3600) * 1000 - 5 * 60_000 };
     return data.access_token;
@@ -107,7 +113,7 @@ export class SheerIdClient {
       signal: AbortSignal.timeout(10_000),
     });
     if (!res.ok) throw new SheerIdError(`SheerID verification details failed: HTTP ${res.status}`, res.status);
-    return (await res.json()) as SheerIdVerificationDetails;
+    return answerOf<SheerIdVerificationDetails>(res);
   }
 
   /** Hosted verify URL the customer is sent to. metadata.customerId is how the

@@ -166,17 +166,21 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) error {
 	}); err != nil {
 		return err
 	}
-	verified := false
-	if candidate != nil && candidate.hash != nil {
-		verified, err = s.Gate.Verify(ctx, password, *candidate.hash)
-		if errors.Is(err, auth.ErrVerifyBusy) {
-			return &httpx.Error{Status: http.StatusServiceUnavailable, Code: "BUSY", Message: "sign-in is busy — try again in a moment", RetryAfter: 2 * time.Second}
-		}
-		if err != nil {
-			return err
-		}
+	// Without an account or a password the same work is done against a hash nobody has, so that the response time does not
+	// tell which addresses exist.
+	known := candidate != nil && candidate.hash != nil && *candidate.hash != ""
+	stored := s.noAccount()
+	if known {
+		stored = *candidate.hash
 	}
-	if !verified {
+	verified, err := s.Gate.Verify(ctx, password, stored)
+	if errors.Is(err, auth.ErrVerifyBusy) {
+		return &httpx.Error{Status: http.StatusServiceUnavailable, Code: "BUSY", Message: "sign-in is busy — try again in a moment", RetryAfter: 2 * time.Second}
+	}
+	if err != nil {
+		return err
+	}
+	if !known || !verified {
 		if err := s.credentialFailed(ctx, ip, email); err != nil {
 			return err
 		}

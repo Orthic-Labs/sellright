@@ -310,12 +310,20 @@ func restockSweep(r *R) {
 		r.wait(i, 0, fmt.Sprintf("many%d.%d@example.com", i, r.N))
 	}
 	r.wait(300, 1, r.Mail("other"))
+	r.Loose()
+	sweep := func() { r.JobsTogether(1, "/restock", url.Values{"store": {r.Store}}) }
 	r.SQL("UPDATE stock SET on_hand = 5")
-	r.Job("/restock", url.Values{"store": {r.Store}})
-	r.Job("/restock", url.Values{"store": {r.Store}})
+	sweep()
+	// The TypeScript claim takes more than its 200 when the planner chooses to run it again; only the end is the same.
+	if n := r.Value("SELECT count(*)::text FROM restock_request WHERE status = 'notified'"); r.OnlyGo() && n != "201" {
+		r.Note("%s mailed in one pass", n)
+	}
+	sweep()
 	r.SQL("UPDATE stock SET on_hand = 0")
 	r.SQL("UPDATE stock SET on_hand = 1")
-	r.Job("/restock", url.Values{"store": {r.Store}})
+	sweep()
+	r.Note("notified %s, mails %s, people %s, events open %s", r.Value("SELECT count(*)::text FROM restock_request WHERE status = 'notified'"), r.Value("SELECT count(*)::text FROM email_outbox"),
+		r.Value("SELECT count(DISTINCT recipient)::text FROM email_outbox"), r.Value("SELECT count(*)::text FROM restock_event WHERE processed_at IS NULL"))
 }
 
 func trackOrder(r *R) {

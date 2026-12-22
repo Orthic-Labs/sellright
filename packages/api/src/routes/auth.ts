@@ -5,7 +5,7 @@ import { withStore } from '../db/client.js';
 import { resolveStoreFromCtx } from './store-context.js';
 import { type StoreCtx } from '../store-context.js';
 import * as s from '../db/schema.js';
-import { hashPassword, passwordNeedsRehash, verifyPasswordBounded } from '../auth/password.js';
+import { hashPassword, passwordNeedsRehash, verifyDummyBounded, verifyPasswordBounded } from '../auth/password.js';
 import { customerToken, resolveLegacySession, createSession, deleteSession, resolveCustomer, sessionPolicy } from '../auth/session.js';
 import { consumeMagicLink, consumeMagicLinkCode, magicLinkPolicy, mintMagicLinkWithCode, normalizeMagicCode } from '../auth/magic-link.js';
 import { googleAuthoritativeForEmail, verifyGoogleIdToken, type GoogleIdentity } from '../auth/google.js';
@@ -169,7 +169,9 @@ auth.openapi(
       const [row] = await tx.select({ id: s.customer.id, passwordHash: s.customer.passwordHash }).from(s.customer).where(eq(s.customer.email, email)).limit(1);
       return row ?? null;
     });
-    const verified = candidate ? await verifyPasswordBounded(password, candidate.passwordHash) : false;
+    // An address without an account, or an account without a password, does the same work as a wrong password (#506):
+    // otherwise the response time tells which addresses exist. The bounded gate covers it, so it adds no way to flood.
+    const verified = candidate?.passwordHash ? await verifyPasswordBounded(password, candidate.passwordHash) : await verifyDummyBounded(password);
     if (verified === 'busy') {
       c.header('Retry-After', '2');
       return errJson(c, 503, 'BUSY', 'sign-in is busy — try again in a moment');
@@ -516,6 +518,7 @@ async function completeAppleSignIn(tx: Parameters<Parameters<typeof withStore>[1
     if (!created) return { kind: 'not_linkable' };
     cust = created;
   }
+  await grantSignupBonus(tx, st.id, cust.id); // REWARDS-1: as for Google (#506); no-op unless the rule is on
   const token = await createSession(tx, st.id, cust.id, sessionPolicy(st.config));
   return { kind: 'ok', token, customer: { id: cust.id, email: cust.email, title: cust.title ?? null, firstName: cust.first_name, lastName: cust.last_name, phone: cust.phone, emailVerified: cust.email_verified, isMigrated: cust.password_hash == null } };
 }

@@ -46,6 +46,7 @@ func freePort(t *testing.T) int {
 type Connect struct {
 	Owner  func(url string) Owner
 	Engine func(url string) *tenancy.DB
+	Extra  Extra // nil: only the shopper routes
 }
 
 // Run compares the stories of an area. app and owner are the URLs of the test database.
@@ -83,13 +84,22 @@ func Run(t *testing.T, area string, stories []Story, app, owner string, c Connec
 			}
 			t.Cleanup(drop)
 		}
+		if c.Extra != nil {
+			// Neither engine asks for an order of an order's lines, so they come as the plan finds them. One plan for all: by index,
+			// and without the compiler that the price of a forbidden scan would call in.
+			for _, setting := range []string{"enable_seqscan", "enable_bitmapscan", "jit"} {
+				if err := admin.Exec("ALTER ROLE sellright_app IN DATABASE " + db + " SET " + setting + " = off"); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
 		a := &arm{name: name, owner: c.Owner(rename(t, owner, db)), fake: newFake()}
 		t.Cleanup(a.fake.Close)
 		for _, kind := range kinds {
 			var e engine
 			var stop func()
 			if kind == "go" {
-				e, stop, err = startGo(c.Engine(rename(t, app, db)), a.fake.URL, slog.New(slog.NewTextHandler(quiet, nil)))
+				e, stop, err = startGo(c.Engine(rename(t, app, db)), a.fake.URL, slog.New(slog.NewTextHandler(quiet, nil)), c.Extra)
 			} else {
 				e, stop, err = startTS(dir, rename(t, app, db), a.fake.URL, logs+"/ts-"+name+".log", freePort(t), freePort(t))
 			}

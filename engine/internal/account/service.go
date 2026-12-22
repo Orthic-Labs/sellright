@@ -22,6 +22,7 @@ import (
 	"math"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account/mail"
@@ -94,13 +95,15 @@ type Service struct {
 	apple   appleKeys
 	linkKey []byte // nil: links are unavailable
 	hashing chan struct{}
+	// noAccount is the hash of a password nobody knows.
+	noAccount func() string
 }
 
 func New(cfg Config, d Deps) (*Service, error) {
 	if d.DB == nil || d.StoreFor == nil || d.Auth == nil || d.Gate == nil || d.Limiter == nil || d.ClientIP == nil || d.Locker == nil || d.Loyalty == nil || d.HTTP == nil || d.Log == nil {
 		return nil, errors.New("account: a dependency is missing")
 	}
-	s := &Service{Deps: d, cfg: cfg, hashing: make(chan struct{}, 4)}
+	s := &Service{Deps: d, cfg: cfg, hashing: make(chan struct{}, 4), noAccount: sync.OnceValue(func() string { return auth.HashPassword(newToken()) })}
 	secret := []byte(cfg.LinkSecret)
 	if jsnum.Len(cfg.LinkSecret) < 32 {
 		if secret = nil; !cfg.Production { // links then die with the process

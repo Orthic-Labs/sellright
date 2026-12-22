@@ -745,6 +745,8 @@ account.openapi(
           .set({ data: sql`(coalesce(${s.auditLog.data}::jsonb, '{}'::jsonb) - 'before' - 'after' - 'reason')` })
           .where(and(eq(s.auditLog.storeId, st.id), eq(s.auditLog.entity, 'order'), eq(s.auditLog.action, 'edit_address'),
             inArray(s.auditLog.entityId, erasedOrderIds)));
+        await tx.execute(sql`UPDATE imported_order_modification SET shipping_address_change = NULL, billing_address_change = NULL, source_record = '{}'
+          WHERE store_id = ${st.id} AND order_id IN ${erasedOrderIds} AND (shipping_address_change IS NOT NULL OR billing_address_change IS NOT NULL)`);
       }
 
       // Account erasure hardening: tombstone every device lease on every
@@ -789,6 +791,8 @@ account.openapi(
       await tx.update(s.promotionUsage).set({ customerId: null }).where(eq(s.promotionUsage.customerId, cust.id));
       await tx.update(s.subscription).set({ customerId: null }).where(eq(s.subscription.customerId, cust.id));
       await tx.update(s.license).set({ customerId: null }).where(eq(s.license.customerId, cust.id));
+      // The App Store purchase stays bound to its licence, like the licence itself; only the person goes.
+      await tx.execute(sql`UPDATE storekit_purchase SET customer_id = NULL WHERE store_id = ${st.id} AND customer_id = ${cust.id}`);
 
       // Hard-delete PII-bearing / access-granting rows.
       // Loyalty points are personal, non-transferable value: erasure forfeits
@@ -796,6 +800,8 @@ account.openapi(
       await tx.delete(s.loyaltyLedger).where(eq(s.loyaltyLedger.customerId, cust.id));
       // Reviews carry the author's name + email: erasure removes them (REWARDS-1).
       await tx.delete(s.productReview).where(and(eq(s.productReview.storeId, st.id), or(eq(s.productReview.customerId, cust.id), eq(s.productReview.authorEmail, cust.email))));
+      // Verification attempts say what this person is (student, military, ...): personal data, no record anyone must keep.
+      await tx.execute(sql`DELETE FROM sheerid_verification WHERE store_id = ${st.id} AND customer_id = ${cust.id}`);
       await tx.delete(s.paymentMethod).where(eq(s.paymentMethod.customerId, cust.id));
       await tx.delete(s.customerToken).where(eq(s.customerToken.customerId, cust.id));
       await tx.delete(s.session).where(eq(s.session.customerId, cust.id));
@@ -810,12 +816,22 @@ account.openapi(
       // deliverability/ops without retaining the readable address or content.
       await tx.update(s.emailOutbox)
         .set({ recipient: 'erased@deleted.invalid', payload: sql`jsonb_build_object('erased', true)` })
-        .where(and(eq(s.emailOutbox.storeId, st.id), eq(s.emailOutbox.recipient, cust.email)));
+        // The team's copy of a contact message goes to the store but names this person in reply-to and body.
+        .where(and(eq(s.emailOutbox.storeId, st.id), or(eq(s.emailOutbox.recipient, cust.email), sql`${s.emailOutbox.payload} ->> 'replyTo' = ${cust.email}`)));
 
       // Marketing subscriptions (newsletter/waitlist) are opt-in PII keyed by
       // email, independent of the customer row — erasure must remove them too,
       // not just the shop account.
       await tx.delete(s.subscriber).where(and(eq(s.subscriber.storeId, st.id), eq(s.subscriber.email, cust.email)));
+
+      // Tables that hold the address as text, without a customer reference (#505). Both forms store it lower-cased.
+      await tx.execute(sql`DELETE FROM restock_request WHERE store_id = ${st.id} AND email = ${cust.email}`);
+      await tx.execute(sql`DELETE FROM contact_submission WHERE store_id = ${st.id} AND email = ${cust.email}`);
+      await tx.execute(sql`UPDATE cart SET email = NULL WHERE store_id = ${st.id} AND lower(btrim(email)) = ${cust.email}`);
+      // The audit trail stays, under the customer's id instead of the address.
+      await tx.execute(sql`UPDATE audit_log SET actor = ${'customer:' + cust.id} WHERE store_id = ${st.id} AND actor = ${cust.email}`);
+      await tx.execute(sql`UPDATE audit_log SET data = data - 'email' - 'previousEmail'
+        WHERE store_id = ${st.id} AND entity = 'customer' AND entity_id = ${cust.id} AND action = 'email_changed'`);
 
       await tx.delete(s.customer).where(eq(s.customer.id, cust.id));
       return 'ok';

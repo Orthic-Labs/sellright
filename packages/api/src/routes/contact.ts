@@ -61,11 +61,12 @@ const J = (schema: z.ZodTypeAny) => ({ 'application/json': { schema } });
  */
 let contactLinkSecret: string | undefined;
 const contactLinkSecretResolver = (): string =>
+  // `||`, not `??`: an empty variable is unset. As a key it would let anyone forge a link (#506).
   (contactLinkSecret ??=
-  env.CONTACT_FORM_SECRET ?? process.env.CONTACT_FORM_SECRET ??
-  env.LICENSING_HMAC_SECRET ?? process.env.LICENSING_HMAC_SECRET ??
-  env.COOKIE_SECRET ?? process.env.COOKIE_SECRET ??
-  env.DOWNLOAD_URL_SECRET ??
+  env.CONTACT_FORM_SECRET || process.env.CONTACT_FORM_SECRET ||
+  env.LICENSING_HMAC_SECRET || process.env.LICENSING_HMAC_SECRET ||
+  env.COOKIE_SECRET || process.env.COOKIE_SECRET ||
+  env.DOWNLOAD_URL_SECRET ||
   randomBytes(32).toString('hex'));
 
 function signConfirm(id: string, ts: number): string {
