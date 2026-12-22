@@ -120,7 +120,7 @@ type failure struct {
 	Refusal         *struct {
 		Status int
 		Code   string
-		Extra  map[string]any
+		Extra  policy.Fields
 	}
 }
 
@@ -291,7 +291,7 @@ func compareFailure(want *failure, err error) string {
 	}
 	var refusal *policy.RefusalError
 	if errors.As(err, &refusal) != (want.Refusal != nil) || refusal != nil && (refusal.Refusal.Status != want.Refusal.Status || refusal.Refusal.Code != want.Refusal.Code ||
-		fmt.Sprint(refusal.Refusal.Extra) != fmt.Sprint(want.Refusal.Extra)) {
+		encode(refusal.Refusal.Extra) != encode(want.Refusal.Extra)) {
 		return "a different refusal"
 	}
 	return ""
