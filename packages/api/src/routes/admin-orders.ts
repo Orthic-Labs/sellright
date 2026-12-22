@@ -1,7 +1,7 @@
 import { assertImportedFinancialReconciliationAllowed } from '../orders/imported-financial-reconciliation.js';
 import { billedQuantitySql } from '../orders/line-quantity-sql.js';
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
-import { and, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';
 import { withStore } from '../db/client.js';
 import { withLockedSet } from '../db/locks.js';
@@ -10,6 +10,8 @@ import * as s from '../db/schema.js';
 import { HttpError, J, errBody, money, Page, requireAdmin, requireStore, requireWrite, requirePermission, guard } from './admin-helpers.js';
 import { calculateOrderTotals } from '../money/totals.js';
 import { normalizeBackorderLabel } from '../orders/availability.js';
+import { lockStockOfLines } from '../orders/stock-fulfilment.js';
+import { inSavedOrder } from '../orders/line-order.js';
 import { reserveStock, StockReservationError, validateReservableItems } from '../orders/stock-reservation.js';
 import { normalizeEmail } from '../auth/email.js';
 import { buildInvoice, buildPackingSlip, renderInvoiceHtml } from '../orders/invoice.js';
@@ -39,12 +41,12 @@ async function loadOrderForDoc(storeId: string, code: string) {
   return withStore(storeId, async (tx) => {
     const [order] = await tx.select().from(s.order).where(eq(s.order.code, code)).limit(1);
     if (!order) return null;
-    const lines = await tx
-      .select({ variantSku: s.orderLine.variantSku, variantName: s.orderLine.variantName, productName: s.orderLine.productName, quantity: billedQuantitySql, unitPrice: s.orderLine.unitPrice, lineTotal: s.orderLine.lineTotal })
+    const lines = inSavedOrder(await tx
+      .select({ id: s.orderLine.id, variantSku: s.orderLine.variantSku, variantName: s.orderLine.variantName, productName: s.orderLine.productName, quantity: billedQuantitySql, unitPrice: s.orderLine.unitPrice, lineTotal: s.orderLine.lineTotal })
       .from(s.orderLine)
       // Order editing (G13): a line edited down to 0 billed units stays on the order (row preserved) but is not a document line.
-      .where(and(eq(s.orderLine.orderId, order.id), gt(billedQuantitySql, 0)));
-    const adjustments = await tx.select({ label: s.orderAdjustment.label, amount: s.orderAdjustment.amount }).from(s.orderAdjustment).where(eq(s.orderAdjustment.orderId, order.id));
+      .where(and(eq(s.orderLine.orderId, order.id), gt(billedQuantitySql, 0))), order.pricingSnapshot);
+    const adjustments = await tx.select({ label: s.orderAdjustment.label, amount: s.orderAdjustment.amount }).from(s.orderAdjustment).where(eq(s.orderAdjustment.orderId, order.id)).orderBy(asc(s.orderAdjustment.createdAt), asc(s.orderAdjustment.id));
     const [storeRow] = await tx.select({ name: s.store.name, slug: s.store.slug }).from(s.store).where(eq(s.store.id, storeId)).limit(1);
     return { order, lines, adjustments, store: { name: storeRow?.name ?? 'Store', slug: storeRow?.slug ?? '' } };
   });
@@ -132,6 +134,10 @@ adminOrders.openapi(
       // Release the order's current allocations, then re-reserve the new set
       // (throws → whole txn rolls back, leaving the order + stock untouched).
       const oldLines = await tx.select().from(s.orderLine).where(eq(s.orderLine.orderId, o.id));
+      const skus = [...new Set(reqLines.map((i) => i.sku))];
+      const variants = await tx.select().from(s.productVariant).where(and(inArray(s.productVariant.sku, skus), isNull(s.productVariant.deletedAt)));
+      // The old and the new lines together: releasing one set and then reserving the other takes the rows out of order (#517).
+      await lockStockOfLines(tx, st.storeId, [...oldLines, ...variants.map((v) => ({ variantId: v.id }))]);
       for (const l of oldLines) {
         const rel = l.quantity - l.fulfilledQty - l.cancelledQty;
         if (rel > 0 && l.variantId) {
@@ -139,8 +145,6 @@ adminOrders.openapi(
           stockChanged = true;
         }
       }
-      const skus = [...new Set(reqLines.map((i) => i.sku))];
-      const variants = await tx.select().from(s.productVariant).where(and(inArray(s.productVariant.sku, skus), isNull(s.productVariant.deletedAt)));
       const bySku = new Map(variants.map((v) => [v.sku, v]));
       const blocked = validateReservableItems(reqLines, bySku);
       if (blocked.length) throw new StockReservationError(blocked);

@@ -20,7 +20,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import { withAdvisoryLocks, withStore, type Tx } from '../db/client.js';
 import { afterCommit } from '../db/after-commit.js';
-import { LockSetUnstable, orderIdByCode, withLockedSet } from '../db/locks.js';
+import { LockSetUnstable, lockStockRowsInOrder, orderIdByCode, withLockedSet } from '../db/locks.js';
 import { checkPlacement } from '../payments/policy/host.js';
 import { PaymentPolicyUnavailableError, PaymentPolicyVetoError } from '../payments/policy/registry.js';
 import * as s from '../db/schema.js';
@@ -1070,6 +1070,7 @@ export async function activatePreparedOrderEdit(tx: Tx, input: { storeId: string
     const pricing = buildCurrentCreditPricingSnapshot({ origin: a.origin, ordinary: a.ordinary, couponCodes: stage.proposal.couponCodes, evidence: afterEvidence, pricingSources: (await loadPricingLineage(tx, input.storeId, input.orderId)).pricingSources, originalUnitIndexes: a.indexes, ordinaryUnitFacts: a.ordinaryUnitFacts,
       predecessor: a.predecessor, unitIds: a.unitIds, lineage: a.lineage, sourceCustody: a.predecessor.sourceCustody });
     if (orderEditStoredFingerprint(creditEconomics(pricing)) !== orderEditStoredFingerprint(creditEconomics(stage.proposal.pricingSnapshot as OrderPricingSnapshotV2))) throw new Error('Activated pricing differs from accepted proposal');
+    await lockStockRowsInOrder(tx, input.storeId, a.stockDeltas.map(([variantId]) => variantId)); // #517: before the first change
     for (const [variantId, delta] of a.stockDeltas) if (delta < 0) await tx.update(s.stock).set({ allocated: sql`greatest(${s.stock.allocated} - ${-delta}, 0)` }).where(and(eq(s.stock.storeId, input.storeId), eq(s.stock.variantId, variantId)));
     for (const line of a.working.lines) {
       const id = stage.proposal.lineIds[line.key]!, ordinary = a.perLine.find(p => p.key === line.key)!, final = pricing.lines.find(p => p.orderLineId === id)!;
@@ -1343,6 +1344,7 @@ export async function commitOrderEdit(input: CommitInput): Promise<CommitResult>
       const reserveMap = new Map<string, VariantFacts>();
       const reserveVariantIds: string[] = [];
       const backorderVariantIds = new Set<string>();
+      await lockStockRowsInOrder(tx, storeId, [...plan.stockDeltas.keys()]); // #517: all of them, before the first release
       for (const [variantId, delta] of plan.stockDeltas) {
         const v = plan.variantsById.get(variantId)!;
         if (delta < 0) {

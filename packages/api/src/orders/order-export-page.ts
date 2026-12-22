@@ -15,6 +15,7 @@ import ExcelJS from 'exceljs';
 import { sql, type SQL } from 'drizzle-orm';
 import { withStore } from '../db/client.js';
 import { orderContactSql } from './contact.js';
+import { dayParam } from './export.js';
 import { balanceDueSql, fulfillmentStatusSql } from './status-sql.js';
 import { importedFinancialReconciliationPath } from '../import/source-compatibility.js';
 
@@ -38,13 +39,12 @@ const LABEL = new Map<string, string>(EXPORT_STATUSES.map((s) => [s.value, s.lab
 
 export interface OrderExportFilters { statuses: ExportStatus[]; fromDate?: string; toDate?: string }
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** Query-string filters: unknown statuses dropped; an absent list = the default (open orders), as before. */
 export function parseOrderExportFilters(get: (k: string) => string | undefined): OrderExportFilters {
   const raw = get('statuses');
   const statuses = (raw === undefined ? DEFAULT_EXPORT_STATUSES : raw.split(',').map((s) => s.trim()).filter((s) => VALUES.has(s))) as ExportStatus[];
-  const from = get('fromDate'); const to = get('toDate');
-  return { statuses, ...(from && DAY.test(from) ? { fromDate: from } : {}), ...(to && DAY.test(to) ? { toDate: to } : {}) };
+  const from = dayParam('fromDate', get('fromDate')); const to = dayParam('toDate', get('toDate'));
+  return { statuses, ...(from ? { fromDate: from } : {}), ...(to ? { toDate: to } : {}) };
 }
 
 const pendingEdit = sql`exists (select 1 from order_edit e where e.order_id = "order".id

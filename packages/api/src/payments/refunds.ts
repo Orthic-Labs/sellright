@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { importedSourceMetadata } from '../import/source-compatibility.js';
 import { and, eq, inArray, sql } from 'drizzle-orm';
 import { withAdvisoryLock, withStore, type Tx, type HeldAdvisoryLocks } from '../db/client.js';
-import { withLockedSet } from '../db/locks.js';
+import { lockStockRowsInOrder, withLockedSet } from '../db/locks.js';
 import { assertNoPendingOrderEdit, isPendingEditStage } from '../orders/edit-stage.js';
 import * as s from '../db/schema.js';
 import { resolveGatewayAccount, assertGatewayEnvironment, recordedNmiEnvironment } from './gateway-account.js';
@@ -126,6 +126,11 @@ async function applyRefundStockEffects(tx: Tx, storeId: string, order: typeof s.
         imported = redemptions.some(row => row.sourceKey !== null || row.sourceId !== null);
       }
     }
+    // #517: every stock row first, in the shared order; the refund may name its lines in any other. A deadlock here was
+    // swallowed below and left the stock effects pending.
+    const sold = lines.length ? await tx.select({ variantId: s.orderLine.variantId }).from(s.orderLine)
+      .where(and(eq(s.orderLine.storeId, storeId), inArray(s.orderLine.id, lines.map(line => line.orderLineId)))) : [];
+    await lockStockRowsInOrder(tx, storeId, sold.flatMap(line => line.variantId ? [line.variantId] : []));
     for (const line of lines) {
       const selected = frozen?.version === 2 ? frozen.lines.find(unit => unit.orderLineId === line.orderLineId) : undefined;
       if (imported && selected?.presentUnitIds === undefined) throw new Error('Imported stock custody is unresolved');

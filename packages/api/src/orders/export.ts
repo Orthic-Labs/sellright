@@ -9,6 +9,7 @@
  */
 import { sql, type SQL } from 'drizzle-orm';
 import { withStore } from '../db/client.js';
+import { HttpError } from '../routes/admin-helpers.js';
 import { paymentStatusWithBalanceSql, fulfillmentStatusSql } from './status-sql.js';
 import { ORDER_STATUS_VALUES, ORDER_PAYMENT_FILTER_VALUES, ORDER_FULFILLMENT_STATUS_VALUES } from './status.js';
 import { orderLineLabel } from './line-label.js';
@@ -105,13 +106,23 @@ export function resolveExportColumns(requested: string[] | undefined, mode: Expo
 export const exportColumnCatalog = () => EXPORT_COLUMNS.map(({ key, label, group, lineOnly }) => ({ key, label, group, lineOnly: !!lineOnly }));
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
-const validDay = (v: string | undefined) => (v && DAY_RE.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) ? v : undefined);
+/** A day that exists. JavaScript reads 2026-02-30 as 2 March and has a year 0; Postgres refuses both, which was a 500 (#517). */
+export const isCalendarDay = (v: string): boolean => {
+  const t = DAY_RE.test(v) && v >= '0001' ? Date.parse(`${v}T00:00:00Z`) : NaN;
+  return !Number.isNaN(t) && new Date(t).toISOString().slice(0, 10) === v;
+};
+/** The day given in a query parameter: anything that is not shaped like one counts as absent, an impossible one is a 400. */
+export function dayParam(name: string, v: string | undefined): string | undefined {
+  if (!v || !DAY_RE.test(v)) return undefined;
+  if (!isCalendarDay(v)) throw new HttpError(400, `${name} is not a calendar date`, 'INVALID_DATE', name);
+  return v;
+}
 const oneOf = <T extends string>(v: string | undefined, allowed: readonly T[]): T | undefined => (v && (allowed as readonly string[]).includes(v) ? (v as T) : undefined);
 
 export function parseExportFilters(get: (k: string) => string | undefined): ExportFilters {
   const flag = (k: string) => { const v = get(k); return v === '1' || v === 'true'; };
   return {
-    from: validDay(get('from')), to: validDay(get('to')),
+    from: dayParam('from', get('from')), to: dayParam('to', get('to')),
     days: Math.min(3650, Math.max(1, Number(get('days') ?? '365') || 365)),
     state: get('state') || undefined,
     status: oneOf(get('status'), [...ORDER_STATUS_VALUES, 'active'] as const),

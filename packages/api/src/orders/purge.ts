@@ -12,6 +12,7 @@ import { dispute } from '../db/schema-ops.js';
 import { hasUnresolvedPayment } from '../payments/hold.js';
 import { purgeBlockedByReservations, purgeReservations } from '../payments/reservation.js';
 import { recordSettlementOperation } from '../payments/settlement/record.js';
+import { lockStockOfLines } from './stock-fulfilment.js';
 import { importedFinancialReconciliationRequired, ImportedFinancialReconciliationError } from './imported-financial-reconciliation.js';
 
 export type PurgeErrorCode = 'ACCOUNT_CREDIT_HOLD_UNRESOLVED' | 'IMPORTED_FINANCIAL_RECONCILIATION_REQUIRED';
@@ -112,6 +113,7 @@ export async function purgeOrderInSet(
   // units already left onHand; cancelled/refunded units were released earlier.
   const lines = await tx.select().from(s.orderLine).where(and(eq(s.orderLine.orderId, o.id), eq(s.orderLine.storeId, storeId)));
   let stockChanged = false;
+  await lockStockOfLines(tx, storeId, lines);
   for (const line of lines) {
     const remaining = Math.max(line.quantity - line.fulfilledQty - line.cancelledQty, 0);
     if (remaining > 0 && line.variantId) {

@@ -219,6 +219,14 @@ export function warehouseOrderIdFor(code: string, mapped: string | null | undefi
 /** VeraCore's wording for a part number it does not know, observed 2026-12-18: "Invalid Search Criteria". */
 const PART_MISSING = /invalid search criteria/i;
 
+/** A count as the warehouse writes it, or null when it does not state one. A missing or blank count is unreadable, never
+ *  zero (#516): zero would take the product off sale. */
+function readCount(xml: string, tag: string): number | null {
+  const raw = firstTag(xml, tag)?.trim();
+  const n = raw ? Number(raw) : NaN;
+  return Number.isInteger(n) && Math.abs(n) <= 2_147_483_647 ? n : null;
+}
+
 export type PartStock = { kind: 'found'; partNumber: string; onHand: number; available: number } | { kind: 'missing' } | { kind: 'error'; detail: string };
 
 /** On-hand and available units for one part number, summed over the warehouse's locations. The part number is sent
@@ -233,8 +241,8 @@ export async function getPartStock(cfg: VeracoreConfig, partNumber: string, fetc
   if (!levels.length) return { kind: 'missing' };
   let onHand = 0; let available = 0;
   for (const l of levels) {
-    const oh = Number(firstTag(l, 'OnHand')); const av = Number(firstTag(l, 'Available'));
-    if (!Number.isFinite(oh) || !Number.isFinite(av)) return { kind: 'error', detail: 'unreadable stock levels' };
+    const oh = readCount(l, 'OnHand'); const av = readCount(l, 'Available');
+    if (oh === null || av === null) return { kind: 'error', detail: 'unreadable stock levels' };
     onHand += oh; available += av;
   }
   return { kind: 'found', partNumber: xmlUnescape(firstTag(levels[0]!, 'PartNumber') ?? partNumber), onHand, available };
