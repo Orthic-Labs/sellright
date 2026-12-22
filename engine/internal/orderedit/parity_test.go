@@ -178,8 +178,27 @@ func (p *player) edit(i int) {
 		return
 	}
 	p.pristine = false
+	if p.chance(0.4) { // the mail of an edit that takes effect later still looks as it did when the edit was accepted
+		exec(p.t, p.side.db, `UPDATE store SET name = 'New & Co', config = config || '{"emailTheme": {"colors": {"button": "#abcdef"}, "footerText": "New owner"}, "emailFrom": "New <new@shop.example.com>", "storefrontUrl": "https://new.example.com"}'`)
+	}
 	id, _ := done["editId"].(string)
-	if st, _ := done["settlement"].(map[string]any); st["status"] == "failed" || p.chance(0.1) {
+	st, _ := done["settlement"].(map[string]any)
+	retry := func(label string) {
+		p.admin(label, "POST", "/edit/"+id+"/refund", map[string]any{"action": "retry"})
+	}
+	if st["phase"] == "awaiting_tender" && p.chance(0.2) { // what "leave as credit" did to such an edit before #513
+		exec(p.t, p.side.db, `UPDATE order_edit SET after = after || '{"settlementAmendment": {"kind": "leave_credit"}}', settlement = '{"type": "leave_credit", "phase": "ready", "status": "reconciliation_required", "amendmentDigest": "x", "message": "m"}' WHERE id = '`+id+`'`)
+		retry("undo a credit")
+	}
+	if (st["phase"] == "awaiting_tender" || st["phase"] == "awaiting_refund") && p.chance(0.35) {
+		// The order does not match its edit while the money arrives. It does again when an operator retries.
+		exec(p.t, p.side.db, `UPDATE order_line SET variant_name = variant_name || '~'`)
+		defer func() {
+			exec(p.t, p.side.db, `UPDATE order_line SET variant_name = left(variant_name, -1)`)
+			retry("finish the edit")
+		}()
+	}
+	if st["status"] == "failed" || p.chance(0.1) {
 		body := map[string]any{"action": pick(p.shop, "retry", "retry", "credit")}
 		p.admin("retry "+text(body), "POST", "/edit/"+id+"/refund", body)
 	}

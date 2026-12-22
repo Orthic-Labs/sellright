@@ -8,8 +8,12 @@ make them again from the seed and the scenario number, so a change to either nee
   shipped units, and with their saved prices removed. A quarter are imported orders with retained source rows.
 - New ids, digests and times are named, not compared. The hash of a preview made before anything was written is compared
   as it is.
-- Lines that share a position on disk only, such as the item rows of a mail, are sorted before they are compared. The
-  text of every mail is compared.
+- Some edits are made stuck on purpose, as #513 left them, and an operator finishes them. The store is renamed after some
+  edits, because the mail of an edit that takes effect later is branded as the store was when it was accepted.
+- Lists that follow new ids are sorted before they are compared. Lines are compared in their order, also in the mails.
+
+The file is the run of seed 4 with 45 scenarios, plus the scenarios of seed 3 (also 45) that queue an `order_balance_due`
+mail, which seed 4 does not. Each line carries its own seed.
 
 To compare against the running TypeScript engine, and to record:
 

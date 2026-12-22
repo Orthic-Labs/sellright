@@ -144,17 +144,16 @@ func TestOneOfTwoEditsWins(t *testing.T) {
 }
 
 func TestARepeatedCommitIsOneEdit(t *testing.T) {
-	// Both engines plan once before they take the locks, and read the order and its lines in two statements. A commit that
-	// falls between them makes the order look unproven, so a repeat can be refused although its edit is in place: with a 409
-	// here, and with a 500 for imported and credited orders, which are left out. Asked again, it gets the edit.
-	racers(t, `NOT coalesce(metadata ? 'vendure', false) AND NOT EXISTS (SELECT 1 FROM account_credit_transaction)`, func(r *racer) {
+	// Both engines plan once before they take the locks. A commit that falls in the middle of that plan makes it fail, or
+	// look stale; the key is then looked up again, so every repeat gets the edit (#513).
+	racers(t, `true`, func(r *racer) {
 		body := r.shrink("race")
 		if body == nil {
 			return
 		}
 		commit := func(p *player) (int, map[string]any) { return p.owner("commit", "POST", "/edit/commit", body) }
 		status, answers := r.parallel(commit, commit, commit, commit)
-		if r.edits() != "1" || count(status, http.StatusOK) == 0 || count(status, http.StatusOK)+count(status, http.StatusConflict)+count(status, http.StatusServiceUnavailable) != 4 {
+		if r.edits() != "1" || count(status, http.StatusOK) == 0 || count(status, http.StatusOK)+count(status, http.StatusServiceUnavailable) != 4 {
 			t.Errorf("scenario %d: %v, %s edits: %v", r.n, status, r.edits(), answers)
 		}
 		if status, again := commit(r.player); status != http.StatusOK || again["replay"] != true || r.edits() != "1" {

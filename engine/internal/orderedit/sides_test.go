@@ -261,19 +261,6 @@ func normalized(before, after rows, steps []step, effects []string) *transcript 
 			continue
 		}
 		for _, r := range all {
-			if table == "email_outbox" {
-				var m map[string]any
-				_ = json.Unmarshal(r, &m)
-				if mail, ok := m["payload"].(map[string]any); ok { // its item rows come in the order of the disk too
-					for part, at := range map[string]string{"html": "<tr>", "text": "\n"} {
-						body, _ := mail[part].(string)
-						pieces := strings.Split(body, at)
-						slices.Sort(pieces)
-						mail[part] = strings.Join(pieces, at)
-					}
-				}
-				r = json.RawMessage(text(m))
-			}
 			out.Rows[table] = append(out.Rows[table], mask(string(r)))
 		}
 		slices.Sort(out.Rows[table])
@@ -284,9 +271,8 @@ func normalized(before, after rows, steps []step, effects []string) *transcript 
 	return out
 }
 
-// looseLists hold new ids in the order of the ids, or lines in the order the rows lie on disk: neither engine asks the
-// database for one. Two runs share neither.
-var looseLists = []string{"atPricingRestoreIds", "restoreIds", "lines", "financialLines", "lineAllocations", "perLine", "removedUnits", "stock", "stockDeltas", "positiveDeltas", "targets", "variants", "postings", "postingKeys", "changes"}
+// looseLists hold new ids in the order of the ids, which two runs do not share.
+var looseLists = []string{"atPricingRestoreIds", "restoreIds", "lineAllocations", "stock", "stockDeltas", "positiveDeltas", "targets", "postings", "postingKeys"}
 
 func unordered(v any) any {
 	switch x := v.(type) {

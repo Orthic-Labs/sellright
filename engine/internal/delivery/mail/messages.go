@@ -82,9 +82,13 @@ func grouped(n int64) string {
 // ── order edits ──
 
 func (m *Mailer) OrderUpdated(ctx context.Context, tx *tenancy.Tx, u orderedit.UpdatedMail) (bool, error) {
-	st, err := m.store(ctx, tx)
-	if err != nil {
+	var st storeRow
+	if u.Store != nil {
+		st = storeRow{u.Store.Name, u.Store.Config}
+	} else if live, err := m.store(ctx, tx); err != nil {
 		return false, err
+	} else {
+		st = live
 	}
 	details, _, err := loadOrderDetails(ctx, tx, u.OrderID)
 	if err != nil {

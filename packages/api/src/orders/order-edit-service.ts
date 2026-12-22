@@ -1,5 +1,5 @@
 import { assertImportedFinancialReconciliationAllowed, importedFinancialReconciliationRequired } from './imported-financial-reconciliation.js';
-import { err as logErr } from '../lib/logger.js';
+import { err as logErr, log } from '../lib/logger.js';
 /**
  * Order editing (spec G13 / G5) — the DB-bound half. `orders/order-edit.ts`
  * holds the pure model; this loads the facts, builds a PLAN (new totals, line
@@ -17,7 +17,7 @@ import { err as logErr } from '../lib/logger.js';
  * run onStockChanged after the commit.
  */
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql, type SQL } from 'drizzle-orm';
 import { withAdvisoryLocks, withStore, type Tx } from '../db/client.js';
 import { afterCommit } from '../db/after-commit.js';
 import { LockSetUnstable, orderIdByCode, withLockedSet } from '../db/locks.js';
@@ -46,6 +46,7 @@ import { allocateEditStageIds, assertEditStageActivation, assertNoPendingOrderEd
 import { buildCurrentCreditPricingSnapshot, creditPricingSnapshotDigest, currentCreditFundingTargets, currentShippingSourceFacts, readCurrentOrderPricingSnapshot, type CreditPricingEvidence, type CurrentOrderPricing, type OrdinaryUnitFacts, type OrderPricingSnapshotV2, type OriginalUnitIndexes } from '../money/current-credit-pricing.js';
 import { decodeCreditPricingOrigin, isImportedCreditOrigin, type CreditPricingOrigin } from '../money/imported-credit-origin.js';
 import { planEditCreditFunding, type EditFundingPosting } from '../account-credit/edit-funding.js';
+import { AccountCreditError } from '../account-credit/types.js';
 import { prepareEditCreditFunding, postEditCreditFunding, readCurrentCreditEvidence } from '../account-credit/service.js';
 import { isMethodEligible, shippingRate, type ShippingCalculator } from '../shipping/calculator.js';
 import { reserveStock, StockReservationError } from './stock-reservation.js';
@@ -161,11 +162,30 @@ function fundingPrefixDigest(evidence: CreditPricingEvidence): string {
   return orderEditStoredFingerprint({ redemption: evidence.redemption,
     history: [...evidence.history].sort((a, b) => a.id.localeCompare(b.id)) });
 }
-function refundPrefixDigest(evidence: CreditPricingEvidence, ownRefundId?: string): string {
+/** The refunds an edit was planned on. An edit is planned before it asks for any refund, so leaving out all of its own (the one
+ *  that settles it, and #513 those that failed before it) gives the digest of the plan again, also for edits prepared earlier. */
+function refundPrefixDigest(evidence: CreditPricingEvidence, ownRefundIds: ReadonlySet<string> = new Set()): string {
   if (evidence.refundsComplete !== true || !evidence.refunds) throw new OrderEditError(409, 'CREDIT_ALLOCATION_INVALID', 'Complete refund custody evidence is absent.');
-  const own = evidence.refunds.find(refund => refund.id === ownRefundId);
-  if (own?.lines.length) throw new OrderEditError(409, 'CREDIT_ALLOCATION_INVALID', 'Prepared settlement refund cannot consume merchandise.');
-  return orderEditStoredFingerprint(evidence.refunds.filter(refund => refund.id !== ownRefundId).sort((a, b) => a.id.localeCompare(b.id)));
+  if (evidence.refunds.some(refund => ownRefundIds.has(refund.id) && refund.lines.length)) throw new OrderEditError(409, 'CREDIT_ALLOCATION_INVALID', 'Prepared settlement refund cannot consume merchandise.');
+  return orderEditStoredFingerprint(evidence.refunds.filter(refund => !ownRefundIds.has(refund.id)).sort((a, b) => a.id.localeCompare(b.id)));
+}
+/** Every attempt at an edit's refund: the commit's own and its retries. The key is the caller's text, so it is compared, never matched as a pattern. */
+const editRefundAttempts = (edit: { orderId: string; idempotencyKey: string | null }) => {
+  const key = `refund:order-edit:${edit.idempotencyKey}`;
+  return and(eq(s.paymentAttempt.orderId, edit.orderId), or(eq(s.paymentAttempt.idempotencyKey, key), sql`starts_with(${s.paymentAttempt.idempotencyKey}, ${`${key}:retry:`})`));
+};
+/** The refund an edit is bound to, plus its attempts the provider refused. */
+async function ownEditRefundIds(tx: Tx, storeId: string, edit: { orderId: string; idempotencyKey: string | null }, boundRefundId?: string): Promise<Set<string>> {
+  const failed = await tx.select({ id: s.refund.id }).from(s.refund).innerJoin(s.paymentAttempt, eq(s.paymentAttempt.id, s.refund.attemptId))
+    .where(and(eq(s.refund.storeId, storeId), eq(s.refund.orderId, edit.orderId), eq(s.refund.state, 'Failed'), editRefundAttempts(edit)));
+  return new Set([...failed.map(refund => refund.id), ...(boundRefundId ? [boundRefundId] : [])]);
+}
+/** #513: order_line has no order of its own, so the rows come as they lie on disk and move when they are written. Everything that
+ *  depends on the position of a line (the quote hash, rounding, the answers) uses the order the lines have in the saved prices. */
+function inSavedOrder<T extends { id: string }>(rows: T[], snapshot: unknown): T[] {
+  const saved = snapshot as { lines?: Array<{ orderLineId?: string }>; capture?: { lines?: Array<{ id?: string }> } } | null;
+  const at = new Map((saved?.capture?.lines?.map(line => line.id) ?? saved?.lines?.map(line => line.orderLineId) ?? []).map((id, index) => [id, index]));
+  return [...rows].sort((a, b) => (at.get(a.id) ?? Infinity) - (at.get(b.id) ?? Infinity) || a.id.localeCompare(b.id));
 }
 function plannedFundingEvidence(evidence: CreditPricingEvidence, postings: readonly EditFundingPosting[]): CreditPricingEvidence {
   return { ...evidence, history: [...evidence.history, ...postings.map(posting => ({ ...posting,
@@ -269,7 +289,39 @@ async function pricingEditProtected(tx: Tx, storeId: string, order: typeof s.ord
     promotion.type === 'account_credit' && promotion.id !== retainedId);
 }
 
-export async function planOrderEdit(tx: Tx, storeId: string, code: string, ops: EditOpT[], opts: { lock: boolean } & EditPricingOptions): Promise<EditPlan> {
+/** An order from before saved prices, whose stored money its lines do not give. */
+class LegacyPricingUnproven extends OrderEditError {
+  constructor() { super(409, 'ORDER_PRICING_EDIT_UNSUPPORTED', 'Stored native pricing cannot be reproduced from complete list-price evidence.'); }
+}
+type PlanOptions = { lock: boolean } & EditPricingOptions;
+export async function planOrderEdit(tx: Tx, storeId: string, code: string, ops: EditOpT[], opts: PlanOptions): Promise<EditPlan> {
+  try {
+    try { return await planInOrder(tx, storeId, code, ops, opts, inSavedOrder); }
+    catch (error) {
+      if (!(error instanceof LegacyPricingUnproven)) throw error;
+      // Which line got the odd cent of a discount depended on the order the rows had on disk. Without saved prices that is the only
+      // trace of it, so it is tried before the order is refused. The first edit saves its prices.
+      return await planInOrder(tx, storeId, code, ops, opts, rows => rows);
+    }
+  } catch (error) {
+    // #513: a proof that fails is an answer. The rows can also have changed between two statements of an unlocked plan.
+    if (error instanceof OrderEditStackError) throw new OrderEditError(409, 'ORDER_PRICING_EDIT_UNSUPPORTED', error.message);
+    throw error;
+  }
+}
+/** The credit proofs refuse with an AccountCreditError or a plain Error that says what is invalid. A database error is neither. */
+const refusesCredit = (error: unknown) => error instanceof AccountCreditError ||
+  (error instanceof Error && error.constructor === Error && error.message.startsWith('Invalid '));
+async function provenCredit<T>(prove: () => T | Promise<T>): Promise<T> {
+  try { return await prove(); }
+  catch (error) {
+    if (!refusesCredit(error)) throw error;
+    log.warn('order edit: saved credit evidence was refused', { reason: (error as Error).message });
+    throw new OrderEditError(409, 'CREDIT_ALLOCATION_INVALID', 'Saved credit evidence does not match this order.');
+  }
+}
+
+async function planInOrder(tx: Tx, storeId: string, code: string, ops: EditOpT[], opts: PlanOptions, arrange: typeof inSavedOrder): Promise<EditPlan> {
   const pricingOptions = editPricingOptions(opts);
   const [order] = opts.lock
     ? await tx.select().from(s.order).where(eq(s.order.code, code)).limit(1).for('update')
@@ -294,9 +346,9 @@ export async function planOrderEdit(tx: Tx, storeId: string, code: string, ops: 
 
   // `rawLines` are the stored rows (fingerprints hash these); `dbLines` is their BILLED view (quantity less edit-removed
   // units, cancelled less edit-removed), which is what every pricing/edit rule below has always reasoned about.
-  const rawLines = await tx.select().from(s.orderLine).where(eq(s.orderLine.orderId, order.id));
+  const rawLines = arrange(await tx.select().from(s.orderLine).where(eq(s.orderLine.orderId, order.id)), order.pricingSnapshot);
   const dbLines = billedLines(rawLines);
-  const dbAdjustments = await tx.select().from(s.orderAdjustment).where(eq(s.orderAdjustment.orderId, order.id)).orderBy(asc(s.orderAdjustment.createdAt));
+  const dbAdjustments = await tx.select().from(s.orderAdjustment).where(eq(s.orderAdjustment.orderId, order.id)).orderBy(asc(s.orderAdjustment.createdAt), asc(s.orderAdjustment.id));
   const [storeRow] = await tx.select().from(s.store).where(eq(s.store.id, storeId)).limit(1);
   if (!storeRow) throw new OrderEditError(404, 'STORE_NOT_FOUND', 'store not found');
   const zones = await tx.select({ countries: s.taxZone.countries, rate: s.taxZone.rate, priority: s.taxZone.priority }).from(s.taxZone).where(eq(s.taxZone.enabled, true));
@@ -305,9 +357,9 @@ export async function planOrderEdit(tx: Tx, storeId: string, code: string, ops: 
 
   const lineVariantIds = [...new Set(dbLines.map((l) => l.variantId).filter((x): x is string => !!x))];
   const variantRows: VariantRow[] = [];
-  if (lineVariantIds.length) variantRows.push(...await tx.select().from(s.productVariant).where(inArray(s.productVariant.id, lineVariantIds)));
+  if (lineVariantIds.length) variantRows.push(...await tx.select().from(s.productVariant).where(inArray(s.productVariant.id, lineVariantIds)).orderBy(asc(s.productVariant.id)));
   if (refs.skus.length) {
-    const bySku = await tx.select().from(s.productVariant).where(and(inArray(s.productVariant.sku, refs.skus), isNull(s.productVariant.deletedAt)));
+    const bySku = await tx.select().from(s.productVariant).where(and(inArray(s.productVariant.sku, refs.skus), isNull(s.productVariant.deletedAt))).orderBy(asc(s.productVariant.id));
     for (const v of bySku) if (!variantRows.some((x) => x.id === v.id)) variantRows.push(v);
   }
   const variantsById = new Map(variantRows.map((v) => [v.id, v]));
@@ -394,7 +446,7 @@ export async function planOrderEdit(tx: Tx, storeId: string, code: string, ops: 
       throw new OrderEditError(409, 'REFUND_UNRESOLVED', 'Resolve pending merchandise refunds before editing credited pricing.');
     }
   }
-  const creditEvidence = await readCurrentCreditEvidence(tx, { storeId, orderId: order.id });
+  const creditEvidence = await provenCredit(() => readCurrentCreditEvidence(tx, { storeId, orderId: order.id }));
   const pricingLineage = await loadPricingLineage(tx, storeId, order.id);
   const importedBasis = (order.pricingSnapshot == null || isImportedCreditOrigin(rawPricing)) && importedSourceMetadata(order.metadata)
     ? readImportedOrderEditBasis(order.metadata, { storeId, orderId: order.id, currency: order.currency, orderLines: dbLines, couponCodes: initial.couponCodes }) : null;
@@ -534,7 +586,7 @@ export async function planOrderEdit(tx: Tx, storeId: string, code: string, ops: 
       const nativeProjection = p.unitPrice === line.unitPrice && p.lineSubtotal === line.lineSubtotal && p.lineDiscount === line.lineDiscount && p.lineTotal === line.lineTotal && p.lineTax === line.lineTax;
       const checkoutProjection = previous.unitPrice === line.unitPrice && previous.lineSubtotal === line.lineSubtotal && previous.lineDiscount === line.lineDiscount && previous.lineTotal === line.lineTotal && line.lineTax === 0;
       return !nativeProjection && !checkoutProjection;
-    })) throw new OrderEditError(409, 'ORDER_PRICING_EDIT_UNSUPPORTED', 'Stored native pricing cannot be reproduced from complete list-price evidence.');
+    })) throw new LegacyPricingUnproven();
   }
   const legacyPricingSnapshot = legacyInput && legacyResult ? buildOrderPricingSnapshot(legacyInput, legacyResult,
     new Map(dbLines.map(line => [line.id, line.id]))) : undefined;
@@ -605,8 +657,8 @@ export async function planOrderEdit(tx: Tx, storeId: string, code: string, ops: 
   if (snapshot?.selectedCredit && creditEvidence) {
     const origin = snapshot.snapshot.version === 2 ? snapshot.snapshot.origin : snapshot.snapshot;
     const ids = new Map(working.lines.map(line => [line.key, line.id ?? logicalUuid(`edit-preview:${order.id}:${line.key}`)]));
-    const material = creditMaterial({ stack, working, current: snapshot, evidence: creditEvidence, pricingSources: pricingLineage.pricingSources, origin,
-      creditCode: retainedCreditPromotion!.code!, editId: logicalUuid(`edit-preview:${order.id}`), lineIds: ids });
+    const current = snapshot, material = await provenCredit(() => creditMaterial({ stack, working, current, evidence: creditEvidence, pricingSources: pricingLineage.pricingSources, origin,
+      creditCode: retainedCreditPromotion!.code!, editId: logicalUuid(`edit-preview:${order.id}`), lineIds: ids }));
     credit = { current: snapshot, evidence: creditEvidence, origin, ...material, creditCode: retainedCreditPromotion!.code!, ledgerPrefixDigest: fundingPrefixDigest(creditEvidence) };
     projections = projections.map(line => { const final = material.pricing.lines.find(item => item.orderLineId === ids.get(line.key))!;
       return { ...line, lineDiscount: line.lineSubtotal - final.lineNet, lineTax: final.lineGross - final.lineNet, lineTotal: final.lineGross }; });
@@ -625,7 +677,7 @@ export async function planOrderEdit(tx: Tx, storeId: string, code: string, ops: 
     ? buildImportedPricingBasis({ storeId, orderId: order.id, currency: order.currency, sourceKey: rawSource.sourceKey,
       sourceOrderId: String(rawSource.id), editBasisV1: rawSource.editBasisV1 }) : undefined;
   const storedFingerprint = orderEditStoredFingerprint({ order, ...(importedPricingBasis ? { importedPricingBasis } : {}), lines: [...rawLines].sort((a, b) => a.id.localeCompare(b.id)),
-    adjustments: dbAdjustments, couponCodes: initial.couponCodes, usage: storedUsage.sort((a, b) => a.id.localeCompare(b.id)), variants: [...variantRows].sort((a, b) => a.id.localeCompare(b.id)),
+    adjustments: dbAdjustments, couponCodes: initial.couponCodes, usage: [...storedUsage].sort((a, b) => a.id.localeCompare(b.id)), variants: [...variantRows].sort((a, b) => a.id.localeCompare(b.id)),
     ...(credit ? { refundPrefixDigest: refundPrefixDigest(credit.evidence) } : {}) });
   const afterHash = credit ? orderEditStoredFingerprint({ ordinaryHash: stack.afterEconomicHash, totals: credit.pricing.totals,
     sourceCustody: credit.pricing.sourceCustody, sourceCustodyAllocation: credit.pricing.credit.sourceCustodyAllocation,
@@ -978,13 +1030,19 @@ export async function activatePreparedOrderEdit(tx: Tx, input: { storeId: string
     const evidence = await readCurrentCreditEvidence(tx, input);
     if (!evidence) throw new Error('Prepared redemption is absent');
     const lines = await tx.select().from(s.orderLine).where(eq(s.orderLine.orderId, input.orderId));
-    const adjustments = await tx.select().from(s.orderAdjustment).where(eq(s.orderAdjustment.orderId, input.orderId)).orderBy(asc(s.orderAdjustment.createdAt));
+    const readAdjustments = (...order: SQL[]) => tx.select().from(s.orderAdjustment).where(eq(s.orderAdjustment.orderId, input.orderId)).orderBy(...order);
+    const adjustments = await readAdjustments(asc(s.orderAdjustment.createdAt), asc(s.orderAdjustment.id));
     const usage = await tx.select().from(s.promotionUsage).where(and(eq(s.promotionUsage.storeId, input.storeId), eq(s.promotionUsage.orderId, input.orderId)));
     // Linked settlement can advance state/timestamp; every stored economic fact remains frozen.
-    const beforeFingerprint = orderEditStoredFingerprint({ order: { ...order, state: a.beforeOrder.state, updatedAt: a.beforeOrder.updatedAt, receiptToken: a.beforeOrder.receiptToken },
-      lines: lines.sort((x, y) => x.id.localeCompare(y.id)), adjustments, couponCodes: await loadOrderPricingCouponCodes(tx, order),
-      usage: usage.sort((x, y) => x.id.localeCompare(y.id)), variants: a.variants.sort((x, y) => x.id.localeCompare(y.id)),
-      refundPrefixDigest: refundPrefixDigest(evidence, stage.settlement.refundId) });
+    // #513: sort copies. `a` is part of the proposal, whose digest is checked below.
+    const byId = <T extends { id: string }>(rows: readonly T[]) => [...rows].sort((x, y) => x.id.localeCompare(y.id));
+    const couponCodes = await loadOrderPricingCouponCodes(tx, order);
+    const refundDigest = refundPrefixDigest(evidence, await ownEditRefundIds(tx, input.storeId, stage.row, stage.settlement.refundId));
+    const fingerprint = (inOrder: typeof adjustments) => orderEditStoredFingerprint({ order: { ...order, state: a.beforeOrder.state, updatedAt: a.beforeOrder.updatedAt, receiptToken: a.beforeOrder.receiptToken },
+      lines: byId(lines), adjustments: inOrder, couponCodes, usage: byId(usage), variants: byId(a.variants), refundPrefixDigest: refundDigest });
+    let beforeFingerprint = fingerprint(adjustments);
+    // Edits prepared before #513 hashed adjustments made at the same moment as the rows lay on disk.
+    if (beforeFingerprint !== stage.proposal.beforeFingerprint) beforeFingerprint = fingerprint(await readAdjustments(asc(s.orderAdjustment.createdAt)));
     const [refund] = stage.settlement.refundId ? await tx.select().from(s.refund).where(eq(s.refund.id, stage.settlement.refundId)).limit(1) : [];
     const [refundPayment] = refund ? await tx.select().from(s.payment).where(eq(s.payment.id, refund.paymentId)).limit(1) : [];
     const [attempt] = stage.settlement.paymentAttemptId ? await tx.select().from(s.paymentAttempt).where(eq(s.paymentAttempt.id, stage.settlement.paymentAttemptId)).limit(1) : [];
@@ -1048,7 +1106,9 @@ export async function activatePreparedOrderEdit(tx: Tx, input: { storeId: string
       metadata: a.working.shipping.kind !== 'keep' || meta.shipping ? { ...meta, shipping: { methodCode: a.shipping.methodCode, base: a.shipping.base, override: a.shipping.override } } : order.metadata, updatedAt: new Date() }).where(eq(s.order.id, input.orderId));
     if (a.working.saveToAddressBook) { await saveToAddressBook(tx, input.storeId, order.customerId, a.working.shippingAddress); await saveToAddressBook(tx, input.storeId, order.customerId, a.working.billingAddress); }
     const activatedAt = new Date().toISOString();
-    const settlement = { ...stage.settlement, phase: 'activated' as const, status: requirement.requiredRefund ? 'settled' : requirement.requiredTender ? 'recorded' : stage.settlement.status,
+    // An edit that an operator had to finish carries that note until now.
+    const { message: _message, ...accepted } = stage.settlement;
+    const settlement = { ...accepted, phase: 'activated' as const, status: requirement.requiredRefund ? 'settled' : requirement.requiredTender ? 'recorded' : requirement.type === 'leave_credit' ? 'credit' : 'none',
       activationReceipt: { proposalDigest: stage.proposal.proposalDigest, requestDigest: stage.proposal.requestDigest, postingKeys: stage.proposal.postingKeys, activatedAt, activatedSnapshotHash: creditPricingSnapshotDigest(pricing), ...(amendment ? { amendmentDigest: amendment.digest } : {}) } };
     await tx.update(s.orderEdit).set({ settlement, after: { ...(stage.row.after as object), activatedPricingSnapshot: pricing } }).where(eq(s.orderEdit.id, stage.row.id));
     const due = await amountDueForOrder(tx, input.storeId, input.orderId, pricing.totals.grandTotal);
@@ -1209,10 +1269,10 @@ export async function commitOrderEdit(input: CommitInput): Promise<CommitResult>
   // whose priced totals change retires anything: an idempotent replay or a
   // stale/invalid request must never cancel a newer legitimate intent. The
   // locked commit below re-validates everything and keeps the survivor check.
+  const known = async (tx: Tx) => (await tx.select({ id: s.orderEdit.id }).from(s.orderEdit)
+    .where(and(eq(s.orderEdit.storeId, storeId), eq(s.orderEdit.idempotencyKey, input.idempotencyKey))).limit(1)).length > 0;
   const retire = await withStore(storeId, async (tx) => {
-    const [prior] = await tx.select({ id: s.orderEdit.id }).from(s.orderEdit)
-      .where(and(eq(s.orderEdit.storeId, storeId), eq(s.orderEdit.idempotencyKey, input.idempotencyKey))).limit(1);
-    if (prior) return false;
+    if (await known(tx)) return false;
     const plan = await planOrderEdit(tx, storeId, input.code, input.ops, { ...editPricingOptions(input), lock: false });
     assertPrincipalMayCommit(input.principalKind, plan); // before any Stripe I/O or write
     if (plan.previewAcceptanceHash !== input.previewAcceptanceHash || plan.after.totals.grandTotal !== input.expectedGrandTotal ||
@@ -1220,6 +1280,10 @@ export async function commitOrderEdit(input: CommitInput): Promise<CommitResult>
       throw new OrderEditError(409, 'PREVIEW_STALE', 'the order changed since the preview — review the new totals and try again', { grandTotal: plan.after.totals.grandTotal, balance: plan.balance.amountDue });
     }
     return !totalsInert(plan.before.totals, plan.after.totals);
+  }).catch(async (error: unknown) => {
+    // #513: the same request may have committed since the key was looked up. Then this one is a repeat, and gets that edit.
+    if (error instanceof OrderEditError && await withStore(storeId, known)) return false;
+    throw error;
   });
   if (retire) await retireOrderIntents(storeId, input.code, input.actor);
   // The pay advisory lock serializes this commit with an in-flight /pay for the
@@ -1551,8 +1615,23 @@ export async function retryOrderEditRefund(input: RetryEditRefundInput): Promise
           const [linked] = await tx.select().from(s.refund).where(eq(s.refund.id, stage.settlement.refundId)).limit(1);
           if (linked?.state === 'Settled') { await activatePreparedOrderEdit(tx, { storeId, orderId: o.id, refundId: linked.id }); return { kind: 'completed' as const, completed: await completed() }; }
         }
+        // Its money has settled, but it could not take effect then. Nothing is asked of the provider again.
+        if (stage.settlement.status === 'reconciliation_required' && input.action === 'retry') {
+          const requirement = stage.proposal.settlementRequirement;
+          // Before #513 such an edit could be told to leave a credit, which nothing can fulfil. It goes back to what was accepted.
+          if (stage.settlementAmendment != null && requirement.type !== 'refund_now') {
+            const { settlementAmendment: _amendment, ...after } = edit.after as Record<string, unknown>;
+            await tx.update(s.orderEdit).set({ after, settlement: { type: requirement.type, phase: requirement.requiredTender > 0 ? 'awaiting_tender' : 'ready',
+              status: requirement.type === 'leave_due' ? 'due' : requirement.type === 'send_pay_link' ? 'sent' : requirement.type === 'leave_credit' ? 'credit' : 'none',
+              ...(stage.settlement.paymentAttemptId ? { paymentAttemptId: stage.settlement.paymentAttemptId } : {}) } }).where(eq(s.orderEdit.id, edit.id));
+          }
+          await activatePreparedOrderEdit(tx, { storeId, orderId: o.id, ...(stage.settlement.refundId ? { refundId: stage.settlement.refundId } : stage.settlement.paymentAttemptId ? { paymentAttemptId: stage.settlement.paymentAttemptId } : {}) });
+          return { kind: 'completed' as const, completed: await completed() };
+        }
         if (input.action === 'credit') {
-          const attempts = await tx.select().from(s.paymentAttempt).where(and(eq(s.paymentAttempt.storeId, storeId), eq(s.paymentAttempt.orderId, o.id), sql`${s.paymentAttempt.idempotencyKey} like ${`refund:order-edit:${edit.idempotencyKey}%`}`));
+          // #513: a credit replaces a refund. Any other edit would be left with an amendment that can never take effect.
+          if (stage.proposal.settlementRequirement.type !== 'refund_now') throw new OrderEditError(409, 'ORDER_EDIT_HAS_NO_REFUND', 'This edit did not ask for a refund, so there is none to leave as credit.');
+          const attempts = await tx.select().from(s.paymentAttempt).where(and(eq(s.paymentAttempt.storeId, storeId), editRefundAttempts(edit)));
           const refunds = attempts.length ? await tx.select().from(s.refund).where(inArray(s.refund.attemptId, attempts.map(attempt => attempt.id))) : [];
           if (attempts.some(attempt => attempt.status !== 'failed') || refunds.some(refund => refund.state !== 'Failed') ||
             (stage.settlement.refundId && !refunds.some(refund => refund.id === stage.settlement.refundId && refund.state === 'Failed'))) throw new OrderEditError(409, 'REFUND_UNRESOLVED', 'Reconcile every refund attempt before leaving credit.');
@@ -1574,7 +1653,7 @@ export async function retryOrderEditRefund(input: RetryEditRefundInput): Promise
         available: p.amount - refunds.filter((r) => r.paymentId === p.id).reduce((n, r) => n + r.amount, 0),
       })).filter((p) => p.available > 0);
       const attempts = await tx.select({ id: s.paymentAttempt.id }).from(s.paymentAttempt)
-        .where(and(eq(s.paymentAttempt.storeId, storeId), sql`${s.paymentAttempt.idempotencyKey} like ${`refund:order-edit:${edit.idempotencyKey}:retry:%`}`));
+        .where(and(eq(s.paymentAttempt.storeId, storeId), sql`starts_with(${s.paymentAttempt.idempotencyKey}, ${`refund:order-edit:${edit.idempotencyKey}:retry:`})`));
       return { kind: 'retry' as const, o, edit, st, amountDue, refundable, attempt: attempts.length + 1 };
     }).catch(orderBusy);
     if (ctx.kind === 'completed') return ctx.completed;
@@ -1683,8 +1762,8 @@ export async function loadEditContext(storeId: string, code: string) {
     const [o] = await tx.select().from(s.order).where(eq(s.order.code, code)).limit(1);
     if (!o || o.deletedAt) throw new OrderEditError(404, 'ORDER_NOT_FOUND', 'order not found');
     const sourceAdmission = importedEditAdmission(o.metadata);
-    const lines = billedLines(await tx.select().from(s.orderLine).where(eq(s.orderLine.orderId, o.id)));
-    const adjustments = await tx.select().from(s.orderAdjustment).where(eq(s.orderAdjustment.orderId, o.id)).orderBy(asc(s.orderAdjustment.createdAt));
+    const lines = billedLines(inSavedOrder(await tx.select().from(s.orderLine).where(eq(s.orderLine.orderId, o.id)), o.pricingSnapshot));
+    const adjustments = await tx.select().from(s.orderAdjustment).where(eq(s.orderAdjustment.orderId, o.id)).orderBy(asc(s.orderAdjustment.createdAt), asc(s.orderAdjustment.id));
     const methods = await tx.select().from(s.shippingMethod).where(eq(s.shippingMethod.enabled, true));
     const history = await tx.select({ id: s.orderEdit.id, actor: s.orderEdit.actor, reason: s.orderEdit.reason, balance: s.orderEdit.balance, settlement: s.orderEdit.settlement, createdAt: s.orderEdit.createdAt, before: s.orderEdit.before, after: s.orderEdit.after })
       .from(s.orderEdit).where(eq(s.orderEdit.orderId, o.id)).orderBy(desc(s.orderEdit.createdAt)).limit(25);

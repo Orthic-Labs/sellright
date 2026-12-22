@@ -19,6 +19,7 @@ import (
 // UpdatedMail tells the customer what changed on their order.
 type UpdatedMail struct {
 	To                      string
+	Store                   *loyalty.StoreFacts // what the mail is branded with; nil is the store as it is now
 	Code, Currency          string
 	AppKeys                 []*string // of the order's variants; one shared app brands the mail
 	BeforeTotal, AfterTotal int64

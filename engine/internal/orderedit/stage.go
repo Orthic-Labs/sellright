@@ -12,6 +12,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
 	"github.com/Orthic-Labs/sellright/engine/internal/locks"
+	"github.com/Orthic-Labs/sellright/engine/internal/loyalty"
 	"github.com/Orthic-Labs/sellright/engine/internal/money"
 	"github.com/Orthic-Labs/sellright/engine/internal/orderstate"
 	"github.com/Orthic-Labs/sellright/engine/internal/payments"
@@ -861,7 +862,8 @@ func (s *Service) finish(ctx context.Context, tx *tenancy.Tx, e *stagedEdit, a *
 		return err
 	}
 	if a.Notify && value(a.Recipient) != "" {
-		if _, err := s.Mail.OrderUpdated(ctx, tx, UpdatedMail{To: *a.Recipient, Code: o.Code, Currency: o.Currency, AppKeys: appKeys(a.Variants), BeforeTotal: before.GrandTotal, AfterTotal: c.totals.GrandTotal,
+		// The mail looks as the store did when the edit was accepted, not as it does when the money arrives.
+		if _, err := s.Mail.OrderUpdated(ctx, tx, UpdatedMail{To: *a.Recipient, Store: &loyalty.StoreFacts{Name: a.Store.Name, Currency: a.Store.Currency, Config: a.Store.Config}, Code: o.Code, Currency: o.Currency, AppKeys: appKeys(a.Variants), BeforeTotal: before.GrandTotal, AfterTotal: c.totals.GrandTotal,
 			Changes: a.Changes, Balance: e.balance, Reason: a.Reason, OrderID: o.ID, DedupeKey: "order_updated:" + e.id}); err != nil {
 			return err
 		}

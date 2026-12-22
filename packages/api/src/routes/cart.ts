@@ -24,7 +24,7 @@ import { digest } from '../import/artifacts.js';
 import { cartExpiry, cartLifecycleFromConfig } from '../cart/ttl.js';
 import { clientIp } from '../auth/rate-limit.js';
 import { consumeCartAttempt } from './apps.limit.js';
-import { MAX_CART_INTEGER, MAX_CART_LINES, MAX_LINE_QUANTITY, CartAmountError, CartTooLargeError, boundedCartItems, cartTooLargeFields, normalizeCartLines, type CartBoundReason } from '../cart/bounds.js';
+import { LINE_TOO_LONG, MAX_CART_INTEGER, MAX_CART_LINES, MAX_LINE_QUANTITY, CartAmountError, CartTooLargeError, boundedCartItems, cartTooLargeFields, normalizeCartLines, type CartBoundReason } from '../cart/bounds.js';
 import { apiErrorSchema, errJson, errorEnvelope } from '../lib/api-error.js';
 import { reopenConvertedCart } from '../cart/reopen.js';
 import { sellableQuantity, shipsNowQuantity, normalizeBackorderLabel } from '../orders/availability.js';
@@ -198,6 +198,8 @@ function assertPriceable(input: { lines: Array<{ quantity: number; unitListPrice
   const gross = (net: number, inclusive: boolean, bps: number) => Math.round(inclusive ? net : net * (1 + bps / 10000));
   let total = gross(input.shipping, input.shippingIncludesTax, input.shippingTaxRateBps);
   for (const line of input.lines) {
+    // #514: pricing holds one number per unit, so a stored line above the bound costs memory whatever its price.
+    if (line.quantity > MAX_LINE_QUANTITY) throw new CartAmountError(LINE_TOO_LONG);
     const listed = line.unitListPrice * line.quantity;
     total += gross(listed, line.priceIncludesTax, line.taxRateBps);
     if (listed > MAX_CART_INTEGER) throw new CartAmountError('cart line total is too large');
@@ -540,7 +542,9 @@ async function writeCartLines(tx: Tx, st: StoreCtx, cartId: string, lines: Array
   // for all of them would leave it to the random id.
   await tx.insert(s.cartLine).values(positive.map((line, index) => ({ storeId: st.id, cartId, ...line, variantId: vids.get(line.sku) ?? null, createdAt: sql`now() + ${index}::float8 * interval '1 microsecond'` })))
     .onConflictDoUpdate({ target: [s.cartLine.cartId, s.cartLine.sku], set: {
-      quantity: mode === 'set' ? sql`excluded.quantity` : sql`${s.cartLine.quantity} + excluded.quantity`,
+      // #514: a merge moves what the shopper already asked for, so it is never refused; the line just stops at the bound.
+      quantity: mode === 'set' ? sql`excluded.quantity` : mode === 'increment' ? sql`${s.cartLine.quantity} + excluded.quantity`
+        : sql`least(${s.cartLine.quantity}::bigint + excluded.quantity, ${MAX_LINE_QUANTITY})::int`,
       // Merge moves quantities only; an existing target keeps its historical
       // variant association even if this SKU now resolves elsewhere or nowhere.
       ...(mode === 'merge' ? {} : { variantId: sql`excluded.variant_id` }),
@@ -561,7 +565,7 @@ async function applyLines(tx: Tx, st: StoreCtx, cartRow: CartRow, lines: Array<{
   if (remaining.length > MAX_CART_LINES || projected.size > MAX_CART_LINES) throw new CartTooLargeError(cartRow);
   if (mode === 'increment') {
     const held = new Map(remaining.map(line => [line.sku, line.quantity]));
-    if (normalized.some(line => (held.get(line.sku) ?? 0) + line.quantity > MAX_LINE_QUANTITY)) throw new CartAmountError(`a cart line holds at most ${MAX_LINE_QUANTITY} units`);
+    if (normalized.some(line => (held.get(line.sku) ?? 0) + line.quantity > MAX_LINE_QUANTITY)) throw new CartAmountError(LINE_TOO_LONG);
   }
   await writeCartLines(tx, st, cartRow.id, normalized, mode);
   const now = new Date();
@@ -1003,11 +1007,10 @@ cart.openapi(
           donorQuantities.set(line.sku, (donorQuantities.get(line.sku) ?? 0) + line.quantity);
         }
       }
-      // A merge may pass the per-request bound (the shopper asked for each part), never the integer column.
-      if (targetItems.some(line => line.quantity + (donorQuantities.get(line.sku) ?? 0) > MAX_CART_INTEGER) || [...donorQuantities.values()].some(quantity => quantity > MAX_CART_INTEGER)) throw new CartAmountError('cart line quantity is too large');
       // No quantity, ownership, coupon, revision, or donor retirement changes
       // happen until every bounded donor and the complete union pass.
-      await writeCartLines(tx, st, row!.id, [...donorQuantities].map(([sku, quantity]) => ({ sku, quantity })), 'merge');
+      await writeCartLines(tx, st, row!.id, [...donorQuantities].map(([sku, quantity]) => ({ sku, quantity: Math.min(quantity, MAX_LINE_QUANTITY) })), 'merge');
+      await tx.update(s.cartLine).set({ quantity: MAX_LINE_QUANTITY }).where(and(eq(s.cartLine.cartId, row!.id), gt(s.cartLine.quantity, MAX_LINE_QUANTITY)));
       const donorIds = others.map(other => other.id);
       if (donorIds.length) {
         await tx.delete(s.cartLine).where(inArray(s.cartLine.cartId, donorIds));
