@@ -32,6 +32,15 @@ Everything runs in the sandbox (`/home/vendure/go-phase0`), never against a live
   to run: `pnpm exec vitest run --config vitest.phase0.config.ts phase0/<name>.vec.ts`. Check in a small sample under
   `testdata/` (under 2 MB) with the seed used.
 
+## Settings
+
+The engine reads the same variables as the TypeScript engine, and the file that `DOTENV_CONFIG_PATH` names with dotenv's
+grammar (`config.LoadEnvFile`): a variable already set wins, a file that cannot be read stops the start, and a `.env` in the
+working directory is not looked for. Two settings are its own: `SELLRIGHT_MIGRATIONS_DIR` (required; the folder with
+`meta/_journal.json`) and `IMAGE_CODEC` (`node <repo>/engine/scripts/image-codec.mjs <a package.json from which sharp
+resolves>`; without it image uploads are refused). `serve` answers requests; `worker` also runs the jobs and wants
+`JOBS_ENABLED=1`.
+
 ## Operator commands
 
 `sellright-engine migrate | bootstrap | setup-link | seed-admin | agent-token | maintenance | gen-signing-key |

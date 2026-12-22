@@ -36,6 +36,10 @@ import (
 )
 
 func main() {
+	if err := config.LoadEnvFile(); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
 	if len(os.Args) > 1 && operator.Has(os.Args[1]) {
 		os.Exit(operator.Run(context.Background(), os.Args[1], os.Args[2:], host()))
 	}
