@@ -822,6 +822,21 @@ describe('cart estimate — live stock availability', () => {
     expect((await estimateLines([{ sku: SKU_P, quantity: 1 }])).lines[0]).toMatchObject({ available: false, availableQuantity: 0 });
   });
 
+  it('the last unit sold to someone else between cart and checkout: refused by SKU, no order, nothing reserved, cart still editable', async () => {
+    await setStock(1, 0);
+    const { token, revision } = await makeCart([{ sku: SKU_P, quantity: 1 }]);
+    const lineAvailable = async () => ((await (await app.request(`/v1/shop/cart/${token}`, { headers: hdr() })).json()) as { lines: Array<{ available: boolean }> }).lines[0]!.available;
+    expect(await lineAvailable()).toBe(true);
+    await setStock(1, 1); // another order takes it
+    const res = await checkoutReq({ cartToken: token, expectedRevision: revision, shippingMethodCode: SHIP_CODE, items: [{ sku: SKU_P, quantity: 1 }] });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: { code: 'OUT_OF_STOCK' }, skus: [SKU_P] });
+    expect(await orderCount()).toBe(0);
+    expect(await allocatedPhysical()).toBe(1);
+    expect((await cartRowByToken(token))!.status).toBe('active');
+    expect(await lineAvailable()).toBe(false);
+  });
+
   it('a stock-limited variant with NO stock row fails closed — never defaults to in-stock', async () => {
     await seedNoStockVariant();
     const { lines, unavailable } = await estimateLines([{ sku: SKU_NOSTOCK, quantity: 1 }]);

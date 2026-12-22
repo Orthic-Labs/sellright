@@ -16,9 +16,10 @@
  *   4. a valid coupon is applied and the usage limit is enforced
  *   5. an empty cart (converted/invalid cartToken) returns 409
  */
+import { readFileSync } from 'node:fs';
 import { requireDisposablePostgresUrl as assertTestDatabase } from '../db/test-database-url.js';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { OpenAPIHono } from '@hono/zod-openapi';
+import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { eq, sql } from 'drizzle-orm';
 import { pool, withStore } from '../db/client.js';
 import { env } from '../env.js';
@@ -312,6 +313,29 @@ describe('POST /v1/shop/checkout — stock reservation', () => {
       return Number((r.rows[0] as { allocated: number }).allocated);
     });
     expect(allocated).toBe(3);
+  });
+});
+
+describe('POST /v1/shop/checkout — published contract', () => {
+  /** The answer's schema in the committed openapi.json, which the storefront's client types are generated from. */
+  const published = (status: 200 | 409) => {
+    const doc = JSON.parse(readFileSync(new URL('../../../storefront-client/openapi.json', import.meta.url), 'utf8').replaceAll('#/components/schemas/', '#/definitions/'));
+    const schema = doc.paths['/v1/shop/checkout'].post.responses[status].content['application/json'].schema;
+    return z.fromJSONSchema({ ...schema, definitions: doc.components.schemas }, { defaultTarget: 'openapi-3.0' });
+  };
+
+  it('a placed order and an out-of-stock refusal answer in the shape the storefront is built on', async () => {
+    await makePhysical(1);
+    const buy = () => app.request('/v1/shop/checkout', {
+      method: 'POST', headers: hdr(), body: JSON.stringify({ items: [{ sku: SKU, quantity: 1 }], shippingMethodCode: SHIPPING_CODE }),
+    });
+    for (const status of [200, 409] as const) {
+      const res = await buy();
+      expect(res.status).toBe(status);
+      const body = await res.json();
+      expect(published(status).safeParse(body).error).toBeUndefined();
+      expect(published(status).safeParse({}).success, 'the published schema must have required fields').toBe(false);
+    }
   });
 });
 
