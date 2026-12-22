@@ -1,5 +1,6 @@
 /** Runs the real job passes against scripted receivers. One JSON line per scenario: how to seed the database, what the
- *  receivers answer, what the pass sent, and every row it left. internal/jobs replays it. FUZZ_SEED, FUZZ_N, FUZZ_OUT. */
+ *  receivers answer, what the pass sent, and every row it left. internal/jobs replays it. FUZZ_SEED, FUZZ_N (60), FUZZ_OUT;
+ *  DATABASE_URL must be the serving role, OWNER_DATABASE_URL the owner: as a superuser one store's pass sees all stores' rows. */
 import http2 from 'node:http2';
 import net from 'node:net';
 import { generateKeyPairSync } from 'node:crypto';
@@ -189,7 +190,7 @@ const run: Record<string, (o: any) => Promise<unknown>> = {
   outboxes: async (o) => ({ deleted: Object.values((await jobs.outboxes(o)).deleted).reduce((a, b) => a + b, 0) }), steps: async () => { await jobs.steps(); return {}; },
   ads: (o) => jobs.ads.openaiCapiPass({ config: { pixelId: 'px 1', key: 'k', validateOnly: o.validateOnly, storefrontUrl: 'https://default.example.com' }, fetchImpl: async (url, init) => { const a = record(url, init); return new Response(a.body ?? '{}', { status: a.status }); } }),
 };
-const base = { SMTP_HOST: '127.0.0.1', SMTP_PORT: (smtp.address() as net.AddressInfo).port, SMTP_USER: 'relay', SMTP_PASS: 'pässword', FORBIDDEN_SENDER_DOMAINS: 'bad.example', APNS_KEY_P8: p8, APNS_KEY_ID: 'KID', APNS_TEAM_ID: 'TEAM', APNS_BUNDLE_ID: 'com.example.app' };
+const base = { SMTP_FROM: 'orders@default.example.com', SMTP_HOST: '127.0.0.1', SMTP_PORT: (smtp.address() as net.AddressInfo).port, SMTP_USER: 'relay', SMTP_PASS: 'pässword', FORBIDDEN_SENDER_DOMAINS: 'bad.example', APNS_KEY_P8: p8, APNS_KEY_ID: 'KID', APNS_TEAM_ID: 'TEAM', APNS_BUNDLE_ID: 'com.example.app' };
 
 it('jobs', async () => {
   writeFileSync(process.env.FUZZ_OUT!, '');

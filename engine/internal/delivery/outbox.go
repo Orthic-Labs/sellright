@@ -136,9 +136,9 @@ func (e *Emails) claim(ctx context.Context, store string) (rows []emailRow, err 
 		rows, err = collect(ctx, tx, func(scan func(...any) error) (r emailRow, err error) {
 			return r, scan(&r.id, &r.kind, &r.recipient, &r.payload, &r.attempts)
 		}, `UPDATE email_outbox eo SET status = 'processing', attempts = eo.attempts + 1, updated_at = now(), claimed_at = now()
-			WHERE eo.id IN (SELECT id FROM email_outbox
+			WHERE eo.id = ANY(ARRAY(SELECT id FROM email_outbox
 			  WHERE store_id = $1 AND (status = 'pending' AND next_attempt_at <= now() OR status = 'processing' AND updated_at < now() - make_interval(secs => $3))
-			  ORDER BY next_attempt_at LIMIT $2 FOR UPDATE SKIP LOCKED)
+			  ORDER BY next_attempt_at LIMIT $2 FOR UPDATE SKIP LOCKED))
 			RETURNING eo.id::text, eo.kind, eo.recipient, eo.payload, eo.attempts`, store, batch(e.Limit, outboxBatch), claimLife.Seconds())
 		return err
 	})

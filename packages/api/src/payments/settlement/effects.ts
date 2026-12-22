@@ -280,7 +280,8 @@ export async function claimDueEffects(storeId: string, limit = 50): Promise<Effe
       UPDATE order_pending_effect e
       SET status = 'processing', claim_token = gen_random_uuid(), claimed_at = now(),
           attempts = e.attempts + 1, updated_at = now()
-      WHERE e.id IN (
+      -- ARRAY(...) builds the list once; as a plain IN the limited subquery can run again and claim more than the limit (#519)
+      WHERE e.id = ANY(ARRAY(
         SELECT c.id FROM order_pending_effect c
         WHERE c.store_id = ${storeId}
           AND ((c.status = 'pending' AND c.next_attempt_at <= now())
@@ -293,7 +294,7 @@ export async function claimDueEffects(storeId: string, limit = 50): Promise<Effe
                 < coalesce(array_position(${RANK_ARRAY}, c.effect_kind), ${EFFECT_KINDS.length}))
         ORDER BY c.next_attempt_at, c.created_at
         LIMIT ${limit}
-        FOR UPDATE SKIP LOCKED)
+        FOR UPDATE SKIP LOCKED))
       RETURNING e.id`);
     const ids = (res.rows as Array<{ id: string }>).map((r) => r.id);
     if (!ids.length) return [];

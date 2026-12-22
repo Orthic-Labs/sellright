@@ -160,14 +160,15 @@ async function claimDuePushes(storeId: string, limit: number): Promise<ClaimedPu
     const claim = await tx.execute(
       sql`UPDATE push_outbox po
           SET status = 'processing', attempts = po.attempts + 1, updated_at = now(), claimed_at = now()
-          WHERE po.id IN (
+          -- ARRAY(...) builds the list once; as a plain IN the limited subquery can run again and claim more than the limit (#519)
+          WHERE po.id = ANY(ARRAY(
             SELECT id FROM push_outbox
             WHERE (status = 'pending' AND next_attempt_at <= now())
                OR (status = 'processing' AND updated_at < now() - interval '10 minutes')
             ORDER BY next_attempt_at
             LIMIT ${limit}
             FOR UPDATE SKIP LOCKED
-          )
+          ))
           RETURNING po.id, po.topic, po.device_token, po.environment, po.payload, po.attempts`,
     );
     return (claim as unknown as { rows: ClaimedPush[] }).rows;

@@ -89,14 +89,15 @@ async function claimDueEmails(storeId: string, limit: number): Promise<ClaimedEm
     const claim = await tx.execute(
       sql`UPDATE email_outbox eo
           SET status = 'processing', attempts = eo.attempts + 1, updated_at = now(), claimed_at = now()
-          WHERE eo.id IN (
+          -- ARRAY(...) builds the list once; as a plain IN the limited subquery can run again and claim more than the limit (#519)
+          WHERE eo.id = ANY(ARRAY(
             SELECT id FROM email_outbox
             WHERE (status = 'pending' AND next_attempt_at <= now())
                OR (status = 'processing' AND updated_at < now() - interval '10 minutes')
             ORDER BY next_attempt_at
             LIMIT ${limit}
             FOR UPDATE SKIP LOCKED
-          )
+          ))
           RETURNING eo.id, eo.kind, eo.recipient, eo.payload, eo.attempts`,
     );
     return (claim as unknown as { rows: ClaimedEmail[] }).rows;

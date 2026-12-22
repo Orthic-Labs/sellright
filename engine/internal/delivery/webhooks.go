@@ -142,9 +142,9 @@ func (w *Webhooks) next(ctx context.Context, s webhookStore, deadline time.Time)
 			return r, scan(&r.id, &r.topic, &r.payload, &r.url, &r.secret, &r.attempts)
 		}, `UPDATE webhook_delivery wd SET status = 'processing', attempts = wd.attempts + 1, claimed_at = now(), updated_at = now()
 			FROM webhook_endpoint we
-			WHERE we.id = wd.endpoint_id AND wd.store_id = $1 AND we.store_id = $1 AND wd.id IN (
+			WHERE we.id = wd.endpoint_id AND wd.store_id = $1 AND we.store_id = $1 AND wd.id = ANY(ARRAY(
 			  SELECT id FROM webhook_delivery WHERE store_id = $1 AND status = 'pending' AND next_attempt_at <= $2
-			  ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE SKIP LOCKED)
+			  ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE SKIP LOCKED))
 			RETURNING wd.id::text, wd.topic, wd.payload::text, we.url, we.secret, wd.attempts`, s.id, s.cutoff)
 		return err
 	})

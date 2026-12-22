@@ -22,7 +22,7 @@
 import { requireDisposablePostgresUrl as assertTestDatabase } from '../db/test-database-url.js';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { sql } from 'drizzle-orm';
-import { pool, withStore } from '../db/client.js';
+import { _resetPoolsForTest, closePools, initPools, pool, withStore } from '../db/client.js';
 import { env } from '../env.js';
 
 // vi.mock is hoisted — applies before ANY import below resolves.
@@ -103,6 +103,22 @@ describe('email outbox (REL-4)', () => {
     expect(after.status).toBe('sent');
     expect(after.sentAt).not.toBeNull();
     expect(after.lastError).toBeNull();
+  });
+
+  it('#519: one pass never claims more than its limit', async () => {
+    vi.mocked(sendEmail).mockResolvedValue({ delivered: true });
+    for (let i = 0; i < 5; i++) await makeDue(await enqueueRow(`b${i}@example.com`, `n${i}`));
+    // The serving role reads the due index; joined row by row, a limited IN subquery ran again for each row. The table's
+    // size decides which plan is used, so the test asks for it.
+    process.env.PGOPTIONS = ['hashjoin', 'mergejoin', 'hashagg', 'sort', 'material'].map((x) => `-c enable_${x}=off`).join(' ');
+    await closePools(); _resetPoolsForTest(); initPools({ ...env, DATABASE_URL: env.DATABASE_URL_NONOWNER ?? DB });
+    try {
+      await deliverEmails({ limit: 3, log: () => {} });
+    } finally {
+      delete process.env.PGOPTIONS;
+      await closePools(); _resetPoolsForTest(); initPools({ ...env, DATABASE_URL: DB });
+    }
+    expect(sendEmail).toHaveBeenCalledTimes(3);
   });
 
   it('#511: does not send a row that another pass has claimed since', async () => {

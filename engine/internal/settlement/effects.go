@@ -381,7 +381,7 @@ func (s *Service) Claim(ctx context.Context, storeID string, limit int) (claimed
 	err = s.DB.WithStore(ctx, storeID, func(ctx context.Context, tx *tenancy.Tx) error {
 		claimed, err = queryEffects(ctx, tx, `UPDATE order_pending_effect
 			SET status = 'processing', claim_token = gen_random_uuid(), claimed_at = now(), attempts = attempts + 1, updated_at = now()
-			WHERE id IN (
+			WHERE id = ANY(ARRAY( -- built once: as a plain IN the limited subquery can run again and claim too many (#519)
 			  SELECT c.id FROM order_pending_effect c
 			  WHERE c.store_id = $1 AND c.effect_kind = ANY($3::text[])
 			    AND (c.status = 'pending' AND c.next_attempt_at <= now() OR c.status = 'processing' AND c.claimed_at < now() - make_interval(secs => $4))
@@ -389,7 +389,7 @@ func (s *Service) Claim(ctx context.Context, storeID string, limit int) (claimed
 			      SELECT 1 FROM order_pending_effect p
 			      WHERE p.store_id = c.store_id AND p.operation_kind = c.operation_kind AND p.operation_id = c.operation_id AND p.id <> c.id
 			        AND p.status IN ('pending', 'processing') AND array_position($2::text[], p.effect_kind) < array_position($2::text[], c.effect_kind))
-			  ORDER BY c.next_attempt_at, c.created_at LIMIT $5 FOR UPDATE SKIP LOCKED)
+			  ORDER BY c.next_attempt_at, c.created_at LIMIT $5 FOR UPDATE SKIP LOCKED))
 			RETURNING `+effectColumns, storeID, ranks, runnable, staleClaim.Seconds(), limit)
 		return err
 	})

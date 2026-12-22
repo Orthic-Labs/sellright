@@ -105,9 +105,9 @@ func (p *Pushes) Pass(ctx context.Context) (sent, failed, pruned int, err error)
 			due, err = collect(ctx, tx, func(scan func(...any) error) (r pushRow, err error) {
 				return r, scan(&r.id, &r.topic, &r.device, &r.environment, &r.payload, &r.attempts)
 			}, `UPDATE push_outbox po SET status = 'processing', attempts = po.attempts + 1, updated_at = now(), claimed_at = now()
-				WHERE po.id IN (SELECT id FROM push_outbox
+				WHERE po.id = ANY(ARRAY(SELECT id FROM push_outbox
 				  WHERE store_id = $1 AND (status = 'pending' AND next_attempt_at <= now() OR status = 'processing' AND updated_at < now() - make_interval(secs => $3))
-				  ORDER BY next_attempt_at LIMIT $2 FOR UPDATE SKIP LOCKED)
+				  ORDER BY next_attempt_at LIMIT $2 FOR UPDATE SKIP LOCKED))
 				RETURNING po.id::text, po.topic, po.device_token, po.environment, po.payload::text, po.attempts`, store, batch(p.limit, outboxBatch), claimLife.Seconds())
 			return err
 		}); err != nil {
