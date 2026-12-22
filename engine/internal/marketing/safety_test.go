@@ -1,0 +1,120 @@
+package marketing
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/Orthic-Labs/sellright/engine/internal/admincatalog/replay"
+	"github.com/Orthic-Labs/sellright/engine/internal/testdb"
+)
+
+type shop struct {
+	t     *testing.T
+	id    string
+	h     http.Handler
+	w     *replay.World
+	s     *Service
+	texts func(sql string) []string
+	token string
+}
+
+func newShop(t *testing.T, slug, config string) *shop {
+	db, c := testdb.Open(t, "8"), testdb.Owner(t)
+	x := &shop{t: t, id: testdb.Store(t, c, slug, config), w: replay.NewWorld(t), token: "synthetic-" + slug}
+	x.texts = func(sql string) []string {
+		out, err := owner(t).Texts(strings.ReplaceAll(sql, "$store", "'"+x.id+"'"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	x.texts(`with u as (insert into admin_user (email) values ('` + slug + `@example.com') returning id), m as (insert into admin_user_store (admin_user_id, store_id, role) select id, $store, 'owner' from u)
+		insert into session (admin_user_id, token_hash, expires_at) select id, encode(sha256('` + x.token + `'), 'hex'), '2099-01-01' from u returning id::text`)
+	x.s, x.h, _ = open(t, db, x.w)
+	return x
+}
+
+func (x *shop) ask(method, path, body string) (int, string) {
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
+	r.Header.Set("Authorization", "Bearer "+x.token)
+	if body != "" {
+		r.Header.Set("Content-Type", "application/json")
+	}
+	w := httptest.NewRecorder()
+	x.h.ServeHTTP(w, r)
+	return w.Code, w.Body.String()
+}
+
+func (x *shop) want(status int, in, method, path, body string) string {
+	x.t.Helper()
+	got, answer := x.ask(method, path, body)
+	if got != status || !strings.Contains(answer, in) {
+		x.t.Errorf("%s %s %s: %d %s, want %d with %q", method, path, body, got, answer, status, in)
+	}
+	return answer
+}
+
+// The TypeScript engine answers these with a 500 (reported); here each is the client's error, or nothing to do.
+func TestRefusalsAreNotFailures(t *testing.T) {
+	x, other := newShop(t, "marketing-refusals", "{}"), newShop(t, "marketing-other", "{}")
+	for _, field := range []string{"startsAt", "endsAt"} {
+		x.want(400, `"param":"`+field+`"`, "POST", "/v1/admin/discounts", `{"type":"fixed","value":1,"`+field+`":"soon"}`)
+	}
+	x.want(400, `"param":"value"`, "POST", "/v1/admin/discounts", `{"type":"fixed","value":2147483648}`)
+	id := x.texts("with p as (insert into promotion (store_id, code, type, value) values ($store, 'AFF', 'percentage', 10) returning id) insert into affiliate (store_id, promotion_id, email, access_token) select $store, id, 'a@example.com', 'synthetic-refusals' from p returning promotion_id::text")[0]
+	x.want(200, id, "PATCH", "/v1/admin/discounts/"+id, "{}")
+	x.want(409, "disable it instead", "DELETE", "/v1/admin/discounts/"+id, "")
+	other.want(200, "SHARED-CODE", "POST", "/v1/admin/gift-cards", `{"balance":5,"code":"SHARED-CODE"}`)
+	x.want(409, "already exists", "POST", "/v1/admin/gift-cards", `{"balance":5,"code":"SHARED-CODE"}`)
+	card := x.texts("insert into gift_card (store_id, code, initial_balance, balance) values ($store, 'FULL', 2147483647, 2147483647) returning id::text")[0]
+	x.want(400, "too large", "PATCH", "/v1/admin/gift-cards/"+card, `{"adjust":1}`)
+}
+
+func TestListServerTrouble(t *testing.T) {
+	x := newShop(t, "marketing-lists", `{"listmonk":{"url":"http://lists.example.com","apiUser":"api","apiToken":"synthetic-hidden","listId":7}}`)
+	x.w.Answer(http.StatusInternalServerError, "stack trace of the list server", 9)
+	if answer := x.want(409, "listmonk /api/lists?per_page=100 500", "GET", "/v1/admin/marketing/lists", ""); strings.Contains(answer, "stack") {
+		t.Error("the server's text was shown")
+	}
+	x.w.Answer(http.StatusOK, "<html>", 9)
+	x.want(409, "no usable answer", "GET", "/v1/admin/marketing/lists", "")
+	for address, why := range map[string]string{"http://inside.example.com": "private network", "http://missing.example.com": "could not be resolved"} {
+		x.want(400, why, "PATCH", "/v1/admin/marketing/config", `{"url":"`+address+`","apiUser":"a","apiToken":"b"}`)
+	}
+	x.w.Provider.Close()
+	x.want(409, "could not be reached", "GET", "/v1/admin/marketing/lists", "")
+	if answer := x.want(200, `"configured":true`, "GET", "/v1/admin/marketing/config", ""); strings.Contains(answer, "hidden") {
+		t.Error("the password was shown")
+	}
+}
+
+// The ledger of a card adds up to its balance, however many adjust it at once.
+func TestGiftCardAdjustmentsWait(t *testing.T) {
+	x := newShop(t, "marketing-cards", "{}")
+	card := x.texts("with g as (insert into gift_card (store_id, code, initial_balance, balance) values ($store, 'RACE', 100, 100) returning id) insert into gift_card_transaction (store_id, gift_card_id, amount) select $store, id, 100 from g returning gift_card_id::text")[0]
+	codes := make(chan int)
+	for range 8 {
+		go func() { c, _ := x.ask("PATCH", "/v1/admin/gift-cards/"+card, `{"adjust":-30}`); codes <- c }()
+	}
+	for range 8 {
+		if c := <-codes; c != 200 {
+			t.Errorf("status %d", c)
+		}
+	}
+	if got := x.texts("select balance || ' ' || (select sum(amount) from gift_card_transaction where gift_card_id = g.id) from gift_card g where id = '" + card + "'")[0]; got != "0 0" {
+		t.Errorf("balance and ledger %s", got)
+	}
+}
+
+func TestAppSiteAssociation(t *testing.T) {
+	x := newShop(t, "marketing-aasa", "{}")
+	const path = "/.well-known/apple-app-site-association"
+	x.s.AppLinks = []func() obj{func() obj {
+		return obj{kv("applinks", obj{kv("details", []any{})}), kv("webcredentials", obj{kv("apps", []any{"TEAM.two", "TEAM.three"})})}
+	}}
+	x.want(200, `{"webcredentials":{"apps":["TEAM.one","TEAM.two","TEAM.three"]},"applinks":{"details":[]}}`, "GET", path, "")
+	x.s.AppIDs, x.s.AppLinks = " , ", nil
+	x.want(404, "NOT_FOUND", "GET", path, "")
+}

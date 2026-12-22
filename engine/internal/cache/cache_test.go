@@ -101,6 +101,7 @@ func TestMatchesTypeScript(t *testing.T) {
 			t.Fatalf("%v\n%s", err, sql)
 		}
 	}
+	exec("DELETE FROM edge_purge_pending") // the drain takes the rows of every store, and other packages' tests may have left some
 	const store, slug = "cac4e000-0000-4000-8000-000000000001", "cache-shop"
 	rows, steps, bad, calls := "", 0, 0, 0
 	sc := bufio.NewScanner(in)
