@@ -29,13 +29,12 @@ export interface SitemapEntry {
 const toIso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 
 /** Name/slug fragments of test and placeholder catalog rows, kept out of the product sitemap (the previous the previous platform store's
- *  seo.service.ts `shouldExcludeProduct`). A plain substring test on the lowercased name and slug, as there. */
-const JUNK_PRODUCT_PATTERNS = ['history', 'test', 'sample', 'demo', 'sdfsdf'] as const;
+ *  seo.service.ts `shouldExcludeProduct`). Whole words only (#500): "Greatest" and
+ *  "Demolition" are real products. */
+const JUNK_PRODUCT = /(?<![\p{L}])(?:history|tests?|samples?|demos?)(?![\p{L}])|sdfsdf/iu;
 
 export function isJunkProduct(p: { name: string | null; slug: string | null }): boolean {
-  const name = (p.name ?? '').toLowerCase();
-  const slug = (p.slug ?? '').toLowerCase();
-  return JUNK_PRODUCT_PATTERNS.some((pattern) => name.includes(pattern) || slug.includes(pattern));
+  return JUNK_PRODUCT.test(p.name ?? '') || JUNK_PRODUCT.test(p.slug ?? '');
 }
 
 /** Active, non-deleted products — mirrors catalog.ts's product-list WHERE — minus test/sample/demo rows (isJunkProduct). */

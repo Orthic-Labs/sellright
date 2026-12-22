@@ -38,9 +38,13 @@ function effectivePrice(config: unknown) {
     when pv.sale_price > 0 then pv.sale_price else pv.price end`;
 }
 
+// #499: written out, because Drizzle drops the table name in a single-table select and a bare "id" inside a subquery on
+// product_variant is the variant's own id.
+const PRODUCT_ID = sql.raw('"product"."id"');
+
 function minimumPrice(config: unknown) {
   return sql<number | null>`(select min(${effectivePrice(config)})
-    from product_variant pv where pv.product_id = ${s.product.id}
+    from product_variant pv where pv.product_id = ${PRODUCT_ID}
     and pv.deleted_at is null and pv.enabled = true)`;
 }
 
@@ -49,14 +53,14 @@ function listingVariant(config: unknown) {
   return sql<{ sku: string; price: number; salePrice: number | null; preOrderPrice: number | null; isPreOrder: boolean; shipDate: string | null; shipDateLabel: string | null } | null>`(
     select jsonb_build_object('sku', pv.sku, 'price', pv.price, 'salePrice', pv.sale_price,
       'preOrderPrice', pv.pre_order_price, 'isPreOrder', pv.is_pre_order, 'shipDate', pv.ship_date, 'shipDateLabel', ${shippingLabelSql(sql`pv.metafields`)})
-    from product_variant pv where pv.product_id = ${s.product.id}
+    from product_variant pv where pv.product_id = ${PRODUCT_ID}
     and pv.deleted_at is null and pv.enabled = true
     order by ${effectivePrice(config)}, pv.sku limit 1)`;
 }
 
 function productInStock() {
   return sql<boolean>`exists (select 1 from product_variant pv left join stock stk on stk.variant_id = pv.id
-    where pv.product_id = ${s.product.id} and pv.deleted_at is null and pv.enabled = true
+    where pv.product_id = ${PRODUCT_ID} and pv.deleted_at is null and pv.enabled = true
     and (pv.fulfillment_type <> 'physical' or pv.is_pre_order or (stk.on_hand + stk.incoming - stk.allocated) > 0))`;
 }
 
@@ -475,7 +479,7 @@ catalog.openapi(
         eq(s.product.status, 'active'),
         isNull(s.product.deletedAt),
         // Variant names too ("Yokai / Black G10"): a shopper searching a colour or material finds the product that has it.
-        sql`(${s.product.name} ilike ${like} or ${s.product.description} ilike ${like} or exists (select 1 from product_variant pv where pv.product_id = ${s.product.id} and pv.enabled and pv.deleted_at is null and pv.name ilike ${like}))`,
+        sql`(${s.product.name} ilike ${like} or ${s.product.description} ilike ${like} or exists (select 1 from product_variant pv where pv.product_id = ${PRODUCT_ID} and pv.enabled and pv.deleted_at is null and pv.name ilike ${like}))`,
       ];
       if (collectionSlug) conds.push(sql`exists (select 1 from collection_product cp join collection c2 on c2.id = cp.collection_id where cp.product_id = ${s.product.id} and c2.slug = ${collectionSlug} and c2.published = true)`);
       if (inStock) conds.push(productInStock());

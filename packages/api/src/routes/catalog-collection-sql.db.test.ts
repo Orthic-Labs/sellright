@@ -90,6 +90,20 @@ describe('smart collection browse — SQL-compiled rules + pagination (PERF-16)'
     expect(slugs).not.toContain('edc-draft');
   });
 
+  it('#499: shows each product its own price and live stock', async () => {
+    await withStore(STORE_ID, async (tx) => {
+      await tx.execute(sql`INSERT INTO stock (store_id, variant_id, on_hand) VALUES (${STORE_ID}, '44444444-4444-4444-4444-444444440001', 3)
+        ON CONFLICT (variant_id) DO UPDATE SET on_hand = 3, allocated = 0, incoming = 0`);
+      await tx.execute(sql`INSERT INTO stock (store_id, variant_id, on_hand) VALUES (${STORE_ID}, '44444444-4444-4444-4444-444444440002', 0)
+        ON CONFLICT (variant_id) DO UPDATE SET on_hand = 0, allocated = 0, incoming = 0`);
+    });
+    const res = await createApp().request('/v1/shop/collections/edc-smart?pageSize=100', { headers: { 'x-store-slug': SLUG } });
+    const { products } = await res.json() as { products: Array<{ slug: string; minPrice: number | null; inStock: boolean; pricingVariant: { sku: string } | null }> };
+    const by = (slug: string) => products.find((p) => p.slug === slug);
+    expect(by('edc-item-1')).toMatchObject({ minPrice: 1100, inStock: true, pricingVariant: { sku: 'SKU-1' } });
+    expect(by('edc-item-2')).toMatchObject({ minPrice: 1200, inStock: false, pricingVariant: { sku: 'SKU-2' } });
+  });
+
   it('paginates: page 1 and page 2 return distinct, non-overlapping slugs', async () => {
     const app = createApp();
     const page1 = (await (await app.request('/v1/shop/collections/edc-smart?page=1&pageSize=2', { headers: { 'x-store-slug': SLUG } })).json()) as { total: number; products: { slug: string }[] };
