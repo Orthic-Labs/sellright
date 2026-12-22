@@ -2,7 +2,8 @@
 package server
 
 import (
-	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -11,8 +12,8 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/config"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/maintenance"
@@ -21,88 +22,97 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/version"
 )
 
+// Handler answers a route. A returned error becomes the envelope through httpx.Fail.
+type Handler = func(http.ResponseWriter, *http.Request) error
+
+// Deps are the collaborators. All are required except Agents, Jobs and Changed.
+type Deps struct {
+	Config config.Config
+	Log    *slog.Logger
+	DB     *tenancy.DB
+	Stores *stores.Resolver
+	Auth   *auth.Service
+	// Agents holds what private plugins allow and deny to agent tokens; nil: there are none.
+	Agents []auth.PluginAgentPolicy
+	// Published hides the shop routes of a store that is not open yet.
+	Published func(http.Handler) http.Handler
+	// Handlers are the ported routes: "METHOD /path/{param}". The server adds its own probes.
+	Handlers map[string]Handler
+	// Jobs counts the running passes of the worker in this process, and those past their deadline; nil: there is none.
+	Jobs func() (active, overdue int64)
+	// Changed is called after a request that may have queued mail has been answered; nil: nobody wants to know.
+	Changed func()
+}
+
 type Server struct {
-	cfg       config.Config
-	log       *slog.Logger
-	db        *tenancy.DB
-	stores    *stores.Resolver
+	Deps
+	document  []byte
+	metrics   metrics
 	mux       chi.Router
+	routes    []Route
+	guard     func(http.Handler) http.Handler
 	admitting atomic.Bool
 }
 
-func New(cfg config.Config, log *slog.Logger, db *tenancy.DB) *Server {
-	s := &Server{cfg: cfg, log: log, db: db, mux: chi.NewRouter(),
-		stores: stores.NewResolver(db, cfg.Production(), cfg.DevDefaultStoreSlug, cfg.HostStripPrefixes)}
+func New(d Deps) (*Server, error) {
+	if d.Log == nil || d.DB == nil || d.Stores == nil || d.Auth == nil || d.Published == nil {
+		return nil, errors.New("server: a dependency is missing")
+	}
+	s := &Server{Deps: d, mux: chi.NewRouter(), metrics: metrics{requests: map[series]*histogram{}}}
+	var err error
+	if s.document, err = contract(); err != nil {
+		return nil, fmt.Errorf("server: openapi.json.gz: %w", err)
+	}
+	if err := s.mount(); err != nil {
+		return nil, err
+	}
 	s.admitting.Store(true)
-	s.routes()
-	return s
+	return s, nil
 }
 
 // StopAdmitting is the first shutdown step: every later request is answered 503 while in-flight ones finish.
 func (s *Server) StopAdmitting() { s.admitting.Store(false) }
 
-// handler is a route: a returned error becomes the envelope through httpx.Fail.
-type handler func(w http.ResponseWriter, r *http.Request) error
-
-func (s *Server) handle(pattern string, h handler) {
-	s.mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
-		if err := h(w, r); err != nil {
-			httpx.Fail(w, r, s.log, s.cfg.DebugErrors, err)
-		}
-	})
-}
-
-func (s *Server) routes() {
-	// An unmatched path and an unmatched method are the same 404, as in the TypeScript engine; HEAD falls back to GET.
-	s.mux.Use(httpx.RecordRoute, middleware.GetHead)
-	notFound := func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/plain; charset=UTF-8")
-		w.WriteHeader(http.StatusNotFound)
-		_, _ = w.Write([]byte("404 Not Found"))
+func (s *Server) own() map[string]Handler {
+	return map[string]Handler{
+		"GET /v1/health": func(w http.ResponseWriter, _ *http.Request) error {
+			return httpx.WriteJSON(w, 200, struct {
+				Status  string `json:"status"`
+				Version string `json:"version"`
+			}{"ok", version.Engine})
+		},
+		"GET /v1/maintenance": func(w http.ResponseWriter, _ *http.Request) error {
+			return httpx.WriteJSON(w, 200, maintenance.Read(s.Config.MaintenanceFlagFile))
+		},
+		"GET /v1/readyz":                              s.readyz,
+		"GET /v1/internal/metrics":                    s.metricsPage, // off, the default, this reads as a missing route
+		"GET /v1/openapi.json":                        s.openapi,
+		"GET /.well-known/apple-app-site-association": s.appleApps,
 	}
-	s.mux.NotFound(notFound)
-	s.mux.MethodNotAllowed(notFound)
-	s.handle("GET /v1/health", func(w http.ResponseWriter, _ *http.Request) error {
-		return httpx.WriteJSON(w, 200, struct {
-			Status  string `json:"status"`
-			Version string `json:"version"`
-		}{"ok", version.Engine})
-	})
-	s.handle("GET /v1/maintenance", func(w http.ResponseWriter, _ *http.Request) error {
-		return httpx.WriteJSON(w, 200, maintenance.Read(s.cfg.MaintenanceFlagFile))
-	})
-	s.handle("GET /v1/readyz", s.readyz)
 }
 
-type readiness struct {
-	Status string `json:"status"`
-	DB     string `json:"db"`
-}
-
-func (s *Server) readyz(w http.ResponseWriter, r *http.Request) error {
-	ctx, cancel := context.WithTimeout(r.Context(), time.Second)
-	defer cancel()
-	if err := s.db.Ping(ctx); err != nil {
-		s.log.Error("readiness: database ping failed", "err", err)
-		return httpx.WriteJSON(w, 503, readiness{"unavailable", "error"})
+// StoreFor resolves the request's store.
+func StoreFor(r *stores.Resolver) func(*http.Request) (*stores.Store, error) {
+	return func(q *http.Request) (*stores.Store, error) {
+		return r.ForRequest(q.Context(), q.Header.Get("X-Store-Slug"), q.Header.Get("X-Forwarded-Host"), q.Host)
 	}
-	return httpx.WriteJSON(w, 200, readiness{"ok", "ok"})
 }
 
-// storeFor resolves the request's store.
-func (s *Server) storeFor(r *http.Request) (*stores.Store, error) {
-	return s.stores.ForRequest(r.Context(), r.Header.Get("X-Store-Slug"), r.Header.Get("X-Forwarded-Host"), r.Host)
-}
-
-// Handler is the full stack, outermost first: cache policy, admission, request id, access log, CORS, maintenance, body
-// limit, routes.
+// Handler is the full stack in the TypeScript engine's order, outermost first: cache policy, admission, request id,
+// access log, CORS, maintenance, admin credential, body limit, CSRF, agent guard, publish gate, routes. An anonymous
+// admin request is refused before its body is read, and nothing past the guards runs for a request they refuse.
 func (s *Server) Handler() http.Handler {
 	var h http.Handler = s.mux
-	h = httpx.Recover(s.log)(h)
+	h = s.Published(h)
+	h = auth.ShopCSRF(h)
+	h = s.guard(h)
+	h = auth.AdminCSRF(h)
 	h = s.limitBody(h)
+	h = auth.RequireAdminCredential(h)
 	h = s.maintenanceGate(h)
+	h = httpx.Recover(s.Log)(h)
 	h = httpx.CORS(s.originAllowed)(h)
-	h = httpx.AccessLog(s.log)(h)
+	h = httpx.AccessLog(s.Log)(h)
 	h = httpx.RequestIDs(h)
 	h = s.admission(h)
 	return httpx.CachePolicy(h)
@@ -123,7 +133,7 @@ func (s *Server) admission(next http.Handler) http.Handler {
 func (s *Server) maintenanceGate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		safe := r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions
-		if !safe && strings.HasPrefix(r.URL.Path, "/v1/") && maintenance.Read(s.cfg.MaintenanceFlagFile).Maintenance {
+		if !safe && strings.HasPrefix(r.URL.Path, "/v1/") && maintenance.Read(s.Config.MaintenanceFlagFile).Maintenance {
 			_ = httpx.WriteErrorExtra(w, r, httpx.NewError(503, "MAINTENANCE", "The store is temporarily unavailable for maintenance. Please try again shortly."), "maintenance", true)
 			return
 		}
@@ -133,11 +143,11 @@ func (s *Server) maintenanceGate(next http.Handler) http.Handler {
 
 func (s *Server) limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.ContentLength > s.cfg.BodyLimitBytes {
+		if r.ContentLength > s.Config.BodyLimitBytes {
 			httpx.WriteError(w, r, httpx.NewError(413, "PAYLOAD_TOO_LARGE", "request body too large"))
 			return
 		}
-		r.Body = http.MaxBytesReader(w, r.Body, s.cfg.BodyLimitBytes) // a chunked body is cut off at the same size
+		r.Body = http.MaxBytesReader(w, r.Body, s.Config.BodyLimitBytes) // a chunked body is cut off at the same size
 		next.ServeHTTP(w, r)
 	})
 }
@@ -150,10 +160,10 @@ func (s *Server) originAllowed(r *http.Request, origin string) bool {
 		if o == "" {
 			return false
 		}
-		if o == originOf(s.cfg.AdminPublicURL) {
+		if o == originOf(s.Config.AdminPublicURL) {
 			return true
 		}
-		for _, a := range s.cfg.AdminCORSOrigins {
+		for _, a := range s.Config.AdminCORSOrigins {
 			if o == originOf(a) {
 				return true
 			}
@@ -165,7 +175,7 @@ func (s *Server) originAllowed(r *http.Request, origin string) bool {
 	if o == "" || err != nil {
 		return false
 	}
-	dev := !s.cfg.Production()
+	dev := !s.Config.Production()
 	if (u.Scheme != "https" && !(dev && u.Scheme == "http")) || (!dev && u.Port() != "") {
 		return false
 	}
@@ -173,14 +183,14 @@ func (s *Server) originAllowed(r *http.Request, origin string) bool {
 	if dev && (host == "localhost" || host == "127.0.0.1") {
 		return true
 	}
-	st, err := s.stores.ByHost(r.Context(), host)
+	st, err := s.Stores.ByHost(r.Context(), host)
 	if err != nil || st == nil {
 		return false
 	}
 	if r.Method == http.MethodOptions {
 		return true
 	}
-	target, err := s.storeFor(r)
+	target, err := StoreFor(s.Stores)(r)
 	return err != nil || target.ID == st.ID // an unresolvable request store is refused by the route itself
 }
 
