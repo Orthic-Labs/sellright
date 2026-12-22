@@ -51,6 +51,11 @@ func accountsJSON() string {
 			rows = append(rows, a)
 		}
 	}
+	for i := range sezzleStories() {
+		store := ID(1, firstSezzle+i)
+		rows = append(rows, map[string]string{"accountId": "acct", "mode": "test", "storeId": store, "method": "nmi", "nmiEnvironment": "sandbox", "privateKey": nmiSigningKey, "securityKey": "synthetic-not-a-key"},
+			map[string]string{"accountId": "szacct", "mode": "test", "storeId": store, "method": "sezzle", "publicKey": "sz-public", "privateKey": sezzleKey})
+	}
 	return text(rows)
 }
 
@@ -105,7 +110,7 @@ func (e *Engine) Kill() {
 // Env is what both engines run with.
 func Env(databaseURL, fake string, port, jobs int) []string {
 	return []string{"NODE_ENV=test", "HOST=127.0.0.1", fmt.Sprintf("PORT=%d", port), fmt.Sprintf("PAY_JOBS_PORT=%d", jobs), "PAY_FAKE=" + fake, "DATABASE_URL=" + databaseURL,
-		"JOBS_ENABLED=0", "RATE_LIMIT_BACKEND=memory", "PGPOOL_MAX=6", "PGJOBS_POOL_MAX=2", "PGLOCKS_POOL_MAX=1", "PGADVISORY_POOL_MAX=2", "TRUSTED_PROXY_HEADER=x-real-ip",
+		"JOBS_ENABLED=0", "RATE_LIMIT_BACKEND=memory", "PGPOOL_MAX=6", "PGJOBS_POOL_MAX=2", "PGLOCKS_POOL_MAX=1", "PGADVISORY_POOL_MAX=4", "TRUSTED_PROXY_HEADER=x-real-ip",
 		"SELLRIGHT_MASTER_KEY=" + masterKey, "STRIPE_SECRET_KEY_TEST=sk_test_synthetic", "STRIPE_PUBLISHABLE_KEY_TEST=pk_test_synthetic", "STRIPE_WEBHOOK_SECRET_TEST=" + webhookSecret,
 		"STOREFRONT_URL=https://default.example.com", "SMTP_FROM=orders@default.example.com", "GATEWAY_ACCOUNTS_JSON=" + accountsJSON(),
 		"PATH=" + os.Getenv("PATH"), "HOME=" + os.Getenv("HOME")}
@@ -544,8 +549,8 @@ func (r *R) CutDatabase(label, match string, lock, unlock func(), request func()
 	}
 	unlock()
 	<-done
-	// The TypeScript engine does not survive this: the driver's client has no error listener while it is in use, so the
-	// process exits. Both are restarted, and what counts is what they find afterwards.
+	// How the request itself is answered depends on where the connection was lost. Both engines are restarted, and what
+	// counts is what they find afterwards.
 	r.Err = failed
 	r.log = append(r.log[:was], entry{label: label, text: "database connection lost"})
 	r.turn = at + 1

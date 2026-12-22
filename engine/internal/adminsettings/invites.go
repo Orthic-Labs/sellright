@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -213,11 +214,15 @@ func (s *Service) prove(r *http.Request, b *reqin.Object, email string, p *proof
 	}
 	known := false
 	if p.account.PasswordHash != nil {
-		if known, err = s.passwords.Verify(r.Context(), b.Text("currentPassword"), *p.account.PasswordHash); err != nil {
-			return err
-		}
+		known, err = s.passwords.Verify(r.Context(), b.Text("currentPassword"), *p.account.PasswordHash)
 	} else {
-		s.passwords.VerifyDummy(b.Text("currentPassword"))
+		err = s.passwords.VerifyDummy(r.Context(), b.Text("currentPassword"))
+	}
+	if errors.Is(err, auth.ErrVerifyBusy) {
+		return &httpx.Error{Status: http.StatusServiceUnavailable, Code: "BUSY", Message: "sign-in is busy — try again in a moment", RetryAfter: 2 * time.Second}
+	}
+	if err != nil {
+		return err
 	}
 	second := true
 	if p.account.TOTPSecret != "" {

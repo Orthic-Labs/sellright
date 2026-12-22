@@ -2,7 +2,10 @@ package compose_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
@@ -29,11 +32,10 @@ func newWorker(t *testing.T, extra map[string]string) (*compose.Worker, error) {
 	return w, err
 }
 
-// The jobs of scheduler.ts, in its order. What is missing here is refused at the start when a deployment needs it:
-// gateway-events and gateway-return-verify (Sezzle).
+// The jobs of scheduler.ts, in its order.
 func TestWorkerRunsTheJobs(t *testing.T) {
 	testdb.Reset(t)
-	always := []string{"passkey-prune", "gateway-recovery", "auto-deliver", "release-stale", "purge-cancelled", "trash-abandoned", "reservation-release-sweep", "cart-maintenance", "webhooks", "pending-effects", "emails",
+	always := []string{"gateway-events", "passkey-prune", "gateway-recovery", "gateway-return-verify", "auto-deliver", "release-stale", "purge-cancelled", "trash-abandoned", "reservation-release-sweep", "cart-maintenance", "webhooks", "pending-effects", "emails",
 		"listmonk-sync", "sheerid-expiry", "birthday-bonus", "restock-notify", "webhook-reaper", "processed-event-reaper", "cache-purge-drain", "session-reaper", "outbox-retention", "rate-limit-reaper"}
 	w, err := newWorker(t, nil)
 	if err != nil {
@@ -52,8 +54,11 @@ func TestWorkerRunsTheJobs(t *testing.T) {
 			t.Errorf("%s is missing in %v", name, got)
 		}
 	}
-	if slices.Contains(got, "gateway-recovery") || slices.Contains(got, "veracore-orders") {
+	if slices.Contains(got, "gateway-return-verify") || slices.Contains(got, "veracore-orders") {
 		t.Errorf("jobs that are switched off run: %v", got)
+	}
+	if !slices.Contains(got, "gateway-recovery") {
+		t.Errorf("a dry recovery reads and does nothing else: %v", got)
 	}
 	depot := map[string]string{"VERACORE_BASE_URL": "https://warehouse.example.com", "VERACORE_USERNAME": "u", "VERACORE_PASSWORD": "synthetic", "VERACORE_STORE_SLUG": "s", "JOBS_PURGE_CANCELLED_APPLY": "1"}
 	if w, err = newWorker(t, depot); err != nil {
@@ -72,10 +77,6 @@ func TestWorkerRefusesWhatItCannotDo(t *testing.T) {
 		if _, err := newWorker(t, env); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: %v", name, err)
 		}
-	}
-	testdb.Store(t, testdb.Owner(t), "payer", `{"payments":{"sezzle":true}}`)
-	if _, err := newWorker(t, nil); err == nil || !strings.Contains(err.Error(), "Sezzle") {
-		t.Errorf("a store with Sezzle: %v", err)
 	}
 }
 
@@ -193,5 +194,50 @@ func TestForgetsStoresOnNotice(t *testing.T) {
 		if time.Now().After(end) {
 			t.Fatal("the old settings are still used")
 		}
+	}
+}
+
+// The configuration report of a worker names its jobs.
+func TestWorkerReportsItsJobs(t *testing.T) {
+	testdb.Reset(t)
+	owner := testdb.Owner(t)
+	store := testdb.Store(t, owner, "report", "{}")
+	const token = "synthetic-report-session-token"
+	digest := sha256.Sum256([]byte(token))
+	// There is one installation admin; another suite may have left its own.
+	if _, err := owner.Exec(t.Context(), "update admin_user set is_installation_admin = false where is_installation_admin"); err != nil {
+		t.Fatal(err)
+	}
+	var admin string
+	if err := owner.QueryRow(t.Context(), "insert into admin_user (email, password_hash, is_installation_admin) values ('report@worker.test', 'x', true) returning id::text").Scan(&admin); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _, _ = owner.Exec(context.Background(), "delete from admin_user where id = $1", admin) })
+	for _, q := range [][]any{
+		{"insert into admin_user_store (admin_user_id, store_id, role) values ($1, $2, 'owner')", admin, store},
+		{"insert into session (token_hash, admin_user_id, expires_at) values ($1, $2, now() + interval '1 hour')", hex.EncodeToString(digest[:]), admin},
+	} {
+		if _, err := owner.Exec(t.Context(), q[0].(string), q[1:]...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	w, err := newWorker(t, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := httptest.NewRequest("GET", "http://shop.invalid/v1/admin/system/effective-config", nil)
+	r.Header.Set("Authorization", "Bearer "+token)
+	answered := httptest.NewRecorder()
+	w.Server.Handler().ServeHTTP(answered, r)
+	var report struct {
+		Deployment struct {
+			Jobs struct{ Names []string }
+		}
+	}
+	if err := json.Unmarshal(answered.Body.Bytes(), &report); err != nil || answered.Code != 200 {
+		t.Fatalf("%d %v %s", answered.Code, err, answered.Body)
+	}
+	if got := report.Deployment.Jobs.Names; !slices.Equal(got, w.Scheduler.Names()) {
+		t.Errorf("the report names %v", got)
 	}
 }

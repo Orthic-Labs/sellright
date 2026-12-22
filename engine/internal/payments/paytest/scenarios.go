@@ -1433,7 +1433,7 @@ func differences() []Scenario {
 			r.Refresh()
 			r.State("Paid")
 		}},
-		{Name: "payments/sezzle is refused", Case: "unported", GoOnly: true, Run: func(r *R) {
+		{Name: "payments/sezzle without an account", Case: "input", GoOnly: true, Run: func(r *R) {
 			r.Seed(seed{config: `{"payments":{"sezzle":true}}`})
 			got := r.shop("sezzle", "/gateway-payment", `{"method":"sezzle"}`, Header{"Idempotency-Key": "k"})
 			if got.Status != 503 {

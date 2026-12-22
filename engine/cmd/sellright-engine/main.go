@@ -4,6 +4,11 @@
 //	sellright-engine worker   answer HTTP requests and run the scheduled jobs (JOBS_ENABLED=1)
 //	sellright-engine verify   check configuration, role and schema, then exit
 //	sellright-engine routes   print every API route as JSON, and whether this build serves it
+//
+// and the operator commands of package operator, which alone may change the schema:
+//
+//	sellright-engine migrate | bootstrap | setup-link | seed-admin | agent-token | maintenance | gen-signing-key |
+//	                 totp-secrets | functional-check
 package main
 
 import (
@@ -23,16 +28,36 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/compose"
 	"github.com/Orthic-Labs/sellright/engine/internal/config"
 	"github.com/Orthic-Labs/sellright/engine/internal/migrations"
+	"github.com/Orthic-Labs/sellright/engine/internal/operator"
 	"github.com/Orthic-Labs/sellright/engine/internal/server"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
 func main() {
+	if len(os.Args) > 1 && operator.Has(os.Args[1]) {
+		os.Exit(operator.Run(context.Background(), os.Args[1], os.Args[2:], host()))
+	}
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", "sellright-engine")
 	if err := run(context.Background(), os.Args[1:], log); err != nil {
 		log.Error("engine stopped", "err", err)
 		os.Exit(1)
 	}
+}
+
+// host gives an operator command this process: its environment, its streams, and the engine for functional-check.
+func host() operator.Host {
+	return operator.Host{Env: os.LookupEnv, Stdout: os.Stdout, Stderr: os.Stderr,
+		Build: func(ctx context.Context, cfg config.Config, db *tenancy.DB, log *slog.Logger) (operator.App, error) {
+			app, err := compose.New(ctx, cfg, db, log, compose.Extensions{})
+			if err != nil {
+				return operator.App{}, err
+			}
+			return operator.App{Handler: app.Server.Handler(), Close: func() {
+				end, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout/10)
+				defer cancel()
+				app.Close(end)
+			}}, nil
+		}}
 }
 
 func run(ctx context.Context, args []string, log *slog.Logger) error {

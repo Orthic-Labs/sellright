@@ -81,6 +81,10 @@ type handler = func(http.ResponseWriter, *http.Request) error
 // Routes are the handlers by method and path. They expect the admin middleware in front of them.
 func (s *Service) Routes() map[string]handler {
 	return map[string]handler{
+		"GET /v1/admin/orders":                      s.List,
+		"GET /v1/admin/orders/tab-counts":           s.TabCounts,
+		"GET /v1/admin/orders/{code}":               s.Show,
+		"POST /v1/admin/orders/{code}/notes":        s.AddNote,
 		"POST /v1/admin/orders/{code}/fulfill":      s.Fulfil,
 		"POST /v1/admin/orders/{code}/fulfillments": s.FulfilLines,
 		"POST /v1/admin/orders/bulk-fulfill":        s.FulfilMany,
@@ -218,7 +222,7 @@ type line struct {
 
 func (l *line) open() int64 { return l.quantity - l.fulfilled - l.cancelled }
 
-// orderLines returns the lines as they lie in the table: neither engine asks for an order.
+// orderLines returns the lines as they lie in the table. Nothing a person sees may depend on it: see orders.InSavedOrder.
 func orderLines(ctx context.Context, tx *tenancy.Tx, orderID string) ([]line, error) {
 	rows, err := tx.Query(ctx, `SELECT id::text, variant_id::text, variant_sku, variant_name, product_name, quantity, fulfilled_qty, cancelled_qty, unit_price FROM order_line
 		WHERE order_id = $1 AND store_id = $2`, orderID, tx.StoreID())
@@ -254,6 +258,7 @@ func lockStock(ctx context.Context, tx *tenancy.Tx, lines []line) error {
 
 type audit struct {
 	actor, entity, id, action string
+	row                       string // the entry's own id; "" = the database makes it
 	from, to                  string // "" = NULL
 	data                      any    // nil = NULL
 }
@@ -268,8 +273,9 @@ func record(ctx context.Context, tx *tenancy.Tx, a audit) error {
 		s := string(b)
 		data = &s
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO audit_log (store_id, actor, entity, entity_id, action, from_state, to_state, data)
-		VALUES ($1, $2, $3, $4, $5, nullif($6, ''), nullif($7, ''), $8::text::jsonb)`, tx.StoreID(), a.actor, a.entity, a.id, a.action, a.from, a.to, data)
+	_, err := tx.Exec(ctx, `INSERT INTO audit_log (id, store_id, actor, entity, entity_id, action, from_state, to_state, data)
+		VALUES (coalesce(nullif($9, '')::uuid, gen_random_uuid()), $1, $2, $3, $4, $5, nullif($6, ''), nullif($7, ''), $8::text::jsonb)`,
+		tx.StoreID(), a.actor, a.entity, a.id, a.action, a.from, a.to, data, a.row)
 	return err
 }
 

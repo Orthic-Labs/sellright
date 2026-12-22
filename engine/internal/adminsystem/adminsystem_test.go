@@ -16,6 +16,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/adminreq"
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/cache"
+	"github.com/Orthic-Labs/sellright/engine/internal/effects"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/stripe"
 	"github.com/Orthic-Labs/sellright/engine/internal/outbound"
@@ -169,9 +170,7 @@ func openWorld(t *testing.T, db *tenancy.DB, w *replay.World, hub bool) *world {
 	s, err := New(Deps{DB: db, Auth: sessions, Limiter: ratelimit.NewWithBackend(limits, ratelimit.NewMemory()), ClientIP: limits.ClientIP, Stripe: stripe.CredsFromEnv(lookup(env)),
 		Accounts: gateway.NewAccounts(db, key, w.Managed), SMTPHost: smtp, MasterKey: masterKey, RecoveryKitID: &kit,
 		Reports: stubReports{Build{Root: "testdata/build", EngineVersion: "0.1.0", Node: "v26.15.0"}}, Hub: h, PushEnabled: !managed, APNSDefault: "production",
-		Canary: Canary{Outbound: out, Email: func(context.Context, *tenancy.Tx, CanaryStore, string, string) (string, error) {
-			panic("the corpus names no canary recipient")
-		}}, Log: quiet},
+		Canary: Canary{Outbound: out, Email: canaryMails(t, env)}, Log: quiet},
 		adminreq.Configs{DB: db, Cache: edge, Changed: w.StoreChanged, Log: quiet})
 	must(err)
 	table := s.Routes()
@@ -203,4 +202,12 @@ func TestMatchesTypeScriptWithTheHubOff(t *testing.T) {
 		o := openWorld(t, db, w, false)
 		return o.handler, o.wait
 	})
+}
+
+func canaryMails(t *testing.T, env map[string]string) func(context.Context, *tenancy.Tx, CanaryStore, string, string) (string, error) {
+	send, err := CanaryMail(effects.Config{StorefrontURL: env["STOREFRONT_URL"], SMTPFrom: "shop@default.example.com"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return send
 }

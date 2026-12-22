@@ -84,11 +84,33 @@ func (s *Service) emit(w http.ResponseWriter, r *http.Request, body *reqin.Objec
 			}
 		}
 	}
+	// Each channel's minute is taken before anything is done, so that of two emits at once only one goes through; a
+	// request that ends in a refusal or a failure gives back what it took.
+	var taken []string
+	sent := false
+	defer func() {
+		if sent {
+			return
+		}
+		release, cancel := settled(ctx)
+		defer cancel()
+		for _, key := range taken {
+			if err := s.Limiter.Backend().Clear(release, canaryBucket, key); err != nil {
+				s.Log.Error("canary_budget_release_failed", "err", err.Error())
+			}
+		}
+	}()
 	worst := 0
-	for _, ch := range channels {
-		retry, err := s.Limiter.Backend().Check(ctx, canaryBucket, st.StoreID+"|"+ch, minute, 1)
+	for i, ch := range channels {
+		if slices.Contains(channels[:i], ch) {
+			continue
+		}
+		retry, err := s.Limiter.Backend().Consume(ctx, canaryBucket, st.StoreID+"|"+ch, minute, 1)
 		if err != nil {
 			return err
+		}
+		if retry == 0 {
+			taken = append(taken, st.StoreID+"|"+ch)
 		}
 		worst = max(worst, retry)
 	}
@@ -187,11 +209,7 @@ func (s *Service) emit(w http.ResponseWriter, r *http.Request, body *reqin.Objec
 	}); err != nil {
 		return err
 	}
-	for _, ch := range channels {
-		if err := s.Limiter.Backend().RecordFailure(ctx, canaryBucket, st.StoreID+"|"+ch, minute); err != nil {
-			return err
-		}
-	}
+	sent = true // the rows are committed: the minute stays spent
 	if err := s.installationAudit(ctx, admin, "health_canary_emit"); err != nil {
 		return err
 	}

@@ -26,6 +26,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/effects"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/nmi"
+	sezzlegate "github.com/Orthic-Labs/sellright/engine/internal/gateway/sezzle"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/stripe"
 	"github.com/Orthic-Labs/sellright/engine/internal/jobs"
 	"github.com/Orthic-Labs/sellright/engine/internal/licensing"
@@ -40,10 +41,12 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
 	"github.com/Orthic-Labs/sellright/engine/internal/refunds"
 	"github.com/Orthic-Labs/sellright/engine/internal/refunds/mail"
+	"github.com/Orthic-Labs/sellright/engine/internal/releases"
 	"github.com/Orthic-Labs/sellright/engine/internal/reservation"
 	"github.com/Orthic-Labs/sellright/engine/internal/secrets"
 	"github.com/Orthic-Labs/sellright/engine/internal/server"
 	"github.com/Orthic-Labs/sellright/engine/internal/settlement"
+	"github.com/Orthic-Labs/sellright/engine/internal/sezzle"
 	"github.com/Orthic-Labs/sellright/engine/internal/shopper"
 	"github.com/Orthic-Labs/sellright/engine/internal/storekit"
 	"github.com/Orthic-Labs/sellright/engine/internal/stores"
@@ -67,6 +70,8 @@ type Extensions struct {
 	Invoices settlement.InvoiceHistory
 	// Agents reviews the private routes for agent tokens.
 	Agents []auth.PluginAgentPolicy
+	// Releases are a deployment's rules for publishing app releases.
+	Releases []releases.Policy
 }
 
 // App is a built engine.
@@ -160,6 +165,7 @@ type build struct {
 	stripes  *stripe.Service
 	licences *licensing.Service
 	pay      *payments.Service
+	hosted   *sezzle.Service
 	stocked  func(slug string)
 	trigger  *manifest.Trigger
 	edge     *cache.Service
@@ -175,6 +181,8 @@ type build struct {
 
 	// closers end work that routes left running after their answer; each returns within its context.
 	closers []func(context.Context)
+	// scheduled lists the worker's jobs for the configuration report; nil where none runs.
+	scheduled func() []string
 }
 
 func (b *build) add(routes map[string]server.Handler) error {
@@ -348,7 +356,11 @@ func (b *build) money() error {
 	if err != nil {
 		return err
 	}
-	providers, err := gateway.NewRegistry(b.stripes, nmis)
+	sezzles, err := sezzlegate.New(endpoint)
+	if err != nil {
+		return err
+	}
+	providers, err := gateway.NewRegistry(b.stripes, nmis, sezzles)
 	if err != nil {
 		return err
 	}
@@ -366,6 +378,10 @@ func (b *build) money() error {
 	disputed, err := disputes.New(disputes.Deps{DB: b.db, Locker: b.locker, Accounts: b.accounts, Settlement: b.settle, Reservations: b.holds, Loyalty: b.points, Mail: mails, Auth: b.sessions, Log: b.log,
 		StockChanged: b.stocked})
 	if err != nil {
+		return err
+	}
+	if b.hosted, err = sezzle.New(sezzle.Deps{DB: b.db, Locker: b.locker, Policies: b.host, Accounts: b.accounts, Client: sezzles, Payments: b.pay, Refunds: back, Reservations: b.holds, Settlement: b.settle,
+		Disputes: disputed, Mail: mails, Log: b.log, StockChanged: b.stocked}); err != nil {
 		return err
 	}
 	cycles, err := subscriptions.NewEvents(b.settle, b.locker)
@@ -406,6 +422,7 @@ func (b *build) money() error {
 		"POST /v1/admin/returns/{id}/reject":                                       back.RejectReturn,
 		"GET /v1/admin/disputes":                                                   disputed.List,
 		"POST /v1/webhooks/nmi/{storeId}/{accountId}":                              disputed.NMIWebhook,
+		"POST /v1/webhooks/sezzle/{storeId}/{accountId}":                           b.hosted.Webhook,
 		"POST /v1/webhooks/stripe":                                                 events.StripeWebhook,
 		"POST /v1/shop/subscribe":                                                  billing.Subscribe,
 		"POST /v1/shop/account/billing-portal":                                     billing.BillingPortal,

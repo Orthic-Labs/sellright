@@ -61,17 +61,25 @@ func pageStatuses(p params) []string {
 	return slices.DeleteFunc(listOf(p.get("statuses")), func(v string) bool { _, known := pageStatus(v); return !known })
 }
 
-func pageFilter(p params, storeID string, statuses []string) *where {
+func pageFilter(p params, storeID string, statuses []string) (*where, error) {
+	from, err := p.day("fromDate")
+	if err != nil {
+		return nil, err
+	}
+	to, err := p.day("toDate")
+	if err != nil {
+		return nil, err
+	}
 	q := &where{}
 	q.add(`"order".store_id = ` + q.bind(storeID) + ` AND "order".deleted_at IS NULL AND NOT "order".is_demo`)
 	q.add(pageStatusSQL() + " = ANY(" + q.bind(statuses) + "::text[])")
-	if v := p.day("fromDate"); v != "" {
-		q.add(`"order".created_at >= ` + q.bind(v) + "::text::date")
+	if from != "" {
+		q.add(`"order".created_at >= ` + q.bind(from) + "::text::date")
 	}
-	if v := p.day("toDate"); v != "" {
-		q.add(`"order".created_at < ` + q.bind(v) + "::text::date + interval '1 day'")
+	if to != "" {
+		q.add(`"order".created_at < ` + q.bind(to) + "::text::date + interval '1 day'")
 	}
-	return q
+	return q, nil
 }
 
 // CountExport is GET /v1/admin/order-export/count.
@@ -81,7 +89,10 @@ func (s *Service) CountExport(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	p := params(shopreq.ReadQuery(r))
-	q := pageFilter(p, st.StoreID, pageStatuses(p))
+	q, err := pageFilter(p, st.StoreID, pageStatuses(p))
+	if err != nil {
+		return err
+	}
 	var n int
 	if err := s.DB.WithStore(r.Context(), st.StoreID, func(ctx context.Context, tx *tenancy.Tx) error {
 		return tx.QueryRow(ctx, `SELECT count(*) FROM "order" WHERE `+q.sql(), q.args...).Scan(&n)
@@ -137,8 +148,7 @@ func pageColumns() []pageColumn {
 	return out
 }
 
-func (s *Service) pageRows(ctx context.Context, storeID string, p params, statuses []string) (out []pageRow, err error) {
-	q := pageFilter(p, storeID, statuses)
+func (s *Service) pageRows(ctx context.Context, storeID string, q *where) (out []pageRow, err error) {
 	address := func(name, old string) string {
 		if old == "" {
 			return `coalesce("order".shipping_address->>'` + name + `', '')`
@@ -257,6 +267,10 @@ func (s *Service) ExportOrders(w http.ResponseWriter, r *http.Request) error {
 	}
 	p := params(shopreq.ReadQuery(r))
 	statuses := pageStatuses(p)
+	filter, err := pageFilter(p, st.StoreID, statuses)
+	if err != nil {
+		return err
+	}
 	if len(statuses) == 0 {
 		return fault(http.StatusBadRequest, "Select at least one status")
 	}
@@ -271,7 +285,7 @@ func (s *Service) ExportOrders(w http.ResponseWriter, r *http.Request) error {
 	if len(chosen) == 0 {
 		chosen = all
 	}
-	list, err := s.pageRows(r.Context(), st.StoreID, p, statuses)
+	list, err := s.pageRows(r.Context(), st.StoreID, filter)
 	if err != nil {
 		return err
 	}

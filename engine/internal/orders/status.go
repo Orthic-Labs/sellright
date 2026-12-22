@@ -153,8 +153,8 @@ func DeriveFulfillmentStatus(lines []LineCount, shipments []string) FulfillmentS
 	return PartiallyDelivered
 }
 
-// wirePaymentState is one payment's state as a client sees it.
-func wirePaymentState(state string) string {
+// WirePaymentState is one payment's state as a client sees it.
+func WirePaymentState(state string) string {
 	if state == "Settled" {
 		return "captured"
 	}

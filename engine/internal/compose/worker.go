@@ -16,7 +16,6 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/config"
 	"github.com/Orthic-Labs/sellright/engine/internal/delivery"
 	"github.com/Orthic-Labs/sellright/engine/internal/fulfilment"
-	"github.com/Orthic-Labs/sellright/engine/internal/gateway"
 	"github.com/Orthic-Labs/sellright/engine/internal/jobs"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
 	"github.com/Orthic-Labs/sellright/engine/internal/maintenance"
@@ -24,6 +23,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/outbound"
 	"github.com/Orthic-Labs/sellright/engine/internal/payments"
 	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
+	"github.com/Orthic-Labs/sellright/engine/internal/sezzle"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
@@ -109,6 +109,9 @@ func NewWorker(ctx context.Context, cfg config.Config, db *tenancy.DB, log *slog
 		ms := func(name string) time.Duration { return time.Duration(n(name)) * time.Millisecond }
 		w.Scheduler, err = jobs.New(ctx, db, log, jobs.Options{Concurrency: n("JOBS_CONCURRENCY"), CriticalConcurrency: n("JOBS_CRITICAL_CONCURRENCY"), Deadline: ms("JOBS_PASS_DEADLINE_MS"),
 			Fast: ms("JOBS_FAST_INTERVAL_MS"), Paused: func() bool { return maintenance.Read(cfg.MaintenanceFlagFile).Maintenance }}, list)
+		if err == nil {
+			b.scheduled = w.Scheduler.Names
+		}
 		return err
 	})
 	if err != nil {
@@ -130,9 +133,6 @@ func (b *build) jobs(ctx context.Context, w *Worker) ([]jobs.Job, error) {
 	number := b.number
 	on := func(name string) bool { return b.text(name) == "1" }
 	notOff := func(name string) bool { return b.text(name) != "0" }
-	if err := b.unported(ctx); err != nil {
-		return nil, err
-	}
 	hooks, out := b.hooks()
 	outside, err := outbound.New(out)
 	if err != nil {
@@ -160,15 +160,29 @@ func (b *build) jobs(ctx context.Context, w *Worker) ([]jobs.Job, error) {
 	}, func(err error) { b.log.Error("email wake drain failed; 60 s poll will retry", "err", err) })
 
 	const minute, hour = time.Minute, time.Hour
-	list := []jobs.Job{every(10*minute, "passkey-prune", reap.SignInSteps)}
-	if notOff("JOBS_GATEWAY_RECOVERY_APPLY") {
-		list = append(list, every(5*minute, "gateway-recovery", func(ctx context.Context) error {
+	age := time.Duration(number("JOBS_GATEWAY_RECOVERY_AGE_MIN", 15) * float64(minute))
+	recovery := payments.RecoverOptions{MinAge: age, MaxAttempts: int(number("JOBS_GATEWAY_RECOVERY_MAX_ATTEMPTS", 10)), Backoff: 5 * minute, DryRun: !notOff("JOBS_GATEWAY_RECOVERY_APPLY")}
+	recovery.Session = b.hosted.Recovery(sezzle.RecoverOptions{Expiry: time.Duration(number("SEZZLE_SESSION_EXPIRY_MIN", 180) * float64(minute)), DryRun: recovery.DryRun})
+	list := []jobs.Job{
+		every(minute, "gateway-events", func(ctx context.Context) error {
+			return jobs.EachStore(ctx, b.db, func(ctx context.Context, id string) error { _, err := b.hosted.ReconcileEvents(ctx, id); return err })
+		}),
+		every(10*minute, "passkey-prune", reap.SignInSteps),
+		every(5*minute, "gateway-recovery", func(ctx context.Context) error {
 			return jobs.EachStore(ctx, b.db, func(ctx context.Context, id string) error {
-				_, _, _, err := b.pay.RecoverCharges(ctx, id, payments.RecoverOptions{MinAge: time.Duration(number("JOBS_GATEWAY_RECOVERY_AGE_MIN", 15) * float64(minute)),
-					MaxAttempts: int(number("JOBS_GATEWAY_RECOVERY_MAX_ATTEMPTS", 10)), Backoff: 5 * minute})
+				_, _, _, err := b.pay.RecoverCharges(ctx, id, recovery)
 				return err
 			})
-		}))
+		})}
+	if !recovery.DryRun {
+		returned := every(minute, "gateway-return-verify", func(ctx context.Context) error {
+			return jobs.EachStore(ctx, b.db, func(ctx context.Context, id string) error {
+				_, _, err := b.hosted.VerifyReturned(ctx, id, age)
+				return err
+			})
+		})
+		returned.Lease, returned.Scope = "gateway-recovery", "returns" // of its own scope: it may run beside the recovery
+		list = append(list, returned)
 	}
 	if b.cfg.ManifestEnabled && strings.TrimSpace(b.cfg.CatalogDir) != "" && strings.TrimSpace(b.cfg.StoreSlug) != "" {
 		var first sync.Once
@@ -273,30 +287,6 @@ func (b *build) jobs(ctx context.Context, w *Worker) ([]jobs.Job, error) {
 			return err
 		}))
 	return list, nil
-}
-
-// unported names the settings and data that ask for work this engine cannot do.
-func (b *build) unported(ctx context.Context) error {
-	list, err := b.db.Stores(ctx)
-	if err != nil {
-		return err
-	}
-	for _, st := range list {
-		if gateway.Enabled(st.Config, "sezzle") {
-			return fmt.Errorf("store %s takes Sezzle payments: this engine cannot check them yet", st.Slug)
-		}
-		var waiting bool
-		if err := b.db.WithStore(ctx, st.ID, func(ctx context.Context, tx *tenancy.Tx) error {
-			return tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM gateway_event WHERE store_id = $1 AND status = 'pending')
-				OR EXISTS (SELECT 1 FROM payment_attempt WHERE store_id = $1 AND method = 'sezzle' AND status IN ('processing', 'unknown', 'pending'))`, st.ID).Scan(&waiting)
-		}); err != nil {
-			return err
-		}
-		if waiting {
-			return fmt.Errorf("store %s has Sezzle payments or provider events that wait for an answer: only the TypeScript worker can finish them", st.Slug)
-		}
-	}
-	return nil
 }
 
 func (b *build) birthdays(ctx context.Context) error {

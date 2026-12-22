@@ -110,7 +110,7 @@ function unanswered(tries: number, now: Date, detail: string): VeracoreOrderStat
  *  selected it, or marked by another process. */
 async function claim(storeId: string, orderId: string, tries: number, since: Date, now: Date): Promise<boolean> {
   const mark = unanswered(Math.min(tries, MAX_TRIES - 1), now, 'the send did not finish');
-  const r = await withStore(storeId, (tx) => tx.execute(sql`UPDATE "order" o SET metadata = jsonb_set(coalesce(o.metadata, '{}'::jsonb), '{veracore}', ${JSON.stringify(mark)}::jsonb)
+  const r = await withStore(storeId, (tx) => tx.execute(sql`UPDATE "order" AS o SET metadata = jsonb_set(coalesce(o.metadata, '{}'::jsonb), '{veracore}', ${JSON.stringify(mark)}::jsonb)
     WHERE o.id = ${orderId} AND ${dueSql(storeId, since, now)}`));
   return (r as { rowCount?: number | null }).rowCount === 1;
 }

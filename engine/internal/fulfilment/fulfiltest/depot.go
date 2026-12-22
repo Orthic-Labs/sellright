@@ -110,7 +110,6 @@ func (s *shop) paid(i int, placed string, items ...M) string {
 	s.guest(code)
 	s.set(code, "placed_at = '"+placed+"'")
 	s.attempt(code, i, M{})
-	s.fixLines()
 	return code
 }
 
@@ -137,7 +136,7 @@ func Warehouse() []accounttest.Story {
 	return []accounttest.Story{
 		{Name: "send", Run: send}, {Name: "send/who is due", Run: whoIsDue}, {Name: "send/form", Run: sendForm}, {Name: "send/unanswered", Run: sendUnanswered}, {Name: "send/after a crash", Run: sendAfterCrash}, {Name: "send/two at once", Run: sendTwice},
 		{Name: "send/gives up", Run: sendGivesUp}, {Name: "tracking", Run: pullTracking}, {Name: "tracking/refused", Run: pullRefused}, {Name: "tracking/down", Run: pullDown},
-		{Name: "stock", Run: syncStock}, {Name: "stock/leaving", Run: syncLeaving}, {Name: "stock/down", Run: syncDown}, {Name: "status", Run: statusElsewhere},
+		{Name: "stock", Run: syncStock}, {Name: "stock/unstated", Run: syncUnstated}, {Name: "stock/leaving", Run: syncLeaving}, {Name: "stock/down", Run: syncDown}, {Name: "status", Run: statusElsewhere},
 	}
 }
 
@@ -227,7 +226,7 @@ func sendAfterCrash(r *R) {
 	a, b := s.paid(0, "2026-05-01T00:00:00Z", item(licence, 1)), s.paid(1, "2026-05-01T01:00:00Z", item(licence, 1))
 	idA := s.id(a)
 	d.say = func(action, id string) string {
-		if mark := r.Value(`SELECT coalesce(metadata -> 'veracore' ->> 'status', '') FROM "order" WHERE id = '` + idA + `'`); action == "AddOrder" && id == a && r.OnlyGo() && mark != "unknown" {
+		if mark := r.Value(`SELECT coalesce(metadata -> 'veracore' ->> 'status', '') FROM "order" WHERE id = '` + idA + `'`); action == "AddOrder" && id == a && mark != "unknown" {
 			return "answer 500 the order was not marked before it was sent" // a crash now would leave no trace
 		}
 		return ""
@@ -238,18 +237,14 @@ func sendAfterCrash(r *R) {
 	d.counted(s, a, b)
 }
 
-// sendTwice: two processes run the pass at once. The TypeScript scheduler never does; this engine is safe if it happens.
+// sendTwice: two processes run the pass at once.
 func sendTwice(r *R) {
 	s, d := openDepot(r)
 	r.Loose()
 	a, b := s.paid(0, "2026-05-01T00:00:00Z", item(licence, 1)), s.paid(1, "2026-05-01T01:00:00Z", item(licence, 1))
-	if r.OnlyGo() {
-		r.JobsTogether(4, "/warehouse-orders", url.Values{"apply": {"1"}, "now": {noon}})
-		if d.sent[a] != 1 || d.sent[b] != 1 {
-			d.counted(s, a, b)
-		}
-	}
+	r.JobsTogether(4, "/warehouse-orders", url.Values{"apply": {"1"}, "now": {noon}})
 	r.Forget()
+	d.counted(s, a, b)
 	r.ForgetCalls()
 }
 
@@ -336,6 +331,21 @@ func syncStock(r *R) {
 	s.pass("stock", "2026-05-02T13:00:00Z")
 	d.stock[plain] = level(plain, "many", 1)
 	s.pass("stock", "2026-05-02T13:15:00Z")
+	s.status()
+}
+
+// syncUnstated: a level that does not say its count is unreadable. It is never zero, which would sell the product out.
+func syncUnstated(r *R) {
+	s, d := openDepot(r)
+	d.stock[short], d.stock[knifeTwo] = level(short, 1, 1), level(knifeTwo, 3, 3)
+	for i, counts := range []string{"", "<OnHand></OnHand><Available>7</Available>", "<OnHand> </OnHand><Available>7</Available>", "<OnHand/><Available>7</Available>", "<Available>7</Available>", "<OnHand>7</OnHand>",
+		"<OnHand>7</OnHand><Available></Available>", "<OnHand>1.5</OnHand><Available>1</Available>", "<OnHand>9999999999</OnHand><Available>1</Available>", "<OnHand>1e1</OnHand><Available>1</Available>"} {
+		d.stock[plain] = "<WarehouseLevels><PartNumber>KNIFE</PartNumber>" + counts + "</WarehouseLevels>"
+		s.pass("stock", fmt.Sprintf("2026-05-02T12:%02d:00Z", i))
+		s.Note("%s on hand", r.Value("SELECT on_hand::text FROM stock WHERE variant_id = '"+r.ID(4, 0)+"'"))
+	}
+	d.stock[plain] = level(plain, 4, 4) + "<WarehouseLevels><PartNumber>KNIFE</PartNumber></WarehouseLevels>" // one place of two is unreadable
+	s.pass("stock", noon)
 	s.status()
 }
 

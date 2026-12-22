@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -175,14 +176,26 @@ func (p params) get(name string) string {
 func (p params) trimmed(name string) string { return jsnum.Trim(p.get(name)) }
 func (p params) flag(name string) bool      { v := p.get(name); return v == "1" || v == "true" }
 
-// day is a real calendar day, or "".
-func (p params) day(name string) string {
-	if v := p.get(name); len(v) == len(time.DateOnly) {
-		if _, err := time.Parse(time.DateOnly, v); err == nil {
-			return v
-		}
+var dayShape = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
+
+// isDay reports whether a day of this shape exists. Neither 30 February nor the year 0 does.
+func isDay(v string) bool {
+	t, err := time.Parse(time.DateOnly, v)
+	return err == nil && t.Year() > 0
+}
+
+// day is the day a parameter names. A value of another shape counts as absent; a day that does not exist is refused.
+func (p params) day(name string) (string, error) {
+	v := p.get(name)
+	if !dayShape.MatchString(v) {
+		return "", nil
 	}
-	return ""
+	if !isDay(v) {
+		e := httpx.NewError(http.StatusBadRequest, "INVALID_DATE", name+" is not a calendar date")
+		e.Param = name
+		return "", e
+	}
+	return v, nil
 }
 
 func oneOf[T ~string](v string, allowed ...T) string {
@@ -209,7 +222,7 @@ func (q *where) sql() string { return strings.Join(q.parts, " AND ") }
 
 const effectiveDate = `coalesce("order".placed_at, "order".created_at)`
 
-func exportFilter(p params, storeID string) *where {
+func exportFilter(p params, storeID string) (*where, error) {
 	q := &where{}
 	q.add(`"order".store_id = ` + q.bind(storeID))
 	if p.flag("trashed") {
@@ -220,7 +233,14 @@ func exportFilter(p params, storeID string) *where {
 	if p.flag("excludeDemo") {
 		q.add(`NOT "order".is_demo`)
 	}
-	from, to := p.day("from"), p.day("to")
+	from, err := p.day("from")
+	if err != nil {
+		return nil, err
+	}
+	to, err := p.day("to")
+	if err != nil {
+		return nil, err
+	}
 	if from != "" {
 		q.add(effectiveDate + " >= " + q.bind(from+"T00:00:00Z") + "::text::timestamptz")
 	}
@@ -268,12 +288,15 @@ func exportFilter(p params, storeID string) *where {
 	if v := p.trimmed("q"); v != "" {
 		q.add(searchSQL(q.bind("%"+v+"%") + "::text"))
 	}
-	return q
+	return q, nil
 }
 
 // exportPage reads up to limit rows after the last row of the page before.
 func (s *Service) exportPage(ctx context.Context, storeID string, p params, byLine bool, limit int, after *exportRow) (out []*exportRow, err error) {
-	q := exportFilter(p, storeID)
+	q, err := exportFilter(p, storeID)
+	if err != nil {
+		return nil, err
+	}
 	line, join, order := "NULL::text, NULL::text, NULL::text, NULL::text, NULL::int, NULL::int, NULL::int, NULL::int", "", ""
 	if byLine {
 		line = "ol.id::text, ol.variant_sku, ol.variant_name, ol.product_name, ol.quantity - ol.edit_removed_qty, ol.unit_price, ol.line_total, ol.line_discount"

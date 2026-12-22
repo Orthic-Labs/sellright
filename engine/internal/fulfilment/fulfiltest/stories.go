@@ -44,6 +44,7 @@ func open(r *R, config M) *shop {
 		c[k] = v
 	}
 	r.Shop(c)
+	fixLineIDs(r)
 	s := &shop{R: r, owner: r.Staff(0, "owner", nil)}
 	r.Insert("webhook_endpoint", M{"id": r.ID(10, 0), "url": "https://hooks.example.com", "topics": []string{"*"}, "secret": "s", "created_at": old})
 	r.Insert("tax_zone", M{"id": r.ID(11, 0), "name": "Canada", "countries": []string{"CA"}, "rate": 1300, "priority": 1})
@@ -70,6 +71,19 @@ func open(r *R, config M) *shop {
 	s.staff("PATCH", "/v1/admin/variants/"+r.ID(4, 1)+"/incoming", M{"incoming": 5})
 	return s
 }
+
+// fixLineIDs gives this story's order lines fixed ids. The ids are random, and papers, mails, exports and the warehouse take
+// the lines by id. They fall from line to line, so that no list is right only because the rows lie in that order.
+func fixLineIDs(r *R) {
+	r.SQL(`CREATE SEQUENCE IF NOT EXISTS story_line;
+		CREATE OR REPLACE FUNCTION story_line_id() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$ BEGIN
+			NEW.id := ('00000052-0000-4000-8000-' || lpad(to_hex(` + fmt.Sprint(int64(1)<<30) + ` - nextval('public.story_line')), 12, '0'))::uuid; RETURN NEW; END $$;
+		CREATE OR REPLACE TRIGGER story_line_id BEFORE INSERT ON order_line FOR EACH ROW WHEN (NEW.id::text NOT LIKE '%-0000-4000-8000-0000%') EXECUTE FUNCTION story_line_id();
+		ALTER SEQUENCE story_line RESTART WITH ` + fmt.Sprint(r.N*1000+1))
+}
+
+// FreeLineIDs undoes fixLineIDs. The test database is shared with other packages, whose order lines keep their own ids.
+const FreeLineIDs = `DROP FUNCTION IF EXISTS story_line_id() CASCADE; DROP SEQUENCE IF EXISTS story_line`
 
 // staff sends a request as the owner.
 func (s *shop) staff(method, path string, body any) accounttest.Response {
@@ -115,12 +129,13 @@ func Fulfilment() []accounttest.Story {
 		{Name: "roles", Run: roles}, {Name: "input", Run: input},
 		{Name: "draft/orders", Run: drafts}, {Name: "draft/tax included", Run: draftsTaxed},
 		{Name: "lines/edit", Run: editLines}, {Name: "lines/promotions", Run: editPromotions},
-		{Name: "ship/whole", Run: shipWhole}, {Name: "ship/part", Run: shipPart}, {Name: "ship/backorder", Run: shipBackorder}, {Name: "ship/many", Run: shipMany}, {Name: "ship/edited", Run: shipEdited},
+		{Name: "ship/whole", Run: shipWhole}, {Name: "ship/rest", Run: shipRest}, {Name: "ship/part", Run: shipPart}, {Name: "ship/backorder", Run: shipBackorder}, {Name: "ship/many", Run: shipMany}, {Name: "ship/edited", Run: shipEdited},
 		{Name: "ship/carriers", Run: carriers},
 		{Name: "cancel/one", Run: cancelOne}, {Name: "cancel/many", Run: cancelMany},
 		{Name: "trash", Run: trash}, {Name: "purge", Run: purge}, {Name: "purge/expired", Run: purgeExpired},
 		{Name: "documents", Run: documents}, {Name: "tracking/preview", Run: trackingPreview}, {Name: "tracking/import", Run: trackingImport}, {Name: "tracking/batches", Run: trackingBatches},
 		{Name: "open orders", Run: openOrders}, {Name: "export", Run: export}, {Name: "export/page", Run: exportPage}, {Name: "export/large", Run: exportLarge},
+		{Name: "page/list", Run: pageList}, {Name: "page/tabs", Run: pageTabs}, {Name: "page/order", Run: pageOrder}, {Name: "page/refunds", Run: pageRefunds}, {Name: "page/credit", Run: pageCredit},
 		{Name: "carts", Run: carts}, {Name: "deliver", Run: deliver}, {Name: "returns", Run: returns}, {Name: "quote", Run: quote},
 		{Name: "together", Run: together}, {Name: "race/cancel", Run: raceCancel}, {Name: "race/edit", Run: raceEdit}, {Name: "race/parts", Run: raceParts}, {Name: "race/stock", Run: raceStock},
 	}
@@ -131,8 +146,11 @@ func roles(r *R) {
 	paid, unpaid := s.order(true, item(plain, 1)), s.order(false, item(plain, 1))
 	who := []string{s.owner, r.Staff(1, "manager", nil), r.Staff(2, "staff", nil), r.Staff(3, "staff", M{"cancel_orders": true, "refunds": false}), r.Staff(4, "read_only", M{"cancel_orders": true}),
 		r.Agent(5, "staff"), r.Agent(6, "manager"), r.Agent(7, "read_only"), strings.Repeat("0", 64), "sra_nobody", ""}
+	s.set(paid, `billing_address = '{"fullName": "Bill", "phone": "777"}', shipping_address = '{"line1": "x"}'`)
 	for _, as := range who {
 		for _, q := range []Req{
+			{Method: "GET", Path: "/v1/admin/orders"}, {Method: "GET", Path: "/v1/admin/orders/tab-counts"}, {Method: "GET", Path: "/v1/admin/orders/" + paid}, {Method: "GET", Path: "/v1/admin/orders/NONE"},
+			{Method: "POST", Path: order("NONE", "notes"), Body: M{"note": "x"}}, {Method: "POST", Path: order(paid, "notes"), Body: M{"note": " seen "}},
 			{Method: "POST", Path: order("NONE", "fulfill"), Body: M{}},
 			{Method: "POST", Path: order("NONE", "fulfillments"), Body: M{"lines": []M{{"orderLineId": r.ID(99, 1), "quantity": 1}}}},
 			{Method: "POST", Path: "/v1/admin/orders/bulk-fulfill", Body: M{"orders": []M{{"code": "NONE"}}}},
@@ -157,6 +175,8 @@ func roles(r *R) {
 	// Another store's staff, and a browser without the token that proves the page asked.
 	r.Do(Req{Method: "POST", Path: order(paid, "fulfill"), Body: M{}, As: s.owner, H: map[string]string{"X-Store-Slug": "elsewhere"}})
 	r.Do(Req{Method: "POST", Path: order(paid, "fulfill"), Body: M{}, H: map[string]string{"Cookie": "sr_admin=" + s.owner}})
+	r.Do(Req{Method: "POST", Path: order(paid, "notes"), Body: M{"note": "x"}, H: map[string]string{"Cookie": "sr_admin=" + s.owner}})
+	r.Do(Req{Method: "GET", Path: "/v1/admin/orders/" + paid, As: s.owner, H: map[string]string{"X-Store-Slug": "elsewhere"}})
 	r.Do(Req{Method: "GET", Path: order(paid, "invoice"), H: map[string]string{"Cookie": "sr_admin=" + s.owner, "X-Store-Slug": "-"}})
 	r.Do(Req{Method: "POST", Path: order(paid, "fulfill"), As: s.owner, H: map[string]string{"Content-Type": "-"}}) // no body: ships
 }
@@ -175,6 +195,7 @@ func input(r *R) {
 		{"POST", order("X", "fulfillments"), []any{M{}, M{"lines": []M{}}, M{"lines": []M{{"orderLineId": "x", "quantity": 1}}}, M{"lines": []M{{"orderLineId": r.ID(1, 1), "quantity": 0}}},
 			M{"lines": []M{{"orderLineId": r.ID(1, 1), "quantity": 1.5}}}, M{"lines": []M{{"orderLineId": r.ID(1, 1), "quantity": 1}}, "locationId": "x"}}},
 		{"POST", "/v1/admin/orders/bulk-fulfill", []any{M{}, M{"orders": []M{}}, M{"orders": []M{{"code": ""}}}, M{"orders": []M{{"code": "A", "state": "x"}}}}},
+		{"POST", order("X", "notes"), []any{M{}, M{"note": "  "}, M{"note": 5}, M{"note": strings.Repeat("x", 2001)}, M{"note": strings.Repeat("\U0001F600", 2000)}, "{"}},
 		{"POST", order("X", "cancel"), []any{M{"reason": 5}, M{"reason": "why"}}},
 		{"POST", "/v1/admin/orders/bulk-cancel", []any{M{}, M{"codes": []string{}}, M{"codes": []string{""}}, M{"codes": long}, M{"codes": "A"}, M{"codes": []string{"A", "A", "B"}}}},
 		{"POST", "/v1/admin/orders/bulk-soft-delete", []any{M{"codes": long}}}, {"POST", "/v1/admin/orders/bulk-restore", []any{M{"codes": long}}},
@@ -193,7 +214,13 @@ func input(r *R) {
 		}
 	}
 	for _, path := range []string{order("X", "invoice"), order("X", "invoice?format=pdf"), order("X", "packing-slip"), "/v1/admin/abandoned-carts?page=0", "/v1/admin/abandoned-carts?pageSize=101", "/v1/admin/abandoned-carts?page=x",
-		"/v1/admin/fulfillment/open-orders?limit=0", "/v1/admin/fulfillment/open-orders?limit=2001", "/v1/admin/fulfillment/open-orders?limit=1.5", "/v1/admin/export/orders?state=Nope", "/v1/admin/order-export?statuses=", "/v1/admin/order-export?statuses=None,x"} {
+		"/v1/admin/fulfillment/open-orders?limit=0", "/v1/admin/fulfillment/open-orders?limit=2001", "/v1/admin/fulfillment/open-orders?limit=1.5", "/v1/admin/export/orders?state=Nope", "/v1/admin/order-export?statuses=", "/v1/admin/order-export?statuses=None,x",
+		"/v1/admin/export/orders?from=2026-02-30", "/v1/admin/export/orders?from=2026-02-30&to=2026-13-01", "/v1/admin/export/orders?to=0000-01-01", "/v1/admin/export/orders?to=2024-02-29", "/v1/admin/export/orders.xlsx?to=2025-02-29",
+		"/v1/admin/order-export/count?fromDate=2026-04-31", "/v1/admin/order-export?toDate=2026-00-10&statuses=", "/v1/admin/order-export?toDate=2026-01-1",
+		"/v1/admin/orders/tab-counts?excludeDemo=0", "/v1/admin/orders?state=Nope", "/v1/admin/orders?state=", "/v1/admin/orders?preOrder=yes", "/v1/admin/orders?trashed=", "/v1/admin/orders?excludeDemo=true", "/v1/admin/orders?status=done",
+		"/v1/admin/orders?from=2026-02-30", "/v1/admin/orders?from=x&to=y", "/v1/admin/orders?to=0000-01-01", "/v1/admin/orders?paymentStatus=x", "/v1/admin/orders?shippingMethod=" + strings.Repeat("x", 121), "/v1/admin/orders?fulfillmentStatus=x",
+		"/v1/admin/orders?tab=all", "/v1/admin/orders?page=0", "/v1/admin/orders?page=1.5", "/v1/admin/orders?page=x", "/v1/admin/orders?pageSize=101", "/v1/admin/orders?pageSize=", "/v1/admin/orders?page=9007199254740991&pageSize=100",
+		"/v1/admin/orders?q=a&q=b", "/v1/admin/orders?page=2&page=3", "/v1/admin/orders/%E0%A4", "/v1/admin/orders/a%2Fb"} {
 		s.staff("GET", path, nil)
 	}
 }
@@ -271,7 +298,7 @@ func editPromotions(r *R) {
 func shipWhole(r *R) {
 	s := open(r, M{"storefrontUrl": "https://own.example.com/", "emailFrom": "own@example.com"})
 	id := r.Customer(1, nil)
-	a, b, unpaid := s.order(true, item(plain, 2), item(licence, 1), item(waiting, 1)), s.order(true, item(plain, 1), item(plain, 2)), s.order(false, item(plain, 1))
+	a, b, unpaid := s.order(true, item(plain, 2), item(licence, 1), item(knifeTwo, 1)), s.order(true, item(plain, 1), item(plain, 2)), s.order(false, item(plain, 1))
 	s.set(a, "customer_id = '"+id+"'")
 	s.guest(b)
 	ship := func(code string, body M) { s.staff("POST", order(code, "fulfill"), body) }
@@ -291,6 +318,7 @@ func shipWhole(r *R) {
 	ship(c, M{"carrier": "DHL"}) // a prepared shipment leaves
 	d := s.order(true, item(plain, 1))
 	r.Insert("fulfillment", M{"id": r.ID(15, 1), "order_id": s.id(d), "state": "Cancelled", "created_at": old, "updated_at": old})
+	ship(d, M{"state": "Delivered"})
 	ship(d, M{})
 	for i, state := range []string{"Refunded", "PartiallyRefunded", "Cancelled"} {
 		e := s.order(true, item(licence, 1+i))
@@ -299,6 +327,51 @@ func shipWhole(r *R) {
 	}
 	f := s.order(true, item(licence, 1))
 	s.set(f, unreconciled)
+	ship(f, M{})
+}
+
+// shipRest: an order that is not simply paid with nothing sent.
+func shipRest(r *R) {
+	s := open(r, nil)
+	s.stock(0, 100)
+	ship := func(code string, body M) {
+		s.staff("POST", order(code, "fulfill"), body)
+		s.staff("GET", "/v1/admin/orders/"+code, nil)
+	}
+	part := func(code, sku string, n int, tracking string) {
+		s.staff("POST", order(code, "fulfillments"), M{"lines": []M{{"orderLineId": s.line(code, sku), "quantity": n}}, "trackingCode": tracking})
+	}
+	a := s.order(true, item(plain, 3), item(knifeTwo, 1), item(licence, 2))
+	s.guest(a)
+	part(a, plain, 1, "A1")
+	ship(a, M{"trackingCode": "A2", "carrier": "UPS"}) // the rest leaves as a second box
+	ship(a, M{"trackingCode": "A3"})                   // nothing is left: the number is corrected
+	ship(a, M{"state": "Delivered"})
+	ship(a, M{})
+	b := s.order(true, item(plain, 2))
+	part(b, plain, 1, "B1")
+	ship(b, M{"state": "Delivered"})
+	ship(b, M{"trackingCode": "B2"}) // the first box arrived, the second leaves now
+	c := s.order(true, item(plain, 1), item(waiting, 1))
+	s.guest(c)
+	ship(c, M{})
+	part(c, plain, 1, "C1")
+	ship(c, M{"trackingCode": "C2"})
+	ship(c, M{"state": "Delivered"})
+	r.SQL("UPDATE product_variant SET is_pre_order = false WHERE id = '" + r.ID(4, 2) + "'")
+	ship(c, M{"trackingCode": "C3"})
+	d := s.order(true, item(plain, 2))
+	part(d, plain, 1, "D1")
+	r.SQL("UPDATE fulfillment SET state = 'Cancelled', created_at = '" + old + "' WHERE order_id = '" + s.id(d) + "'")
+	ship(d, M{"state": "Delivered"})
+	ship(d, M{"trackingCode": "D2"})
+	e := s.order(true, item(plain, 1))
+	r.Insert("fulfillment", M{"id": r.ID(15, 0), "order_id": s.id(e), "state": "Cancelled", "tracking_code": "E0", "created_at": old, "updated_at": old})
+	r.SQL("UPDATE order_line SET fulfilled_qty = quantity WHERE order_id = '" + s.id(e) + "'")
+	ship(e, M{"trackingCode": "E1"}) // sent once, that shipment was cancelled, and nothing is open
+	f := s.order(true, item(plain, 2))
+	part(f, plain, 1, "F1")
+	r.Insert("fulfillment", M{"id": r.ID(15, 1), "order_id": s.id(f), "tracking_code": "F-WAIT"}) // the next box is prepared
 	ship(f, M{})
 }
 
@@ -341,7 +414,7 @@ func shipBackorder(r *R) {
 	s.staff("POST", order(a, "fulfillments"), M{"lines": []M{{"orderLineId": s.line(a, short), "quantity": 1}}})
 	s.staff("POST", order(b, "fulfill"), M{})
 	s.staff("POST", "/v1/admin/variants/"+r.ID(4, 1)+"/stock/receive", M{"quantity": 2, "idempotencyKey": "one"})
-	s.staff("POST", order(a, "fulfill"), M{"trackingCode": "T"}) // moves the first box only
+	s.staff("POST", order(a, "fulfill"), M{"trackingCode": "T"}) // what is left has not all arrived
 	s.staff("POST", order(a, "fulfillments"), M{"lines": []M{{"orderLineId": s.line(a, short), "quantity": 2}, {"orderLineId": s.line(a, plain), "quantity": 1}}})
 	s.staff("POST", order(b, "fulfill"), M{})
 	r.SQL("UPDATE stock SET incoming = 0, on_hand = 0 WHERE variant_id = '" + r.ID(4, 1) + "'") // a count that drifted
@@ -357,8 +430,8 @@ func shipMany(r *R) {
 	many(M{"code": a, "trackingCode": "X"}, M{"code": "none"}, M{"code": unpaid}, M{"code": c}, M{"code": a, "trackingCode": "LAST", "carrier": "DHL"}, M{"code": b, "state": "Delivered"})
 	many(M{"code": a, "state": "Delivered"}, M{"code": b})
 	many(M{"code": a}, M{"code": b, "carrier": "UPS"})
-	d, e, f := s.order(true, item(plain, 1)), s.order(true, item(short, 2)), s.order(true, item(plain, 1))
-	many(M{"code": d}, M{"code": e}, M{"code": f}) // e has not arrived
+	d, e, f, g := s.order(true, item(plain, 1)), s.order(true, item(short, 2)), s.order(true, item(plain, 1)), s.order(true, item(waiting, 1), item(plain, 1))
+	many(M{"code": d}, M{"code": e}, M{"code": g}, M{"code": f}) // e has not arrived and g waits: the others leave
 }
 
 func shipEdited(r *R) {
@@ -607,17 +680,7 @@ func exported(s *shop) []string {
 		s.set(code, change+fmt.Sprintf(", placed_at = '2026-03-%02dT0%d:00:00.123456Z', created_at = '2026-03-%02dT0%d:00:00Z'", i+1, i, i+1, i))
 		codes = append(codes, code)
 	}
-	s.fixLines()
 	return codes
-}
-
-// fixLines gives every order line a fixed id. The ids are random, and an export and the warehouse take the lines by id.
-func (s *shop) fixLines() {
-	s.SQL(`DO $$ DECLARE l record; BEGIN SET LOCAL session_replication_role = replica;
-		FOR l IN SELECT x.id, ('00000052-0000-4000-8000-0000' || lpad(to_hex(o.code::int * 10 + row_number() OVER (PARTITION BY o.id ORDER BY x.variant_sku)), 8, '0'))::uuid AS fixed
-			FROM order_line x JOIN "order" o ON o.id = x.order_id WHERE x.store_id = '` + s.Store + `' LOOP
-			UPDATE order_line SET id = l.fixed WHERE id = l.id AND id <> l.fixed; UPDATE license SET order_line_id = l.fixed WHERE order_line_id = l.id AND order_line_id <> l.fixed;
-		END LOOP; END $$`)
 }
 
 func (s *shop) shipments(codes []string) {
@@ -921,10 +984,7 @@ func raceStock(r *R) {
 				all = append(all, Req{Method: "POST", Path: order(s.order(false, items...), "cancel"), Body: M{}, As: s.owner})
 			}
 		}
-		// The TypeScript routes take the stock rows in the order of the lines and deadlock here now and then.
-		if list := r.Race(all...); r.OnlyGo() {
-			s.answers(list, 200)
-		}
+		s.answers(r.Race(all...), 200)
 	}
 	r.Forget()
 	s.sound(map[int]int{0: 900, 6: 900})

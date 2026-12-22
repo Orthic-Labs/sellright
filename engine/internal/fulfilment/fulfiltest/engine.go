@@ -104,6 +104,7 @@ func Extra(p accounttest.Parts) (map[string]accounttest.Route, map[string]accoun
 		"PATCH /v1/admin/variants/{id}/stock":        goods.SetStock(),
 		"PATCH /v1/admin/variants/{id}/incoming":     goods.SetIncoming(),
 		"POST /v1/admin/variants/{id}/stock/receive": goods.ReceiveStock(),
+		"POST /v1/admin/orders/{code}/refund":        back.RefundOrder,
 		"POST /v1/admin/orders/{code}/returns":       back.OpenReturn,
 		"GET /v1/admin/returns":                      back.ListReturns,
 		"POST /v1/admin/returns/{id}/approve":        back.ApproveReturn,

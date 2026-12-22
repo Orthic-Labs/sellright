@@ -1,6 +1,7 @@
 package orderedit
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -8,10 +9,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
 
+	"github.com/Orthic-Labs/sellright/engine/internal/catalog/jsval"
 	"github.com/Orthic-Labs/sellright/engine/internal/effects"
 	"github.com/Orthic-Labs/sellright/engine/internal/events"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway"
@@ -28,6 +31,25 @@ import (
 // outcome is how an edit's balance was settled. It is stored as it is and answered as it is stored, whichever engine
 // wrote it, so it stays a plain object.
 type outcome map[string]any
+
+// MarshalJSON writes the names in the order PostgreSQL keeps them, shortest first, so a fresh answer and a stored one
+// read the same.
+func (o outcome) MarshalJSON() ([]byte, error) {
+	if o == nil {
+		return []byte("null"), nil
+	}
+	names := slices.SortedFunc(maps.Keys(o), func(a, b string) int {
+		return cmp.Or(cmp.Compare(len(a), len(b)), cmp.Compare(a, b))
+	})
+	var out jsval.Fields
+	for _, name := range names {
+		out.Add(name, o[name])
+	}
+	if out == nil {
+		return []byte("{}"), nil
+	}
+	return jsonx.Marshal(out)
+}
 
 func (o outcome) text(name string) string { s, _ := o[name].(string); return s }
 
@@ -371,7 +393,7 @@ func (s *Service) mayRecord(ctx context.Context, tx *tenancy.Tx, order policy.Or
 	case errors.As(err, &veto):
 		e := &Error{Status: http.StatusConflict, Code: veto.Veto.Code, Message: veto.Veto.Message}
 		if veto.Veto.State != nil {
-			e.Extra = map[string]any{"state": *veto.Veto.State}
+			e.Extra = jsval.Fields{{Key: "state", Value: *veto.Veto.State}}
 		}
 		return e
 	case errors.As(err, &down):

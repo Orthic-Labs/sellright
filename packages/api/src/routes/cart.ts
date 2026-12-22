@@ -9,6 +9,7 @@ import { type StoreCtx } from '../store-context.js';
 import * as s from '../db/schema.js';
 import { resolvePromotionStack } from '../money/promotion-resolver.js';
 import { canonicalCouponCodes, PromotionStackError } from '../money/promotion-stack.js';
+import { enabledShippingMethods } from '../shipping/methods.js';
 import { freeShippingThreshold, isMethodEligible, shippingRate, type ShippingCalculator } from '../shipping/calculator.js';
 import { calculateOrderTotals } from '../money/totals.js';
 import { loyaltyBalance } from '../loyalty/ledger.js';
@@ -657,7 +658,7 @@ export async function quoteShippingMethods(tx: Tx, st: StoreCtx, items: Array<{ 
   // Checkout tests shipping eligibility before planning points redemption.
   const quote = await priceCart(tx, st, items, { shipCountry: opts.country, couponCode: opts.couponCode, couponCodes: opts.couponCodes, pricingIntent: 'checkout', token: opts.token });
   if (quote.unavailable.length) return { methods: [], freeShipping: null };
-  const methods = await tx.select().from(s.shippingMethod).where(eq(s.shippingMethod.enabled, true));
+  const methods = await enabledShippingMethods(tx);
   const ctx = { country: opts.country, subtotal: quote.subtotal, discountedSubtotalWithTax: quote.grandTotal };
   const freeShipping = freeShippingThreshold(methods.map(m => m.calculator), ctx);
   // Destination tax parity with the cart pricing above and checkout: the ship-to country's zone overrides the store rate.
@@ -813,7 +814,7 @@ cart.openapi(createRoute({
     let selected: string | undefined;
     if (requiresShipping) {
       const ctx = { country: body.country, subtotal: base.subtotal, discountedSubtotalWithTax: base.grandTotal };
-      const enabled = await tx.select().from(s.shippingMethod).where(eq(s.shippingMethod.enabled, true));
+      const enabled = await enabledShippingMethods(tx);
       methods = enabled.filter((m) => isMethodEligible(m.calculator, ctx))
         .map((m) => ({ code: m.code, name: m.name, rate: shippingRate(m.calculator as ShippingCalculator) }))
         .sort((a, b) => a.rate - b.rate || a.code.localeCompare(b.code));

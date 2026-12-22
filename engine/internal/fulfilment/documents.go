@@ -14,6 +14,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/fulfilment/mail"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
+	"github.com/Orthic-Labs/sellright/engine/internal/orders"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
@@ -29,7 +30,7 @@ type printable struct {
 }
 
 type printLine struct {
-	sku, name            string
+	id, sku, name        string
 	quantity, unit, sums int64
 }
 
@@ -42,9 +43,10 @@ func (s *Service) printable(r *http.Request, storeID string) (*printable, error)
 	p := &printable{code: pathValue(r, "code")}
 	return p, s.DB.WithStore(r.Context(), storeID, func(ctx context.Context, tx *tenancy.Tx) error {
 		var id string
-		err := tx.QueryRow(ctx, `SELECT o.id::text, o.currency, coalesce(o.placed_at, o.created_at), o.subtotal, o.discount_total, o.shipping_total, o.tax_total, o.grand_total, o.shipping_address,
+		var snapshot json.RawMessage
+		err := tx.QueryRow(ctx, `SELECT o.id::text, o.pricing_snapshot, o.currency, coalesce(o.placed_at, o.created_at), o.subtotal, o.discount_total, o.shipping_total, o.tax_total, o.grand_total, o.shipping_address,
 			o.billing_address, s.name, s.slug FROM "order" o JOIN store s ON s.id = o.store_id WHERE o.code = $1 AND o.store_id = $2 LIMIT 1`, p.code, tx.StoreID()).
-			Scan(&id, &p.currency, &p.date, &p.subtotal, &p.discount, &p.shipping, &p.tax, &p.total, &p.shipTo, &p.billTo, &p.store.Name, &p.store.Slug)
+			Scan(&id, &snapshot, &p.currency, &p.date, &p.subtotal, &p.discount, &p.shipping, &p.tax, &p.total, &p.shipTo, &p.billTo, &p.store.Name, &p.store.Slug)
 		if tenancy.NoRows(err) {
 			return fault(http.StatusNotFound, "order not found")
 		}
@@ -52,7 +54,7 @@ func (s *Service) printable(r *http.Request, storeID string) (*printable, error)
 			return err
 		}
 		// A line an edit emptied stays on the order and is no line of its papers.
-		rows, err := tx.Query(ctx, `SELECT variant_sku, variant_name, product_name, quantity - edit_removed_qty, unit_price, line_total FROM order_line
+		rows, err := tx.Query(ctx, `SELECT id::text, variant_sku, variant_name, product_name, quantity - edit_removed_qty, unit_price, line_total FROM order_line
 			WHERE order_id = $1 AND store_id = $2 AND quantity - edit_removed_qty > 0`, id, tx.StoreID())
 		if err != nil {
 			return err
@@ -62,7 +64,7 @@ func (s *Service) printable(r *http.Request, storeID string) (*printable, error)
 			var l printLine
 			var variant string
 			var product *string
-			if err := rows.Scan(&l.sku, &variant, &product, &l.quantity, &l.unit, &l.sums); err != nil {
+			if err := rows.Scan(&l.id, &l.sku, &variant, &product, &l.quantity, &l.unit, &l.sums); err != nil {
 				return err
 			}
 			l.name = mail.LineLabel(product, variant)
@@ -71,7 +73,8 @@ func (s *Service) printable(r *http.Request, storeID string) (*printable, error)
 		if err := rows.Err(); err != nil {
 			return err
 		}
-		rows, err = tx.Query(ctx, "SELECT label, amount FROM order_adjustment WHERE order_id = $1 AND store_id = $2", id, tx.StoreID())
+		orders.InSavedOrder(p.lines, func(l printLine) string { return l.id }, snapshot)
+		rows, err = tx.Query(ctx, "SELECT label, amount FROM order_adjustment WHERE order_id = $1 AND store_id = $2 ORDER BY created_at, id", id, tx.StoreID())
 		if err != nil {
 			return err
 		}

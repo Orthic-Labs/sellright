@@ -8,6 +8,7 @@ import (
 
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/nmi"
+	"github.com/Orthic-Labs/sellright/engine/internal/gateway/sezzle"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/stripe"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
@@ -57,8 +58,8 @@ func (s *Service) Verify(ctx context.Context, storeID, id string) (*Verified, er
 	if a.Operation == "refund" {
 		return s.verifyRefund(ctx, storeID, a)
 	}
-	charge := a.Method == string(gateway.NMI) && a.Operation == attemptOperation
-	session := a.Method == string(gateway.Sezzle) && a.Operation == "session"
+	charge := a.Method == string(gateway.NMI) && a.Operation == operation(gateway.NMI)
+	session := a.Method == string(gateway.Sezzle) && a.Operation == operation(gateway.Sezzle)
 	paid := func(v *View, err error) (*Verified, error) {
 		if err != nil {
 			return nil, err
@@ -68,10 +69,10 @@ func (s *Service) Verify(ctx context.Context, storeID, id string) (*Verified, er
 	if a.Status == "settled" && (charge || session) {
 		return paid(s.finish(ctx, storeID, id, gateway.PaymentResult{State: gateway.Settled, ProviderRef: a.ProviderRef}))
 	}
-	if a.Method == string(gateway.Sezzle) {
-		return nil, sezzleRefused()
+	if session && deref(a.ProviderRef) == "" {
+		return nil, refuse(http.StatusNotFound, "Sezzle payment not found")
 	}
-	if !charge {
+	if !charge && !session {
 		return nil, conflict("This operation requires separate reconciliation")
 	}
 	var code string
@@ -86,7 +87,7 @@ func (s *Service) Verify(ctx context.Context, storeID, id string) (*Verified, er
 	}
 	var out *View
 	err = s.locked(ctx, storeID, code, func(ctx context.Context) error {
-		account, err := s.Accounts.Named(ctx, storeID, gateway.NMI, a.AccountID, gateway.Mode(a.Mode))
+		account, err := s.Accounts.Named(ctx, storeID, gateway.Method(a.Method), a.AccountID, gateway.Mode(a.Mode))
 		if err != nil {
 			return err
 		}
@@ -97,7 +98,17 @@ func (s *Service) Verify(ctx context.Context, storeID, id string) (*Verified, er
 		if reference == "" {
 			reference = a.ID // attempts from before the reference was stored
 		}
-		result, status := s.NMI.QueryPayment(ctx, nmi.Query{Account: &account, Amount: a.Amount, Currency: a.Currency, OrderReference: reference, ProviderRef: deref(a.ProviderRef)})
+		var result gateway.PaymentResult
+		var status string
+		if session {
+			ref, err := jsonx.Marshal(*a.ProviderRef)
+			if err != nil {
+				return err
+			}
+			result, status = s.sezzle.Verify(ctx, gateway.PaymentInput{OrderCode: code, StoreID: storeID, AttemptID: reference, Account: &account, Amount: a.Amount, Currency: a.Currency, Token: ref})
+		} else {
+			result, status = s.NMI.QueryPayment(ctx, nmi.Query{Account: &account, Amount: a.Amount, Currency: a.Currency, OrderReference: reference, ProviderRef: deref(a.ProviderRef)})
+		}
 		if status != "" {
 			s.observe(ctx, storeID, a.ID, status)
 		}
@@ -232,7 +243,22 @@ func (s *Service) findRefund(ctx context.Context, storeID string, f refundFacts)
 		}
 		return waiting, nil
 	case gateway.Sezzle:
-		return waiting, sezzleRefused()
+		if deref(f.payment) == "" {
+			return waiting, nil
+		}
+		account, err := s.Accounts.Named(ctx, storeID, gateway.Sezzle, a.AccountID, gateway.Mode(a.Mode))
+		if err != nil {
+			return waiting, err
+		}
+		o, err := s.sezzle.GetOrder(ctx, account, *f.payment)
+		if err != nil {
+			return waiting, err
+		}
+		found, err := o.FindRefund(sezzle.Money{Cents: a.Amount, Currency: a.Currency}, deref(bound), f.claimed)
+		if err != nil {
+			return waiting, conflict(err.Error())
+		}
+		return found, nil
 	}
 	// A tender without a provider: the process died between the reservation and the record.
 	return gateway.RefundResult{State: gateway.Settled, ProviderRef: bound}, nil

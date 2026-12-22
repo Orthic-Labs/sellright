@@ -1,8 +1,8 @@
 /** Generator for internal/adminsystem: the installation side of the admin (checklist, step-up, recovery kit, canary, build and
  *  configuration reports, the first-run claim, devices, the saved-account hub), requested by every kind of staff over two shops.
  *  FUZZ_OFF=1 makes the second corpus: no hub, no push, and the server's configuration holds the payment accounts and the mail relay.
- *  Not compared (they depend on the process): the body of effective-config, which a stub answers on both sides, and the e-mail channel of
- *  a canary that succeeds (the stores of this generator name no canary recipient, so it only ever answers 422). */
+ *  Not compared here: the body of effective-config, which a stub answers on both sides (it depends on the process;
+ *  adminsystem-effective.vec.ts compares it on its own). */
 import { expect, test, vi } from 'vitest';
 
 const off = vi.hoisted(() => {
@@ -69,7 +69,9 @@ test('adminsystem', async () => {
     sql.push('UPDATE admin_user SET is_installation_admin = false WHERE is_installation_admin', `UPDATE store SET config = config - 'hostnames' WHERE slug LIKE 'adm-%'`);
     // The two shops: settings that decide the checklist and the canary.
     const canary = pick<object>([{ health: { canary: { webhookUrl: 'https://hook.example.com/canary', pushToken: 'push-token-0' } } }, { health: { canary: { webhookUrl: 'https://hook.example.com/canary', pushToken: 'push-token-0', pushEnvironment: 'sandbox' } } }, {}, { health: { canary: { webhookUrl: 'https://hook.example.com/canary', pushToken: 'push-token-1', pushEnvironment: 'sandbox' } } }, { health: { canary: { webhookUrl: 'http://inside.example.com/x', pushToken: ' ' } } },
-      { health: { canary: { webhookUrl: 'https://hook.example.com/canary', pushToken: 'push-token-2' } } }, { health: { canary: { email: 'bad', webhookUrl: 5 } } }]);
+      { health: { canary: { webhookUrl: 'https://hook.example.com/canary', pushToken: 'push-token-2' } } }, { health: { canary: { email: 'bad', webhookUrl: 5 } } },
+      { health: { canary: { email: ' canary@example.com ', webhookUrl: 'https://hook.example.com/canary' } } }, { health: { canary: { email: 'canary@example.com' } }, storefrontUrl: ' https://shop-a.example.com/ ', emailFrom: 'Shop <shop@example.com>' },
+      { health: { canary: { email: 'canary@example.com' } }, fromEmail: 'old@example.com', storefrontUrl: 'ftp://nope', theme: { logoUrl: 'https://cdn.example.com/l.png', footerText: 'A & <B>', colors: { button: '#123456' } } }]);
     for (const [i, store] of shops.entries()) {
       const config = { ...pick<object>([{}, { payments: { stripe: { live: { verifiedAt: '2024-01-01T00:00:00.000Z' } } } }, { payments: { sezzle: { production: { verifiedAt: 'x' } }, nmi: { live: { verifiedAt: '' } } } }, { payments: 'x' }]),
         ...pick<object>([{}, { email: { verifiedAt: '2024-01-01T00:00:00.000Z' } }, { email: null }]), ...pick<object>([{}, { hostnames: ['shop.example.com'] }, { hostnames: [] }, { hostnames: 'x' }]),
@@ -205,6 +207,15 @@ test('adminsystem', async () => {
     await seed([`UPDATE store SET config = jsonb_set(coalesce(config, '{}'), '{health}', '{"canary":{"webhookUrl":"https://hook.example.com/canary","pushToken":"push-final"}}') WHERE id = '${w.a}'`,
       'UPDATE admin_user SET is_installation_admin = false WHERE is_installation_admin', `UPDATE admin_user SET is_installation_admin = true WHERE id = '${inst}'`,
       `UPDATE session SET step_up_at = now(), step_up_epoch = 0 WHERE admin_user_id = '${inst}'`]);
+    await seed([`UPDATE store SET config = jsonb_set(config, '{health,canary,email}', '"final@example.com"') WHERE id = '${w.a}'`]);
+    await ask({ m: 'POST', p: '/v1/admin/system/canary', who: 'inst', body: { slot: 9, channels: ['email'] } });
+    await ask({ m: 'POST', p: '/v1/admin/system/canary', who: 'inst', body: { slot: 9, channels: ['email', 'webhook'] } });
+    // The other shop has its own minute: two of the four mails there, then the same request again.
+    await seed([`UPDATE store SET config = jsonb_set(coalesce(config, '{}'), '{health}', '{"canary":{"email":"other@example.com"}}') WHERE id = '${w.b}'`,
+      `INSERT INTO admin_user_store (admin_user_id, store_id, role) SELECT id, '${w.b}', 'owner' FROM admin_user WHERE id = '${inst}' ON CONFLICT DO NOTHING`]);
+    for (let i = 0; i < 2; i++) await ask({ m: 'POST', p: '/v1/admin/system/canary', who: 'inst', h: { 'x-store-slug': w.slugB }, body: { slot: 10, channels: ['email'], kinds: ['password_reset', 'trial_license_key', 'password_reset'] } });
+    // Back to one shop: without the header, which of two is meant is the database's choice.
+    await seed([`DELETE FROM admin_user_store WHERE admin_user_id = '${inst}' AND store_id = '${w.b}'`]);
     for (const channels of [['webhook'], ['push'], ['webhook', 'push'], ['email'], ['push', 'webhook']]) await ask({ m: 'POST', p: '/v1/admin/system/canary', who: 'inst', body: { slot: 4, channels } });
     await ask({ m: 'POST', p: '/v1/admin/system/canary', who: 'instStep', h: { 'x-store-slug': w.slugA }, body: { slot: 5, channels: ['webhook', 'push'] } });
     await ask({ m: 'GET', p: '/v1/admin/system/recovery-kit', who: 'instStep' }); await ask({ m: 'GET', p: '/v1/admin/system/build-info', who: 'inst' }); await ask({ m: 'GET', p: '/v1/admin/system/effective-config', who: 'inst' });

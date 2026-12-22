@@ -6,6 +6,7 @@ import * as s from '../db/schema.js';
 import { promotionStackErrorJson, CouponCodesIn, quoteShippingMethods, ShippingQuoteOut } from './cart.js';
 import { PromotionStackError } from '../money/promotion-stack.js';
 import { customerToken } from '../auth/session.js';
+import { enabledShippingMethods } from '../shipping/methods.js';
 import { isMethodEligible, shippingRate } from '../shipping/calculator.js';
 import { clientIp, giftCardLookupRetryAfter, recordGiftCardMiss } from '../auth/rate-limit.js';
 import { newsletterRetryAfter, recordNewsletterAttempt } from './shop-extra.newsletter-limit.js';
@@ -162,7 +163,7 @@ shopExtra.openapi(
   async (c) => {
     const st = await resolveStoreFromCtx(c);
     const { country, subtotal, discountedSubtotalWithTax } = c.req.valid('query');
-    const methods = await withStore(st.id, async (tx) => tx.select().from(s.shippingMethod).where(eq(s.shippingMethod.enabled, true)));
+    const methods = await withStore(st.id, async (tx) => enabledShippingMethods(tx));
     const eligible = methods
       .filter((m) => isMethodEligible(m.calculator, { subtotal, country, discountedSubtotalWithTax }))
       .map((m) => ({ code: m.code, name: m.name, rate: shippingRate(m.calculator) }));

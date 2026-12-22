@@ -101,7 +101,7 @@ describe('backoff', () => {
 describe('recoverGatewayAttempts', () => {
   const attempt = (over: Record<string, unknown>) => ({
     id: 'att', orderId: 'o', method: 'nmi', operation: 'charge', status: 'processing',
-    accountId: 'a', mode: 'test', amount: 1000, currency: 'USD', providerRef: null, context: null,
+    accountId: 'a', mode: 'test', amount: 1000, currency: 'USD', idempotencyKey: 'k', providerRef: null, context: null,
     createdAt: new Date(now.getTime() - 2 * 3_600_000), ...over,
   });
   const opts = { apply: true, ageMin: 15, sezzleSessionExpiryMin: 60, maxAttempts: 3, backoffBaseMin: 5, now };

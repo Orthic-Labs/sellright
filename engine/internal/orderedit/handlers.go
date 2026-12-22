@@ -5,9 +5,11 @@ import (
 	"math"
 	"net/http"
 	"regexp"
+	"slices"
 	"unicode/utf8"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
+	"github.com/Orthic-Labs/sellright/engine/internal/catalog/jsval"
 	"github.com/Orthic-Labs/sellright/engine/internal/checkoutrules"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
@@ -53,11 +55,7 @@ func writeFacts(w http.ResponseWriter, r *http.Request, e *Error, param string) 
 	if param != "" {
 		fields["param"] = param
 	}
-	out := map[string]any{"error": fields}
-	for k, v := range e.Extra {
-		out[k] = v
-	}
-	return httpx.WriteJSON(w, e.Status, out)
+	return httpx.WriteJSON(w, e.Status, append(slices.Clone(e.Extra), jsval.Field{Key: "error", Value: fields}))
 }
 
 // Context is GET /v1/admin/orders/{code}/edit/context.
@@ -178,7 +176,7 @@ func (s *Service) PutAddress(w http.ResponseWriter, r *http.Request) error {
 	}
 	if bad := checkoutrules.CheckAddresses(shipping, billing); len(bad) > 0 {
 		param, message := bad.First()
-		return writeFacts(w, r, &Error{Status: http.StatusBadRequest, Code: "INVALID_ADDRESS", Message: message, Extra: map[string]any{"fields": bad}}, param)
+		return writeFacts(w, r, &Error{Status: http.StatusBadRequest, Code: "INVALID_ADDRESS", Message: message, Extra: jsval.Fields{{Key: "fields", Value: bad}}}, param)
 	}
 	in.StoreID, in.Actor, in.Address = st.StoreID, admin.Email, normalizeAddress(a)
 	v, err := s.SaveAddress(r.Context(), in)

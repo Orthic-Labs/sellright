@@ -334,6 +334,11 @@ func (s *Service) RemovedUnits(ctx context.Context, tx *tenancy.Tx, orderID, edi
 
 // PreparedTender is what the staged edit still has to be paid, or nil.
 func (s *Service) PreparedTender(ctx context.Context, tx *tenancy.Tx, orderID string) (*payments.Tender, error) {
+	return PreparedTender(ctx, tx, orderID)
+}
+
+// PreparedTender is Service.PreparedTender for a caller that has no Service. It locks the order's edits.
+func PreparedTender(ctx context.Context, tx *tenancy.Tx, orderID string) (*payments.Tender, error) {
 	e, err := staged(ctx, tx, orderID, "")
 	if err != nil || e == nil || e.state.text("phase") != money.EditAwaitingTender {
 		return nil, err

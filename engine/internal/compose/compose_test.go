@@ -80,7 +80,7 @@ func TestEveryRouteAnswers(t *testing.T) {
 	h := app.Server.Handler()
 	routes := app.Server.Routes()
 	unserved := app.Server.Unserved()
-	if len(routes) < 400 || len(unserved) == 0 {
+	if len(routes) < 400 {
 		t.Fatalf("%d routes, %d not ported", len(routes), len(unserved))
 	}
 	for _, r := range routes {

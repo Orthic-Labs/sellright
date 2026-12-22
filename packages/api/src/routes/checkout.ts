@@ -27,6 +27,7 @@ import { normalizeBackorderLabel } from '../orders/availability.js';
 import { reserveStock, StockReservationError, validateReservableItems } from '../orders/stock-reservation.js';
 import { onStockChanged } from '../manifest/stock-hook.js';
 import { isMethodEligible, shippingRate, ShippingUnavailableError } from '../shipping/calculator.js';
+import { enabledShippingMethods } from '../shipping/methods.js';
 import { checkoutIpRetryAfter, clientIp, loginRetryAfter } from '../auth/rate-limit.js';
 import { legalReceiptForOrder, type OrderLegalReceipt } from '../legal/acceptance.js';
 import { legalManifestForApp } from '../legal/manifests.js';
@@ -568,7 +569,7 @@ checkout.openapi(
       const shipCountry = (normalizeAddress(body.shippingAddress) as { country?: string } | null)?.country ?? null;
       const requiresShipping = priced.some((p) => p.v.fulfillmentType === 'physical');
       const methods = requiresShipping
-        ? await tx.select().from(s.shippingMethod).where(eq(s.shippingMethod.enabled, true))
+        ? await enabledShippingMethods(tx)
         : [];
       let shippingAmount: number;
       let shippingCalculator: import('../shipping/calculator.js').ShippingCalculator | undefined;

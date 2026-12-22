@@ -319,6 +319,32 @@ func (s *Service) recordReversal(ctx context.Context, tx *tenancy.Tx, orderID st
 
 var errStock = errors.New("refund stock effects")
 
+// lockStock locks the stock rows of the refunded lines in the shared order. The refund may name its lines in any other.
+func lockStock(ctx context.Context, tx *tenancy.Tx, lines []refundLine) error {
+	ids := make([]string, len(lines))
+	for i, l := range lines {
+		ids[i] = l.orderLineID
+	}
+	rows, err := tx.Query(ctx, "SELECT DISTINCT variant_id::text FROM order_line WHERE id = ANY($1::text[]::uuid[]) AND store_id = $2 AND variant_id IS NOT NULL", ids, tx.StoreID())
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var variants []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return err
+		}
+		variants = append(variants, id)
+	}
+	if err := rows.Err(); err != nil || len(variants) == 0 {
+		return err
+	}
+	_, err = locks.StockRowsInOrder(ctx, tx, variants)
+	return err
+}
+
 // applyStock moves the refunded units: those not shipped are cancelled and their allocation freed, those that came back
 // go on the shelf when asked. The money has moved, so a failure undoes only this and leaves the receipt pending.
 func (s *Service) applyStock(ctx context.Context, tx *tenancy.Tx, o *order, r *Refund, lines []refundLine, fingerprint string) error {
@@ -348,6 +374,9 @@ func (s *Service) applyStock(ctx context.Context, tx *tenancy.Tx, o *order, r *R
 			if imported, err = importedCustody(ctx, tx, o); err != nil {
 				return err
 			}
+		}
+		if err := lockStock(ctx, tx, lines); err != nil {
+			return err
 		}
 		for _, l := range lines {
 			quantity := l.quantity // units that still exist on the line

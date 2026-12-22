@@ -31,3 +31,11 @@ Everything runs in the sandbox (`/home/vendure/go-phase0`), never against a live
 - Corpus generators go in `scripts/oracle/<name>.vec.ts` and are copied to `/home/vendure/go-phase0/src/packages/api/phase0/`
   to run: `pnpm exec vitest run --config vitest.phase0.config.ts phase0/<name>.vec.ts`. Check in a small sample under
   `testdata/` (under 2 MB) with the seed used.
+
+## Operator commands
+
+`sellright-engine migrate | bootstrap | setup-link | seed-admin | agent-token | maintenance | gen-signing-key |
+totp-secrets | functional-check` are the scripts of `packages/api/src/scripts` with their arguments, environment names,
+output and exit codes (`internal/operator`). `migrate` is the only thing that changes the schema (`internal/migrator`,
+owner credential in `DATABASE_URL`, folder in `MIGRATIONS_DIR`, else `SELLRIGHT_MIGRATIONS_DIR`); either engine can
+continue where the other stopped. Serving and the worker still only verify.

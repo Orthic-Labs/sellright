@@ -8,6 +8,7 @@ import (
 
 	"github.com/Orthic-Labs/sellright/engine/internal/effects"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
+	"github.com/Orthic-Labs/sellright/engine/internal/locks"
 	"github.com/Orthic-Labs/sellright/engine/internal/loyalty"
 	"github.com/Orthic-Labs/sellright/engine/internal/money"
 	"github.com/Orthic-Labs/sellright/engine/internal/stock"
@@ -34,6 +35,14 @@ type change struct {
 }
 
 func (s *Service) releaseStock(ctx context.Context, tx *tenancy.Tx, deltas []stockDelta) (released bool, err error) {
+	// Every row of the edit in the shared order before the first change, those it will reserve included.
+	ids := make([]string, len(deltas))
+	for i, d := range deltas {
+		ids[i] = d.variantID
+	}
+	if _, err := locks.StockRowsInOrder(ctx, tx, ids); err != nil {
+		return false, err
+	}
 	for _, d := range deltas {
 		if d.units < 0 {
 			if _, err := tx.Exec(ctx, "UPDATE stock SET allocated = greatest(allocated - $3::int, 0) WHERE store_id = $1 AND variant_id = $2", tx.StoreID(), d.variantID, -d.units); err != nil {

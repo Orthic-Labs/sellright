@@ -37,8 +37,8 @@ func refuse(status int, message string) error { return &Error{status, message} }
 
 func conflict(message string) error { return refuse(http.StatusConflict, message) }
 
-// Edits is the order-edit side of a refund that hands back what an edit took off the total. NoEdits is used until the
-// order-edit package exists.
+// Edits is the order-edit side of a refund that hands back what an edit took off the total. Package
+// orderedit implements it.
 type Edits interface {
 	// RemovedUnits is what an accepted edit that is not live yet will take away, by order line.
 	RemovedUnits(ctx context.Context, tx *tenancy.Tx, orderID, editID string) (map[string]int64, error)
@@ -49,7 +49,7 @@ type Edits interface {
 	ActivateForRefund(ctx context.Context, tx *tenancy.Tx, orderID, refundID string) error
 }
 
-// NoEdits refuses to start a refund for a staged edit, and leaves a staged edit waiting when its refund settles.
+// NoEdits is for an engine that does not serve order edits. It refuses to start a refund for a staged edit, and leaves a staged edit waiting when its refund settles.
 type NoEdits struct{}
 
 var errNoEdits = errors.New("staged order edits are not served by this engine")

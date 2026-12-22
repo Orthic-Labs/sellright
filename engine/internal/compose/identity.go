@@ -1,7 +1,6 @@
 package compose
 
 import (
-	"context"
 	"net/http"
 	"runtime"
 	"time"
@@ -12,33 +11,13 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/adminsystem"
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/stripe"
-	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/outbound"
+	"github.com/Orthic-Labs/sellright/engine/internal/releases"
 	"github.com/Orthic-Labs/sellright/engine/internal/server"
-	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 	"github.com/Orthic-Labs/sellright/engine/internal/version"
 )
 
-const (
-	effectiveConfigRoute = "GET /v1/admin/system/effective-config"
-	hubTimeout           = 30 * time.Second // longer than the hub's own deadline of each call
-)
-
-// reports is the build identity. The effective-configuration projection is not ported: its route is left unserved.
-type reports struct{ adminsystem.Build }
-
-func (reports) EffectiveConfig(context.Context, *auth.StoreAccess) (any, error) {
-	return nil, notYet("the effective configuration report")
-}
-
-func notYet(what string) error {
-	return httpx.NewError(http.StatusNotImplemented, "NOT_IMPLEMENTED", what+" is not served by this engine yet")
-}
-
-// canaryMail: the four fixture mails are not ported, so a canary that asks for the e-mail channel is refused whole.
-func canaryMail(context.Context, *tenancy.Tx, adminsystem.CanaryStore, string, string) (string, error) {
-	return "", notYet("the e-mail canary")
-}
+const hubTimeout = 30 * time.Second // longer than the hub's own deadline of each call
 
 // identity mounts who staff are and how they sign in, and the installation's own routes. It needs what every step before it
 // built and nothing needs it.
@@ -67,31 +46,47 @@ func (b *build) identity() error {
 	if err != nil {
 		return err
 	}
+	canaryMail, err := adminsystem.CanaryMail(b.mail)
+	if err != nil {
+		return err
+	}
 	var kit *string
 	if v, set := b.cfg.Lookup("RECOVERY_KIT_ID"); set {
 		kit = &v
 	}
+	started := time.Now()
 	apns := b.text("APNS_DEFAULT_ENVIRONMENT")
 	if apns == "" {
 		apns = "production"
 	}
 	system, err := adminsystem.New(adminsystem.Deps{DB: b.db, Auth: b.sessions, Limiter: b.limiter, ClientIP: b.clientIP, Stripe: stripe.CredsFromEnv(b.cfg.Lookup), Accounts: b.accounts,
 		SMTPHost: b.text("SMTP_HOST"), MasterKey: b.cfg.MasterKey, RecoveryKitID: kit, Hub: hub, PushEnabled: b.text("JOBS_PUSH_ENABLED") == "1", APNSDefault: apns,
-		Reports: reports{adminsystem.Build{Root: ".", EngineVersion: version.Engine, Node: runtime.Version()}},
-		Canary:  adminsystem.Canary{Outbound: outside, Email: canaryMail}, Gate: gate, Log: b.log},
+		Reports: adminsystem.Running{Build: adminsystem.Build{Root: ".", EngineVersion: version.Engine, Node: runtime.Version()},
+			DB: b.db, Config: b.cfg, StartedAt: &started, Port: &b.cfg.Port, Verified: true, JobNames: b.jobNames},
+		Canary: adminsystem.Canary{Outbound: outside, Email: canaryMail}, Gate: gate, Log: b.log},
 		adminreq.Configs{DB: b.db, Cache: b.edge, Changed: forget, Log: b.log})
 	if err != nil {
 		return err
 	}
+	publish, err := releases.New(releases.Deps{DB: b.db, Auth: b.sessions, Stores: b.stores.BySlug, Policies: b.ext.Releases})
+	if err != nil {
+		return err
+	}
 	b.closers = append(b.closers, accounts.Close)
-	installation := system.Routes()
-	delete(installation, effectiveConfigRoute)
-	for _, set := range []map[string]server.Handler{accounts.Routes(), keys.Routes(), installation} {
+	for _, set := range []map[string]server.Handler{accounts.Routes(), keys.Routes(), system.Routes(), publish.Routes()} {
 		if err := b.add(set); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// jobNames are the scheduler's jobs, once the worker step has set them.
+func (b *build) jobNames() []string {
+	if b.scheduled == nil {
+		return nil
+	}
+	return b.scheduled()
 }
 
 // hubClient reaches the hub's targets. A redirect is returned as it came: following one could carry a saved account's bearer

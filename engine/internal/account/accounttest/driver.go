@@ -349,11 +349,6 @@ func (r *R) Forget() {
 	r.steps = slices.DeleteFunc(r.steps, func(s string) bool { return !strings.HasPrefix(s, "note: ") })
 }
 
-// OnlyGo reports whether this arm runs no TypeScript.
-func (r *R) OnlyGo() bool {
-	return !slices.ContainsFunc(r.arm.engines, func(e engine) bool { return e.kind != "go" })
-}
-
 // Loose leaves the rows of this story out of the comparison, for one that ran races.
 func (r *R) Loose() { r.loose = true }
 

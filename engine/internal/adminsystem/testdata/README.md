@@ -8,8 +8,10 @@ are replaced, and what the targets answered is recorded with each request for th
 
 `build/` is the artifact the build-info answer was made from: copies of BUILD-INFO.json and drizzle/meta/_journal.json of the TypeScript run.
 
-Not compared: the body of GET /v1/admin/system/effective-config (it depends on the process; a stub answers on both sides, so only who may ask is
-compared) and the e-mail channel of a canary that succeeds (the generator's stores name no recipient, so it only ever answers 422).
+`effective.jsonl.gz`: `scripts/oracle/adminsystem-effective.vec.ts`, seed 41, 700 cases of store settings and environment, each with TypeScript's
+config/v1 answer (build and process replaced on both sides; the signing key is derived from a seed by both sides). The route corpora answer that route
+with a stub on both sides, so there only who may ask is compared. The release route's corpus is `../../releases/testdata/releases.jsonl.gz`:
+`scripts/oracle/adminsystem-releases.vec.ts`, seed 33, n 10, with made-up policies whose twins are in releases_test.go.
 Random values (cookies, session tokens, enrolment state and challenge, the verifier) are hidden alike in the generator and in the Go test
 (`HIDE` and `hidden`), and every cookie of an answer is one `Set-Cookie` header joined by ", ".
 Requests that the TypeScript engine fails on with a 500 are not recorded; one of them is a device token that another store's admin registers.

@@ -25,6 +25,7 @@ func TestRulesCatchTheirViolations(t *testing.T) {
 		"tenancy returns a pool":    {"internal/tenancy/x.go", "package tenancy\nimport \"github.com/jackc/pgx/v5/pgxpool\"\nfunc Pool() *pgxpool.Pool { return nil }\n", "pool-ownership"},
 		"tenancy exports the field": {"internal/tenancy/x.go", "package tenancy\nimport \"github.com/jackc/pgx/v5/pgxpool\"\ntype D struct{ Pool *pgxpool.Pool }\n", "pool-ownership"},
 		"tenancy embeds a pool":     {"internal/tenancy/x.go", "package tenancy\nimport \"github.com/jackc/pgx/v5/pgxpool\"\ntype D struct{ *pgxpool.Pool }\n", "pool-ownership"},
+		"serving code migrates":     {"internal/compose/x.go", "package compose\nimport _ \"github.com/Orthic-Labs/sellright/engine/internal/migrator\"\n", "migrate-only-by-command"},
 		"production uses testdb":    {"internal/server/x.go", "package server\nimport _ \"github.com/Orthic-Labs/sellright/engine/internal/testdb\"\n", "test-only"},
 	}
 	for name, c := range cases {

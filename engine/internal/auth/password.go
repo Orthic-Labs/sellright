@@ -155,8 +155,12 @@ func (g *PasswordGate) Verify(ctx context.Context, password, stored string) (boo
 }
 
 // VerifyDummy spends the time of a real verification for an account that does not exist, so timing does not reveal which
-// addresses do. Like the source it does not pass the gate.
-func (g *PasswordGate) VerifyDummy(password string) { VerifyPassword(password, g.dummy()) }
+// addresses do. It waits at the same gate as Verify and fails the same way: a saturated server must not answer "busy" for
+// the addresses that exist and something else for those that do not.
+func (g *PasswordGate) VerifyDummy(ctx context.Context, password string) error {
+	_, err := g.Verify(ctx, password, g.dummy())
+	return err
+}
 
 func (g *PasswordGate) enter(ctx context.Context) error {
 	g.mu.Lock()

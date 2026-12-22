@@ -16,7 +16,7 @@
     },
     {
       "key": "src/licensing/storekit-license.ts::applyStoreKitNotification",
-      "sequence": "L2:license L5:license_activation L2:license L5:license_activation L2:license",
+      "sequence": "L5:license_activation L2:license L2:license L2:license",
       "mixed": false,
       "orderViolation": true,
       "why": "STOREKIT §5.8 #19: helper only; called exclusively inside withLockedSet({notification}) in routes/storekit-webhooks.ts (plan 3.5)"

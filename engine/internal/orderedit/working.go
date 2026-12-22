@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/Orthic-Labs/sellright/engine/internal/catalog/jsval"
 	"github.com/Orthic-Labs/sellright/engine/internal/effects"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
@@ -18,7 +19,7 @@ import (
 type Error struct {
 	Status        int
 	Code, Message string
-	Extra         map[string]any
+	Extra         jsval.Fields // facts beside the error, in the order TypeScript writes them
 }
 
 func (e *Error) Error() string { return e.Message }
@@ -26,10 +27,7 @@ func (e *Error) Error() string { return e.Message }
 func refuse(status int, code, message string, extra ...any) error {
 	e := &Error{Status: status, Code: code, Message: message}
 	for i := 0; i+1 < len(extra); i += 2 {
-		if e.Extra == nil {
-			e.Extra = map[string]any{}
-		}
-		e.Extra[extra[i].(string)] = extra[i+1]
+		e.Extra.Add(extra[i].(string), extra[i+1])
 	}
 	return e
 }

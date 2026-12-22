@@ -73,7 +73,9 @@ func normalizer(tables map[string][]any, start time.Time, pauses []pause) *norma
 				}
 			}
 			if m, ok := row["payload"].(map[string]any); ok && table == "email_outbox" {
-				sortItems(m)
+				if row["kind"] != "order-refund-confirmation" { // that one lists the lines in the order of the saved prices
+					sortItems(m)
+				}
 			}
 			id, _ := row["id"].(string)
 			if id == "" || seeded.MatchString(id) {

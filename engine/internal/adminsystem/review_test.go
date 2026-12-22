@@ -40,3 +40,39 @@ func TestTwoClaimLinksAtOnceMakeOneAdministrator(t *testing.T) {
 		}
 	}
 }
+
+// The canary's minute is taken before the work: of many emits of one channel at once, one goes through. An emit that fails
+// gives its minute back.
+func TestCanaryMinuteIsTakenOnce(t *testing.T) {
+	f := fixtureFor(t, "05")
+	const emit, body = "/v1/admin/system/canary", `{"slot":1,"channels":["email"],"kinds":["password_reset"]}`
+	f.exec("DELETE FROM rate_limit_attempt")
+	f.exec(`UPDATE store SET config = '{}' WHERE slug = 'safety-05'`)
+	for range 2 { // nothing configured: refused, and the refusal spends nothing
+		if rec := f.do("POST", emit, body, f.plainID); rec.Code != 422 {
+			t.Fatalf("unconfigured: %d %s", rec.Code, rec.Body)
+		}
+	}
+	f.exec(`UPDATE store SET config = '{"health":{"canary":{"email":"canary@example.com"}}}' WHERE slug = 'safety-05'`)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	codes := make([]int, 8)
+	for i := range codes {
+		wg.Go(func() {
+			<-start
+			codes[i] = f.do("POST", emit, body, f.plainID).Code
+		})
+	}
+	close(start)
+	wg.Wait()
+	count := map[int]int{}
+	for _, c := range codes {
+		count[c]++
+	}
+	if count[200] != 1 || count[429] != len(codes)-1 {
+		t.Fatalf("statuses %v", codes)
+	}
+	if n := f.texts(`SELECT count(*)::text FROM email_outbox WHERE store_id IN (SELECT id FROM store WHERE slug = 'safety-05')`)[0]; n != "1" {
+		t.Fatalf("%s mails queued", n)
+	}
+}

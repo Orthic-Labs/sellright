@@ -2,6 +2,8 @@ package fulfilment
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account/reqin"
@@ -94,12 +96,54 @@ type whole struct {
 }
 
 type refusal struct {
-	kind  string // "" = done; notfound, badstate, regress, unreconciled
+	kind  string // "" = done; notfound, badstate, regress, preorder, unreconciled
 	state string
 }
 
-// fulfilWhole moves the newest shipment forward, or makes the first. A shipment only advances: Pending, Shipped, Delivered.
-// Units leave stock on the step to Shipped only; repeating the request changes the tracking number and nothing else.
+const (
+	unfulfilled     = "Unfulfilled" // no shipment yet
+	preOrderRefusal = "pre-order items cannot be fulfilled until the pre-order ends"
+)
+
+// onPreOrder reports whether one of these variants is still on pre-order: such a line cannot ship yet.
+func onPreOrder(ctx context.Context, tx *tenancy.Tx, variants []string) (waiting bool, err error) {
+	err = tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM product_variant WHERE id = ANY($1::text[]::uuid[]) AND store_id = $2 AND is_pre_order)", variants, tx.StoreID()).Scan(&waiting)
+	return waiting, err
+}
+
+// box is one shipment of an order.
+type box struct {
+	id, state         string
+	tracking, carrier *string
+}
+
+// standing returns the newest shipment that was not cancelled, and whether any shipment left or was cancelled before.
+func standing(ctx context.Context, tx *tenancy.Tx, orderID string) (newest box, earlier bool, err error) {
+	newest.state = unfulfilled
+	rows, err := tx.Query(ctx, "SELECT id::text, state::text, tracking_code, carrier FROM fulfillment WHERE order_id = $1 AND store_id = $2 ORDER BY created_at DESC", orderID, tx.StoreID())
+	if err != nil {
+		return newest, false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var b box
+		if err := rows.Scan(&b.id, &b.state, &b.tracking, &b.carrier); err != nil {
+			return newest, false, err
+		}
+		earlier = earlier || b.state != pending
+		if newest.id == "" && b.state != "Cancelled" {
+			newest = b
+		}
+	}
+	return newest, earlier, rows.Err()
+}
+
+// fulfilWhole ships whatever is still open on the order, or marks its newest shipment delivered.
+//
+// A prepared shipment leaves with everything open. Once a box has left, the units still open leave as a box of their own,
+// with their lines and their own mail, as FulfilLines makes it. With nothing open the request only corrects the newest
+// tracking number: no stock moves and no mail goes out. A cancelled shipment is history: it is never revived and never
+// stands in the way of a new one. A line on pre-order refuses the whole request.
 func (s *Service) fulfilWhole(ctx context.Context, st *auth.StoreAccess, actor string, in whole) (no refusal, err error) {
 	err = s.DB.WithStore(ctx, st.StoreID, func(ctx context.Context, tx *tenancy.Tx) error {
 		o, err := lockOrder(ctx, tx, in.code)
@@ -116,55 +160,79 @@ func (s *Service) fulfilWhole(ctx context.Context, st *auth.StoreAccess, actor s
 			no = refusal{"badstate", string(o.state)}
 			return nil
 		}
-		var id string
-		at := "Unfulfilled"
-		var tracking, carrier *string
-		err = tx.QueryRow(ctx, "SELECT id::text, state::text, tracking_code, carrier FROM fulfillment WHERE order_id = $1 AND store_id = $2 ORDER BY created_at DESC LIMIT 1", o.id, tx.StoreID()).
-			Scan(&id, &at, &tracking, &carrier)
-		if err != nil && !tenancy.NoRows(err) {
-			return err
-		}
-		if at == delivered && in.state == shipped {
-			no = refusal{"regress", at}
-			return nil
-		}
-		if in.state == delivered && at != shipped {
-			no = refusal{"badstate", at}
-			return nil
-		}
-		if in.tracking != nil {
-			tracking = in.tracking
-		}
-		if in.carrier != nil {
-			carrier = in.carrier
-		}
-		if id == "" {
-			_, err = tx.Exec(ctx, "INSERT INTO fulfillment (store_id, order_id, state, tracking_code, carrier) VALUES ($1, $2, $3::text::fulfillment_state, $4, $5)",
-				tx.StoreID(), o.id, in.state, tracking, carrier)
-		} else {
-			_, err = tx.Exec(ctx, "UPDATE fulfillment SET state = $3::text::fulfillment_state, tracking_code = $4, carrier = $5, updated_at = $6 WHERE id = $1 AND store_id = $2",
-				id, tx.StoreID(), in.state, tracking, carrier, effects.Now())
-		}
+		newest, earlier, err := standing(ctx, tx, o.id)
 		if err != nil {
 			return err
 		}
-		ships := in.state == shipped && (id == "" || at == pending)
-		if ships {
-			lines, err := orderLines(ctx, tx, o.id)
+		if in.state == delivered && newest.state != shipped {
+			no = refusal{"badstate", newest.state}
+			return nil
+		}
+		var open []line
+		if in.state == shipped {
+			all, err := orderLines(ctx, tx, o.id)
 			if err != nil {
 				return err
 			}
-			if err := s.takeRest(ctx, tx, st, o.id, actor, lines, false); err != nil {
+			var variants []string
+			for _, l := range all {
+				if l.open() > 0 {
+					open = append(open, l)
+					if l.variantID != nil {
+						variants = append(variants, *l.variantID)
+					}
+				}
+			}
+			if newest.state == delivered && len(open) == 0 {
+				no = refusal{"regress", newest.state}
+				return nil
+			}
+			waiting, err := onPreOrder(ctx, tx, variants)
+			if err != nil {
 				return err
 			}
+			if waiting {
+				no = refusal{kind: "preorder"}
+				return nil
+			}
 		}
-		if err := record(ctx, tx, audit{actor: actor, entity: "order", id: o.id, action: "fulfill", to: in.state}); err != nil || !ships {
+		id := newest.id
+		leaves := in.state == shipped && (id == "" || newest.state == pending || len(open) > 0)
+		if leaves && newest.state != pending {
+			if err := tx.QueryRow(ctx, "INSERT INTO fulfillment (store_id, order_id, state, tracking_code, carrier) VALUES ($1, $2, 'Shipped', $3, $4) RETURNING id::text",
+				tx.StoreID(), o.id, in.tracking, in.carrier).Scan(&id); err != nil {
+				return err
+			}
+			if earlier { // the first box needs no list: it holds the whole order
+				for _, l := range open {
+					if err := addToBox(ctx, tx, id, l.id, l.open()); err != nil {
+						return err
+					}
+				}
+			}
+		} else if _, err := tx.Exec(ctx, `UPDATE fulfillment SET state = $3::text::fulfillment_state, tracking_code = coalesce($4, tracking_code), carrier = coalesce($5, carrier), updated_at = $6
+			WHERE id = $1 AND store_id = $2`, id, tx.StoreID(), in.state, in.tracking, in.carrier, effects.Now()); err != nil {
 			return err
 		}
-		_, err = s.announce(ctx, tx, st, o, shipment{tracking: in.tracking, carrier: in.carrier, dedupeKey: "shipping_notification:" + o.id + ":Shipped"})
+		if err := s.takeRest(ctx, tx, st, o.id, actor, open, false); err != nil {
+			return err
+		}
+		if err := record(ctx, tx, audit{actor: actor, entity: "order", id: o.id, action: "fulfill", to: in.state}); err != nil || !leaves {
+			return err
+		}
+		key := o.id // the first shipment's; a later box is a shipment of its own and sends its own mail
+		if earlier {
+			key = id
+		}
+		_, err = s.announce(ctx, tx, st, o, shipment{tracking: in.tracking, carrier: in.carrier, dedupeKey: "shipping_notification:" + key + ":Shipped"})
 		return err
 	})
 	return no, err
+}
+
+func addToBox(ctx context.Context, tx *tenancy.Tx, boxID, lineID string, n int64) error {
+	_, err := tx.Exec(ctx, "INSERT INTO fulfillment_line (store_id, fulfillment_id, order_line_id, quantity) VALUES ($1, $2, $3, $4)", tx.StoreID(), boxID, lineID, n)
+	return err
 }
 
 func shipState() reqin.Type { return reqin.Default(reqin.Enum(shipped, delivered), shipped) }
@@ -191,10 +259,15 @@ func (s *Service) Fulfil(w http.ResponseWriter, r *http.Request) error {
 		return fault(http.StatusNotFound, "order not found")
 	case "badstate":
 		return fault(http.StatusConflict, "order not fulfillable in state "+no.state)
+	case "preorder":
+		return fault(http.StatusConflict, preOrderRefusal)
 	case "regress":
 		return fault(http.StatusConflict, "cannot move fulfillment from "+no.state+" back to Shipped")
 	case "unreconciled":
 		return httpx.NewError(http.StatusConflict, unreconciled("").ErrorCode, unreconciled("").Error)
+	default:
+		return fmt.Errorf("unknown refusal %q", no.kind)
+	case "":
 	}
 	return httpx.WriteJSON(w, http.StatusOK, struct {
 		Code        string `json:"code"`
@@ -202,8 +275,8 @@ func (s *Service) Fulfil(w http.ResponseWriter, r *http.Request) error {
 	}{in.code, in.state})
 }
 
-// FulfilMany is POST /v1/admin/orders/bulk-fulfill. Each order is its own transaction and has its own outcome; an error
-// that is no refusal of one order stops the request, with the orders before it done.
+// FulfilMany is POST /v1/admin/orders/bulk-fulfill. Each order is its own transaction and has its own outcome, a shipment
+// without stock among them: it must not end the request after earlier orders have shipped.
 func (s *Service) FulfilMany(w http.ResponseWriter, r *http.Request) error {
 	b, err := body(r, reqin.Shape(field("orders", reqin.Array(reqin.Shape(field("code", reqin.String(reqin.Min(1))), field("state", shipState()),
 		field("trackingCode", reqin.Optional(reqin.String())), field("carrier", reqin.Optional(reqin.String()))), reqin.Min(1), reqin.Max(100)))))
@@ -227,10 +300,15 @@ func (s *Service) FulfilMany(w http.ResponseWriter, r *http.Request) error {
 	for _, code := range order {
 		in := last[code]
 		no, err := s.fulfilWhole(r.Context(), st, admin.Email, in)
-		if err != nil {
-			return answer(w, r, err)
-		}
 		out := result{Code: code}
+		if short := new(stock.InsufficientOnHandError); errors.As(err, &short) {
+			out.Error = short.Error()
+			results = append(results, out)
+			continue
+		}
+		if err != nil {
+			return err
+		}
 		switch no.kind {
 		case "":
 			out.OK, out.Fulfillment = true, in.state
@@ -240,8 +318,12 @@ func (s *Service) FulfilMany(w http.ResponseWriter, r *http.Request) error {
 			out.Error = "not found"
 		case "badstate":
 			out.Error = "not fulfillable in state " + no.state
-		default:
+		case "preorder":
+			out.Error = preOrderRefusal
+		case "regress":
 			out.Error = "cannot move fulfillment from " + no.state + " back to Shipped"
+		default:
+			return fmt.Errorf("unknown refusal %q", no.kind)
 		}
 		results = append(results, out)
 	}
@@ -314,12 +396,12 @@ func (s *Service) FulfilLines(w http.ResponseWriter, r *http.Request) error {
 			}
 		}
 		// The page disables such a line; this is the rule when the order is committed.
-		var waiting bool
-		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM product_variant WHERE id = ANY($1::text[]::uuid[]) AND store_id = $2 AND is_pre_order)", variants, tx.StoreID()).Scan(&waiting); err != nil {
+		waiting, err := onPreOrder(ctx, tx, variants)
+		if err != nil {
 			return err
 		}
 		if waiting {
-			return fault(http.StatusConflict, "pre-order items cannot be fulfilled until the pre-order ends")
+			return fault(http.StatusConflict, preOrderRefusal)
 		}
 		tracking, carrier := b.Ptr("trackingCode"), b.Ptr("carrier")
 		if err := tx.QueryRow(ctx, `INSERT INTO fulfillment (store_id, order_id, state, tracking_code, carrier, location_id, notify_customer) VALUES ($1, $2, 'Shipped', $3, $4, $5, true)
@@ -331,7 +413,7 @@ func (s *Service) FulfilLines(w http.ResponseWriter, r *http.Request) error {
 		}
 		for i := range parts {
 			p := &parts[i]
-			if _, err := tx.Exec(ctx, "INSERT INTO fulfillment_line (store_id, fulfillment_id, order_line_id, quantity) VALUES ($1, $2, $3, $4)", tx.StoreID(), id, p.id, p.n); err != nil {
+			if err := addToBox(ctx, tx, id, p.id, p.n); err != nil {
 				return err
 			}
 			if err := take(ctx, tx, o.id, admin.Email, &p.line, p.n, false); err != nil {

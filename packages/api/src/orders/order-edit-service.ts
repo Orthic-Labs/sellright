@@ -49,6 +49,7 @@ import { planEditCreditFunding, type EditFundingPosting } from '../account-credi
 import { AccountCreditError } from '../account-credit/types.js';
 import { prepareEditCreditFunding, postEditCreditFunding, readCurrentCreditEvidence } from '../account-credit/service.js';
 import { isMethodEligible, shippingRate, type ShippingCalculator } from '../shipping/calculator.js';
+import { enabledShippingMethods } from '../shipping/methods.js';
 import { reserveStock, StockReservationError } from './stock-reservation.js';
 import { sellableRaw, normalizeBackorderLabel } from './availability.js';
 import { emitEvent } from '../webhooks/emit.js';
@@ -352,7 +353,7 @@ async function planInOrder(tx: Tx, storeId: string, code: string, ops: EditOpT[]
   const [storeRow] = await tx.select().from(s.store).where(eq(s.store.id, storeId)).limit(1);
   if (!storeRow) throw new OrderEditError(404, 'STORE_NOT_FOUND', 'store not found');
   const zones = await tx.select({ countries: s.taxZone.countries, rate: s.taxZone.rate, priority: s.taxZone.priority }).from(s.taxZone).where(eq(s.taxZone.enabled, true));
-  const methods = await tx.select().from(s.shippingMethod).where(eq(s.shippingMethod.enabled, true));
+  const methods = await enabledShippingMethods(tx);
   const refs = referencedKeys(ops);
 
   const lineVariantIds = [...new Set(dbLines.map((l) => l.variantId).filter((x): x is string => !!x))];
@@ -1766,7 +1767,7 @@ export async function loadEditContext(storeId: string, code: string) {
     const sourceAdmission = importedEditAdmission(o.metadata);
     const lines = billedLines(inSavedOrder(await tx.select().from(s.orderLine).where(eq(s.orderLine.orderId, o.id)), o.pricingSnapshot));
     const adjustments = await tx.select().from(s.orderAdjustment).where(eq(s.orderAdjustment.orderId, o.id)).orderBy(asc(s.orderAdjustment.createdAt), asc(s.orderAdjustment.id));
-    const methods = await tx.select().from(s.shippingMethod).where(eq(s.shippingMethod.enabled, true));
+    const methods = await enabledShippingMethods(tx);
     const history = await tx.select({ id: s.orderEdit.id, actor: s.orderEdit.actor, reason: s.orderEdit.reason, balance: s.orderEdit.balance, settlement: s.orderEdit.settlement, createdAt: s.orderEdit.createdAt, before: s.orderEdit.before, after: s.orderEdit.after })
       .from(s.orderEdit).where(eq(s.orderEdit.orderId, o.id)).orderBy(desc(s.orderEdit.createdAt)).limit(25);
     const meta = (o.metadata ?? {}) as OrderMeta;

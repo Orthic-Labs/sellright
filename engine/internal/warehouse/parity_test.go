@@ -1,6 +1,7 @@
 package warehouse_test
 
 import (
+	"context"
 	"testing"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account/accounttest"
@@ -44,5 +45,11 @@ func connect(t *testing.T) accounttest.Connect {
 // Every story must leave the same answers, rows and outside calls as the TypeScript engine. See internal/fulfilment/fulfiltest.
 func TestMatchesTypeScript(t *testing.T) {
 	app, owner := testdb.Env(t)
+	o := testdb.Owner(t)
+	t.Cleanup(func() {
+		if _, err := o.Exec(context.Background(), fulfiltest.FreeLineIDs); err != nil {
+			t.Error(err)
+		}
+	})
 	accounttest.Run(t, "warehouse", fulfiltest.Warehouse(), app, owner, connect(t))
 }

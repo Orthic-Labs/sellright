@@ -314,10 +314,7 @@ func restockSweep(r *R) {
 	sweep := func() { r.JobsTogether(1, "/restock", url.Values{"store": {r.Store}}) }
 	r.SQL("UPDATE stock SET on_hand = 5")
 	sweep()
-	// The TypeScript claim takes more than its 200 when the planner chooses to run it again; only the end is the same.
-	if n := r.Value("SELECT count(*)::text FROM restock_request WHERE status = 'notified'"); r.OnlyGo() && n != "201" {
-		r.Note("%s mailed in one pass", n)
-	}
+	r.Note("%s mailed in one pass", r.Value("SELECT count(*)::text FROM restock_request WHERE status = 'notified'")) // 200 of the first, and the other
 	sweep()
 	r.SQL("UPDATE stock SET on_hand = 0")
 	r.SQL("UPDATE stock SET on_hand = 1")

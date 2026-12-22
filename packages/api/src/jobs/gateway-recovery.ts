@@ -12,7 +12,8 @@ import { importedFinancialReconciliationRequired, IMPORTED_FINANCIAL_RECONCILIAT
  *
  *  - approved but uncaptured: capture the full amount if the order is still
  *    payable for exactly this amount (legacy-store parity, spec item 45), otherwise
- *    release the authorization (Z12/D22) and record the attempt Declined.
+ *    release the authorization (Z12/D22) and record the attempt Declined. Either
+ *    is decided under the order lock and stored before Sezzle is asked (#520).
  *  - never approved and older than the session expiry window: record it
  *    Declined ('session_expired') so the shopper can retry and the stale
  *    sweeper can release the stock. A late shopper completion still lands:
@@ -25,7 +26,7 @@ import { importedFinancialReconciliationRequired, IMPORTED_FINANCIAL_RECONCILIAT
  * /v1/admin/payment-reconciliation, unresolved) with an audit row.
  */
 import { and, asc, eq, gte, inArray, isNotNull, lt, sql } from 'drizzle-orm';
-import { pool, withAdvisoryLock, withStore } from '../db/client.js';
+import { pool, withAdvisoryLock, withStore, type Tx } from '../db/client.js';
 import { withLockedSet } from '../db/locks.js';
 import * as s from '../db/schema.js';
 import { finishAttempt, verifyGatewayAttempt } from '../payments/gateway-payment.js';
@@ -77,18 +78,23 @@ export type SezzleDecision =
   | { kind: 'wait'; reason: string }
   | { kind: 'capture' }
   | { kind: 'release'; reason: string }
+  /** Sezzle shows the release that a stored decision asked for: only our side is still to be recorded. */
+  | { kind: 'released'; reason: string }
   | { kind: 'expire' };
 
 /** Pure decision table for a still-unresolved Sezzle session (after verify). */
 export function decideSezzleRecovery(input: {
   order: SezzleOrder; attemptReference: string; amount: number; currency: string;
   payable: boolean; ageMs: number; sessionExpiryMs: number;
+  /** Reason of the stored decision to release, if there is one. */
+  cancelled?: string | null;
 }): SezzleDecision {
   const { order } = input;
   if (order.reference_id !== input.attemptReference ||
       order.order_amount?.amount_in_cents !== input.amount || order.order_amount?.currency !== input.currency) {
     return { kind: 'wait', reason: 'order_identity_or_amount_mismatch' };
   }
+  if (input.cancelled && fullyReleased(order, input)) return { kind: 'released', reason: input.cancelled };
   if ((order.authorization?.captures ?? []).length || (order.authorization?.refunds ?? []).length ||
       (order.authorization?.releases ?? []).length || order.dispute?.id) {
     return { kind: 'wait', reason: 'provider_ledger_requires_reconciliation' };
@@ -102,12 +108,51 @@ export function decideSezzleRecovery(input: {
   return { kind: 'wait', reason: 'session_open' };
 }
 
+/** The whole authorization was given back and no money moved. */
+function fullyReleased(order: SezzleOrder, expect: { amount: number; currency: string }): boolean {
+  const auth = order.authorization;
+  if (auth?.captures?.length || auth?.refunds?.length || order.dispute?.id) return false;
+  const releases = auth?.releases ?? [];
+  return releases.length > 0 &&
+    releases.every((r) => Number.isSafeInteger(r.amount?.amount_in_cents) && r.amount.amount_in_cents > 0 && r.amount.currency === expect.currency) &&
+    releases.reduce((sum, r) => sum + r.amount.amount_in_cents, 0) === expect.amount;
+}
+
+type StoredDecision = { action: 'capture' } | { action: 'cancel'; reason: string } | null;
+function storedDecision(attempt: Pick<Attempt, 'context'>): StoredDecision {
+  const prior = (attempt.context as { capture_decision?: { action?: string; reason?: string } } | null)?.capture_decision;
+  if (prior?.action === 'capture') return { action: 'capture' };
+  if (prior?.action === 'cancel') return { action: 'cancel', reason: prior.reason || 'policy' };
+  return null;
+}
+
+/**
+ * The one definition of "this attempt still pays its order" (#520): the order takes a payment, and the attempt is for
+ * exactly what is due. The balance of a prepared order edit is not in the order's total until the edit is live, so an
+ * attempt that carries one is judged by that edit's tender. When the edit is gone, or another attempt pays it, nothing is
+ * due for this one.
+ */
+async function attemptPayable(tx: Tx, storeId: string, order: typeof s.order.$inferSelect, attempt: Attempt): Promise<boolean> {
+  if (order.state !== 'PendingPayment' && order.state !== 'Paid' && order.state !== 'PartiallyRefunded') return false;
+  const edits = await tx.select({ id: s.orderEdit.id, settlement: s.orderEdit.settlement }).from(s.orderEdit)
+    .where(and(eq(s.orderEdit.storeId, storeId), eq(s.orderEdit.orderId, order.id)));
+  const boundTo = (edit: { settlement: unknown }) => (edit.settlement as { paymentAttemptId?: string } | null)?.paymentAttemptId === attempt.id;
+  // The key is what remains of the link once another attempt took over the edit (startGatewayPayment names the edit in it).
+  const edit = edits.find((e) => boundTo(e) || attempt.idempotencyKey.endsWith(`:edit:${e.id}`));
+  if (!edit) return await amountDueForOrder(tx, storeId, order.id, order.grandTotal) === attempt.amount;
+  const { preparedEditTender } = await import('../orders/order-edit-service.js');
+  const tender = await preparedEditTender(tx, { storeId, orderId: order.id });
+  return boundTo(edit) && tender?.editId === edit.id && tender.amount === attempt.amount && tender.currency === attempt.currency;
+}
+
 async function orderContext(storeId: string, attempt: Attempt) {
   return withStore(storeId, async (tx) => {
     const [order] = await tx.select().from(s.order).where(eq(s.order.id, attempt.orderId)).limit(1);
     if (!order) return null;
-    const due = await amountDueForOrder(tx, storeId, order.id, order.grandTotal);
-    return { code: order.code, financialReconciliationRequired: importedFinancialReconciliationRequired(order.metadata), payable: (order.state === 'PendingPayment' || order.state === 'Paid' || order.state === 'PartiallyRefunded') && due === attempt.amount };
+    const [current] = await tx.select().from(s.paymentAttempt).where(eq(s.paymentAttempt.id, attempt.id)).limit(1);
+    const stored = current ? storedDecision(current) : null;
+    return { code: order.code, status: current?.status, financialReconciliationRequired: importedFinancialReconciliationRequired(order.metadata),
+      captureDecided: stored?.action === 'capture', cancelled: stored?.action === 'cancel' ? stored.reason : null, payable: await attemptPayable(tx, storeId, order, attempt) };
   });
 }
 
@@ -129,25 +174,37 @@ async function recoverOne(storeId: string, attempt: Attempt, opts: RecoveryOptio
   // De-fork 2.9: successful GET bound to this attempt (uuid == providerRef).
   await recordProviderObservationDetached(storeId, { attemptId: attempt.id }, { status: sezzleObservedStatus(order, { amount: attempt.amount, currency: attempt.currency }) });
   if (ctx.financialReconciliationRequired) return { resolved: false, note: IMPORTED_FINANCIAL_RECONCILIATION_REQUIRED };
-  const decision = decideSezzleRecovery({
+  const decide = (order: SezzleOrder) => decideSezzleRecovery({
     order, attemptReference: (attempt.context as { orderReference?: string } | null)?.orderReference ?? attempt.id,
-    amount: attempt.amount, currency: attempt.currency, payable: ctx.payable,
+    amount: attempt.amount, currency: attempt.currency, payable: ctx.payable, cancelled: ctx.cancelled,
     ageMs: now.getTime() - attempt.createdAt.getTime(), sessionExpiryMs: opts.sezzleSessionExpiryMin * 60_000,
   });
+  const decision = decide(order);
   if (decision.kind === 'wait') return { resolved: false, note: decision.reason };
   if (!opts.apply) return { resolved: false, note: 'dry-run:' + decision.kind };
   const money: Money = { amount_in_cents: attempt.amount, currency: attempt.currency };
   const ref = attempt.providerRef;
   // The pay: advisory lock (D4) serialises this with /pay, the Stripe webhook and reconcileStripeOrder.
-  // Inside it, a capture first runs its decision in its own lock-set transaction (decideSezzleCapture),
-  // which COMMITS before the provider capture HTTP call: no row lock is held across HTTP. The capture
-  // record (finishAttempt) takes its own lock set with mustCommit (X-45).
+  // Inside it, a capture or release first runs its decision in its own lock-set transaction (decideSezzleCapture),
+  // which COMMITS before the provider HTTP call: no row lock is held across HTTP. The record
+  // (finishAttempt) takes its own lock set with mustCommit (X-45).
   return withAdvisoryLock('pay:' + storeId + ':' + ctx.code, async () => {
     const currentContext = await orderContext(storeId, attempt);
+    // #520: a webhook or a verify can have resolved the attempt while this waited for the lock. Then nothing is sent.
+    if (currentContext?.status && !['processing', 'unknown', 'pending'].includes(currentContext.status)) {
+      return { resolved: true, note: 'resolved_meanwhile:' + currentContext.status };
+    }
     if (currentContext?.financialReconciliationRequired) return { resolved: false, note: IMPORTED_FINANCIAL_RECONCILIATION_REQUIRED };
-    let cancelReason: string | null = decision.kind === 'release' ? decision.reason : null;
-    if (decision.kind === 'capture') {
-      const verdict = await decideSezzleCapture(storeId, attempt, ref);
+    let cancelReason: string | null = decision.kind === 'released' ? decision.reason : null;
+    if (decision.kind === 'capture' || decision.kind === 'release') {
+      const expired = decision.kind === 'release' && decision.reason === 'authorization_expired';
+      if (expired && currentContext?.captureDecided) {
+        // The capture that was decided can no longer be made, but it may have been made before the authorization expired:
+        // look again now that no other worker can be sending it. Whatever Sezzle shows by then is for the next pass.
+        const again = decide(await ops.getOrder(account, ref));
+        if (again.kind !== 'release' || again.reason !== 'authorization_expired') return { resolved: false, note: 'capture_deferred:provider_order_changed' };
+      }
+      const verdict = await decideSezzleCapture(storeId, attempt, ref, expired);
       if (verdict.action === 'unavailable') return { resolved: false, note: 'capture_deferred:' + verdict.reason };
       if (verdict.action === 'capture') {
         // Sezzle-Request-Id makes a retried capture idempotent at the provider.
@@ -158,8 +215,7 @@ async function recoverOne(storeId: string, attempt: Attempt, opts: RecoveryOptio
         return { resolved: done.status === 'settled', note: 'captured:' + done.status };
       }
       cancelReason = verdict.reason;
-    }
-    if (cancelReason) {
+      // The same request id each time: a release whose answer was lost is asked for again, not made twice.
       await ops.releaseOrder(account, ref, money, attempt.id + ':release');
     }
     // Declined → attempt 'failed' + any Pending/Authorized payment row
@@ -187,28 +243,35 @@ type CaptureVerdict =
   | { action: 'unavailable'; reason: string };
 
 /**
- * Decision transaction for an engine-issued Sezzle capture (PAYMENT-TIMING §4.4, placement step 1).
+ * Decision transaction for an engine-issued Sezzle capture or release (PAYMENT-TIMING §4.4, placement step 1; #520).
  * Runs under withLockedSet({order}): re-reads the attempt (FOR UPDATE), the order's payability and its
  * reservations, calls the payment policy's beforeCapture and persists context.capture_decision in the
- * same transaction. A persisted decision is final: a crash after the provider capture resumes as
- * capture (no re-asking the policy, no release of a captured order). A policy hook failure defers the
- * capture to a later tick.
+ * same transaction. A persisted decision is final either way: a crash after the provider capture resumes as
+ * capture (no re-asking the policy, no release of a captured order), and a release whose answer was lost is
+ * never followed by a capture. The one exception is a decided capture whose authorization expired with nothing captured
+ * (`expired`): Sezzle would refuse it for ever, so it becomes a release. Had the capture landed after all, Sezzle refuses
+ * the release, and the next pass reads the capture and records it. An authorization that expired, or that the order no
+ * longer needs, is released without asking the policy. A policy hook failure defers the capture to a later tick.
  */
-async function decideSezzleCapture(storeId: string, attempt: Attempt, ref: string): Promise<CaptureVerdict> {
+async function decideSezzleCapture(storeId: string, attempt: Attempt, ref: string, expired: boolean): Promise<CaptureVerdict> {
   return withLockedSet(storeId, { kind: 'order', orderId: attempt.orderId }, async (tx, held): Promise<CaptureVerdict> => {
     const [row] = await tx.select().from(s.paymentAttempt).where(eq(s.paymentAttempt.id, attempt.id)).limit(1).for('update');
     if (!row) return { action: 'unavailable', reason: 'attempt_missing' };
     const [quarantineOrder] = await tx.select({ metadata: s.order.metadata }).from(s.order).where(eq(s.order.id, attempt.orderId)).limit(1);
     if (importedFinancialReconciliationRequired(quarantineOrder?.metadata)) return { action: 'unavailable', reason: IMPORTED_FINANCIAL_RECONCILIATION_REQUIRED };
-    const prior = (row.context as { capture_decision?: { action?: string; reason?: string } } | null)?.capture_decision;
-    if (prior?.action === 'capture') return { action: 'capture' };
-    if (prior?.action === 'cancel') return { action: 'cancel', reason: prior.reason ?? 'policy' };
+    const prior = storedDecision(row);
+    if (prior && !(expired && prior.action === 'capture')) return prior;
+    const store = async (verdict: Exclude<StoredDecision, null>) => {
+      await tx.update(s.paymentAttempt).set({
+        context: sql`coalesce(${s.paymentAttempt.context}, '{}'::jsonb) || jsonb_build_object('capture_decision', ${JSON.stringify({ ...verdict, at: new Date().toISOString() })}::jsonb)`,
+      }).where(eq(s.paymentAttempt.id, attempt.id));
+      return verdict;
+    };
 
     const [order] = await tx.select().from(s.order).where(eq(s.order.id, attempt.orderId)).limit(1);
     if (!order) return { action: 'unavailable', reason: 'order_missing' };
-    const due = await amountDueForOrder(tx, storeId, order.id, order.grandTotal);
-    const payable = (order.state === 'PendingPayment' || order.state === 'Paid' || order.state === 'PartiallyRefunded') && due === attempt.amount;
-    if (!payable) return { action: 'cancel', reason: 'order_not_payable' };
+    if (expired) return store({ action: 'cancel', reason: 'authorization_expired' });
+    if (!await attemptPayable(tx, storeId, order, row)) return store({ action: 'cancel', reason: 'order_not_payable' });
 
     const reservations = await tx.select().from(s.orderReservation).where(and(
       eq(s.orderReservation.storeId, storeId), eq(s.orderReservation.orderId, order.id)));
@@ -225,14 +288,7 @@ async function decideSezzleCapture(storeId: string, attempt: Attempt, ref: strin
       if (e instanceof PaymentPolicyUnavailableError) return { action: 'unavailable', reason: 'policy_unavailable' };
       throw e;
     }
-    const at = new Date().toISOString();
-    const persisted = verdict.action === 'capture'
-      ? { action: 'capture', at }
-      : { action: 'cancel', reason: `policy:${verdict.reason}`, at };
-    await tx.update(s.paymentAttempt).set({
-      context: sql`coalesce(${s.paymentAttempt.context}, '{}'::jsonb) || jsonb_build_object('capture_decision', ${JSON.stringify(persisted)}::jsonb)`,
-    }).where(eq(s.paymentAttempt.id, attempt.id));
-    return verdict.action === 'capture' ? { action: 'capture' } : { action: 'cancel', reason: `policy:${verdict.reason}` };
+    return store(verdict.action === 'capture' ? { action: 'capture' } : { action: 'cancel', reason: `policy:${verdict.reason}` });
   });
 }
 

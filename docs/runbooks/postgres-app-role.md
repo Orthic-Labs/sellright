@@ -95,13 +95,18 @@ sets its own session limits per connection pool, so each limit bounds only the w
 | requests | `PGPOOL_MAX` (10) | role defaults above |
 | jobs (every background pass) | `PGJOBS_POOL_MAX` (8; **2 on a process with `JOBS_ENABLED` not `1`** unless `PGJOBS_POOL_MAX` is set explicitly) | `statement_timeout = 120s` (a job may scan a whole store); client-side query ceiling 125 s |
 | locks (scheduler lease, readiness probe) | `PGLOCKS_POOL_MAX` (4) | role defaults above; client-side query ceiling 3 s |
-| advisory (payment/refund workflow locks) | `PGADVISORY_POOL_MAX` (1-16), default `min(4, ceil(PGPOOL_MAX/4))` | `statement_timeout = 30s`, `lock_timeout = PGADVISORY_LOCK_WAIT_MS` (5 s) |
+| advisory (payment/refund workflow locks) | `PGADVISORY_POOL_MAX` (1-16), default `min(4, ceil(PGPOOL_MAX/4))`; **at least 2 with `JOBS_ENABLED=1`**, whatever is set | `statement_timeout = 30s`, `lock_timeout = PGADVISORY_LOCK_WAIT_MS` (5 s) |
 
 Every pool uses TCP keepalive with the first probe after 10 s idle, so a half-open connection (peer gone without a
 FIN) is detected after the kernel's `tcp_keepalive_intvl × tcp_keepalive_probes` (Linux default 75 s × 9) instead of
 the 2-hour default idle; queries already in flight on it are bounded sooner by the client-side ceilings above. A workflow that
 still holds its advisory locks after `PGADVISORY_WORKFLOW_ALARM_MS` (120 s) is logged as an error;
 its locks are never released early, because its gateway call may still be in flight.
+
+The minimum of 2 (#515): the `gateway-events` job holds the lock of one event while it takes the order's payment or refund
+lock, so with a single connection it would wait for itself and no event would ever finish. It is the only workflow that
+holds two; a request holds one at most. `m` such passes at the same moment in one process need `m + 1` connections. Both
+engines raise a smaller value by themselves.
 
 ## Connection budget (#360 N7)
 
@@ -113,7 +118,8 @@ which is **30 at `PGPOOL_MAX=10`** and **41 at `PGPOOL_MAX=20`** for a process t
 A request-only process (`JOBS_ENABLED` unset or `0`) does not run the scheduler, so its jobs pool is capped at 2 (it is
 used only by stock-triggered manifest regeneration and the email waker, one pass at a time) unless `PGJOBS_POOL_MAX` is set
 explicitly: **24 at `PGPOOL_MAX=10`** (DB-M4). `PGADVISORY_POOL_MAX` replaces the advisory term when set (DB-M5; it caps
-concurrent in-flight gateway calls that hold a payment/refund lock, 3 at the default). At boot the API logs this maximum
+concurrent in-flight gateway calls that hold a payment/refund lock, 3 at the default), but never below the minimum of 2
+of a process with `JOBS_ENABLED=1`. At boot the API logs this maximum
 (`db connection budget`) and warns when it exceeds `PG_CONNECTION_BUDGET`, the runtime role's connection limit, or
 `max_connections` minus `superuser_reserved_connections`. The sum over every process sharing the cluster must stay
 under `max_connections` with room for operations. On the Hetzner cluster (`max_connections = 100`) five processes draw
@@ -122,13 +128,13 @@ on it:
 | Process | Runs scheduler | Typical `PGPOOL_MAX` | Ceiling |
 |---|---|---|---|
 | Damned API | no | 10 | 24 |
-| Damned jobs | yes | 3 | 21 (3 + 8 + 4 + 1 + 2 + 2 + 1) |
+| Damned jobs | yes | 3 | 22 (3 + 8 + 4 + 2 + 2 + 2 + 1) |
 | Rotten API | no | 10 | 24 |
-| Rotten jobs | yes | 3 | 21 |
+| Rotten jobs | yes | 3 | 22 |
 | RightSites runtime (composed) | per its env | per its env | up to 30 at the defaults; pool settings of the composed runtime were not measured |
 
-The four brand processes sum to **90** (they were 102 before the request-only jobs pool was capped, over the limit of
-100), leaving 10 for the RightSites runtime, the demo and operations. That is a ceiling: live use was 17 connections in
+The four brand processes sum to **92** (they were 102 before the request-only jobs pool was capped, over the limit of
+100), leaving 8 for the RightSites runtime, the demo and operations. That is a ceiling: live use was 17 connections in
 the 2026-11-09 audit. Set `PG_CONNECTION_BUDGET` in each process's env to its row above so a raised pool is flagged at
 boot (`PG_CONNECTION_BUDGET_ENFORCE=1` refuses to start instead of warning). Record any change to a pool size here, and
 re-add the table when a sixth process is introduced.

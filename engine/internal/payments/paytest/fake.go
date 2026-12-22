@@ -63,24 +63,25 @@ type sale struct {
 	Card                         string
 }
 
-// Fake is Stripe and NMI for one engine. It keeps two records apart: every call it received, and what those calls did.
+// Fake is Stripe, NMI and Sezzle for one engine. It keeps two records apart: every call it received, and what those calls did.
 // A retried call shows in the first and must not show in the second.
 type Fake struct {
 	http *httptest.Server
 
-	mu      sync.Mutex
-	calls   []string
-	effects []string
-	rules   []*rule
-	intents map[string]*Intent
-	refunds []*refund
-	sales   []*sale
-	keys    map[string]string // idempotency key -> response body
-	prefix  string
-	seq     int
-	pageAt  int // refunds per list page; 0 is Stripe's 100
-	arrived chan struct{}
-	release chan struct{}
+	mu        sync.Mutex
+	calls     []string
+	effects   []string
+	rules     []*rule
+	intents   map[string]*Intent
+	refunds   []*refund
+	sales     []*sale
+	checkouts []*SezzleOrder
+	keys      map[string]string // idempotency key -> response body
+	prefix    string
+	seq       int
+	pageAt    int // refunds per list page; 0 is Stripe's 100
+	arrived   chan struct{}
+	release   chan struct{}
 }
 
 func NewFake() *Fake {
@@ -98,6 +99,7 @@ func (f *Fake) Reset(prefix string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls, f.effects, f.rules, f.refunds, f.sales, f.seq, f.pageAt = nil, nil, nil, nil, nil, 0, 0
+	f.checkouts = nil
 	f.intents, f.keys, f.prefix = map[string]*Intent{}, map[string]string{}, prefix
 	f.arrived, f.release = make(chan struct{}, 100), make(chan struct{})
 }
@@ -211,7 +213,11 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 	host, path, _ := strings.Cut(strings.TrimPrefix(r.URL.Path, "/"), "/")
 	form, _ := url.ParseQuery(string(body))
 	name := "stripe " + r.Method + " /" + path
-	if host != "api.stripe.com" {
+	hosted := strings.HasSuffix(host, "sezzle.com")
+	if hosted {
+		form = nil
+		name = "sezzle " + r.Method + " /" + path
+	} else if host != "api.stripe.com" {
 		name = "nmi " + form.Get("type")
 		if strings.HasSuffix(path, "query.php") {
 			name = "nmi query"
@@ -235,11 +241,24 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 	if key != "" {
 		line += " key=" + key
 	}
+	request := r.Header.Get("Sezzle-Request-Id")
+	if hosted {
+		if strings.HasSuffix(path, "/authentication") { // the body is the account's keys
+			line += " " + host
+		} else {
+			line += " " + string(body)
+		}
+		if request != "" {
+			line += " request=" + request
+		}
+	}
 	f.calls = append(f.calls, line)
 	acts := fault != DropBefore && fault != StallBefore && fault != HoldBefore && fault != Status500
 	status, out := 200, ""
 	if acts {
-		if host == "api.stripe.com" {
+		if hosted {
+			status, out = f.sezzle(r.Method, "/"+path, string(body), request)
+		} else if host == "api.stripe.com" {
 			status, out = f.stripe(r.Method, "/"+path, r.URL.Query(), form, key, fault)
 		} else {
 			out = f.nmi(name, form, fault)
