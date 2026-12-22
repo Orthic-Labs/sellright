@@ -2,10 +2,8 @@ package adminauth
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
+	"errors"
 	"net/http"
-	"strings"
 	"time"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account/reqin"
@@ -34,15 +32,13 @@ var (
 	errTokenInvalid = httpx.NewError(http.StatusUnauthorized, "", "agent token revoked or expired")
 )
 
-// lockSeat locks the seat's grant row, which serializes rotate, remove and bootstrap of one agent. Identity is the user's kind.
-func lockSeat(ctx context.Context, tx *tenancy.Tx, adminUserID string) (name *string, err error) {
-	var kind string
-	err = tx.QueryRow(ctx, `select au.kind, au.name from admin_user_store aus join admin_user au on au.id = aus.admin_user_id
-		where aus.admin_user_id = $1 and aus.store_id = $2 limit 1 for update of aus`, adminUserID, tx.StoreID()).Scan(&kind, &name)
-	if tenancy.NoRows(err) || err == nil && kind != "agent" {
-		return nil, errNoAgent
+// lockSeat is auth.LockAgentSeat with the answer the API gives.
+func lockSeat(ctx context.Context, tx *tenancy.Tx, adminUserID string) error {
+	_, err := auth.LockAgentSeat(ctx, tx, adminUserID)
+	if errors.Is(err, auth.ErrNoAgent) {
+		return errNoAgent
 	}
-	return name, err
+	return err
 }
 
 func (s *Service) agentRow(ctx context.Context, tx *tenancy.Tx, actor, adminUserID, action string, data any) error {
@@ -90,23 +86,12 @@ func (s *Service) CreateAgent() adminreq.Handler {
 		if !auth.AgentRole(auth.Role(role)) {
 			return refuse(http.StatusInternalServerError, "agents cannot be owners")
 		}
-		raw := make([]byte, 4)
-		_, _ = rand.Read(raw)
-		email := c.Store.Slug + "-agent-" + hex.EncodeToString(raw) + "@agents.invalid"
+		email := auth.NewAgentEmail(c.Store.Slug)
 		var adminUserID, tokenID, token string
 		if err := c.Tx(func(ctx context.Context, tx *tenancy.Tx) error {
-			if err := tx.QueryRow(ctx, "insert into admin_user (email, password_hash, name, kind) values ($1, null, $2, 'agent') returning id::text", email, "Agent: "+name).Scan(&adminUserID); err != nil {
-				return err
-			}
-			if _, err := tx.Exec(ctx, "insert into admin_user_store (admin_user_id, store_id, role) values ($1, $2, $3::text::admin_role)", adminUserID, tx.StoreID(), role); err != nil {
-				return err
-			}
-			if exp == nil {
-				exp = s.Auth.DefaultAgentTokenExpiry()
-			}
 			actor := c.Admin.Email
 			var err error
-			if tokenID, token, err = s.Auth.MintAgentToken(ctx, tx, adminUserID, name, &actor, exp); err != nil {
+			if adminUserID, tokenID, token, err = s.Auth.CreateAgentSeat(ctx, tx, email, name, role, &actor, exp); err != nil {
 				return err
 			}
 			return s.agentRow(ctx, tx, actor, adminUserID, "create", obj{kv("name", name), kv("email", email), kv("role", role), kv("tokenId", tokenID)})
@@ -123,24 +108,11 @@ func (s *Service) RotateAgent() adminreq.Handler {
 		var revoked int
 		var tokenID, token string
 		if err := c.Tx(func(ctx context.Context, tx *tenancy.Tx) error {
-			name, err := lockSeat(ctx, tx, c.ID)
-			if err != nil {
-				return err
-			}
-			var expires *time.Time
-			if revoked, expires, err = s.Auth.RevokeAgentTokens(ctx, tx, c.ID); err != nil {
-				return err
-			}
-			if expires == nil {
-				expires = s.Auth.DefaultAgentTokenExpiry()
-			}
-			label := "Agent"
-			if name != nil {
-				label = *name
-			}
-			label = strings.TrimPrefix(label, "Agent: ")
 			actor := c.Admin.Email
-			if tokenID, token, err = s.Auth.MintAgentToken(ctx, tx, c.ID, label, &actor, expires); err != nil {
+			var err error
+			if revoked, tokenID, token, err = s.Auth.RotateAgentSeat(ctx, tx, c.ID, &actor); errors.Is(err, auth.ErrNoAgent) {
+				return errNoAgent
+			} else if err != nil {
 				return err
 			}
 			return s.agentRow(ctx, tx, actor, c.ID, "rotate", obj{kv("revoked", revoked), kv("tokenId", tokenID)})
@@ -157,7 +129,7 @@ func (s *Service) RemoveAgent() adminreq.Handler {
 	return s.desk.Route(managing("adminUserId", nil), func(c *adminreq.Call) error {
 		var revoked int
 		if err := c.Tx(func(ctx context.Context, tx *tenancy.Tx) error {
-			if _, err := lockSeat(ctx, tx, c.ID); err != nil {
+			if err := lockSeat(ctx, tx, c.ID); err != nil {
 				return err
 			}
 			var err error
@@ -200,7 +172,7 @@ func (s *Service) AgentBrowserSession() adminreq.Handler {
 		var session string
 		var ttl float64
 		err = s.DB.WithStore(ctx, a.Stores[0].StoreID, func(ctx context.Context, tx *tenancy.Tx) error {
-			if _, err := lockSeat(ctx, tx, a.ID); err != nil {
+			if err := lockSeat(ctx, tx, a.ID); err != nil {
 				if err == errNoAgent {
 					return errTokenInvalid // the seat went while this request was in flight: the token is dead, not a missing resource
 				}

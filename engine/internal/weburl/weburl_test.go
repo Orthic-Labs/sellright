@@ -1,4 +1,4 @@
-package operator
+package weburl
 
 import (
 	"encoding/json"
@@ -27,11 +27,11 @@ func TestURLsAsTheTypeScriptReadsThem(t *testing.T) {
 		if !strings.Contains(address, "://") {
 			address = "https://" + address
 		}
-		host, ok := urlHostname(address)
+		host, ok := Hostname(address)
 		if ok != (row.Hostname != nil) || ok && host != *row.Hostname {
 			t.Errorf("hostname of %q: %q %t, want %s", row.Input, host, ok, show(row.Hostname))
 		}
-		got, ok := storefrontURL(row.Input)
+		got, ok := Storefront(row.Input)
 		if ok != (row.Storefront != nil) || ok && got != *row.Storefront {
 			t.Errorf("storefront URL of %q: %q %t, want %s", row.Input, got, ok, show(row.Storefront))
 		}

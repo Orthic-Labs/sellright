@@ -1,14 +1,10 @@
 package adminsettings
 
 import (
-	"net/netip"
-	"net/url"
 	"regexp"
 	"slices"
-	"strconv"
 	"strings"
 
-	"github.com/Orthic-Labs/sellright/engine/internal/delivery/idna"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
 )
 
@@ -62,52 +58,4 @@ func normalHostnames(list []string) (hosts, bad []string) {
 // overlap: a request for one of the names would also match the other.
 func overlap(a, b string) bool {
 	return a == b || strings.HasSuffix(a, "."+b) || strings.HasSuffix(b, "."+a)
-}
-
-var urlHost = regexp.MustCompile(`^[a-z0-9_-]+(\.[a-z0-9_-]+)*\.?$`)
-
-// normalStorefrontURL returns the address without a trailing slash. Return addresses of payments and links in mail are built
-// from it: https only, with plain http for a developer's own machine.
-func normalStorefrontURL(raw string) (string, bool) {
-	raw = strings.NewReplacer("\t", "", "\n", "", "\r", "", `\`, "/").Replace(strings.TrimFunc(jsnum.Trim(raw), func(r rune) bool { return r <= ' ' }))
-	scheme, rest, ok := strings.Cut(raw, ":")
-	if !ok {
-		return "", false
-	}
-	scheme, rest = strings.ToLower(scheme), strings.TrimLeft(rest, "/")
-	if scheme != "https" && scheme != "http" {
-		return "", false
-	}
-	u, err := url.Parse(scheme + "://" + strings.ReplaceAll(rest, " ", "%20"))
-	if err != nil || u.User != nil && u.User.String() != "" || u.RawQuery != "" || u.Fragment != "" {
-		return "", false
-	}
-	host, err := idna.ToASCII(u.Hostname())
-	if err != nil {
-		return "", false
-	}
-	if ip, err := netip.ParseAddr(host); err == nil {
-		if host = ip.String(); ip.Is6() {
-			host = "[" + host + "]"
-		}
-	} else if last := host[strings.LastIndexByte(strings.TrimSuffix(host, "."), '.')+1:]; !urlHost.MatchString(host) || last != "" && last[0] >= '0' && last[0] <= '9' {
-		return "", false
-	}
-	if scheme == "http" && host != "localhost" && host != "127.0.0.1" && host != "[::1]" {
-		return "", false
-	}
-	if u.Port() != "" {
-		port, err := strconv.ParseUint(u.Port(), 10, 16)
-		if err != nil {
-			return "", false
-		}
-		if !(scheme == "https" && port == 443) && !(scheme == "http" && port == 80) {
-			host += ":" + strconv.FormatUint(port, 10)
-		}
-	}
-	path, err := u.Parse(u.EscapedPath()) // without dot segments
-	if err != nil {
-		return "", false
-	}
-	return strings.TrimRight(scheme+"://"+host+path.EscapedPath(), "/"), true
 }

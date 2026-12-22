@@ -134,7 +134,9 @@ services:
     networks: [private]
 
   api:
-    image: ${SELLRIGHT_IMAGE_PREFIX:-ghcr.io/orthic-labs/sellright}-api:${SELLRIGHT_IMAGE_TAG:-latest}
+    # The one engine switch: SELLRIGHT_API_SUFFIX=-go in deploy/.env runs the Go engine's image (engine/Dockerfile);
+    # unset runs the TypeScript image. Both answer the commands below, so going back is unsetting it again.
+    image: ${SELLRIGHT_IMAGE_PREFIX:-ghcr.io/orthic-labs/sellright}-api${SELLRIGHT_API_SUFFIX:-}:${SELLRIGHT_IMAGE_TAG:-latest}
     restart: unless-stopped
     logging: *default-logging
     # P8 (E3): explicit budget so one runaway service cannot take the whole host (and Postgres with it).

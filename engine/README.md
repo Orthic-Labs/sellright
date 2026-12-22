@@ -45,3 +45,21 @@ continue where the other stopped. Serving and the worker still only verify.
 `sellright-engine demo` is the isolated demo of `deploy/demo` (`internal/demo`): the same gates, visitor sandboxes,
 request policy and limits. `scripts/e2e/demo.mjs` puts both through the same visit and compares answers and rows. Two
 things stay in the TypeScript demo: its read-only mode, and `run.mjs --seed` / `--migrate`, which prepare the database.
+
+## Appliance (Docker)
+
+`engine/Dockerfile` builds the API image of the Go engine (build context: the repository root): a static binary, the
+migrations folder, and Node for two things only — the image codec (`scripts/image-codec.mjs` with sharp) and the files
+under `/app/dist`, which replace themselves with the binary (`appliance/run.js`). So `deploy/compose.yaml`,
+`sellright.sh` and `install.sh` run either image with the same commands, volumes, user, port and health check.
+The TypeScript image is the default.
+
+- Switch: `SELLRIGHT_API_SUFFIX=-go` in `deploy/.env` (image `<prefix>-api-go:<tag>`), then `sellright update`; unset it
+  and update again to go back. A failed update rolls back to the previous image whichever engine it holds. An install
+  made before this needs the new `compose.yaml` and `sellright.sh` first.
+- From source: `sellright update --from-source` adds `deploy/compose.build.go.yaml` itself; by hand, add it after
+  `compose.build.yaml`.
+- Restore uses `sellright-engine restore receive|stage|assert-empty|snapshot|promote|rollback` when the helper
+  container's `/app/ENGINE` says `go`, with the rules of the script it gives the TypeScript image.
+- No signed `-api-go` image is published yet, so only the source path can install it.
+

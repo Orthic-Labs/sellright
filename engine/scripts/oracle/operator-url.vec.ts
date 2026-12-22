@@ -11,9 +11,11 @@ const pick = <T>(xs: readonly T[]): T => xs[Math.floor(rnd() * xs.length)]!;
 const SCHEMES = ['', '', 'https://', 'http://', 'HTTPS://', 'ftp://', 'custom://', 'https:', 'https:\\\\', '://'];
 const USERS = ['', '', '', '', 'user@', 'u:p@', '@'];
 const HOSTS = ['shop.example.test', 'Shop.Example.TEST.', 'b\u00fccher.test', 'xn--bcher-kva.test', 'localhost', '127.0.0.1', '127.1', '0x7f.0.0.1', '017700000001', '999.1.1.1',
-  '1.2.3.4.5', 'a.09', '[::1]', '[2001:DB8::0001]', '[::ffff:1.2.3.4]', '[bad]', 'bad host', 'a%41.test', 'a%2fb.test', 'under_score.test', '-x.test', 'a..b', '.', '', 'x|y', 'a<b', '%', 'ｓｈｏｐ.test'];
+  '1.2.3.4.5', 'a.09', '[::1]', '[2001:DB8::0001]', '[::ffff:1.2.3.4]', '[bad]', 'bad host', 'a%41.test', 'a%2fb.test', 'under_score.test', '-x.test', 'a..b', '.', '', 'x|y', 'a<b', '%', 'ｓｈｏｐ.test',
+  'a!b.test', 'a\'b.test', 'a"b.test', 'a~b.test', '{x}.test', 'a,b', '1.2.3.4', '1.2.3.4.', 'a.1b', '１.２.３.４'];
 const PORTS = ['', '', '', ':443', ':80', ':8443', ':', ':0', ':65536', ':abc', ':00443'];
-const TAILS = ['', '', '/', '/store/', '/a/../b', '/a/./b/', '?q=1', '#f', '/x y', '\\win'];
+const TAILS = ['', '', '/', '/store/', '/a/../b', '/a/./b/', '?q=1', '#f', '/x y', '\\win',
+  '//b', '/a//b', '/%2e%2e/x', '/a/%2E', '/a/..', '/é', '/{x}^`|[]"<>', '?', '#', '?#', '/p?', '/a%2fb', '/..//a/'];
 
 it('writes the corpus', () => {
   const rows = [];

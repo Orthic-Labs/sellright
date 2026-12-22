@@ -14,6 +14,10 @@ printf 'SELLRIGHT_IMAGE_TAG=test\n' > "$tmp/home/.env"
 printf '{"masterKey":"fixture-key","kitId":"fixture-kit"}\n' > "$tmp/kit.json"
 export SELLRIGHT_HOME="$tmp/home" SELLRIGHT_SOURCE="$tmp/source" TEST_ROOT="$tmp" TMPDIR="$tmp/plain"
 export PATH="$tmp/bin:$PATH"
+if [ "${TEST_ENGINE:-}" = go ]; then
+  export SELLRIGHT_API_SUFFIX=-go
+  printf 'services: {}\n' > "$tmp/source/deploy/compose.build.go.yaml"
+fi
 
 cat > "$tmp/bin/date" <<'STUB'
 #!/bin/sh
@@ -22,6 +26,22 @@ STUB
 cat > "$tmp/bin/docker" <<'STUB'
 #!/bin/sh
 set -eu
+# TEST_ENGINE=go: the helper says it is the Go image, is never given the script, and runs the steps as a command. Its
+# calls are then read as the script's, so that every assertion below holds for both.
+if [ "${TEST_ENGINE:-}" = go ]; then
+  case "$*" in
+    *' cat /app/ENGINE') printf 'go\n'; exit 0 ;;
+    *restore.js*) echo 'script used in the Go image' >&2; exit 93 ;;
+    *' sellright-engine restore '*)
+      n=$#
+      while [ "$n" -gt 0 ]; do
+        case "$1" in
+          sellright-engine) set -- "$@" node; shift; n=$((n - 1)); set -- "$@" /tmp/restore.js; shift; n=$((n - 1)) ;;
+          *) set -- "$@" "$1"; shift; n=$((n - 1)) ;;
+        esac
+      done ;;
+  esac
+fi
 printf '%s\n' "$*" >> "$TEST_ROOT/docker.log"
 for arg in "$@"; do
   case "$arg" in
@@ -246,6 +266,9 @@ for set_name in encrypted legacy; do
   stop_line=$(sed -n '/ stop api/=' "$tmp/docker.log" | head -n 1)
   [ "$stage_line" -lt "$stop_line" ] || fail 'live stop before archive preflight'
 done
+if [ "${TEST_ENGINE:-}" = go ]; then
+  grep 'compose.build.go.yaml config' "$tmp/docker.log" >/dev/null || fail 'Go image not resolved from its build file'
+fi
 pass 'plain & authenticated restore stage before promotion, wait for health & clean private staging'
 for step in stage-assets stage-downloads stage-hash stage-extract list restore; do
   reset_restore

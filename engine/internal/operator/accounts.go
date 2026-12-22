@@ -2,8 +2,6 @@ package operator
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"regexp"
@@ -14,6 +12,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
+	"github.com/Orthic-Labs/sellright/engine/internal/weburl"
 )
 
 type admin struct {
@@ -92,7 +91,7 @@ func parseHostnames(raw string) ([]string, error) {
 		if !strings.Contains(address, "://") {
 			address = "https://" + address
 		}
-		host, ok := urlHostname(address)
+		host, ok := weburl.Hostname(address)
 		host = strings.TrimSuffix(jsnum.Lower(host), ".")
 		if !ok || host == "" {
 			return nil, fmt.Errorf("invalid BOOTSTRAP_STORE_HOSTNAMES entry: %s", trimmed)
@@ -148,7 +147,7 @@ func bootstrap(r *run) int {
 	storefront := ""
 	if raw := text("BOOTSTRAP_STORE_URL"); raw != "" {
 		var ok bool
-		if storefront, ok = storefrontURL(raw); !ok {
+		if storefront, ok = weburl.Storefront(raw); !ok {
 			return r.failed(prefix, errors.New("BOOTSTRAP_STORE_URL must be an https URL (http only for localhost)"))
 		}
 	}
@@ -357,19 +356,11 @@ func seatAudit(ctx context.Context, tx *tenancy.Tx, adminID, action string, data
 }
 
 func createSeat(ctx context.Context, db *tenancy.DB, seats *auth.Service, store, slug, name, role string) (token string, err error) {
-	raw := make([]byte, 4)
-	_, _ = rand.Read(raw)
-	email := slug + "-agent-" + hex.EncodeToString(raw) + "@agents.invalid"
+	email := auth.NewAgentEmail(slug)
 	err = db.WithStore(ctx, store, func(ctx context.Context, tx *tenancy.Tx) error {
-		var id, tokenID string
-		if err := tx.QueryRow(ctx, "INSERT INTO admin_user (email, password_hash, name, kind) VALUES ($1, NULL, $2, 'agent') RETURNING id::text", email, "Agent: "+name).Scan(&id); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, "INSERT INTO admin_user_store (admin_user_id, store_id, role) VALUES ($1, $2, $3::text::admin_role)", id, store, role); err != nil {
-			return err
-		}
 		actor := agentActor
-		if tokenID, token, err = seats.MintAgentToken(ctx, tx, id, name, &actor, seats.DefaultAgentTokenExpiry()); err != nil {
+		var id, tokenID string
+		if id, tokenID, token, err = seats.CreateAgentSeat(ctx, tx, email, name, role, &actor, nil); err != nil {
 			return err
 		}
 		return seatAudit(ctx, tx, id, "create", struct {
@@ -385,34 +376,13 @@ func createSeat(ctx context.Context, db *tenancy.DB, seats *auth.Service, store,
 	return token, nil
 }
 
-// rotateSeat ends every live token of the agent and starts one. The expiry carries over.
+// rotateSeat ends every live token of the agent and starts one.
 func rotateSeat(ctx context.Context, db *tenancy.DB, seats *auth.Service, store, adminID string) (token string, err error) {
 	err = db.WithStore(ctx, store, func(ctx context.Context, tx *tenancy.Tx) error {
-		var kind string
-		var name *string
-		// The lock on the grant serialises rotate, remove and browser sign-in for one agent.
-		err := tx.QueryRow(ctx, `SELECT au.kind, au.name FROM admin_user_store aus JOIN admin_user au ON au.id = aus.admin_user_id
-			WHERE aus.admin_user_id = $1 AND aus.store_id = $2 LIMIT 1 FOR UPDATE OF aus`, adminID, store).Scan(&kind, &name)
-		if tenancy.NoRows(err) || (err == nil && kind != "agent") {
-			return errors.New("agent not found in this store")
-		}
-		if err != nil {
-			return err
-		}
-		revoked, expires, err := seats.RevokeAgentTokens(ctx, tx, adminID)
-		if err != nil {
-			return err
-		}
-		if expires == nil {
-			expires = seats.DefaultAgentTokenExpiry()
-		}
-		label := "Agent"
-		if name != nil {
-			label = *name
-		}
 		actor := agentActor
+		var revoked int
 		var tokenID string
-		if tokenID, token, err = seats.MintAgentToken(ctx, tx, adminID, strings.TrimPrefix(label, "Agent: "), &actor, expires); err != nil {
+		if revoked, tokenID, token, err = seats.RotateAgentSeat(ctx, tx, adminID, &actor); err != nil {
 			return err
 		}
 		return seatAudit(ctx, tx, adminID, "rotate", struct {

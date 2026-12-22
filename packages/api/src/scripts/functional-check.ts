@@ -9,11 +9,11 @@
  *
  * Checks, in order:
  *   1. database  - SELECT 1 (same probe as GET /v1/readyz)
- *   2. catalog   - a real product-list query against BOOTSTRAP_STORE_SLUG (or
+ *   2. catalog   - a real product-list (and product-detail) query against BOOTSTRAP_STORE_SLUG (or
  *                  FUNCTIONAL_CHECK_STORE_SLUG), in-process via createApp(),
  *                  not over the network — this must work even before Caddy
  *                  is fronting the new containers.
- *   3. cart      - create a cart with that store's first product, fetch it
+ *   3. cart      - create a cart with a buyable variant of that store, fetch it
  *                  back and confirm totals computed, then delete it. Stops
  *                  BEFORE POST /v1/shop/checkout — no order, no payment
  *                  gateway call, no confirmation email is ever reachable
@@ -25,11 +25,17 @@
  *                  such (not a failure — a deployment that disables jobs is
  *                  not thereby "unhealthy").
  */
+import { eq } from 'drizzle-orm';
 import { createApp } from '../app.js';
-import { pool } from '../db/client.js';
+import { pool, unsafeUnscopedDb, withStore } from '../db/client.js';
+import * as s from '../db/schema.js';
 import { env } from '../env.js';
 
 type CheckResult = { name: string; ok: boolean; detail?: string };
+
+const LIST_PAGE = 100;
+const MAX_OFFSET = 10_000; // the list route's own bound
+const skippedAfterCatalog: CheckResult = { name: 'cart', ok: false, detail: 'skipped (catalog check failed)' };
 
 async function checkDatabase(): Promise<CheckResult> {
   try {
@@ -69,51 +75,75 @@ async function checkCatalogAndCart(): Promise<CheckResult[]> {
   }
   const app = createApp();
   const headers = { 'x-store-slug': slug, 'content-type': 'application/json' };
+  const skippedCart = (detail: string): CheckResult => ({ name: 'cart', ok: true, detail: `skipped (${detail})` });
+  const failedCart = (detail: string): CheckResult => ({ name: 'cart', ok: false, detail });
 
-  const productsRes = await app.request('/v1/shop/catalog/products?limit=1', { headers });
-  if (!productsRes.ok) {
-    return [{ name: 'catalog', ok: false, detail: `GET catalog/products -> ${productsRes.status}` },
-      { name: 'cart', ok: false, detail: 'skipped (catalog check failed)' }];
+  // The list carries no SKU (#521): only product detail does. Walk the listing and ask the detail of each product the
+  // listing shows as available, until one has a variant a cart can take.
+  let catalogResult: CheckResult | undefined;
+  let sku: string | undefined;
+  for (let offset = 0; !sku; offset += LIST_PAGE) {
+    const res = await app.request(`/v1/shop/catalog/products?limit=${LIST_PAGE}&offset=${offset}`, { headers });
+    if (!res.ok) {
+      return [{ name: 'catalog', ok: false, detail: `GET catalog/products -> ${res.status}` }, skippedAfterCatalog];
+    }
+    const page = await res.json() as { items?: Array<{ slug: string; inStock: boolean }>; total?: number };
+    const items = page.items ?? [];
+    const total = page.total ?? items.length;
+    catalogResult ??= { name: 'catalog', ok: true, detail: `${total} product(s) visible` };
+    for (const item of items) {
+      if (!item.inStock) continue;
+      const detail = await app.request(`/v1/shop/catalog/products/${encodeURIComponent(item.slug)}`, { headers });
+      if (!detail.ok) return [{ name: 'catalog', ok: false, detail: `GET catalog/products/${item.slug} -> ${detail.status}` }, skippedAfterCatalog];
+      const product = await detail.json() as { variants?: Array<{ sku: string; inStock: boolean; availableQuantity: number | null }> };
+      // Detail lists enabled variants only. A null quantity is a variant stock does not limit (digital, licence, pre-order).
+      sku = product.variants?.find((v) => v.sku && v.inStock && (v.availableQuantity === null || v.availableQuantity >= 1))?.sku;
+      if (sku) break;
+    }
+    if (items.length === 0 || offset + items.length >= total || offset + LIST_PAGE > MAX_OFFSET) {
+      // No product, or none that can be bought, is a fact about the store, not about this release.
+      if (!sku) return [catalogResult, skippedCart(total === 0 ? 'test store has no products' : 'test store has no buyable product')];
+    }
   }
-  const products = await productsRes.json() as { items?: Array<{ sku?: string; variants?: Array<{ sku: string }> }> };
-  const items = products.items ?? [];
-  const catalogResult: CheckResult = { name: 'catalog', ok: true, detail: `${items.length} product(s) visible` };
-  if (items.length === 0) {
-    // No product in the test store is a configuration fact, not an update
-    // failure — the cart step can't be exercised, but that's not this
-    // release's fault. Reported clearly rather than silently skipped.
-    return [catalogResult, { name: 'cart', ok: true, detail: 'skipped (test store has no products)' }];
-  }
-  const first = items[0];
-  const sku = first?.variants?.[0]?.sku ?? first?.sku;
-  if (!sku) return [catalogResult, { name: 'cart', ok: false, detail: 'first product has no sku/variant' }];
+  const catalog = catalogResult!;
 
   const createRes = await app.request('/v1/shop/cart', {
     method: 'POST',
     headers,
     body: JSON.stringify({ items: [{ sku, quantity: 1 }] }),
   });
-  if (!createRes.ok) {
-    return [catalogResult, { name: 'cart', ok: false, detail: `POST cart -> ${createRes.status}` }];
-  }
-  const cart = await createRes.json() as { token?: string; grandTotal?: number };
-  if (!cart.token) return [catalogResult, { name: 'cart', ok: false, detail: 'cart response missing token' }];
+  if (!createRes.ok) return [catalog, failedCart(`POST cart -> ${createRes.status}`)];
+  const cart = await createRes.json() as { token?: string };
+  if (!cart.token) return [catalog, failedCart('cart response missing token')];
 
   const getRes = await app.request(`/v1/shop/cart/${cart.token}`, { headers });
-  const fetched = getRes.ok ? await getRes.json() as { grandTotal?: number } : null;
+  const fetched = getRes.ok ? await getRes.json() as { grandTotal?: number; lines?: Array<{ sku: string; available: boolean }> } : null;
   const totalsOk = getRes.ok && typeof fetched?.grandTotal === 'number';
+  const lineOk = !!fetched?.lines?.some((l) => l.sku === sku && l.available);
 
-  // Best-effort cleanup — this is a dry run, not a real cart. Cart TTL/reaper
-  // (cart-maintenance.ts) would eventually clear it anyway, but don't rely on
-  // a paused scheduler (maintenance mode) to do that for us.
-  await pool.query(`DELETE FROM cart WHERE token = $1`, [cart.token]).catch(() => undefined);
+  // This is a dry run, not a real cart: remove it now rather than rely on a paused scheduler (maintenance mode).
+  const removed = await removeCart(slug, cart.token).catch(() => false);
 
-  return [
-    catalogResult,
-    totalsOk
-      ? { name: 'cart', ok: true, detail: 'created, priced and cleaned up; no checkout/payment call made' }
-      : { name: 'cart', ok: false, detail: `GET cart -> ${getRes.status}, totals present: ${totalsOk}` },
-  ];
+  if (!totalsOk) return [catalog, failedCart(`GET cart -> ${getRes.status}, totals present: ${totalsOk}`)];
+  if (!lineOk) return [catalog, failedCart(`cart did not take ${sku}`)];
+  return [catalog, {
+    name: 'cart', ok: true,
+    detail: removed ? 'created, priced and cleaned up; no checkout/payment call made'
+      : 'created and priced; clean-up failed, the cart expires by itself; no checkout/payment call made',
+  }];
+}
+
+/** Delete the dry-run cart inside its store: outside a store row-level security hides it from the delete. */
+async function removeCart(slug: string, token: string): Promise<boolean> {
+  const [store] = await unsafeUnscopedDb.select({ id: s.store.id }).from(s.store).where(eq(s.store.slug, slug)).limit(1);
+  if (!store) return false;
+  return withStore(store.id, async (tx) => {
+    const [cart] = await tx.select({ id: s.cart.id }).from(s.cart).where(eq(s.cart.token, token)).limit(1);
+    if (!cart) return false;
+    await tx.delete(s.cartLine).where(eq(s.cartLine.cartId, cart.id));
+    await tx.delete(s.cart).where(eq(s.cart.id, cart.id));
+    return true;
+  });
 }
 
 async function main(): Promise<void> {

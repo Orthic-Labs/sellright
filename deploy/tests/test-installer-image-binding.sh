@@ -8,12 +8,16 @@ trap 'rm -rf "$tmp"' 0
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 pass() { printf 'ok - %s\n' "$*"; }
 command -v jq >/dev/null 2>&1 || fail 'jq required'
+# TEST_ENGINE=go: the API image carries the suffix compose.yaml gives it, and source builds add the Go build file.
+S=''
+if [ "${TEST_ENGINE:-}" = go ]; then S=-go; export SELLRIGHT_API_SUFFIX=-go; fi
+export S
 REAL_JQ=$(command -v jq)
 export REAL_JQ
 mkdir -p "$tmp/bin" "$tmp/home" "$tmp/source/deploy" "$tmp/source/packages/admin"
 printf 'SELLRIGHT_IMAGE_PREFIX=ghcr.io/test/preserved\nSELLRIGHT_IMAGE_TAG=preserved\n' > "$tmp/home/.env"
 printf 'services: {}\n' > "$tmp/home/compose.yaml"
-cp "$DEPLOY/compose.build.yaml" "$tmp/source/deploy/compose.build.yaml"
+cp "$DEPLOY/compose.build.yaml" "$DEPLOY/compose.build.go.yaml" "$tmp/source/deploy/"
 for script in install sellright; do
   grep -q '^main "\$@"$' "$DEPLOY/$script.sh" || fail 'entrypoint moved'
   sed '$ { /^main "\$@"$/d; }' "$DEPLOY/$script.sh" > "$tmp/$script-functions.sh"
@@ -23,7 +27,7 @@ cat > "$tmp/bin/docker" <<'SH'
 set -eu
 printf 'docker %s\n' "$*" >> "$TRACE"
 if [ "$1" = pull ]; then
-  case "$2" in ghcr.io/test/preserved-*:preserved) exit 0 ;; *) exit 91 ;; esac
+  case "$2" in ghcr.io/test/preserved-api"$S":preserved|ghcr.io/test/preserved-admin:preserved|ghcr.io/test/preserved-storefront:preserved) exit 0 ;; *) exit 91 ;; esac
 fi
 if [ "$1" = inspect ]; then
   for arg in "$@"; do container=$arg; done
@@ -46,7 +50,7 @@ if [ "$1" = image ] && [ "$2" = inspect ]; then
   for arg in "$@"; do ref=$arg; done
   [ "${BAD_DIGEST:-0}" = 0 ] || { printf 'not-a-digest\n'; exit 0; }
   case "$ref" in
-    *preserved-api:preserved) svc=api; n=1; [ ! -e "$SWAPPED" ] || n=9 ;;
+    *preserved-api"$S":preserved) svc=api$S; n=1; [ ! -e "$SWAPPED" ] || n=9 ;;
     *preserved-admin:preserved) svc=admin; n=2 ;;
     *preserved-storefront:preserved) svc=storefront; n=3 ;;
     *) exit 92 ;;
@@ -61,12 +65,13 @@ fi
 [ "$1" = compose ] || exit 93
 shift
 override=''
+go_build=''
 project_directory=''
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --env-file) shift 2 ;;
     --project-directory) project_directory=$2; shift 2 ;;
-    -f) override=$2; shift 2 ;;
+    -f) case "$2" in */compose.build.go.yaml) go_build=$2 ;; *) override=$2 ;; esac; shift 2 ;;
     *) break ;;
   esac
 done
@@ -95,21 +100,22 @@ case "$1" in
       exit 0
     fi
     if [ "${SOURCE_CONFIG:-0}" = 1 ]; then
-      printf '{"services":{"api":{"image":"ghcr.io/test/preserved-api:preserved","build":{"context":"."}}}}\n'
+      printf '{"services":{"api":{"image":"ghcr.io/test/preserved-api%s:preserved","build":{"context":"."}}}}\n' "$S"
       exit 0
     fi
     if [ "${BUILD_POLICY:-0}" = 1 ]; then
-      printf '{"services":{"api":{"image":"ghcr.io/test/preserved-api:preserved","pull_policy":"build"}}}\n'
+      printf '{"services":{"api":{"image":"ghcr.io/test/preserved-api%s:preserved","pull_policy":"build"}}}\n' "$S"
       exit 0
     fi
-    cat <<'JSON'
-{"services":{"postgres":{"image":"postgres:17"},"api":{"image":"ghcr.io/test/preserved-api:preserved"},"admin":{"image":"ghcr.io/test/preserved-admin:preserved"},"storefront":{"image":"ghcr.io/test/preserved-storefront:preserved"}}}
+    sed "s/preserved-api%s:/preserved-api$S:/" <<'JSON'
+{"services":{"postgres":{"image":"postgres:17"},"api":{"image":"ghcr.io/test/preserved-api%s:preserved"},"admin":{"image":"ghcr.io/test/preserved-admin:preserved"},"storefront":{"image":"ghcr.io/test/preserved-storefront:preserved"}}}
 JSON
     ;;
   pull) [ "$MODE" = registry ] || exit 94 ;;
   build)
     [ "$MODE" = source ] || exit 95
     [ "$override" = "$SELLRIGHT_SOURCE/deploy/compose.build.yaml" ] || exit 109
+    [ "$go_build" = "${S:+$SELLRIGHT_SOURCE/deploy/compose.build.go.yaml}" ] || exit 115
     [ "$project_directory" = "$SELLRIGHT_SOURCE/deploy" ] || exit 110
     n=0
     for context in $(awk '$1 == "context:" { print $2 }' "$override"); do
@@ -147,7 +153,8 @@ JSON
       for svc in api admin storefront; do
         n=$((n + 1))
         digest=$(awk -v svc="$svc:" '$1 == svc { getline; print $2 }' "$override")
-        expected=$(printf 'ghcr.io/test/preserved-%s@sha256:%064d' "$svc" "$n")
+        repo=$svc; [ "$svc" != api ] || repo=api$S
+        expected=$(printf 'ghcr.io/test/preserved-%s@sha256:%064d' "$repo" "$n")
         [ "$digest" = "$expected" ] || exit 99
         grep -Fx "cosign $expected" "$TRACE" >/dev/null || exit 100
       done
@@ -220,7 +227,7 @@ assert_no_execution() {
 }
 reset_case
 installer > "$tmp/installer.out" 2>&1 || { cat "$tmp/installer.out" >&2; fail 'installer binding failed'; }
-grep -Fx 'docker pull ghcr.io/test/preserved-api:preserved' "$TRACE" >/dev/null || fail 'preserved .env image not pulled'
+grep -Fx "docker pull ghcr.io/test/preserved-api$S:preserved" "$TRACE" >/dev/null || fail 'preserved .env image not pulled'
 if grep -q 'ghcr.io/wrong/default' "$TRACE"; then fail 'installer verified shell defaults'; fi
 grep -Fx 'executed-up verified-digests' "$TRACE" >/dev/null || fail 'installer did not start verified digests'
 pass 'installer uses configured images & frozen verified digest despite tag swap'

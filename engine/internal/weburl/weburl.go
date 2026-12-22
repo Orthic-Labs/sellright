@@ -1,4 +1,5 @@
-package operator
+// Package weburl reads the web addresses an operator or a shop's staff write, as the TypeScript engine's URL parser does.
+package weburl
 
 import (
 	"fmt"
@@ -19,8 +20,8 @@ var (
 	numberLabel = regexp.MustCompile(`^(?:\d+|0[xX][0-9a-fA-F]*)$`)
 )
 
-// urlHostname is new URL(raw).hostname, for what an operator writes as a store's hostname. false where new URL throws.
-func urlHostname(raw string) (string, bool) {
+// Hostname is new URL(raw).hostname, for what an operator writes as a store's hostname. false where new URL throws.
+func Hostname(raw string) (string, bool) {
 	raw = strings.TrimFunc(raw, func(r rune) bool { return r <= ' ' })
 	raw = strings.NewReplacer("\t", "", "\n", "", "\r", "").Replace(raw)
 	name, rest, ok := strings.Cut(raw, ":")
@@ -144,20 +145,20 @@ func ipv4(parts []string) (string, bool) {
 	return netip.AddrFrom4([4]byte{byte(address >> 24), byte(address >> 16), byte(address >> 8), byte(address)}).String(), true
 }
 
-// storefrontURL is lib/storefront-url.ts normalizeStorefrontUrl: https only (plain http for a developer's own machine),
-// no credentials, query or fragment, no trailing slash. adminsettings holds the same function unexported.
-func storefrontURL(raw string) (string, bool) {
+// Storefront is lib/storefront-url.ts normalizeStorefrontUrl: a shop's public address without a trailing slash. Return
+// addresses of payments and links in mail are built from it: https only (plain http for a developer's own machine), no
+// credentials, query or fragment, and a host that is a DNS name, a dotted IPv4 address or a bracketed IPv6 address.
+func Storefront(raw string) (string, bool) {
 	raw = strings.NewReplacer("\t", "", "\n", "", "\r", "", `\`, "/").Replace(strings.TrimFunc(jsnum.Trim(raw), func(r rune) bool { return r <= ' ' }))
 	name, rest, ok := strings.Cut(raw, ":")
 	name, rest = strings.ToLower(name), strings.TrimLeft(rest, "/")
 	if !ok || (name != "https" && name != "http") {
 		return "", false
 	}
-	host, ok := urlHostname(name + "://" + rest)
+	host, ok := Hostname(name + "://" + rest)
 	if !ok || (name == "http" && host != "localhost" && host != "127.0.0.1" && host != "[::1]") {
 		return "", false
 	}
-	// url.Parse refuses an encoded hostname, so it reads only what follows the authority.
 	authority, tail := rest, ""
 	if i := strings.IndexAny(rest, "/?#"); i >= 0 {
 		authority, tail = rest[:i], rest[i:]
@@ -168,22 +169,71 @@ func storefrontURL(raw string) (string, bool) {
 		}
 		authority = authority[at+1:]
 	}
-	u, err := url.Parse("https://x" + strings.ReplaceAll(tail, " ", "%20"))
-	if err != nil || u.RawQuery != "" || u.Fragment != "" {
+	written, port := authority, ""
+	if i := strings.LastIndexByte(authority, ':'); i > strings.LastIndexByte(authority, ']') {
+		written, port = authority[:i], authority[i+1:]
+	}
+	if !plainHost(host, written) {
 		return "", false
 	}
-	if i := strings.LastIndexByte(authority, ':'); i > strings.LastIndexByte(authority, ']') && i < len(authority)-1 {
-		port, err := strconv.ParseUint(authority[i+1:], 10, 16)
+	tail, fragment, _ := strings.Cut(tail, "#")
+	path, query, _ := strings.Cut(tail, "?")
+	if query != "" || fragment != "" {
+		return "", false
+	}
+	if port != "" {
+		n, err := strconv.ParseUint(port, 10, 16)
 		if err != nil {
 			return "", false
 		}
-		if strconv.FormatUint(port, 10) != special[name] {
-			host += ":" + strconv.FormatUint(port, 10)
+		if strconv.FormatUint(n, 10) != special[name] {
+			host += ":" + strconv.FormatUint(n, 10)
 		}
 	}
-	path, err := u.Parse(u.EscapedPath()) // without dot segments
-	if err != nil {
-		return "", false
+	return strings.TrimRight(name+"://"+host+normalPath(path), "/"), true
+}
+
+var dnsName = regexp.MustCompile(`^[a-z0-9_-]+(\.[a-z0-9_-]+)*\.?$`)
+
+// plainHost refuses what the URL standard lets through and no shop's address holds: other characters in a name, and an
+// IPv4 address written any other way than as four decimal parts.
+func plainHost(host, written string) bool {
+	if strings.HasPrefix(host, "[") {
+		return true
 	}
-	return strings.TrimRight(name+"://"+host+path.EscapedPath(), "/"), true
+	if a, err := netip.ParseAddr(host); err == nil && a.Is4() {
+		return strings.ToLower(written) == host
+	}
+	last := host[strings.LastIndexByte(strings.TrimSuffix(host, "."), '.')+1:]
+	return dnsName.MatchString(host) && (last == "" || last[0] < '0' || last[0] > '9')
+}
+
+// normalPath is the pathname of an http(s) URL: dot segments resolved, and what the standard encodes in a path encoded.
+func normalPath(path string) string {
+	segments := strings.Split(strings.TrimPrefix(path, "/"), "/")
+	out := make([]string, 0, len(segments))
+	for i, s := range segments {
+		switch strings.ReplaceAll(strings.ToLower(s), "%2e", ".") {
+		case "..":
+			if len(out) > 0 {
+				out = out[:len(out)-1]
+			}
+		case ".":
+		default:
+			var b strings.Builder
+			for _, c := range []byte(s) {
+				if c <= 0x20 || c >= 0x7f || strings.IndexByte("\"#<>?^`{}", c) >= 0 {
+					fmt.Fprintf(&b, "%%%02X", c)
+				} else {
+					b.WriteByte(c)
+				}
+			}
+			out = append(out, b.String())
+			continue
+		}
+		if i == len(segments)-1 {
+			out = append(out, "")
+		}
+	}
+	return "/" + strings.Join(out, "/")
 }

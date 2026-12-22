@@ -15,6 +15,8 @@
  * ops wrapper sets it to 0; this module never touches it).
  */
 
+import { hasPgCode } from './locks.js';
+
 /** Fixed key shared by every migration runner: ASCII "SRMIGR" as a bigint. */
 export const MIGRATION_ADVISORY_LOCK_KEY = 0x53524d494752n;
 export const MIGRATION_LOCK_TIMEOUT_MS = 5_000;
@@ -76,11 +78,13 @@ export async function withMigrationLock<T>(client: LockClientLike, fn: () => Pro
 
 /** Turn a lock_timeout failure (SQLSTATE 55P03) into an actionable message; every other error is returned as is. */
 export function explainMigrationError(e: unknown): unknown {
-  const code = (e as { code?: string } | null)?.code;
-  if (code !== LOCK_NOT_AVAILABLE) return e;
+  // drizzle wraps the driver error ("Failed query: …") and keeps the SQLSTATE on `cause` (#521).
+  if (!hasPgCode(e, [LOCK_NOT_AVAILABLE])) return e;
+  let reason = e as Error & { code?: string; cause?: unknown };
+  while (reason.code !== LOCK_NOT_AVAILABLE) reason = reason.cause as typeof reason;
   const err = new Error(
     `migration DDL could not get its lock within ${MIGRATION_LOCK_TIMEOUT_MS / 1000}s (lock_timeout): another session holds a conflicting lock on the table. ` +
-    `Nothing was half-applied by this statement; find the blocker (pg_stat_activity / pg_locks), let it finish, and re-run the migration. Cause: ${(e as Error).message}`,
+    `Nothing was half-applied by this statement; find the blocker (pg_stat_activity / pg_locks), let it finish, and re-run the migration. Cause: ${reason.message}`,
     { cause: e },
   );
   err.name = 'MigrationLockTimeoutError';

@@ -1,0 +1,6 @@
+# Added after compose.build.yaml to build the Go engine's API image from source (with SELLRIGHT_API_SUFFIX=-go).
+# `sellright update --from-source` and `sellright restore --from-source` add it themselves.
+services:
+  api:
+    build:
+      dockerfile: engine/Dockerfile

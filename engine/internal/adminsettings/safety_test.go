@@ -9,6 +9,7 @@ import (
 
 	"github.com/Orthic-Labs/sellright/engine/internal/admincatalog/replay"
 	"github.com/Orthic-Labs/sellright/engine/internal/testdb"
+	"github.com/Orthic-Labs/sellright/engine/internal/weburl"
 )
 
 // shop is a store with one owner, whose requests carry the token "synthetic-" + slug.
@@ -251,7 +252,7 @@ func TestStorefrontURL(t *testing.T) {
 	for in, want := range map[string]string{"https://a.example": "https://a.example", " https://A.example:443/x/../y// ": "https://a.example/y", "http://localhost:3000/": "http://localhost:3000", "http://[::1]/": "http://[::1]",
 		"https://bücher.example/": "https://xn--bcher-kva.example", "http://a.example": "", "https://u@a.example": "", "https://a.example?x": "", "https://a.example#x": "", "javascript:alert(1)": "", "//a.example": "", "https://": "",
 		"https://1.2.3": "", "https://a b.example": "", "https://a.example:99999": ""} {
-		if got, ok := normalStorefrontURL(in); got != want || ok != (want != "") {
+		if got, ok := weburl.Storefront(in); got != want || ok != (want != "") {
 			t.Errorf("%q: %q %v, want %q", in, got, ok, want)
 		}
 	}

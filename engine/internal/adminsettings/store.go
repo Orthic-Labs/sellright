@@ -23,6 +23,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/ordernumber"
 	"github.com/Orthic-Labs/sellright/engine/internal/secrets"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
+	"github.com/Orthic-Labs/sellright/engine/internal/weburl"
 )
 
 type details struct {
@@ -108,7 +109,7 @@ func (s *Service) EditStore() adminreq.Handler {
 		address := ""
 		if sent := c.Body.Text("storefrontUrl"); sent != "" {
 			var ok bool
-			if address, ok = normalStorefrontURL(sent); !ok {
+			if address, ok = weburl.Storefront(sent); !ok {
 				return refuse(http.StatusBadRequest, "storefrontUrl must be an https URL without credentials, query or fragment")
 			}
 		}
