@@ -161,6 +161,8 @@ type build struct {
 	edits    *orderedit.Service
 	http     *http.Client
 
+	backOffice
+
 	routes map[string]server.Handler
 }
 
@@ -190,7 +192,7 @@ func assemble(ctx context.Context, cfg config.Config, db *tenancy.DB, log *slog.
 	steps := []func() error{
 		b.settings,
 		func() (err error) { b.trigger, err = b.publishing(base); return err },
-		b.ledger, b.shop, b.money, b.people, b.apps,
+		b.ledger, b.shop, b.money, b.people, b.apps, b.staff,
 	}
 	if worker != nil {
 		steps = append(steps, func() error { return worker(b) })
@@ -204,7 +206,7 @@ func assemble(ctx context.Context, cfg config.Config, db *tenancy.DB, log *slog.
 	app.trigger = b.trigger
 	var err error
 	if app.Server, err = server.New(server.Deps{Config: cfg, Log: log, DB: db, Stores: b.stores, Auth: b.sessions, Agents: ext.Agents, Published: content.PublishGate(b.storeFor), Handlers: b.routes,
-		Jobs: app.passes, Changed: app.changed}); err != nil {
+		Uploads: b.uploads, Jobs: app.passes, Changed: app.changed}); err != nil {
 		stop()
 		return nil, err
 	}

@@ -24,6 +24,7 @@ export function askProvider(url: string, init: RequestInit): Response {
   const u = new URL(url), h = new Headers(init.headers), body = init.body == null ? '' : String(init.body), method = init.method ?? 'GET';
   calls.push(['http', method, u.host + u.pathname + u.search, h.get('authorization'), h.get('content-type'), body]);
   const a = provider.answer({ host: u.host, method, path: u.pathname + u.search, body }); provider.said.push(a);
+  if (a.status === 0) throw new TypeError('fetch failed'); // the line broke
   return new Response(a.body, { status: a.status, headers: { 'content-type': 'application/json' } });
 }
 export const sorted = (ids?: readonly string[] | null) => ids ? [...ids].sort() : [];

@@ -48,26 +48,6 @@ func (s *Server) openapi(w http.ResponseWriter, r *http.Request) error {
 	return nil
 }
 
-// appleApps is the document with which iOS offers a saved password in the shop's own app.
-func (s *Server) appleApps(w http.ResponseWriter, _ *http.Request) error {
-	raw, _ := s.Config.Lookup("AASA_APP_IDS")
-	var ids []string
-	for id := range strings.SplitSeq(raw, ",") {
-		if id = strings.TrimSpace(id); id != "" {
-			ids = append(ids, id)
-		}
-	}
-	if len(ids) == 0 {
-		return httpx.NewError(http.StatusNotFound, "NOT_FOUND", "not found")
-	}
-	type apps struct {
-		Apps []string `json:"apps"`
-	}
-	return httpx.WriteJSON(w, http.StatusOK, struct {
-		Web apps `json:"webcredentials"`
-	}{apps{ids}})
-}
-
 type passes struct {
 	Active  int64 `json:"active"`
 	Overdue int64 `json:"overdue"`

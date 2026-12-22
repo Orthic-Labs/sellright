@@ -30,7 +30,7 @@ func newWorker(t *testing.T, extra map[string]string) (*compose.Worker, error) {
 }
 
 // The jobs of scheduler.ts, in its order. What is missing here is refused at the start when a deployment needs it:
-// gateway-events and gateway-return-verify (Sezzle), veracore-orders and veracore-tracking (warehouse).
+// gateway-events and gateway-return-verify (Sezzle).
 func TestWorkerRunsTheJobs(t *testing.T) {
 	testdb.Reset(t)
 	always := []string{"passkey-prune", "gateway-recovery", "auto-deliver", "release-stale", "purge-cancelled", "trash-abandoned", "reservation-release-sweep", "cart-maintenance", "webhooks", "pending-effects", "emails",
@@ -52,17 +52,22 @@ func TestWorkerRunsTheJobs(t *testing.T) {
 			t.Errorf("%s is missing in %v", name, got)
 		}
 	}
-	if slices.Contains(got, "gateway-recovery") {
-		t.Error("gateway-recovery runs although it is switched off")
+	if slices.Contains(got, "gateway-recovery") || slices.Contains(got, "veracore-orders") {
+		t.Errorf("jobs that are switched off run: %v", got)
+	}
+	depot := map[string]string{"VERACORE_BASE_URL": "https://warehouse.example.com", "VERACORE_USERNAME": "u", "VERACORE_PASSWORD": "synthetic", "VERACORE_STORE_SLUG": "s", "JOBS_PURGE_CANCELLED_APPLY": "1"}
+	if w, err = newWorker(t, depot); err != nil {
+		t.Fatal(err)
+	}
+	if got := w.Scheduler.Names(); !slices.Contains(got, "veracore-orders") || !slices.Contains(got, "veracore-tracking") {
+		t.Errorf("the warehouse is not asked: %v", got)
 	}
 }
 
 func TestWorkerRefusesWhatItCannotDo(t *testing.T) {
 	testdb.Reset(t)
 	for name, env := range map[string]map[string]string{
-		"JOBS_ENABLED":               {"JOBS_ENABLED": "0"},
-		"JOBS_PURGE_CANCELLED_APPLY": {"JOBS_PURGE_CANCELLED_APPLY": "1"},
-		"VERACORE_BASE_URL":          {"VERACORE_BASE_URL": "https://x.example"},
+		"JOBS_ENABLED": {"JOBS_ENABLED": "0"},
 	} {
 		if _, err := newWorker(t, env); err == nil || !strings.Contains(err.Error(), name) {
 			t.Errorf("%s: %v", name, err)

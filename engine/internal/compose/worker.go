@@ -16,7 +16,6 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/config"
 	"github.com/Orthic-Labs/sellright/engine/internal/delivery"
 	"github.com/Orthic-Labs/sellright/engine/internal/fulfilment"
-	shipping "github.com/Orthic-Labs/sellright/engine/internal/fulfilment/mail"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway"
 	"github.com/Orthic-Labs/sellright/engine/internal/jobs"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
@@ -128,12 +127,7 @@ func every(d time.Duration, name string, run func(context.Context) error) jobs.J
 
 // jobs lists what this deployment's worker does, in the order and at the pace of the TypeScript engine.
 func (b *build) jobs(ctx context.Context, w *Worker) ([]jobs.Job, error) {
-	number := func(name string, def float64) float64 {
-		if v, ok := jsnum.Number(b.text(name)); ok && b.text(name) != "" {
-			return v
-		}
-		return def
-	}
+	number := b.number
 	on := func(name string) bool { return b.text(name) == "1" }
 	notOff := func(name string) bool { return b.text(name) != "0" }
 	if err := b.unported(ctx); err != nil {
@@ -157,10 +151,9 @@ func (b *build) jobs(ctx context.Context, w *Worker) ([]jobs.Job, error) {
 	lists := &delivery.Subscribers{DB: b.db, Send: outside, Log: b.log}
 	sweep := &jobs.Sweeper{DB: b.db, Log: b.log, Locker: b.locker, Cart: b.carts, Payments: b.pay, Reservations: b.holds, Lifecycle: b.lifecycle(), StockChanged: b.stocked}
 	reap := &jobs.Reaper{DB: b.db, Log: b.log}
-	ships, err := fulfilment.New(fulfilment.Deps{DB: b.db, Locker: b.locker, Policies: b.host, Reservations: b.holds, Settlement: b.settle, Loyalty: b.points, Stripe: b.pay, Cart: b.carts,
-		Mail: shipping.New(b.mail), Auth: b.sessions, StoreFor: b.storeFor, Limiter: b.limiter, ClientIP: b.clientIP, Log: b.log, StockChanged: b.stocked, DeliveredAfterDays: number("JOBS_AUTO_DELIVER_DAYS", 10)})
-	if err != nil {
-		return nil, err
+	var purge jobs.Purge // nil only counts
+	if on("JOBS_PURGE_CANCELLED_APPLY") {
+		purge = b.ships.PurgeExpired
 	}
 	w.waker = jobs.NewWaker(func() error {
 		return w.Scheduler.Admit("emails", func(ctx context.Context) error { _, _, err := emails.Pass(ctx); return err })
@@ -189,7 +182,7 @@ func (b *build) jobs(ctx context.Context, w *Worker) ([]jobs.Job, error) {
 	list = append(list,
 		every(hour, "auto-deliver", func(ctx context.Context) error {
 			return jobs.EachStore(ctx, b.db, func(ctx context.Context, id string) error {
-				_, err := ships.Deliver(ctx, id, fulfilment.Delivery{Apply: notOff("JOBS_AUTO_DELIVER_APPLY"), Days: number("JOBS_AUTO_DELIVER_DAYS", 10)})
+				_, err := b.ships.Deliver(ctx, id, fulfilment.Delivery{Apply: notOff("JOBS_AUTO_DELIVER_APPLY"), Days: number("JOBS_AUTO_DELIVER_DAYS", reviewedAfter)})
 				return err
 			})
 		}),
@@ -198,7 +191,7 @@ func (b *build) jobs(ctx context.Context, w *Worker) ([]jobs.Job, error) {
 			return err
 		}),
 		every(15*minute, "purge-cancelled", func(ctx context.Context) error {
-			_, _, err := sweep.PurgeCancelled(ctx, nil, number("JOBS_PURGE_CANCELLED_HOURS", 24)) // unported refuses to apply it
+			_, _, err := sweep.PurgeCancelled(ctx, purge, number("JOBS_PURGE_CANCELLED_HOURS", 24))
 			return err
 		}),
 		every(15*minute, "trash-abandoned", func(ctx context.Context) error {
@@ -207,6 +200,17 @@ func (b *build) jobs(ctx context.Context, w *Worker) ([]jobs.Job, error) {
 		}))
 	if delivery.AdsConfigFromLookup(b.cfg.Lookup, b.cfg.StorefrontURL).Configured() {
 		list = append(list, every(5*minute, "openai-capi", func(ctx context.Context) error { _, _, _, err := ads.Pass(ctx); return err }))
+	}
+	if b.depotLink != nil {
+		list = append(list,
+			every(5*minute, "veracore-orders", func(ctx context.Context) error { _, err := b.depot.SendOrders(ctx, time.Now()); return err }),
+			every(15*minute, "veracore-tracking", func(ctx context.Context) error {
+				if _, err := b.depot.PullTracking(ctx, time.Now()); err != nil { // before the counts: the warehouse's own shipments must be known here
+					return err
+				}
+				_, err := b.depot.SyncStock(ctx, time.Now())
+				return err
+			}))
 	}
 	list = append(list,
 		every(15*minute, "reservation-release-sweep", func(ctx context.Context) error { _, err := sweep.ReleaseReservations(ctx); return err }),
@@ -273,12 +277,6 @@ func (b *build) jobs(ctx context.Context, w *Worker) ([]jobs.Job, error) {
 
 // unported names the settings and data that ask for work this engine cannot do.
 func (b *build) unported(ctx context.Context) error {
-	if b.text("JOBS_PURGE_CANCELLED_APPLY") == "1" {
-		return errors.New("JOBS_PURGE_CANCELLED_APPLY: this engine cannot delete cancelled orders yet")
-	}
-	if b.text("VERACORE_BASE_URL") != "" {
-		return errors.New("VERACORE_BASE_URL: this engine has no warehouse sync yet")
-	}
 	list, err := b.db.Stores(ctx)
 	if err != nil {
 		return err

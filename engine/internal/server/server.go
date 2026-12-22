@@ -25,7 +25,7 @@ import (
 // Handler answers a route. A returned error becomes the envelope through httpx.Fail.
 type Handler = func(http.ResponseWriter, *http.Request) error
 
-// Deps are the collaborators. All are required except Agents, Jobs and Changed.
+// Deps are the collaborators. All are required except Agents, Uploads, Jobs and Changed.
 type Deps struct {
 	Config config.Config
 	Log    *slog.Logger
@@ -38,6 +38,9 @@ type Deps struct {
 	Published func(http.Handler) http.Handler
 	// Handlers are the ported routes: "METHOD /path/{param}". The server adds its own probes.
 	Handlers map[string]Handler
+	// Uploads admits the image upload: it checks the credentials, the size and the free slot before a byte is read, and caps the
+	// body itself, above the server's own limit. nil: that route has the limit of all others.
+	Uploads func(http.Handler) http.Handler
 	// Jobs counts the running passes of the worker in this process, and those past their deadline; nil: there is none.
 	Jobs func() (active, overdue int64)
 	// Changed is called after a request that may have queued mail has been answered; nil: nobody wants to know.
@@ -84,10 +87,9 @@ func (s *Server) own() map[string]Handler {
 		"GET /v1/maintenance": func(w http.ResponseWriter, _ *http.Request) error {
 			return httpx.WriteJSON(w, 200, maintenance.Read(s.Config.MaintenanceFlagFile))
 		},
-		"GET /v1/readyz":                              s.readyz,
-		"GET /v1/internal/metrics":                    s.metricsPage, // off, the default, this reads as a missing route
-		"GET /v1/openapi.json":                        s.openapi,
-		"GET /.well-known/apple-app-site-association": s.appleApps,
+		"GET /v1/readyz":           s.readyz,
+		"GET /v1/internal/metrics": s.metricsPage, // off, the default, this reads as a missing route
+		"GET /v1/openapi.json":     s.openapi,
 	}
 }
 
@@ -99,13 +101,16 @@ func StoreFor(r *stores.Resolver) func(*http.Request) (*stores.Store, error) {
 }
 
 // Handler is the full stack in the TypeScript engine's order, outermost first: cache policy, admission, request id,
-// access log, CORS, maintenance, admin credential, body limit, CSRF, agent guard, publish gate, routes. An anonymous
+// access log, CORS, maintenance, admin credential, body limit, CSRF, upload admission, agent guard, publish gate, routes. An anonymous
 // admin request is refused before its body is read, and nothing past the guards runs for a request they refuse.
 func (s *Server) Handler() http.Handler {
 	var h http.Handler = s.mux
 	h = s.Published(h)
 	h = auth.ShopCSRF(h)
 	h = s.guard(h)
+	if s.Uploads != nil {
+		h = s.Uploads(h)
+	}
 	h = auth.AdminCSRF(h)
 	h = s.limitBody(h)
 	h = auth.RequireAdminCredential(h)
@@ -143,6 +148,10 @@ func (s *Server) maintenanceGate(next http.Handler) http.Handler {
 
 func (s *Server) limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.Uploads != nil && r.Method == http.MethodPost && auth.RequestPath(r) == "/v1/admin/assets" {
+			next.ServeHTTP(w, r) // nothing before Uploads reads the body
+			return
+		}
 		if r.ContentLength > s.Config.BodyLimitBytes {
 			httpx.WriteError(w, r, httpx.NewError(413, "PAYLOAD_TOO_LARGE", "request body too large"))
 			return

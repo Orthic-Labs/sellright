@@ -194,9 +194,12 @@ func (c *call) audit(ctx context.Context, tx *tenancy.Tx, entity, id, action str
 	return err
 }
 
-func (s *Service) contentChanged(p events.ProductChange) {
+func (s *Service) contentChanged(p events.ProductChange) { Announce(s.Publish, p) }
+
+// Announce publishes a product whose change has committed, with the pages that show it.
+func Announce(to Publisher, p events.ProductChange) {
 	seo := content.SEOFor(&stores.Store{Name: p.StoreName, Config: p.StoreConfig})
-	s.Publish.ContentChanged(p.StoreSlug, []string{p.ProductID}, &manifest.PurgeScope{ProductPaths: []string{seo.ProductPath(p.Slug)}, CollectionSlugs: p.CollectionSlugs})
+	to.ContentChanged(p.StoreSlug, []string{p.ProductID}, &manifest.PurgeScope{ProductPaths: []string{seo.ProductPath(p.Slug)}, CollectionSlugs: p.CollectionSlugs})
 }
 
 func (s *Service) productChanged(ctx context.Context, tx *tenancy.Tx, id string) error {

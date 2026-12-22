@@ -119,6 +119,9 @@ func (w *World) said(rw http.ResponseWriter, r *http.Request) {
 	}
 	a := w.answers[0]
 	w.answers = w.answers[1:]
+	if a.Status == 0 { // the line broke
+		panic(http.ErrAbortHandler)
+	}
 	rw.Header().Set("Content-Type", "application/json")
 	rw.WriteHeader(a.Status)
 	_, _ = io.WriteString(rw, a.Body)
