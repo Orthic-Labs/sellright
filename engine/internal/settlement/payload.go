@@ -96,6 +96,11 @@ type AdminReviewPayload struct {
 	Reason           string     `json:"reason,omitempty"`
 	FailedEffectKind EffectKind `json:"failedEffectKind,omitempty"`
 	FailedEffectID   string     `json:"failedEffectId,omitempty"`
+	// The paid invoice a person has to look at, what it was taken for, and what the invoice history said about it.
+	InvoiceID            string             `json:"invoiceId,omitempty"`
+	Classification       Classification     `json:"classification,omitempty"`
+	Disposition          InvoiceDisposition `json:"disposition,omitempty"`
+	StripeSubscriptionID string             `json:"stripeSubscriptionId,omitempty"`
 }
 
 func (LicenseIssuePayload) Kind() EffectKind        { return LicenseIssue }

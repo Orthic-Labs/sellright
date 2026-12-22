@@ -125,7 +125,8 @@ type Policy struct {
 	// Materialize decides whether a notification about an unknown purchase creates its licence, and as which product.
 	Materialize func(a App, action Action, productID string) (*Product, bool)
 	Issue       func(ctx context.Context, tx *tenancy.Tx, held *locks.Held, i Issue) (Outcome, error)
-	// Cascade runs before a change is applied. It returns whether a restored purchase gives its devices back.
+	// Cascade runs before a change is applied. It returns whether a restored purchase gives back the devices its refund
+	// took.
 	Cascade func(ctx context.Context, tx *tenancy.Tx, held *locks.Held, c Change) (restoreDevices bool, err error)
 	Respond func(o Outcome) Answer
 	// Locks adds rows the policy touches to the lock plan.
@@ -141,6 +142,7 @@ type Registry struct {
 	byApp    map[string]Policy
 	fallback Policy
 	all      []Policy
+	licences *licensing.Service
 }
 
 // NewRegistry refuses two policies for one app, and two that serve the rest. Without one for the rest it uses Default.
@@ -148,7 +150,7 @@ func NewRegistry(licences *licensing.Service, policies ...Policy) (*Registry, er
 	if licences == nil {
 		return nil, errors.New("storekit: a registry needs the licence service")
 	}
-	r := &Registry{byApp: map[string]Policy{}, all: slices.Clone(policies)}
+	r := &Registry{byApp: map[string]Policy{}, all: slices.Clone(policies), licences: licences}
 	for _, p := range policies {
 		if !p.complete() {
 			return nil, fmt.Errorf("StoreKit policy %q lacks a hook", p.ID)

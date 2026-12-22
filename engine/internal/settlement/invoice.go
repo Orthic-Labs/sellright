@@ -85,19 +85,29 @@ func (LocalInvoiceHistory) InitialInvoice(_ context.Context, _ *tenancy.Tx, key 
 	return IsInitial, nil
 }
 
+// ClassificationOf is what Stripe's billing_reason alone says an invoice was for. ok is false for a reason that does not
+// settle it, and for nil, when Stripe sent none.
+func ClassificationOf(billingReason *string) (c Classification, ok bool) {
+	if billingReason == nil {
+		return "", false
+	}
+	switch *billingReason {
+	case "subscription_create":
+		return FirstCycle, true
+	case "subscription_cycle":
+		return Renewal, true
+	case "subscription_update", "subscription_threshold", "manual", "upcoming", "automatic_pending_invoice_item_invoice":
+		return Adjustment, true
+	}
+	return "", false
+}
+
 // ClassifyInvoice decides what a paid invoice was for from Stripe's billing_reason, nil when Stripe sent none. A reason
 // that does not settle it falls back to whether this is the subscription's first invoice. hold, when set, says why a
 // person must look: such an invoice never extends a licence on its own.
 func ClassifyInvoice(ctx context.Context, tx *tenancy.Tx, history InvoiceHistory, key InvoiceKey, billingReason *string) (c Classification, hold string, err error) {
-	if billingReason != nil {
-		switch *billingReason {
-		case "subscription_create":
-			return FirstCycle, "", nil
-		case "subscription_cycle":
-			return Renewal, "", nil
-		case "subscription_update", "subscription_threshold", "manual", "upcoming", "automatic_pending_invoice_item_invoice":
-			return Adjustment, "", nil
-		}
+	if c, ok := ClassificationOf(billingReason); ok {
+		return c, "", nil
 	}
 	answer, err := history.InitialInvoice(ctx, tx, key)
 	if err != nil {

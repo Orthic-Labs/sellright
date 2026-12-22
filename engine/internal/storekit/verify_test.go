@@ -113,7 +113,7 @@ func TestVerifyCorpus(t *testing.T) {
 			var x Notification
 			if x, environment, failure, err = v.Notification(context.Background(), row.In.JWS, a); failure == "" && err == nil {
 				got = jsval.Fields{{Key: "kind", Value: "ok"}, {Key: "payload", Value: jsval.Fields{{Key: "notificationType", Value: x.Type}, {Key: "notificationUUID", Value: x.UUID}, {Key: "environment", Value: x.Environment},
-					{Key: "originalTransactionId", Value: null(x.OriginalID)}, {Key: "transactionId", Value: null(x.TransactionID)}, {Key: "productId", Value: null(x.Product)}, {Key: "expiresDate", Value: null(x.ExpiresDate)}, {Key: "revocationDate", Value: null(x.RevocationDate)}}}}
+					{Key: "originalTransactionId", Value: null(x.OriginalID)}, {Key: "transactionId", Value: null(x.TransactionID)}, {Key: "productId", Value: null(x.Product)}, {Key: "expiresDate", Value: null(x.ExpiresDate)}, {Key: "revocationDate", Value: null(x.RevocationDate)}, {Key: "signedDate", Value: null(x.SignedDate)}}}}
 			}
 		}
 		switch {

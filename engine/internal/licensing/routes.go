@@ -22,7 +22,6 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
 	"github.com/Orthic-Labs/sellright/engine/internal/licensing/schema"
-	"github.com/Orthic-Labs/sellright/engine/internal/licensing/trialmail"
 	"github.com/Orthic-Labs/sellright/engine/internal/stores"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
@@ -101,21 +100,16 @@ func (s *Service) ActivateForApp(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	in := Activation{}
-	body := json.RawMessage("{}")
-	if raw != nil {
-		var c schema.Checker
-		o := c.Object(raw)
-		in.Key, in.DeviceID, in.Label = o.Text("licenseKey", 1, schema.None, nil), o.Text("deviceId", 1, schema.None, nil), o.Optional("deviceLabel", false, schema.None, schema.None, nil)
-		if err := c.Err(); err != nil {
-			return schema.Answer(w, err)
-		}
-		body = raw
+	var c schema.Checker
+	o := c.Object(raw)
+	in := Activation{Key: o.Text("licenseKey", 1, schema.None, nil), DeviceID: o.Text("deviceId", 1, schema.None, nil), Label: o.Optional("deviceLabel", false, schema.None, schema.None, nil)}
+	if err := c.Err(); err != nil {
+		return schema.Answer(w, err)
 	}
-	if in.Ext, err = s.extensions(ExtActivate, body); err != nil {
+	if in.Ext, err = s.extensions(ExtActivate, raw); err != nil {
 		return err
 	}
-	if err := s.preRoute(r, body, in.Ext); err != nil {
+	if err := s.preRoute(r, raw, in.Ext); err != nil {
 		return err
 	}
 	ctx, ip := context.WithoutCancel(r.Context()), s.ClientIP(r)
@@ -132,9 +126,6 @@ func (s *Service) ActivateForApp(w http.ResponseWriter, r *http.Request) error {
 		return err
 	} else if wait > 0 {
 		return tooMany(wait)
-	}
-	if raw == nil {
-		return schema.ErrNoBody
 	}
 	var out Activated
 	if err := s.DB.WithStore(ctx, st.ID, func(ctx context.Context, tx *tenancy.Tx) (err error) {
@@ -368,7 +359,7 @@ func (s *Service) StartTrial(w http.ResponseWriter, r *http.Request) error {
 	if t.expired {
 		return refuse(w, http.StatusConflict, "trial_used", "This email has already used its free trial.")
 	}
-	if err := s.SendTrial(ctx, st.ID, trialmail.Render(s.Mail, st.Name, app, email, t.key, t.days)); err != nil {
+	if err := s.SendTrial(ctx, st.ID, s.mails.TrialKeyMail(st.Name, st.Config, app, email, t.key, t.days)); err != nil {
 		s.Log.Error("trial key mail failed", "err", err, "storeId", st.ID) // asking again sends the same key
 	}
 	return httpx.WriteJSON(w, http.StatusOK, merge(jsval.Fields{{Key: "ok", Value: true}, {Key: "status", Value: "sent"},
@@ -376,7 +367,8 @@ func (s *Service) StartTrial(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Service) trialFor(ctx context.Context, tx *tenancy.Tx, q TrialRequest) (out trialKey, err error) {
-	const find = "SELECT id::text FROM customer WHERE store_id = $1 AND email = $2 LIMIT 1"
+	// The customer's row lock makes requests for one address take turns, so only the first can mint.
+	const find = "SELECT id::text FROM customer WHERE store_id = $1 AND email = $2 LIMIT 1 FOR NO KEY UPDATE"
 	var customer string
 	err = tx.QueryRow(ctx, find, tx.StoreID(), q.Email).Scan(&customer)
 	if tenancy.NoRows(err) {
@@ -388,18 +380,19 @@ func (s *Service) trialFor(ctx context.Context, tx *tenancy.Tx, q TrialRequest) 
 	if err != nil {
 		return out, err
 	}
-	// As in the other engine this looks at one licence made by hand, whichever the database returns first. A customer who
-	// also has another such licence for the app can therefore get a second trial.
+	// The query names the trial itself: a customer can hold other licences made by hand, and those say nothing about a trial.
+	// The oldest one decides.
 	var expires *time.Time
 	var metadata json.RawMessage
-	err = tx.QueryRow(ctx, "SELECT license_key, expires_at, metadata FROM license WHERE store_id = $1 AND customer_id = $2 AND app_key = $3 AND source = 'admin' LIMIT 1", tx.StoreID(), customer, q.App).
+	err = tx.QueryRow(ctx, `SELECT license_key, expires_at, metadata FROM license WHERE store_id = $1 AND customer_id = $2 AND app_key = $3 AND source = 'admin' AND metadata->>'kind' = 'trial'
+		ORDER BY created_at, id LIMIT 1`, tx.StoreID(), customer, q.App).
 		Scan(&out.key, &expires, &metadata)
 	if err != nil && !tenancy.NoRows(err) {
 		return out, err
 	}
 	hook := s.Rules.Provider.Trial
 	grant := TrialGrant{App: q.App, Email: q.Email, CustomerID: customer}
-	if err == nil && metadataText(metadata, "kind") == "trial" {
+	if err == nil {
 		if expires != nil && !expires.Truncate(time.Millisecond).After(q.Now) {
 			return trialKey{expired: true}, nil
 		}
@@ -436,7 +429,7 @@ type release struct{ version, manifest string }
 func latest(ctx context.Context, tx *tenancy.Tx, app, channel, platform string) (*release, error) {
 	var out release
 	err := tx.QueryRow(ctx, `SELECT version, manifest::text FROM app_release WHERE store_id = $1 AND app_key = $2 AND channel = $3 AND ($4 = '' OR platform = $4 OR platform IS NULL)
-		ORDER BY published_at DESC LIMIT 1`, tx.StoreID(), app, channel, platform).Scan(&out.version, &out.manifest)
+		ORDER BY published_at DESC, id DESC LIMIT 1`, tx.StoreID(), app, channel, platform).Scan(&out.version, &out.manifest)
 	if tenancy.NoRows(err) {
 		return nil, nil
 	}
@@ -618,7 +611,7 @@ func (s *Service) Download(w http.ResponseWriter, r *http.Request) error {
 			return httpx.NewError(http.StatusForbidden, "LICENSE_NOT_ACTIVE", "license is not active")
 		}
 		rows, err := tx.Query(ctx, `SELECT d.artifact_key, d.sha256, d.size_bytes, r.id::text, r.published_at FROM download_artifact d JOIN app_release r ON r.id = d.app_release_id
-			WHERE d.store_id = $1 AND d.artifact_key = $2 AND r.app_key = $3 ORDER BY r.published_at DESC LIMIT 50`, tx.StoreID(), name, app)
+			WHERE d.store_id = $1 AND d.artifact_key = $2 AND r.app_key = $3 ORDER BY r.published_at DESC, r.id DESC LIMIT 50`, tx.StoreID(), name, app)
 		if err != nil {
 			return err
 		}

@@ -310,6 +310,7 @@ type Notification struct {
 	Type, UUID, Environment            string
 	OriginalID, TransactionID, Product *string
 	ExpiresDate, RevocationDate        *float64
+	SignedDate                         *float64 // when Apple signed it: the order of a purchase's notifications
 }
 
 // environments lists the ones an app accepts, in the order they are tried. Without an App Store id real purchases are
@@ -333,18 +334,26 @@ func (v *Verifier) start(ctx context.Context) *verification {
 }
 
 // each tries the app's environments until one does not say "another environment". Any other failure ends the search:
-// hiding it behind the next attempt would misreport it. The environment comes from the signed text, never from the caller.
-func each(a App, try func(environment string) Failure) (matched string, f Failure, err error) {
+// hiding it behind the next attempt would misreport it. Only inconclusive lets the search go on, and it stands unless a
+// later environment claims the text. The environment comes from the signed text, never from the caller.
+func each(a App, inconclusive Failure, try func(environment string) Failure) (matched string, f Failure, err error) {
 	all, err := a.environments()
 	if err != nil {
 		return "", "", err
 	}
+	var answer Failure
 	for _, e := range all {
-		if f = try(e); f == "" {
+		switch f = try(e); {
+		case f == "":
 			return e, "", nil
-		} else if f != WrongEnvironment {
+		case f == inconclusive && answer == "":
+			answer = f
+		case f != WrongEnvironment:
 			return "", f, nil
 		}
+	}
+	if answer != "" {
+		f = answer
 	}
 	return "", f, nil
 }
@@ -374,7 +383,7 @@ func optionalText(raw json.RawMessage) *string {
 // Transaction verifies a purchase for an app. An error means the app is set up wrong, not that the text is bad.
 func (v *Verifier) Transaction(ctx context.Context, jws string, a App) (out Transaction, f Failure, err error) {
 	job := v.start(ctx)
-	_, f, err = each(a, func(environment string) Failure {
+	_, f, err = each(a, WrongEnvironment, func(environment string) Failure {
 		c, f := job.transaction(jws, a, environment)
 		if f == Retryable {
 			return BadSignature // a purchase is answered at once: the app asks again by itself
@@ -424,14 +433,15 @@ func about(c map[string]json.RawMessage) (app map[string]json.RawMessage, enviro
 // Notification verifies an App Store Server Notification and the purchase inside it. matched is the environment.
 func (v *Verifier) Notification(ctx context.Context, payload string, a App) (out Notification, matched string, f Failure, err error) {
 	job := v.start(ctx)
-	matched, f, err = each(a, func(environment string) Failure {
+	// A sandbox notification has no App Store id (developer.apple.com/documentation/appstoreservernotifications/data), so it
+	// is a WrongBundle to production before its environment is looked at: sandbox then decides. A real notification without
+	// the exact id is sandbox to nobody and stays refused.
+	matched, f, err = each(a, WrongBundle, func(environment string) Failure {
 		c, f := job.open(payload, notificationShape())
 		if f != "" {
 			return f
 		}
 		app, signedFor := about(c)
-		// As in Apple's library the App Store id is compared before the environment. Apple leaves the id out of sandbox
-		// notifications, so an app that also accepts real purchases answers those as WrongBundle, unless they carry the id.
 		id := numberOf(app["appAppleId"])
 		if textOf(app["bundleId"]) != a.BundleID || environment == production && (id == nil || *id != float64(*a.AppleID)) {
 			return WrongBundle
@@ -439,8 +449,11 @@ func (v *Verifier) Notification(ctx context.Context, payload string, a App) (out
 		if signedFor != environment {
 			return WrongEnvironment
 		}
+		if a.AppleID != nil && id != nil && *id != float64(*a.AppleID) {
+			return WrongBundle // one that names an app must name this one, also in sandbox
+		}
 		data := object(c["data"])
-		out = Notification{Type: textOf(c["notificationType"]), UUID: textOf(c["notificationUUID"]), Environment: textOf(data["environment"])}
+		out = Notification{Type: textOf(c["notificationType"]), UUID: textOf(c["notificationUUID"]), Environment: textOf(data["environment"]), SignedDate: numberOf(c["signedDate"])}
 		if out.Type == "" || out.UUID == "" || out.Environment == "" {
 			return Malformed
 		}

@@ -59,9 +59,13 @@ export interface VerifyAcrossEnvironmentsResult<TResult, TEnvLabel> {
   matchedLabel: TEnvLabel | null;
 }
 
+/** `inconclusive` names a further kind that lets the search go on, for a verifier that can fail with it BEFORE it has
+ *  looked at the environment. Unlike 'wrong_environment' it is an answer: it is returned unless a later attempt finds
+ *  that the text belongs to its own environment. */
 export async function verifyAcrossEnvironments<TResult extends { kind: string }, TEnvLabel>(
   jws: string,
   attempts: ReadonlyArray<EnvironmentAttempt<TResult, TEnvLabel>>,
+  inconclusive?: TResult['kind'],
 ): Promise<VerifyAcrossEnvironmentsResult<TResult, TEnvLabel>> {
   if (attempts.length === 0) {
     // A deployment with literally no environment configured (e.g.
@@ -71,8 +75,13 @@ export async function verifyAcrossEnvironments<TResult extends { kind: string },
     throw new Error('verifyAcrossEnvironments: no environment attempts configured');
   }
   let last: TResult | null = null;
+  let answer: TResult | null = null;
   for (const attempt of attempts) {
     const result = await attempt.verify(jws);
+    if (result.kind === inconclusive && !answer) {
+      answer = result;
+      continue;
+    }
     if (result.kind !== CONTINUE_KIND) {
       return { result, matchedLabel: result.kind === 'ok' ? attempt.label : null };
     }
@@ -82,5 +91,5 @@ export async function verifyAcrossEnvironments<TResult extends { kind: string },
   // transaction doesn't match ANY environment this deployment is
   // configured to accept. Surface the last attempt's result (they're all
   // 'wrong_environment' at this point, so any of them is representative).
-  return { result: last as TResult, matchedLabel: null };
+  return { result: (answer ?? last) as TResult, matchedLabel: null };
 }

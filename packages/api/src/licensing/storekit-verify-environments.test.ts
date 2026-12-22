@@ -111,4 +111,18 @@ describe('verifyAcrossEnvironments', () => {
     ]);
     expect(calls).toEqual(['prod', 'sandbox']);
   });
+
+  describe('inconclusive kind', () => {
+    const of = (a: string, b: string) => verifyAcrossEnvironments('jws', [
+      { label: 'prod', verify: async () => ({ kind: a }) }, { label: 'sandbox', verify: async () => ({ kind: b }) },
+    ], 'wrong_bundle');
+    it('lets the next environment decide', async () => {
+      expect(await of('wrong_bundle', 'ok')).toEqual({ result: { kind: 'ok' }, matchedLabel: 'sandbox' });
+      expect((await of('wrong_bundle', 'wrong_product')).result.kind).toBe('wrong_product');
+    });
+    it('stands when no other environment claims the text', async () => {
+      expect(await of('wrong_bundle', 'wrong_environment')).toEqual({ result: { kind: 'wrong_bundle' }, matchedLabel: null });
+      expect((await of('wrong_bundle', 'wrong_bundle')).result.kind).toBe('wrong_bundle');
+    });
+  });
 });

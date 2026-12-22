@@ -310,6 +310,8 @@ export interface StoreKitNotificationPayload {
   /** Auto-renewable expiry from the nested transaction (ms epoch), if any. */
   expiresDate: number | null;
   revocationDate: number | null;
+  /** When Apple signed the notification (ms epoch). It orders the notifications of one purchase. */
+  signedDate: number | null;
 }
 
 export type VerifyStoreKitNotificationResult =
@@ -331,6 +333,13 @@ async function verifyStoreKitNotification(
     if (!decoded.notificationType || !decoded.notificationUUID || !decoded.data?.environment) {
       return { kind: 'malformed' };
     }
+    // Apple's library compares appAppleId for Production only. A Sandbox notification has none, by Apple's documentation;
+    // one that does name an app must name this one.
+    if (opts.environment === Environment.SANDBOX && opts.appAppleId !== undefined
+      && decoded.data.appAppleId !== undefined && decoded.data.appAppleId !== opts.appAppleId) {
+      return { kind: 'wrong_bundle' };
+    }
+    const signedDate = typeof decoded.signedDate === 'number' ? decoded.signedDate : null;
     const signedTransaction = decoded.data.signedTransactionInfo;
     if (!signedTransaction) {
       return {
@@ -344,6 +353,7 @@ async function verifyStoreKitNotification(
           productId: null,
           expiresDate: null,
           revocationDate: null,
+          signedDate,
         },
       };
     }
@@ -363,6 +373,7 @@ async function verifyStoreKitNotification(
         productId: transaction.productId,
         expiresDate: typeof transaction.expiresDate === 'number' ? transaction.expiresDate : null,
         revocationDate: typeof transaction.revocationDate === 'number' ? transaction.revocationDate : null,
+        signedDate,
       },
     };
   } catch (err) {
@@ -413,11 +424,16 @@ export async function verifyStoreKitNotificationForDeployment(
         allowedProductIds: config.allowedProductIds,
         bundleId: config.bundleId,
         environment: Environment.SANDBOX,
+        appAppleId: config.appAppleId,
         onlineChecks: config.onlineChecks,
         _verifierForTests: config._verifiersForTests?.sandbox,
       }),
     });
   }
-  const { result, matchedLabel } = await verifyAcrossEnvironments(signedPayload, attempts);
+  // The Production verifier compares appAppleId BEFORE the environment. A Sandbox notification carries no appAppleId
+  // (developer.apple.com/documentation/appstoreservernotifications/data), so it fails there as 'wrong_bundle' although it
+  // is only for another environment (#504). The Sandbox verifier then decides: it accepts only what Apple signed as
+  // Sandbox for this bundle. A Production message without the exact id is Sandbox to nobody and stays refused.
+  const { result, matchedLabel } = await verifyAcrossEnvironments(signedPayload, attempts, 'wrong_bundle');
   return { ...result, matchedEnvironment: matchedLabel };
 }

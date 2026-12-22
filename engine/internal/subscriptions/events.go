@@ -361,19 +361,6 @@ func loadOrder(ctx context.Context, tx *tenancy.Tx, id *string) (*order, error) 
 	return &o, err
 }
 
-// unresolved is a history that knows nothing, so that only Stripe's own reason classifies an invoice.
-type unresolved struct{ settlement.LocalInvoiceHistory }
-
-func (unresolved) InitialInvoice(context.Context, *tenancy.Tx, settlement.InvoiceKey) (settlement.InitialInvoice, error) {
-	return settlement.InitialUnresolved, nil
-}
-
-// classOfReason is the class Stripe's billing_reason states, or Unresolved.
-func classOfReason(ctx context.Context, tx *tenancy.Tx, reason *string) (settlement.Classification, error) {
-	c, _, err := settlement.ClassifyInvoice(ctx, tx, unresolved{}, settlement.InvoiceKey{}, reason)
-	return c, err
-}
-
 const reconciliationRequired = "imported_financial_reconciliation_required"
 
 func rawJSON(pairs map[string]any) (json.RawMessage, error) { return jsonx.Marshal(pairs) }
@@ -385,9 +372,9 @@ func (e *Events) record(ctx context.Context, tx *tenancy.Tx, sub row, i invoice)
 	var stored *string
 	err := tx.QueryRow(ctx, "SELECT classification FROM settlement_operation WHERE store_id = $1 AND operation_kind = 'stripe_invoice_paid' AND operation_id = $2 LIMIT 1", tx.StoreID(), i.id).Scan(&stored)
 	if err == nil {
-		seen, err := classOfReason(ctx, tx, i.reason)
-		if err != nil || seen == settlement.Unresolved || stored == nil || string(seen) == *stored {
-			return err
+		seen, ok := settlement.ClassificationOf(i.reason)
+		if !ok || stored == nil || string(seen) == *stored {
+			return nil
 		}
 		return audit(ctx, tx, "settlement_classification_replayed", sub.stripeID, map[string]any{"invoiceId": i.id, "stored": *stored, "observed": seen})
 	}
@@ -449,8 +436,9 @@ func (e *Events) record(ctx context.Context, tx *tenancy.Tx, sub row, i invoice)
 // quarantined records money that arrived for an imported order whose history was never reconciled. Only the journal gets
 // it: the order must not move on figures nobody checked.
 func (e *Events) quarantined(ctx context.Context, tx *tenancy.Tx, sub row, i invoice, o *order, op settlement.Operation) (err error) {
-	if op.Class, err = classOfReason(ctx, tx, i.reason); err != nil {
-		return err
+	var ok bool
+	if op.Class, ok = settlement.ClassificationOf(i.reason); !ok {
+		op.Class = settlement.Unresolved
 	}
 	op.Disposition = reconciliationRequired
 	if i.paid != nil {
@@ -476,10 +464,10 @@ type writer struct {
 	decision settlement.InvoiceDecision
 }
 
-// review asks a person to look. The other engine also stores the invoice, its class, its disposition and the
-// subscription in the task; settlement.AdminReviewPayload has no fields for them yet.
+// review asks a person to look.
 func (w *writer) review(reason string) []settlement.EffectRequest {
-	return []settlement.EffectRequest{{Payload: settlement.AdminReviewPayload{Reason: reason}}}
+	return []settlement.EffectRequest{{Payload: settlement.AdminReviewPayload{Reason: reason, InvoiceID: w.i.id, Classification: w.op.Class, Disposition: w.decision.Disposition,
+		StripeSubscriptionID: w.sub.stripeID}}}
 }
 
 // orderless is the journal row of money that has no order to belong to.

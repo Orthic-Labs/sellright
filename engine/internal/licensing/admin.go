@@ -88,7 +88,7 @@ func (s *Service) ListReleases(w http.ResponseWriter, r *http.Request) error {
 	var out []releaseRow
 	if err := s.DB.WithStore(r.Context(), st.StoreID, func(ctx context.Context, tx *tenancy.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT id::text, app_key, version, channel, platform, published_at FROM app_release
-			WHERE store_id = $1 AND ($2 = '' OR app_key = $2) AND ($3 = '' OR channel = $3) ORDER BY published_at DESC LIMIT 100`, tx.StoreID(), q["appKey"], q["channel"])
+			WHERE store_id = $1 AND ($2 = '' OR app_key = $2) AND ($3 = '' OR channel = $3) ORDER BY published_at DESC, id DESC LIMIT 100`, tx.StoreID(), q["appKey"], q["channel"])
 		if err != nil {
 			return err
 		}
@@ -144,19 +144,17 @@ func (s *Service) MintLicense(w http.ResponseWriter, r *http.Request) error {
 	m := Mint{Seats: 1}
 	var days, updates *int64
 	var email *string
-	if raw != nil {
-		var c schema.Checker
-		o := c.Object(raw)
-		m.App = o.Text("appKey", 1, schema.None, nil)
-		if n := o.Positive("seats", false); n != nil {
-			m.Seats = *n
-		}
-		days, updates, email = o.Positive("licenseDurationDays", true), o.Positive("updatesDurationDays", true), o.Optional("email", false, schema.None, schema.None, schema.Email)
-		m.Key, m.Reason = text(o.Optional("licenseKey", false, 3, schema.None, nil)), o.TrimmedText("reason", 3, schema.None)
-		m.Metadata = o.Record("metadata")
-		if err := c.Err(); err != nil {
-			return schema.Envelope(err)
-		}
+	var c schema.Checker
+	o := c.Object(raw)
+	m.App = o.Text("appKey", 1, schema.None, nil)
+	if n := o.Positive("seats", false); n != nil {
+		m.Seats = *n
+	}
+	days, updates, email = o.Positive("licenseDurationDays", true), o.Positive("updatesDurationDays", true), o.Optional("email", false, schema.None, schema.None, schema.Email)
+	m.Key, m.Reason = text(o.Optional("licenseKey", false, 3, schema.None, nil)), o.TrimmedText("reason", 3, schema.None)
+	m.Metadata = o.Record("metadata")
+	if err := c.Err(); err != nil {
+		return schema.Envelope(err)
 	}
 	a, st, err := s.mayWrite(r, "licenses")
 	if err != nil {
@@ -278,13 +276,10 @@ func (s *Service) RevokeLicense(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	var reason *string
-	if raw != nil {
-		var c schema.Checker
-		reason = c.Object(raw).Optional("reason", true, 1, 500, nil)
-		if err := c.Err(); err != nil {
-			return schema.Envelope(err)
-		}
+	var c schema.Checker
+	reason := c.Object(raw).Optional("reason", true, 1, 500, nil)
+	if err := c.Err(); err != nil {
+		return schema.Envelope(err)
 	}
 	a, st, err := s.mayWrite(r, revocationPermission)
 	if err != nil {

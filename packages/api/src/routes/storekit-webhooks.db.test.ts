@@ -103,10 +103,7 @@ function notifPayload(type: string, uuid: string, txn?: Record<string, unknown>,
       environment: envName,
       bundleId: BUNDLE_ID,
       bundleVersion: '1',
-      // Apple's SignedDataVerifier requires data.appAppleId to equal the
-      // verifier's configured appAppleId for Production attempts (checked
-      // before the environment check, so a missing value poisons the whole
-      // attempt rather than falling through to Sandbox).
+      // Apple leaves this out of Sandbox notifications; policy.db.test.ts covers that.
       appAppleId: APP_APPLE_ID,
       ...(txn ? { signedTransactionInfo: makeJws(txn) } : {}),
     },

@@ -26,7 +26,7 @@ import { clearDevicePolicies, registerDevicePolicy } from './device-policy.js';
 import { issueDeviceLease, renewDeviceLease } from './device-leases.js';
 import { activateLicenseOnDevice, findActivationByToken } from './activations.js';
 import { issueStoreKitActivation } from './storekit-license.js';
-import { recordLicenseAction } from '../routes/apps.limit.js';
+import { consumeLicenseAction } from '../routes/apps.limit.js';
 import {
   ALLOW, DENY_NOTFOUND, ENTITLEMENT_PATHS, authorizeEntitlement, clearEntitlementPolicy, denyPlatform,
   registerEntitlementPolicy, type EntitlementPath, type EntitlementPolicy, type PolicyDecision,
@@ -305,7 +305,7 @@ describe('RightSites fork behaviour reproduced by the policy (COMPAT C10-C12)', 
       // while the (ip,key) limiter is already tripped, watch still answers 400, not 429
       const tripped = await seedLicense(HR);
       const ip = '127.0.0.1';
-      for (let i = 0; i < 25; i++) await recordLicenseAction(ip, tripped);
+      for (let i = 0; i < 25; i++) await consumeLicenseAction(ip, tripped);
       expect((await call(withKey(tripped))).status, `${name} while limited`).toBe(400);
     }
     // unknown app: 400 on the public routes (store is never resolved)

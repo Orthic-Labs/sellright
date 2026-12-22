@@ -1,5 +1,5 @@
 import { OpenAPIHono, createRoute, z } from '@hono/zod-openapi';
-import { and, desc, eq, isNull, or } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, or, sql } from 'drizzle-orm';
 import { withStore } from '../db/client.js';
 import { errJson } from '../lib/api-error.js';
 import { resolveStore, resolveStoreForRequest, devDefaultStore, type StoreCtx } from '../store-context.js';
@@ -21,7 +21,7 @@ import { J, errBody, guard, requireAdmin, requireStore, requireWrite, requirePer
 import { err as logErr } from '../lib/logger.js';
 import { clientIp } from '../auth/rate-limit.js';
 import { verifyTurnstileToken } from '../security/turnstile.js';
-import { trialRetryAfter, recordTrialAttempt, licenseActionRetryAfter, recordLicenseAction, consumeAppsIpAttempt } from './apps.limit.js';
+import { consumeTrialAttempt, consumeLicenseAction, consumeAppsIpAttempt } from './apps.limit.js';
 import { turnstileSecret } from './contact.js';
 import { createReadStream } from 'node:fs';
 import { stat } from 'node:fs/promises';
@@ -92,7 +92,8 @@ apps.openapi(
     summary: 'Activate an app license on a device',
     request: {
       params: z.object({ appKey: z.string().min(1) }),
-      body: { content: J(z.object({ licenseKey: z.string().min(1), deviceId: z.string().min(1), deviceLabel: z.string().optional() })) },
+      // required: without it a request with no body skips validation (#503)
+      body: { required: true, content: J(z.object({ licenseKey: z.string().min(1), deviceId: z.string().min(1), deviceLabel: z.string().optional() })) },
     },
     responses: {
       200: { description: 'Activated', content: J(z.object({ activated: z.boolean(), ok: z.boolean(), appKey: z.string(), status: z.string(), licenseId: z.string(), activationToken: z.string(), updatesUntil: z.string().nullable(), expiresAt: z.string().nullable(), seats: z.number().int() })) },
@@ -113,9 +114,8 @@ apps.openapi(
     const st = await store(c);
     const { appKey } = c.req.valid('param');
     const { licenseKey, deviceId, deviceLabel } = c.req.valid('json');
-    const retry = await licenseActionRetryAfter(ip, licenseKey);
+    const retry = await consumeLicenseAction(ip, licenseKey);
     if (retry > 0) return errJson(c, 429, 'RATE_LIMITED', `too many attempts — try again in ${retry}s`, { retryAfter: retry });
-    await recordLicenseAction(ip, licenseKey);
     const out = await withStore(st.id, (tx) => activateLicenseOnDevice(tx, { storeId: st.id, appKey, licenseKey, deviceId, deviceLabel, ext }));
     if (out.kind === 'notfound') return errJson(c, 404, 'LICENSE_NOT_FOUND', 'license not found');
     if (out.kind === 'rejected_platform') return errJson(c, 400, 'REJECTED_PLATFORM', out.reason);
@@ -157,9 +157,8 @@ apps.on('POST', ['/api/licenses/activate', '/v1/licenses/activate'], async (c) =
   // SEC: throttle per (ip, licenseKey) — blunts key-guessing/credential
   // stuffing against the activation endpoint without penalizing an
   // unrelated caller who happens to share an IP (NAT/office/VPN).
-  const retry = await licenseActionRetryAfter(ip, body.licenseKey);
+  const retry = await consumeLicenseAction(ip, body.licenseKey);
   if (retry > 0) { c.header('Retry-After', String(retry)); return c.json({ ok: false, status: 'rate_limited', message: `too many attempts — try again in ${retry}s` }, 429); }
-  await recordLicenseAction(ip, body.licenseKey);
   const { appKey, st } = await publicAppStore(c, body.app);
   const result = await withStore(st.id, async (tx) => {
     const activation = await activateLicenseOnDevice(tx, {
@@ -224,9 +223,8 @@ apps.on('POST', ['/api/licenses/refresh', '/v1/licenses/refresh'], async (c) => 
   const offered = offeredVersions(c);
   const ip = clientIp(c);
   // SEC: throttle per (ip, activationToken) — same rationale as activate.
-  const retry = await licenseActionRetryAfter(ip, body.activationToken);
+  const retry = await consumeLicenseAction(ip, body.activationToken);
   if (retry > 0) { c.header('Retry-After', String(retry)); return c.json({ ok: false, status: 'rate_limited', message: `too many attempts — try again in ${retry}s` }, 429); }
-  await recordLicenseAction(ip, body.activationToken);
   const { appKey, st } = await publicAppStore(c, body.app);
   const result = await withStore(st.id, async (tx) => {
     const activation = await findActivationByToken(tx, { appKey, activationToken: body.activationToken, deviceId: body.deviceId, path: 'refresh', ext });
@@ -273,9 +271,8 @@ apps.on('POST', ['/api/licenses/deactivate', '/v1/licenses/deactivate'], async (
   const body = DeactivateIn.parse(await c.req.json());
   const ip = clientIp(c);
   // SEC: throttle per (ip, activationToken) — same rationale as activate.
-  const retry = await licenseActionRetryAfter(ip, body.activationToken);
+  const retry = await consumeLicenseAction(ip, body.activationToken);
   if (retry > 0) { c.header('Retry-After', String(retry)); return c.json({ ok: false, status: 'rate_limited', message: `too many attempts — try again in ${retry}s` }, 429); }
-  await recordLicenseAction(ip, body.activationToken);
   const { appKey, st } = await publicAppStore(c, body.app);
   const result = await withStore(st.id, async (tx) => {
     // Hook runs BEFORE the row is removed; a veto (thrown, not returned)
@@ -322,9 +319,8 @@ apps.on('POST', ['/api/licenses/trial', '/v1/licenses/trial'], async (c) => with
 
   // SEC: trial mints a real license + sends mail per call — throttle per
   // (ip, email) BEFORE resolving the store / touching the DB.
-  const retry = await trialRetryAfter(ip, email);
+  const retry = await consumeTrialAttempt(ip, email);
   if (retry > 0) { c.header('Retry-After', String(retry)); return c.json({ ok: false, status: 'rate_limited', message: `too many attempts — try again in ${retry}s` }, 429); }
-  await recordTrialAttempt(ip, email);
 
   const { appKey, st } = await publicAppStore(c, body.app);
 
@@ -338,7 +334,8 @@ apps.on('POST', ['/api/licenses/trial', '/v1/licenses/trial'], async (c) => with
     const found = await tx.select({ id: s.customer.id })
       .from(s.customer)
       .where(and(eq(s.customer.storeId, st.id), eq(s.customer.email, email)))
-      .limit(1);
+      .limit(1)
+      .for('no key update'); // requests for one address take turns, so only the first can mint
     let customerId = found[0]?.id;
     if (!customerId) {
       const created = await tx.insert(s.customer)
@@ -350,14 +347,16 @@ apps.on('POST', ['/api/licenses/trial', '/v1/licenses/trial'], async (c) => with
         const reread = await tx.select({ id: s.customer.id })
           .from(s.customer)
           .where(and(eq(s.customer.storeId, st.id), eq(s.customer.email, email)))
-          .limit(1);
+          .limit(1)
+          .for('no key update');
         customerId = reread[0]?.id;
       }
     }
     if (!customerId) return null;
 
-    // dedup: this customer's existing trial (admin-sourced) license for this app
-    const existing = await tx.select({
+    // dedup: this customer's own trial for this app, the oldest when there are several. The query names the trial itself:
+    // a customer can hold other admin-sourced licences, and looking at one of those would grant a new trial (#503).
+    const [priorTrial] = await tx.select({
       key: s.license.licenseKey,
       expiresAt: s.license.expiresAt,
       metadata: s.license.metadata,
@@ -368,10 +367,10 @@ apps.on('POST', ['/api/licenses/trial', '/v1/licenses/trial'], async (c) => with
         eq(s.license.customerId, customerId),
         eq(s.license.appKey, appKey),
         eq(s.license.source, 'admin'),
+        sql`${s.license.metadata}->>'kind' = 'trial'`,
       ))
+      .orderBy(asc(s.license.createdAt), asc(s.license.id))
       .limit(1);
-    const priorTrial = existing.find((lic) =>
-      (lic.metadata as { kind?: string } | null)?.kind === 'trial');
     if (priorTrial) {
       if (priorTrial.expiresAt && priorTrial.expiresAt <= new Date()) {
         return { kind: 'expired' as const };
@@ -421,7 +420,7 @@ apps.on('POST', ['/api/licenses/trial', '/v1/licenses/trial'], async (c) => with
   // Send the key AFTER the tx (best-effort). The user must RECEIVE it to activate —
   // that's what keeps throwaway emails from minting a working trial.
   try {
-    await sendTrialKey({ name: st.name, currency: st.currency, appKey, storeId: st.id }, email, {
+    await sendTrialKey({ name: st.name, currency: st.currency, appKey, config: st.config, storeId: st.id }, email, {
       key: minted.key,
       days: minted.days,
     });
@@ -461,7 +460,7 @@ apps.get('/releases/latest.json', async (c) => {
         eq(s.appRelease.channel, channel),
         platform ? or(eq(s.appRelease.platform, platform), isNull(s.appRelease.platform)) : undefined,
       ))
-      .orderBy(desc(s.appRelease.publishedAt))
+      .orderBy(desc(s.appRelease.publishedAt), desc(s.appRelease.id))
       .limit(1);
     if (!release) return { kind: 'norelease' as const };
     return { kind: 'ok' as const, release };
@@ -516,7 +515,7 @@ apps.openapi(
           eq(s.appRelease.channel, channel),
           platform ? or(eq(s.appRelease.platform, platform), isNull(s.appRelease.platform)) : undefined,
         ))
-        .orderBy(desc(s.appRelease.publishedAt))
+        .orderBy(desc(s.appRelease.publishedAt), desc(s.appRelease.id))
         .limit(1);
       if (!release) return { kind: 'norelease' as const };
       return { kind: 'ok' as const, release };
@@ -573,7 +572,7 @@ apps.openapi(
         .from(s.downloadArtifact)
         .innerJoin(s.appRelease, eq(s.appRelease.id, s.downloadArtifact.appReleaseId))
         .where(and(eq(s.downloadArtifact.artifactKey, artifactKey), eq(s.appRelease.appKey, appKey)))
-        .orderBy(desc(s.appRelease.publishedAt))
+        .orderBy(desc(s.appRelease.publishedAt), desc(s.appRelease.id))
         .limit(50);
       if (!candidates.length) return { kind: 'notfound' as const };
       // The update window applies to downloads too: only a build published within it may be fetched.
@@ -672,7 +671,7 @@ apps.openapi(
       .select({ id: s.appRelease.id, appKey: s.appRelease.appKey, version: s.appRelease.version, channel: s.appRelease.channel, platform: s.appRelease.platform, publishedAt: s.appRelease.publishedAt })
       .from(s.appRelease)
       .where(and(appKey ? eq(s.appRelease.appKey, appKey) : undefined, channel ? eq(s.appRelease.channel, channel) : undefined))
-      .orderBy(desc(s.appRelease.publishedAt))
+      .orderBy(desc(s.appRelease.publishedAt), desc(s.appRelease.id))
       .limit(100));
     return c.json({ items: items.map((i) => ({ ...i, publishedAt: i.publishedAt.toISOString() })) }, 200);
   }),

@@ -114,13 +114,14 @@ export async function recorder() {
   // The rate limits live as long as the process, so every scenario has addresses of its own.
   let scenarios = 0, peers: string[] = [];
   const address = (peer = 'shopper') => { if (!peers.includes(peer)) peers.push(peer); return `11.${scenarios >> 8}.${scenarios & 255}.${peers.indexOf(peer) + 1}`; };
-  async function request(s: Step, id: string) {
-    const raw = s.body === undefined ? undefined : fill(typeof s.body === 'string' ? s.body : JSON.stringify(s.body)), peer = address(s.peer);
+  async function request(s: Step, id: string, from?: string) {
+    const raw = s.body === undefined ? undefined : fill(typeof s.body === 'string' ? s.body : JSON.stringify(s.body)), peer = from ?? address(s.peer);
     const h: Record<string, string> = { 'x-store-slug': shop.slug, 'x-request-id': id, ...(raw === undefined ? {} : { 'content-type': 'application/json' }), ...deep(s.headers ?? {}) };
     for (const k of Object.keys(h)) if (h[k] === '-') delete h[k];
     if (s.stripe) { const t = Math.floor(Date.now() / 1000); h['stripe-signature'] = `t=${t},v1=${createHmac('sha256', process.env.STRIPE_WEBHOOK_SECRET_TEST!).update(`${t}.${raw}`).digest('hex')}`; }
     const r = await app.request(fill(s.path), { method: s.method, headers: h, ...(raw === undefined ? {} : { body: new TextEncoder().encode(raw) }) }, { incoming: { socket: { remoteAddress: peer } } } as any);
     const text = await r.text(); let json: any = null; try { json = JSON.parse(text); } catch { /* not JSON */ }
+    if (json?.error?.code === 'SERVICE_BUSY') throw new Error('the database had no connection left: nothing recorded here is of use');
     const out: Record<string, string> = {}; for (const k of HEADERS) { const v = r.headers.get(k); if (v !== null) out[k] = v; }
     const tag = `${s.method} ${s.path.replace(/\?.*/, '')} ${r.status} ${json?.error?.code ?? json?.status ?? json?.reason ?? (json?.success === false ? 'ZodError' : typeof json?.error === 'string' ? json.error : '')}`.trim();
     count(tag);
@@ -128,6 +129,19 @@ export async function recorder() {
   }
   const effects = () => { const o = { mails: [...seen.mails], stripeCalls: [...seen.stripe], turnstile: [...seen.turnstile] }; seen.mails.length = seen.stripe.length = seen.turnstile.length = 0; return o; };
   return {
+    /** Lets another process take turns with this one on the same database (internal/licensing/replay/shared.go). */
+    async serve(at: number) {
+      const rules = async (name: string) => (await import('./licensing-rules.vec.js')).install(name), lib = await import('./licensing-rules.vec.js'), { invalidateStoreCache } = await import('../src/store-context.js');
+      await new Promise<void>((stop) => { const server = http.createServer((req, res) => { let b = ''; req.on('data', (c) => { b += c; }).on('end', async () => {
+        try { const m = JSON.parse(b); let out: any = {};
+          if (m.op === 'reset') { shop = { store: m.store, slug: m.slug } as Shop; invalidateStoreCache(); await rules('none'); seen.failMail = false; }
+          else if (m.op === 'rules') { await rules(m.name); invalidateStoreCache(); } else if (m.op === 'failMail') seen.failMail = m.on;
+          else if (m.op === 'http') { shop.sent = m.sent; const { json: _j, ...r } = await request(m.step, m.id, m.step.peer); out = { ...r, ...(m.alone ? effects() : {}), sent: shop.sent }; }
+          else if (m.op === 'effects') out = effects();
+          else if (m.op === 'call') { try { out = { result: await client.withStore(shop.store, (tx) => lib.call(tx, shop.store, m.fn, m.in)) }; } catch (e: any) { out = { result: { error: e?.cause?.code ?? 'error' } }; } }
+          res.end(JSON.stringify(out)); if (m.op === 'stop') server.close(() => stop());
+        } catch (e) { res.statusCode = 500; res.end(String((e as Error).stack)); } }); }); server.listen(at, '127.0.0.1', () => console.log('serving')); });
+    },
     async open(s: Shop, config: unknown = {}, more: Shop[] = []) {
       shop = s; all = [s, ...more]; names = {}; scenarios++; peers = [];
       for (const x of all) x.seed.unshift(insert('store', { id: x.store, slug: x.slug, name: 'Shop & <Co>', currency: 'USD', config: x === s ? config : {} }));

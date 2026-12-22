@@ -106,12 +106,9 @@ func (s *Service) Subscribe(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	variant := ""
-	if raw != nil {
-		variant = c.Object(raw).Text("variantId", schema.None, schema.None, schema.GUID)
-		if err := c.Err(); err != nil {
-			return schema.Answer(w, err)
-		}
+	variant := c.Object(raw).Text("variantId", schema.None, schema.None, schema.GUID)
+	if err := c.Err(); err != nil {
+		return schema.Answer(w, err)
 	}
 	st, err := s.StoreFor(r)
 	if err != nil {

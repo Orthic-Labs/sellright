@@ -69,6 +69,13 @@ beforeEach(wipe);
 afterEach(wipe);
 afterAll(async () => { await pool.end(); await appPool.end(); });
 
+it('a mint without a body answers 400 and mints nothing (#503)', async () => {
+  const { ownerToken } = await seed();
+  const res = await app.request('/v1/admin/licenses', { method: 'POST', headers: { authorization: `Bearer ${ownerToken}`, 'x-store-slug': SLUG } });
+  expect(res.status).toBe(400);
+  expect(await withStore(STORE, async (tx) => (await tx.select({ id: s.license.id }).from(s.license)).length)).toBe(0);
+});
+
 describe('POST /v1/admin/licenses', () => {
   it('mints an orderless license with explicit provenance + an audit row', async () => {
     const { ownerToken } = await seed();

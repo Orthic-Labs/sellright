@@ -34,6 +34,10 @@ export function makeKeyedLimiter(bucket: string, windowMs: number, maxAttempts: 
       rateLimitBackend().check(bucket, keyFor(ip, identifier), windowMs, maxAttempts),
     record: (ip: string, identifier = ''): Promise<void> =>
       rateLimitBackend().recordFailure(bucket, keyFor(ip, identifier), windowMs),
+    /** Check and count in one atomic step; returns retryAfter seconds (0 = allowed). A separate check and record lets
+     *  requests that arrive together all pass the check (#503). */
+    consume: (ip: string, identifier = ''): Promise<number> =>
+      rateLimitBackend().consume(bucket, keyFor(ip, identifier), windowMs, maxAttempts),
   };
 }
 
@@ -45,14 +49,11 @@ const licenseAction = makeKeyedLimiter('apps-license-action', 15 * MIN, 20); // 
 const cart = makeKeyedLimiter('apps-cart', MIN, 60); // 60/min per ip
 const storekitVerifyFailure = makeKeyedLimiter('storekit-verify-failure', HOUR, 30); // 30/hr per (ip, app)
 
-export const trialRetryAfter = trial.retryAfter;
-export const recordTrialAttempt = trial.record;
-export const licenseActionRetryAfter = licenseAction.retryAfter;
-export const recordLicenseAction = licenseAction.record;
+export const consumeTrialAttempt = trial.consume;
+export const consumeLicenseAction = licenseAction.consume;
 export const cartRetryAfter = cart.retryAfter;
 export const recordCartAttempt = cart.record;
-export const storekitVerifyFailureRetryAfter = storekitVerifyFailure.retryAfter;
-export const recordStorekitVerifyFailure = storekitVerifyFailure.record;
+export const consumeStorekitVerifyFailure = storekitVerifyFailure.consume;
 
 /**
  * Per-IP budget for the public licensing routes, independent of the licence key (the per-key throttle above does not

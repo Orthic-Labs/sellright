@@ -30,7 +30,6 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/stripe"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/licensing"
-	"github.com/Orthic-Labs/sellright/engine/internal/licensing/trialmail"
 	"github.com/Orthic-Labs/sellright/engine/internal/locks"
 	"github.com/Orthic-Labs/sellright/engine/internal/loyalty"
 	"github.com/Orthic-Labs/sellright/engine/internal/payments"
@@ -64,6 +63,7 @@ type App struct {
 	stripe  *httptest.Server
 	handler http.Handler
 	service *licensing.Service
+	partner *partner // nil: this engine answers every step
 
 	mu       sync.Mutex
 	failMail bool
@@ -144,7 +144,8 @@ func jsonText(v any) string { b, _ := json.Marshal(v); return string(b) }
 
 // New builds the services with no deployment rules.
 func New(o Options) (*App, error) {
-	a := &App{o: o, limiter: ratelimit.New(ratelimit.Config{Memory: true}, o.DB)}
+	a := &App{o: o, partner: partnerFromEnv()}
+	a.limiter = ratelimit.New(ratelimit.Config{Memory: a.partner == nil}, o.DB) // two processes count in the database
 	a.stripe = httptest.NewServer(http.HandlerFunc(a.fakeStripe))
 	return a, a.Rules("none")
 }
@@ -152,8 +153,11 @@ func New(o Options) (*App, error) {
 func (a *App) Close() { a.stripe.Close() }
 
 // reset starts a scenario. The rate limits stay, as they do in the process that wrote it.
-func (a *App) reset(store string) error {
+func (a *App) reset(store, slug string) error {
 	a.sent, a.store = 0, store
+	if err := a.partner.tell(map[string]any{"op": "reset", "store": store, "slug": slug}); err != nil {
+		return err
+	}
 	return a.Rules("none")
 }
 
@@ -163,6 +167,9 @@ func (l lookup) get(k string) (string, bool) { v, ok := l[k]; return v, ok }
 
 // Rules builds the services again with a named set of deployment rules.
 func (a *App) Rules(name string) error {
+	if err := a.partner.tell(map[string]any{"op": "rules", "name": name}); err != nil {
+		return err
+	}
 	out := io.Discard
 	if a.o.Log != nil {
 		out = a.o.Log
@@ -194,13 +201,13 @@ func (a *App) Rules(name string) error {
 		return err
 	}
 	licences, err := licensing.New(cfg, licensing.Deps{DB: db, Stores: resolver, StoreFor: storeFor, Auth: sessions, Limiter: a.limiter, ClientIP: ip.ClientIP, Signer: signer, Rules: rules,
-		Turnstile: licensing.Turnstile{Client: &http.Client{Transport: a}}, Mail: mails, Log: log, SendTrial: func(_ context.Context, _ string, m trialmail.Mail) error {
+		Turnstile: licensing.Turnstile{Client: &http.Client{Transport: a}}, Mail: mails, Log: log, SendTrial: func(_ context.Context, _ string, m effects.Email) error {
 			a.mu.Lock()
 			defer a.mu.Unlock()
 			if a.failMail {
 				return errors.New("smtp is down")
 			}
-			a.effects.Mails = append(a.effects.Mails, map[string]string{"to": m.To, "from": m.From, "subject": m.Subject, "html": m.HTML, "text": m.Text})
+			a.effects.Mails = append(a.effects.Mails, map[string]string{"to": m.Recipient, "from": m.From, "subject": m.Message.Subject, "html": m.Message.HTML, "text": m.Message.Text})
 			return nil
 		}})
 	if err != nil {
@@ -208,7 +215,11 @@ func (a *App) Rules(name string) error {
 	}
 	a.service = licences
 	verifier := a.o.Verifier
-	policiesOf, err := storekit.NewRegistry(licences)
+	var purchases []storekit.Policy
+	if name == "paired" {
+		purchases = append(purchases, paired(licences))
+	}
+	policiesOf, err := storekit.NewRegistry(licences, purchases...)
 	if err != nil {
 		return err
 	}
@@ -239,7 +250,7 @@ func (a *App) Rules(name string) error {
 	routes["POST /v1/admin/licenses/{id}/revoke"], routes["POST /v1/admin/licenses/{id}/restore"] = licences.RevokeLicense, licences.RestoreLicense
 	routes["GET /v1/pro/revocations"] = licences.RevocationFeed(func(context.Context) (string, error) { return a.store, nil })
 	if verifier != nil {
-		apple, err := storekit.New(storekit.Deps{DB: db, Locker: locker, Policies: policiesOf, Verifier: verifier, StoreFor: storeFor, Auth: sessions, Limiter: a.limiter, ClientIP: ip.ClientIP, Log: log, AllowSandbox: true})
+		apple, err := storekit.New(storekit.Deps{DB: db, Locker: locker, Policies: policiesOf, Verifier: verifier, StoreFor: storeFor, Auth: sessions, Limiter: a.limiter, ClientIP: ip.ClientIP, Log: log, AllowSandbox: name != "no sandbox"})
 		if err != nil {
 			return err
 		}
@@ -363,6 +374,12 @@ func (a *App) billing(routes map[string]func(http.ResponseWriter, *http.Request)
 
 // Call runs a plugin function in a transaction of its own.
 func (a *App) Call(storeID, fn string, in json.RawMessage) (out any, err error) {
+	if p := a.partner; p.takes() {
+		var answer struct{ Result any }
+		err := p.ask(map[string]any{"op": "call", "fn": fn, "in": in}, &answer)
+		p.steps.Add(1)
+		return answer.Result, err
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	err = a.o.DB.WithStore(ctx, storeID, func(ctx context.Context, tx *tenancy.Tx) error {

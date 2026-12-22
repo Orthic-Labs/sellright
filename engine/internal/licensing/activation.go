@@ -245,6 +245,64 @@ func (s *Service) Activate(ctx context.Context, tx *tenancy.Tx, app string, in A
 	return out, err
 }
 
+// Reactivate gives back the seats that were revoked at one of the times in revokedAt, and no others: a device that was
+// removed or revoked at any other time was taken off by somebody. Seats are given back while the licence's seat limit and
+// its device pools have room, the most recently seen device first. The licence's row lock makes this take turns with
+// activations.
+func (s *Service) Reactivate(ctx context.Context, tx *tenancy.Tx, licenseID string, revokedAt []time.Time) error {
+	if len(revokedAt) == 0 {
+		return nil
+	}
+	var l License
+	err := tx.QueryRow(ctx, "SELECT "+licenseColumns+" FROM license l WHERE l.id = $1 AND l.store_id = $2 LIMIT 1 FOR UPDATE", licenseID, tx.StoreID()).Scan(l.targets()...)
+	if tenancy.NoRows(err) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, `SELECT id::text, state, pool, device_class, coalesce(date_trunc('milliseconds', revoked_at) = ANY($3::timestamptz[]), false)
+		FROM license_activation WHERE store_id = $1 AND license_id = $2 ORDER BY last_seen_at DESC NULLS LAST, id`, tx.StoreID(), licenseID, revokedAt)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var waiting []seat
+	live, pools := int64(0), map[string]int{}
+	for rows.Next() {
+		var d seat
+		var ours bool
+		if err := rows.Scan(&d.id, &d.state, &d.pool, &d.class, &ours); err != nil {
+			return err
+		}
+		if d.state == "active" {
+			live++
+			pools[d.countedPool()]++
+		} else if d.state == "revoked" && ours {
+			waiting = append(waiting, d)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	bounded := s.Rules.bounded(l.App, l.Seats, l.Metadata)
+	var back []string
+	for _, d := range waiting {
+		pool := d.countedPool()
+		if l.Seats > 0 && live >= l.Seats {
+			break
+		}
+		if bounded && pool != "" && pools[pool] >= s.Rules.cap(l.App, pool) {
+			continue
+		}
+		live++
+		pools[pool]++
+		back = append(back, d.id)
+	}
+	_, err = tx.Exec(ctx, "UPDATE license_activation SET state = 'active', revoked_at = NULL WHERE store_id = $1 AND id = ANY($2::text[]::uuid[])", tx.StoreID(), back)
+	return err
+}
+
 // ByToken resolves an activation token to its live seat and active licence, and notes that the device was seen. nil is
 // every reason to drop the app's rights: an unknown token, another device, a removed seat, a licence that is over.
 func (s *Service) ByToken(ctx context.Context, tx *tenancy.Tx, path Path, app, token, deviceID string, ext map[string]json.RawMessage) (*Grant, error) {

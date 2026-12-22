@@ -23,6 +23,9 @@ import {
 import { sellrightDefaultPolicy } from './default-policy.js';
 import { forkReferencePolicy, FORK_MESSAGE, FORK_PRODUCTS } from './fork-reference-policy.kit.js';
 import { storeKitLicenseKey } from '../storekit-license.js';
+import { activateLicenseOnDevice } from '../activations.js';
+import { revokeDeviceRemote } from '../device-leases.js';
+import { STOREKIT_IGNORED_OLDER } from '../storekit-events.js';
 
 const DB = process.env.DATABASE_URL ?? env.DATABASE_URL;
 assertTestDatabase(DB, 'policy.db.test.ts');
@@ -192,6 +195,102 @@ describe('default policy through the built-in route (T-K1)', () => {
     const retry = await postNotif(refund);
     expect(retry.status).toBe(200);
     expect((await state()).purchase!.status).toBe('revoked');
+  });
+});
+
+describe('order, devices and environments of notifications (#504)', () => {
+  const T = 1_900_000_000_000;
+  let n = 0;
+  const signed = (type: string, signedDate: number | undefined, t: Record<string, unknown> = {}, data: Record<string, unknown> = {}) => fx.makeJws({
+    notificationType: type, notificationUUID: `u-504-${n++}`, version: '2.0', signedDate,
+    data: { environment: 'Sandbox', bundleId: BUNDLE_ID, bundleVersion: '1', signedTransactionInfo: fx.makeJws(txn(t)), ...data },
+  });
+  const send = async (type: string, at: number | undefined, t: Record<string, unknown> = {}) => expect((await postNotif(signed(type, at, t))).status).toBe(200);
+  const hash = (d: string) => createHash('sha256').update(d).digest('hex');
+  const link = async (device: string) => (await post('/v1/shop/pro/link-storekit', { appKey: DEFAULT_APP, signedTransactionInfo: fx.makeJws(txn()), deviceIdHash: hash(device) }, { authorization: `Bearer ${await customerToken()}` })).status;
+  const devices = () => withStore(STORE, async (tx) => Object.fromEntries((await tx.select().from(s.licenseActivation)).map((a) => [a.deviceIdHash, a])));
+  const stateOf = async (...names: string[]) => { const all = await devices(); return names.map((d) => all[hash(d)]?.state); };
+  const revokeByHand = async (device: string) => { const a = (await devices())[hash(device)]!; await withStore(STORE, (tx) => revokeDeviceRemote(tx, { storeId: STORE, licenseId: a.licenseId, activationId: a.id })); };
+  const seed504 = (seats: number) => seedApp(DEFAULT_APP, { [PRODUCT]: { tier: 'pro', seats } });
+
+  it('an older notification changes nothing, is acknowledged, keeps its claim and says why', async () => {
+    await seed504(0); await link('a');
+    await send('REFUND', T);
+    const before = await state();
+    await send('DID_RENEW', T - 1, { expiresDate: FIXED_EXPIRY });
+    const after = await state();
+    expect(after.license).toEqual(before.license);
+    expect(after.purchase).toEqual(before.purchase);
+    expect(after.claims).toBe(before.claims + 1);
+    const notes = await withStore(STORE, async (tx) => (await tx.select().from(s.storekitEvent)).filter((e) => e.error));
+    expect(notes.map((e) => [e.stage, e.outcome, e.error])).toEqual([['apply', 'ok', STOREKIT_IGNORED_OLDER]]);
+    expect(await stateOf('a')).toEqual(['revoked']);
+  });
+
+  it('an equal or newer date applies, so a renewal signed after the refund renews', async () => {
+    await seed504(0); await link('a');
+    await send('REFUND', T);
+    await send('REFUND_REVERSED', T);
+    expect((await state()).license!.status).toBe('active');
+    await send('REFUND', T + 1);
+    await send('DID_RENEW', T + 2, { expiresDate: FIXED_EXPIRY });
+    expect((await state()).license!.status).toBe('active');
+    await send('EXPIRED', T + 1, { expiresDate: Date.now() - 1000 });
+    expect((await state()).license!.status).toBe('active');
+  });
+
+  it('a purchase with no stored date applies any, and an ignored type stores none', async () => {
+    await seed504(0); await link('a');
+    await send('SUBSCRIBED', T + 5);
+    await send('REFUND', T);
+    expect((await state()).license!.status).toBe('revoked');
+  });
+
+  it('gives back only the devices the refund took', async () => {
+    await seed504(0); for (const d of ['a', 'before', 'after']) await link(d);
+    await revokeByHand('before');
+    await send('REFUND', T);
+    await revokeByHand('after');
+    await send('REFUND', T + 1); // told twice: the first refund's devices are not forgotten
+    await send('REFUND_REVERSED', T + 2);
+    expect(await stateOf('a', 'before', 'after')).toEqual(['active', 'revoked', 'revoked']);
+    await send('DID_RENEW', T + 3, { expiresDate: FIXED_EXPIRY });
+    expect(await stateOf('a', 'before', 'after')).toEqual(['active', 'revoked', 'revoked']);
+  });
+
+  it('gives back the devices of a refund from before the time was remembered', async () => {
+    await seed504(0); await link('a'); await link('gone'); await revokeByHand('gone');
+    await send('REFUND', T);
+    await withStore(STORE, (tx) => tx.execute(sql`UPDATE license SET metadata = metadata - 'storekit_refund_revoked_at' - 'storekit_last_notification'`));
+    await send('REFUND_REVERSED', T);
+    expect(await stateOf('a', 'gone')).toEqual(['active', 'revoked']);
+  });
+
+  it('never passes the seat limit, also while other devices activate', async () => {
+    for (let round = 0; round < 5; round++) {
+      await wipe(); await seed504(2); await link('a'); await link('b');
+      await send('REFUND', T);
+      const { license } = await state();
+      await withStore(STORE, (tx) => tx.update(s.license).set({ status: 'active' }).where(eq(s.license.id, license!.id)));
+      const enter = (d: string) => withStore(STORE, (tx) => activateLicenseOnDevice(tx, { storeId: STORE, appKey: DEFAULT_APP, licenseKey: license!.licenseKey, deviceId: d }));
+      await enter('c');
+      await Promise.all([send('REFUND_REVERSED', T + 1), enter('d'), enter('e')]);
+      expect(Object.values(await devices()).filter((a) => a.state === 'active')).toHaveLength(2);
+    }
+  });
+
+  it('accepts a Sandbox notification without appAppleId, and only that', async () => {
+    await seed504(0); await link('a');
+    const status = async (environment: string, appAppleId: number | undefined) => (await postNotif(signed('REFUND', T, { environment }, { environment, appAppleId }))).status;
+    expect(await status('Production', undefined)).toBe(400);
+    expect(await status('Production', APP_APPLE_ID + 1)).toBe(400);
+    expect(await status('Sandbox', APP_APPLE_ID + 1)).toBe(400);
+    expect((await state()).license!.status).toBe('active');
+    expect(await status('Sandbox', undefined)).toBe(200);
+    expect((await state()).license!.status).toBe('revoked');
+    expect(await status('Production', APP_APPLE_ID)).toBe(200);
+    await withStore(STORE, (tx) => tx.execute(sql`UPDATE storekit_app SET allow_sandbox = false`));
+    expect(await status('Sandbox', undefined)).toBe(400);
   });
 });
 

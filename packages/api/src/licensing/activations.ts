@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { and, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import type { Tx } from '../db/client.js';
 import * as s from '../db/schema.js';
 import { hashActivationToken, newActivationToken } from './tokens.js';
@@ -204,6 +204,42 @@ export async function activateLicenseOnDevice(
   }
 
   return { kind: 'ok' as const, lic, activationId, activationToken };
+}
+
+/**
+ * Give back the seats that were revoked at one of `revokedAt`, and no others: a device that was removed or revoked at any
+ * other time was taken off by somebody. Seats are given back while the licence's seat limit and its device pools have
+ * room, the most recently seen device first. The licence row lock makes this take turns with activations.
+ */
+export async function reactivateRevokedActivations(
+  tx: Tx,
+  input: { storeId: string; licenseId: string; revokedAt: readonly Date[] },
+): Promise<number> {
+  const [lic] = await tx.select({ appKey: s.license.appKey, seats: s.license.seats, metadata: s.license.metadata }).from(s.license)
+    .where(and(eq(s.license.id, input.licenseId), eq(s.license.storeId, input.storeId))).limit(1).for('update');
+  if (!lic || !input.revokedAt.length) return 0;
+  const rows = await tx.select({
+    id: s.licenseActivation.id, state: s.licenseActivation.state, pool: s.licenseActivation.pool,
+    deviceClass: s.licenseActivation.deviceClass, revokedAt: s.licenseActivation.revokedAt,
+  }).from(s.licenseActivation)
+    .where(and(eq(s.licenseActivation.licenseId, input.licenseId), eq(s.licenseActivation.storeId, input.storeId)))
+    .orderBy(sql`${s.licenseActivation.lastSeenAt} DESC NULLS LAST`, asc(s.licenseActivation.id));
+  const times = new Set(input.revokedAt.map((t) => t.getTime()));
+  const bounded = usesBoundedDevicePools(lic.appKey, lic.seats, lic.metadata);
+  const held = rows.filter((r) => r.state === 'active').map(storedPool);
+  const ids: string[] = [];
+  for (const row of rows) {
+    if (row.state !== 'revoked' || !row.revokedAt || !times.has(row.revokedAt.getTime())) continue;
+    const pool = storedPool(row);
+    if (lic.seats > 0 && held.length >= lic.seats) break;
+    if (bounded && pool && held.filter((p) => p === pool).length >= poolCap(lic.appKey, pool)) continue;
+    held.push(pool);
+    ids.push(row.id);
+  }
+  if (ids.length) {
+    await tx.update(s.licenseActivation).set({ state: 'active', revokedAt: null }).where(inArray(s.licenseActivation.id, ids));
+  }
+  return ids.length;
 }
 
 export async function findActivationByToken(

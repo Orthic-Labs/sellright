@@ -26,7 +26,11 @@ type event struct {
 	operation string
 	stage     stage
 	failure   string // "" is success
+	note      string // why a success changed nothing
 }
+
+// ignoredOlder is the note on a notification that came after a newer one of the same purchase was applied.
+const ignoredOlder = "ignored: older than the last notification applied to this purchase"
 
 func digest(s string) string {
 	sum := sha256.Sum256([]byte(s))
@@ -43,7 +47,7 @@ func cut(s string, units int) string {
 }
 
 func record(ctx context.Context, tx *tenancy.Tx, e event) error {
-	outcome, failure := "ok", (*string)(nil)
+	outcome, failure := "ok", optional(e.note)
 	if e.failure != "" {
 		text := cut(e.failure, maxFailure)
 		outcome, failure = "failed", &text
@@ -95,7 +99,7 @@ func (s *Service) recordRefused(ctx context.Context, storeID, operation string, 
 		if wait, err := s.Limiter.Backend().Consume(ctx, failureBucket, key, failureWindow, failureLimit); err != nil || wait > 0 {
 			return err
 		}
-		s.record(ctx, storeID, event{operation, stageVerify, "verify:" + string(f)})
+		s.record(ctx, storeID, event{operation: operation, stage: stageVerify, failure: "verify:" + string(f)})
 		return nil
 	}()
 	if err != nil {

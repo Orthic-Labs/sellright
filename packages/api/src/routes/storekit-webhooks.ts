@@ -23,16 +23,17 @@ import * as s from '../db/schema.js';
 import { withLockedSet, LockSetUnstable, assertHeld, type PurchaseId } from '../db/locks.js';
 import { customerToken, resolveCustomer } from '../auth/session.js';
 import { clientIp } from '../auth/rate-limit.js';
-import { recordStorekitVerifyFailure, storekitVerifyFailureRetryAfter } from './apps.limit.js';
+import { consumeStorekitVerifyFailure } from './apps.limit.js';
 import { errBody, guard, HttpError, J } from './admin-helpers.js';
 import { resolveStoreFromCtx } from './store-context.js';
-import { applyStoreKitNotification } from '../licensing/storekit-license.js';
+import { applyStoreKitNotification, isSupersededNotification } from '../licensing/storekit-license.js';
 import { storeKitNotificationAction } from '../licensing/storekit-notifications.js';
 import {
   recordStoreKitEventDetached,
   recordStoreKitEventSafe,
   recordStoreKitVerifyFailureBounded,
   storeKitErrorText,
+  STOREKIT_IGNORED_OLDER,
   storeKitLinkOperationId,
   storeKitNotificationOperationId,
   storeKitPayloadOperationId,
@@ -101,11 +102,7 @@ storeKitWebhooks.post('/v1/webhooks/apple/storekit', async (c) => {
     const ip = clientIp(c);
     await recordStoreKitVerifyFailureBounded(
       { storeId: appCfg.storeId, operationId: payloadOperationId, error: `verify:${verified.kind}` },
-      async () => {
-        if ((await storekitVerifyFailureRetryAfter(ip, appCfg.bundleId)) > 0) return false;
-        await recordStorekitVerifyFailure(ip, appCfg.bundleId);
-        return true;
-      },
+      async () => (await consumeStorekitVerifyFailure(ip, appCfg.bundleId)) === 0,
     );
   }
   if (verified.kind === 'retryable') return c.json({ error: 'notification verification temporarily unavailable' }, 503);
@@ -150,6 +147,7 @@ storeKitWebhooks.post('/v1/webhooks/apple/storekit', async (c) => {
     notificationUUID: p.notificationUUID,
     expiresDate: p.expiresDate,
     revocationDate: p.revocationDate,
+    signedDate: p.signedDate,
   };
 
   try {
@@ -163,6 +161,13 @@ storeKitWebhooks.post('/v1/webhooks/apple/storekit', async (c) => {
         return;
       }
       await assertHeld(tx, held);
+
+      // Apple does not deliver in order (#504). One signed before the last one applied to this purchase would undo what
+      // came after it, so nothing of it is applied. The claim stays, and the 200 stops Apple from sending it again.
+      if (await isSupersededNotification(tx, applyInput)) {
+        await recordStoreKitEventSafe(tx, { storeId: appCfg.storeId, operationId, stage: 'apply', outcome: 'ok', note: STOREKIT_IGNORED_OLDER });
+        return;
+      }
 
       const restoreActivations = policy.cascade
         ? (await policy.cascade(tx, held, { purchase, licenseId: plan.licenseIds[0] ?? null, appKey: appCfg.appKey, action, now: new Date() })).restoreActivations
@@ -288,11 +293,7 @@ async function linkOutcome(
     const ip = clientIp(c as Parameters<typeof clientIp>[0]);
     await recordStoreKitVerifyFailureBounded(
       { storeId, operationId, error: `verify:${verified.kind}` },
-      async () => {
-        if ((await storekitVerifyFailureRetryAfter(ip, body.appKey)) > 0) return false;
-        await recordStorekitVerifyFailure(ip, body.appKey);
-        return true;
-      },
+      async () => (await consumeStorekitVerifyFailure(ip, body.appKey)) === 0,
     );
     return { kind: 'verify_failed', reason: verified.kind };
   }

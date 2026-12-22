@@ -48,7 +48,12 @@ export interface StoreKitEventInput {
   stage: StoreKitStage;
   outcome: StoreKitOutcome;
   error?: string | null;
+  /** Said about a success, in the same column: why it changed nothing. */
+  note?: string;
 }
+
+/** The note on a notification that arrived after a newer one of the same purchase was applied. */
+export const STOREKIT_IGNORED_OLDER = 'ignored: older than the last notification applied to this purchase';
 
 const digest = (v: string) => createHash('sha256').update(v).digest('hex');
 
@@ -87,7 +92,7 @@ export async function recordStoreKitEvent(tx: Tx, input: StoreKitEventInput): Pr
     operationId: input.operationId,
     stage: input.stage,
     outcome: input.outcome,
-    error: input.outcome === 'failed' ? (input.error ?? 'unspecified').slice(0, MAX_ERROR) : null,
+    error: input.outcome === 'failed' ? (input.error ?? 'unspecified').slice(0, MAX_ERROR) : input.note ?? null,
   }).returning({ id: s.storekitEvent.id });
   const id = row!.id;
   // replay never resolves; a failure resolves nothing.

@@ -201,18 +201,41 @@ func Sandbox(metadata json.RawMessage) bool {
 	return textOf(object(metadata)["storekit_environment"]) == sandbox
 }
 
+// What a licence remembers about its purchase's notifications, in license.metadata. Both engines read and write it. A
+// purchase whose licence was deleted remembers nothing, and has nothing left to protect.
+const (
+	lastNotification = "storekit_last_notification" // {purchase, signedDate} of the last one applied
+	refundRevokedAt  = "storekit_refund_revoked_at" // when a refund revoked its devices, until they are given back
+)
+
+// superseded reports whether a notification signed later than this one was already applied to the purchase. Equal dates
+// are not older, and a purchase that remembers none has nothing to compare. The caller holds the purchase's locks.
+func superseded(ctx context.Context, tx *tenancy.Tx, p locks.PurchaseID, signed *float64) (bool, error) {
+	if signed == nil {
+		return false, nil
+	}
+	var id string
+	var metadata json.RawMessage
+	err := tx.QueryRow(ctx, `SELECT p.id::text, l.metadata FROM storekit_purchase p JOIN license l ON l.id = p.license_id
+		WHERE p.store_id = $1 AND p.environment = $2 AND p.original_transaction_id = $3 LIMIT 1`, tx.StoreID(), p.Environment, p.OriginalTransactionID).Scan(&id, &metadata)
+	if tenancy.NoRows(err) {
+		return false, nil
+	}
+	last := object(object(metadata)[lastNotification])
+	at := numberOf(last["signedDate"])
+	return at != nil && textOf(last["purchase"]) == id && *signed < *at, err
+}
+
 // apply changes the purchase and its licence as a notification says. found is false when this store never saw the
 // purchase, and nothing is changed.
-//
-// It applies what arrives in the order it arrives, as the other engine does: a renewal that comes after a refund makes
-// the licence active again, and it also gives back devices that somebody removed by hand.
-func apply(ctx context.Context, tx *tenancy.Tx, p locks.PurchaseID, action Action, n Notification, restoreDevices bool, now time.Time) (found bool, err error) {
-	var id string
-	var licence *string
-	var transaction *string
-	var expires *time.Time
-	err = tx.QueryRow(ctx, "SELECT id::text, license_id::text, transaction_id, expires_at FROM storekit_purchase WHERE store_id = $1 AND environment = $2 AND original_transaction_id = $3 LIMIT 1",
-		tx.StoreID(), p.Environment, p.OriginalTransactionID).Scan(&id, &licence, &transaction, &expires)
+func apply(ctx context.Context, tx *tenancy.Tx, licences *licensing.Service, p locks.PurchaseID, action Action, n Notification, restoreDevices bool, now time.Time) (found bool, err error) {
+	var id, status string
+	var licence, transaction *string
+	var expires, changed *time.Time
+	var metadata json.RawMessage
+	err = tx.QueryRow(ctx, `SELECT p.id::text, p.status, p.license_id::text, p.transaction_id, p.expires_at, p.updated_at, l.metadata FROM storekit_purchase p LEFT JOIN license l ON l.id = p.license_id
+		WHERE p.store_id = $1 AND p.environment = $2 AND p.original_transaction_id = $3 LIMIT 1`,
+		tx.StoreID(), p.Environment, p.OriginalTransactionID).Scan(&id, &status, &licence, &transaction, &expires, &changed, &metadata)
 	if tenancy.NoRows(err) {
 		return false, nil
 	}
@@ -229,12 +252,32 @@ func apply(ctx context.Context, tx *tenancy.Tx, p locks.PurchaseID, action Actio
 	} else if expires != nil {
 		*expires = expires.Truncate(time.Millisecond)
 	}
-	run := func(sql string, args ...any) {
+	run := func(sql string, args ...any) (rows int64) {
 		if err == nil {
-			_, err = tx.Exec(ctx, sql, args...)
+			rows, err = tx.Exec(ctx, sql, args...)
 		}
+		return rows
 	}
 	const seen = "last_notification_type = $4, last_notification_uuid = $5, updated_at = $6, transaction_id = $3"
+	// remember is the licence's metadata with this notification noted and the refunds' times replaced.
+	const remember = "(CASE WHEN jsonb_typeof(metadata) = 'object' THEN metadata ELSE '{}'::jsonb END) - 'storekit_refund_revoked_at' || $3::text::jsonb"
+	facts := map[string]any{}
+	if n.SignedDate != nil {
+		facts[lastNotification] = map[string]any{"purchase": id, "signedDate": json.RawMessage(jsval.Number(*n.SignedDate))}
+	}
+	var refunds []string
+	raw, remembered := object(metadata)[refundRevokedAt]
+	remembered = remembered && json.Unmarshal(raw, &refunds) == nil && refunds != nil
+	note := func(refunds []string) (text string) {
+		if len(refunds) > 0 {
+			facts[refundRevokedAt] = refunds
+		}
+		b, e := jsonx.Marshal(facts)
+		if err == nil {
+			err = e
+		}
+		return string(b)
+	}
 	switch action {
 	case Revoke:
 		revoked, e := timeOf(n.RevocationDate)
@@ -246,21 +289,34 @@ func apply(ctx context.Context, tx *tenancy.Tx, p locks.PurchaseID, action Actio
 		}
 		run("UPDATE storekit_purchase SET status = 'revoked', revocation_date = $7, "+seen+" WHERE id = $1 AND store_id = $2", id, tx.StoreID(), transaction, n.Type, n.UUID, now, revoked)
 		if licence != nil {
-			run("UPDATE license SET status = 'revoked', updated_at = $3 WHERE id = $1 AND store_id = $2", *licence, tx.StoreID(), now)
-			run("UPDATE license_activation SET state = 'revoked', revoked_at = $3, generation = generation + 1 WHERE license_id = $1 AND store_id = $2 AND state = 'active'", *licence, tx.StoreID(), now)
+			// The time is remembered: it tells these devices from the ones somebody removed by hand, which a restore must not
+			// bring back.
+			if run("UPDATE license_activation SET state = 'revoked', revoked_at = $3, generation = generation + 1 WHERE license_id = $1 AND store_id = $2 AND state = 'active'", *licence, tx.StoreID(), now) > 0 {
+				refunds = append(refunds, jsval.ISO(now))
+			}
+			run("UPDATE license SET status = 'revoked', metadata = "+remember+", updated_at = $4 WHERE id = $1 AND store_id = $2", *licence, tx.StoreID(), note(refunds), now)
 		}
 	case Restore, Renew:
 		run("UPDATE storekit_purchase SET status = 'active', revocation_date = NULL, expires_at = $7, "+seen+" WHERE id = $1 AND store_id = $2", id, tx.StoreID(), transaction, n.Type, n.UUID, now, expires)
 		if licence != nil {
-			run("UPDATE license SET status = 'active', expires_at = $3, updates_until = $3, updated_at = $4 WHERE id = $1 AND store_id = $2", *licence, tx.StoreID(), expires, now)
-			if restoreDevices { // the generation stays raised, so a lease from before the refund stays refused
-				run("UPDATE license_activation SET state = 'active', revoked_at = NULL WHERE license_id = $1 AND store_id = $2 AND state = 'revoked'", *licence, tx.StoreID())
+			run("UPDATE license SET status = 'active', metadata = "+remember+", expires_at = $4, updates_until = $4, updated_at = $5 WHERE id = $1 AND store_id = $2", *licence, tx.StoreID(), note(nil), expires, now)
+			if restoreDevices && err == nil { // the generation stays raised, so a lease from before the refund stays refused
+				var times []time.Time
+				for _, t := range refunds {
+					if at, e := time.Parse(time.RFC3339, t); e == nil {
+						times = append(times, at)
+					}
+				}
+				if !remembered && status == "revoked" && changed != nil { // a refund from before the time was remembered left it on the purchase
+					times = append(times, changed.Truncate(time.Millisecond))
+				}
+				err = licences.Reactivate(ctx, tx, *licence, times)
 			}
 		}
 	case Expire:
 		run("UPDATE storekit_purchase SET status = 'expired', expires_at = $7, "+seen+" WHERE id = $1 AND store_id = $2", id, tx.StoreID(), transaction, n.Type, n.UUID, now, expires)
 		if licence != nil {
-			run("UPDATE license SET status = 'expired', expires_at = $3, updated_at = $4 WHERE id = $1 AND store_id = $2", *licence, tx.StoreID(), expires, now)
+			run("UPDATE license SET status = 'expired', metadata = "+remember+", expires_at = $4, updated_at = $5 WHERE id = $1 AND store_id = $2", *licence, tx.StoreID(), note(refunds), expires, now)
 		}
 	default:
 		return false, errors.New("storekit: no change for action " + string(action))

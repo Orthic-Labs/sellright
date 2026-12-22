@@ -14,10 +14,10 @@ import (
 	"time"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
+	"github.com/Orthic-Labs/sellright/engine/internal/effects"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
-	"github.com/Orthic-Labs/sellright/engine/internal/licensing/trialmail"
 	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
 	"github.com/Orthic-Labs/sellright/engine/internal/stores"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
@@ -60,7 +60,7 @@ func ConfigFromLookup(get func(string) (string, bool)) (Config, error) {
 }
 
 // TrialMailer sends a rendered trial key. The key is in no answer: only somebody who reads that mailbox gets it.
-type TrialMailer func(ctx context.Context, storeID string, m trialmail.Mail) error
+type TrialMailer func(ctx context.Context, storeID string, m effects.Email) error
 
 // Deps are the collaborators. All are required except the zero values of Rules and Turnstile.
 type Deps struct {
@@ -73,7 +73,7 @@ type Deps struct {
 	Signer    *Signer
 	Rules     Rules
 	Turnstile Turnstile
-	Mail      trialmail.Config
+	Mail      effects.Config // the deployment's mail identity; a store's own settings come first
 	SendTrial TrialMailer
 	Log       *slog.Logger
 	Now       func() time.Time // nil: the clock
@@ -81,7 +81,8 @@ type Deps struct {
 
 type Service struct {
 	Deps
-	cfg Config
+	cfg   Config
+	mails *effects.Service
 }
 
 func New(cfg Config, d Deps) (*Service, error) {
@@ -96,7 +97,11 @@ func New(cfg Config, d Deps) (*Service, error) {
 	if d.Now == nil {
 		d.Now = time.Now
 	}
-	return &Service{d, cfg}, nil
+	mails, err := effects.New(d.Mail)
+	if err != nil {
+		return nil, err
+	}
+	return &Service{d, cfg, mails}, nil
 }
 
 // now is new Date(): stored and compared at millisecond precision, as the other engine does.
@@ -110,8 +115,8 @@ const (
 )
 
 // take counts one attempt of a caller on an identifier, and returns the seconds to wait when there were too many. It
-// limits guessing keys without locking out other people behind the same address. Checking and counting are one step: the
-// other engine does them apart, and requests sent at once all pass its check.
+// limits guessing keys without locking out other people behind the same address. Checking and counting are one step, so
+// that requests sent at once cannot all pass the check.
 func (s *Service) take(ctx context.Context, bucket string, window time.Duration, limit int, ip, identifier string) (int, error) {
 	return s.Limiter.Backend().Consume(ctx, bucket, ip+"|"+jsnum.Lower(identifier), window, limit)
 }

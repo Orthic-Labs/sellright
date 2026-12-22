@@ -10,6 +10,7 @@ import * as s from '../db/schema.js';
 import type { StoreKitProductEntitlement } from './storekit-config.js';
 import { hashActivationToken, newActivationToken } from './tokens.js';
 import { authorizeEntitlement } from './entitlement-policy.js';
+import { reactivateRevokedActivations } from './activations.js';
 
 export interface VerifiedStoreKitLicenseSource {
   originalTransactionId: string;
@@ -321,6 +322,36 @@ export interface StoreKitNotificationApplyInput {
   /** Signed expiresDate (ms epoch) when the notification carries one. */
   expiresDate: number | null;
   revocationDate: number | null;
+  /** When Apple signed the notification (ms epoch). */
+  signedDate?: number | null;
+}
+
+// What a licence remembers about its purchase's notifications, in license.metadata (#504):
+//   storekit_last_notification   { purchase, signedDate } of the last one applied
+//   storekit_refund_revoked_at   when a refund revoked its devices, until a restore or renewal gives them back
+// A purchase whose licence was deleted remembers nothing, and has nothing left to protect.
+const LAST_NOTIFICATION = 'storekit_last_notification';
+const REFUND_REVOKED_AT = 'storekit_refund_revoked_at';
+const record = (v: unknown): Record<string, unknown> =>
+  (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {});
+
+const purchaseOfNotification = (input: Pick<StoreKitNotificationApplyInput, 'storeId' | 'environment' | 'originalTransactionId'>) => and(
+  eq(s.storekitPurchase.storeId, input.storeId),
+  eq(s.storekitPurchase.environment, input.environment),
+  eq(s.storekitPurchase.originalTransactionId, input.originalTransactionId),
+);
+
+/** Whether a notification signed later than this one was already applied to its purchase. Equal dates are not older,
+ *  and a purchase that remembers none has nothing to compare. Call it under the purchase's lock set. */
+export async function isSupersededNotification(tx: Tx, input: StoreKitNotificationApplyInput): Promise<boolean> {
+  if (input.signedDate == null) return false;
+  const [row] = await tx.select({ id: s.storekitPurchase.id, metadata: s.license.metadata })
+    .from(s.storekitPurchase)
+    .innerJoin(s.license, eq(s.license.id, s.storekitPurchase.licenseId))
+    .where(purchaseOfNotification(input))
+    .limit(1);
+  const last = record(record(row?.metadata)[LAST_NOTIFICATION]);
+  return last.purchase === row?.id && typeof last.signedDate === 'number' && input.signedDate < last.signedDate;
 }
 
 /** Apply a verified App Store Server Notification to the purchase + license
@@ -339,15 +370,21 @@ export async function applyStoreKitNotification(
   const [purchase] = await tx
     .select()
     .from(s.storekitPurchase)
-    .where(and(
-      eq(s.storekitPurchase.storeId, input.storeId),
-      eq(s.storekitPurchase.environment, input.environment),
-      eq(s.storekitPurchase.originalTransactionId, input.originalTransactionId),
-    ))
+    .where(purchaseOfNotification(input))
     .limit(1);
   if (!purchase) return 'no_purchase';
 
   const now = new Date();
+  const [lic] = purchase.licenseId
+    ? await tx.select({ metadata: s.license.metadata }).from(s.license).where(eq(s.license.id, purchase.licenseId)).limit(1)
+    : [];
+  const { [REFUND_REVOKED_AT]: stored, ...metadata } = record(lic?.metadata);
+  const refundRevokedAt = Array.isArray(stored) ? stored.filter((v): v is string => typeof v === 'string') : null;
+  const remember = (refunds: readonly string[] | null) => ({
+    ...metadata,
+    ...(refunds?.length ? { [REFUND_REVOKED_AT]: refunds } : {}),
+    ...(input.signedDate != null ? { [LAST_NOTIFICATION]: { purchase: purchase.id, signedDate: input.signedDate } } : {}),
+  });
   const expiresAt = input.expiresDate != null ? new Date(input.expiresDate) : purchase.expiresAt;
 
   if (input.action === 'revoke') {
@@ -368,12 +405,16 @@ export async function applyStoreKitNotification(
       //   2. Activations tombstone (state='revoked', generation bump) so any
       //      device lease/entitlement minted from them is rejected by the
       //      licensing engine's stale-generation check.
-      await tx.update(s.license).set({ status: 'revoked', updatedAt: now }).where(eq(s.license.id, purchase.licenseId));
-      await tx.execute(sql`
+      //   3. The time is remembered: it tells these devices from the ones
+      //      somebody removed by hand, which a restore must not bring back.
+      const cascaded = await tx.execute(sql`
         UPDATE license_activation
         SET state = 'revoked', revoked_at = ${now}, generation = generation + 1
         WHERE license_id = ${purchase.licenseId} AND state = 'active'
+        RETURNING id
       `);
+      const refunds = [...(refundRevokedAt ?? []), ...((cascaded as unknown as { rows: unknown[] }).rows.length ? [now.toISOString()] : [])];
+      await tx.update(s.license).set({ status: 'revoked', metadata: remember(refunds), updatedAt: now }).where(eq(s.license.id, purchase.licenseId));
     }
     return 'applied';
   }
@@ -393,18 +434,18 @@ export async function applyStoreKitNotification(
         status: 'active',
         expiresAt,
         updatesUntil: expiresAt,
+        metadata: remember(null),
         updatedAt: now,
       }).where(eq(s.license.id, purchase.licenseId));
-      // REFUND_REVERSED: un-tombstone activations revoked by the earlier
-      // cascade so already-paired devices work again without re-linking.
-      // generation stays bumped — stale pre-revoke leases stay rejected.
+      // Un-tombstone the activations the refund cascade revoked, so already-
+      // paired devices work again without re-linking: only those, and only
+      // while seats are free. generation stays bumped — stale pre-revoke
+      // leases stay rejected. A refund from before the time was remembered
+      // left it on the purchase, which was last changed by that refund.
       // Policy seam (STOREKIT §3 cascade): a policy may keep tombstones on restore.
       if (opts.restoreActivations !== false) {
-        await tx.execute(sql`
-          UPDATE license_activation
-          SET state = 'active', revoked_at = NULL
-          WHERE license_id = ${purchase.licenseId} AND state = 'revoked'
-        `);
+        const revokedAt = refundRevokedAt?.map((t) => new Date(t)) ?? (purchase.status === 'revoked' && purchase.updatedAt ? [purchase.updatedAt] : []);
+        await reactivateRevokedActivations(tx, { storeId: input.storeId, licenseId: purchase.licenseId, revokedAt });
       }
     }
     return 'applied';
@@ -420,7 +461,7 @@ export async function applyStoreKitNotification(
     updatedAt: now,
   }).where(eq(s.storekitPurchase.id, purchase.id));
   if (purchase.licenseId) {
-    await tx.update(s.license).set({ status: 'expired', expiresAt, updatedAt: now }).where(eq(s.license.id, purchase.licenseId));
+    await tx.update(s.license).set({ status: 'expired', expiresAt, metadata: remember(refundRevokedAt), updatedAt: now }).where(eq(s.license.id, purchase.licenseId));
   }
   return 'applied';
 }

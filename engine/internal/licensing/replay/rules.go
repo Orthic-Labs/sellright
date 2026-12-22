@@ -28,7 +28,7 @@ func ptr[T any](v T) *T { return &v }
 
 // rulesNamed is the Go half of scripts/oracle/licensing-rules.vec.ts. signer and service are read when a hook runs.
 func rulesNamed(name string, service func() *licensing.Service) (r licensing.Rules, err error) {
-	if name == "none" {
+	if name == "none" || name == "paired" || name == "no sandbox" {
 		return r, nil
 	}
 	r.Tiers = map[string]licensing.TierCatalog{"acme": {Aliases: map[string]string{"family": "pro"}, Features: map[string][]string{"pro": {"export", "sync"}}}}

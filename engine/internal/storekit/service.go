@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -132,7 +131,7 @@ func (s *Service) Webhook(w http.ResponseWriter, r *http.Request) error {
 		}
 		return plain(w, http.StatusBadRequest, "notification verification failed")
 	}
-	s.record(ctx, store, event{operation, stageVerify, ""})
+	s.record(ctx, store, event{operation: operation, stage: stageVerify})
 	operation = "notification:" + n.UUID
 	action := ActionOf(n.Type)
 	if action == Ignore || empty(n.OriginalID) {
@@ -141,7 +140,7 @@ func (s *Service) Webhook(w http.ResponseWriter, r *http.Request) error {
 			if err != nil {
 				return err
 			}
-			done := event{operation, stageReplay, ""}
+			done := event{operation: operation, stage: stageReplay}
 			if first {
 				done.stage = stageApply
 			}
@@ -160,7 +159,7 @@ func (s *Service) Webhook(w http.ResponseWriter, r *http.Request) error {
 		return plain(w, http.StatusServiceUnavailable, busy)
 	}
 	if err != nil { // the claim is rolled back too, so Apple's next attempt does the work
-		s.record(ctx, store, event{operation, stageApply, failureText(err)})
+		s.record(ctx, store, event{operation: operation, stage: stageApply, failure: failureText(err)})
 		return err
 	}
 	return received(w)
@@ -178,11 +177,19 @@ func (s *Service) change(ctx context.Context, tx *tenancy.Tx, held *locks.Held, 
 		return err
 	}
 	if !first {
-		s.recordIn(ctx, tx, event{operation, stageReplay, ""})
+		s.recordIn(ctx, tx, event{operation: operation, stage: stageReplay})
 		return nil
 	}
 	if err := held.Assert(ctx, tx); err != nil {
 		return err
+	}
+	// Apple does not deliver in order. A notification signed before the last one applied to this purchase would undo what
+	// came after it, so nothing of it is applied. The claim stays, and the 200 stops Apple from sending it again.
+	if old, err := superseded(ctx, tx, purchase, n.SignedDate); err != nil {
+		return err
+	} else if old {
+		s.recordIn(ctx, tx, event{operation: operation, stage: stageApply, note: ignoredOlder})
+		return nil
 	}
 	policy, at := s.Policies.of(app.AppKey), now()
 	c := Change{Purchase: purchase, AppKey: app.AppKey, Action: action, Now: at}
@@ -193,7 +200,7 @@ func (s *Service) change(ctx context.Context, tx *tenancy.Tx, held *locks.Held, 
 	if err != nil {
 		return err
 	}
-	found, err := apply(ctx, tx, purchase, action, n, devices, at)
+	found, err := apply(ctx, tx, s.Policies.licences, purchase, action, n, devices, at)
 	if err != nil {
 		return err
 	}
@@ -210,12 +217,12 @@ func (s *Service) change(ctx context.Context, tx *tenancy.Tx, held *locks.Held, 
 			if _, err := policy.Issue(ctx, tx, held, Issue{App: app, Proofs: Proofs{Primary: t}, Product: product}); err != nil {
 				return err
 			}
-			if _, err := apply(ctx, tx, purchase, action, n, devices, at); err != nil {
+			if _, err := apply(ctx, tx, s.Policies.licences, purchase, action, n, devices, at); err != nil {
 				return err
 			}
 		}
 	}
-	s.recordIn(ctx, tx, event{operation, stageApply, ""})
+	s.recordIn(ctx, tx, event{operation: operation, stage: stageApply})
 	return nil
 }
 
@@ -226,15 +233,12 @@ func (s *Service) LinkPurchase(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	l := Link{Body: json.RawMessage("{}")}
-	if raw != nil {
-		var c schema.Checker
-		o := c.Object(raw)
-		l = Link{Body: raw, AppKey: o.Text("appKey", 1, schema.None, nil), Signed: o.Text("signedTransactionInfo", 20, schema.None, nil), DeviceIDHash: o.Text("deviceIdHash", 32, 128, nil),
-			Platform: o.Choice("platform", "macos", "windows", "ios", "ipados", "watchos", "android"), Label: o.Optional("deviceLabel", false, schema.None, 200, nil)}
-		if err := c.Err(); err != nil {
-			return schema.Answer(w, err)
-		}
+	var c schema.Checker
+	o := c.Object(raw)
+	l := Link{Body: raw, AppKey: o.Text("appKey", 1, schema.None, nil), Signed: o.Text("signedTransactionInfo", 20, schema.None, nil), DeviceIDHash: o.Text("deviceIdHash", 32, 128, nil),
+		Platform: o.Choice("platform", "macos", "windows", "ios", "ipados", "watchos", "android"), Label: o.Optional("deviceLabel", false, schema.None, 200, nil)}
+	if err := c.Err(); err != nil {
+		return schema.Answer(w, err)
 	}
 	st, err := s.StoreFor(r)
 	if err != nil {
@@ -270,7 +274,7 @@ func (s *Service) link(ctx context.Context, r *http.Request, store string, l Lin
 		s.recordRefused(ctx, store, operation, failure, s.ClientIP(r), l.AppKey)
 		return Outcome{Unverified: failure}, nil
 	}
-	s.record(ctx, store, event{operation, stageVerify, ""})
+	s.record(ctx, store, event{operation: operation, stage: stageVerify})
 	var customer *auth.Customer
 	if token := auth.CustomerToken(r); token != "" {
 		if err := s.DB.WithStore(ctx, store, func(ctx context.Context, tx *tenancy.Tx) (err error) {
@@ -308,14 +312,14 @@ func (s *Service) link(ctx context.Context, r *http.Request, store string, l Lin
 		if out, err = policy.Issue(ctx, tx, held, i); err != nil {
 			return err
 		}
-		s.recordIn(ctx, tx, event{operation, stageApply, ""}) // a full licence or another owner is an answer too
+		s.recordIn(ctx, tx, event{operation: operation, stage: stageApply}) // a full licence or another owner is an answer too
 		return nil
 	})
 	if errors.Is(err, locks.ErrUnstable) {
 		return Outcome{Busy: true}, nil
 	}
 	if err != nil {
-		s.record(ctx, store, event{operation, stageApply, failureText(err)})
+		s.record(ctx, store, event{operation: operation, stage: stageApply, failure: failureText(err)})
 	}
 	return out, err
 }

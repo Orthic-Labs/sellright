@@ -88,19 +88,16 @@ type Test struct {
 	Need      []string // tags the file must hold, so that a generator that stops covering something shows
 	Public    ed25519.PublicKey
 	Secret    string // signs the Stripe events again: a recorded signature is too old
-	// Known drops, from a recorded row, what this engine does not store yet. It returns how many values it dropped.
-	Known func(table string, row map[string]any) int
 }
 
 type run struct {
 	*Test
-	t       *testing.T
-	s       scenario
-	at      time.Time
-	names   map[string]string // values this engine made up, by the scenario's names
-	tokens  [2]map[string]string
-	bad     int
-	dropped int
+	t      *testing.T
+	s      scenario
+	at     time.Time
+	names  map[string]string // values this engine made up, by the scenario's names
+	tokens [2]map[string]string
+	bad    int
 }
 
 func (r *run) report(format string, args ...any) {
@@ -143,7 +140,7 @@ func (x Test) Run(t *testing.T) {
 		if err := x.Owner.Exec("TRUNCATE store, admin_user CASCADE"); err != nil {
 			t.Fatal(err)
 		}
-		if err := x.App.reset(r.s.Store); err != nil {
+		if err := x.App.reset(r.s.Store, r.s.Slug); err != nil {
 			t.Fatal(err)
 		}
 		r.tokens = [2]map[string]string{{}, {}}
@@ -161,6 +158,7 @@ func (x Test) Run(t *testing.T) {
 				err = x.App.Rules(o.Name)
 			case "failMail":
 				x.App.failMail = o.On
+				err = x.App.partner.tell(map[string]any{"op": "failMail", "on": o.On})
 			case "http":
 				requests++
 				seen[o.Tag]++
@@ -195,7 +193,10 @@ func (x Test) Run(t *testing.T) {
 			t.Errorf("the corpus holds no %q", k)
 		}
 	}
-	t.Logf("%d scenarios, %d requests, %d rows compared, %d mismatches, %d values this engine does not store yet", scenarios, requests, rows, r.bad, r.dropped)
+	if p := x.App.partner; p != nil {
+		t.Logf("%d of the steps were answered by the TypeScript engine on the same database", p.steps.Load())
+	}
+	t.Logf("%d scenarios, %d requests, %d rows compared, %d mismatches", scenarios, requests, rows, r.bad)
 }
 
 var placeholder = regexp.MustCompile(`\{\{([\w.]+)\}\}`)
@@ -242,7 +243,23 @@ func (r *run) token(side int, v any) {
 	}
 }
 
-func (r *run) serve(s step, id string) *httptest.ResponseRecorder {
+func (r *run) serve(s step, id string, alone bool) *httptest.ResponseRecorder {
+	if r.App.partner.takes() {
+		filled := s
+		filled.Path, filled.Headers = r.fill(s.Path), map[string]string{}
+		if s.Body != nil {
+			body := r.fill(*s.Body)
+			filled.Body = &body
+		}
+		for k, v := range s.Headers {
+			filled.Headers[k] = r.fill(v)
+		}
+		w, err := r.App.partner.serve(r.App, filled, id, alone)
+		if err != nil {
+			panic(err)
+		}
+		return w
+	}
 	var in io.Reader
 	body := ""
 	if s.Body != nil {
@@ -303,7 +320,7 @@ func (r *run) sideEffects(i int, o op) {
 var keyShape = regexp.MustCompile(`SR-[A-Z]+-[0-9A-F]{32}`)
 
 func (r *run) http(i int, o op) {
-	w := r.serve(o.step, fmt.Sprintf("r-%d", i))
+	w := r.serve(o.step, fmt.Sprintf("r-%d", i), true)
 	text := strings.ToValidUTF8(w.Body.String(), "\uFFFD") // as the recorder reads a body
 	answer := decode(text)
 	r.token(0, answer)
@@ -351,12 +368,19 @@ func (r *run) together(i int, o op) {
 	texts := make([]string, len(o.Steps))
 	for k, s := range o.Steps {
 		wg.Go(func() {
-			w := r.serve(s, "p")
+			w := r.serve(s, "p", false)
 			texts[k] = w.Body.String()
 			got[k] = fmt.Sprintf("%d %s", w.Code, requestID.ReplaceAllString(r.text(texts[k], r.at), ""))
 		})
 	}
 	wg.Wait()
+	if p := r.App.partner; p != nil {
+		var e sideEffects
+		if err := p.ask(map[string]any{"op": "effects"}, &e); err != nil {
+			panic(err)
+		}
+		r.App.add(e)
+	}
 	for k, a := range o.Answers {
 		r.token(1, decode(a.Text))
 		r.token(0, decode(texts[k]))
@@ -534,13 +558,6 @@ func (r *run) rows() (int, error) {
 		}
 		for _, x := range rows {
 			stored[table] = append(stored[table], decode(x))
-		}
-	}
-	for table, rows := range r.s.Rows {
-		for _, x := range rows {
-			if m, ok := x.(map[string]any); ok && r.Known != nil {
-				r.dropped += r.Known(table, m)
-			}
 		}
 	}
 	want, got := r.normalize(1, r.s.Rows, time.UnixMilli(r.s.At)), r.normalize(0, stored, r.at)

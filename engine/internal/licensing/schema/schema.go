@@ -56,12 +56,8 @@ func Parsed(r *http.Request) (json.RawMessage, error) {
 	return parse(raw)
 }
 
-// ErrNoBody is a request with neither a content type nor a body. The other engine skips its checks then and fails on the
-// missing values with a 500, so this one does too.
-var ErrNoBody = errors.New("the request has no body")
-
-// Declared reads the body of a route with a declared schema. It returns nil when a handler should answer ErrNoBody at
-// the point where it needs the body.
+// Declared reads the body of a route with a declared schema. A request with neither a content type nor a body reads as an
+// empty object, so that the checks name what is missing.
 func Declared(r *http.Request) (json.RawMessage, error) {
 	contentType, _ := auth.Header(r, "Content-Type")
 	unsupported := httpx.NewError(http.StatusUnsupportedMediaType, "BAD_REQUEST", "bad request")
@@ -76,7 +72,7 @@ func Declared(r *http.Request) (json.RawMessage, error) {
 		if len(raw) > 0 {
 			return nil, unsupported
 		}
-		return nil, nil
+		return json.RawMessage("{}"), nil
 	}
 	return parse(raw)
 }

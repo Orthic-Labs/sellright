@@ -117,7 +117,23 @@ it('writes the scenarios', async () => {
     await r.close();
   }
 
-  // A customer who holds a licence made by hand gets a trial each time: the check looks at one licence only.
+  // Requests at once for a customer who is known already, and the mail of a store with settings of its own.
+  for (const [k, config] of [{}, { emailFrom: 'Own Shop <own@shop.example.com>', storefrontUrl: 'https://own.example.com/', emailTheme: { colors: { button: '#123456', text: '#222222' } } }, { fromEmail: 'old@shop.example.com', storefrontUrl: 'ftp://no' }].entries()) for (const slug of ['acme', 'plain']) {
+    const p = world('trial of a known customer ' + k + slug); await r.open(p, config); await r.together(Array.from({ length: 4 }, () => ({ method: 'POST', path: '/v1/licenses/trial', body: { app: slug, email: 'ann@example.com' } }))); await r.send({ method: 'POST', path: '/v1/licenses/trial', body: { app: slug, email: 'ann@example.com' } }); await r.close();
+  }
+  // Releases published at the same moment: every reader picks the same one.
+  const e = world('one moment'), key = 'FEED-' + e.hex; e.add('license', { id: e.id('3', 0), app_key: 'acme', license_key: key, source: 'admin', created_at: OLD }); await r.open(e); await r.send({ method: 'POST', path: '/v1/licenses/activate', body: { app: 'acme', licenseKey: key, deviceId: 'd' }, keep: { t: 'activationToken' } });
+  for (const [k, change] of ["app_key = 'acme', channel = 'stable', platform = NULL, published_at = '2026-03-01'", "version = version", "channel = 'stable'"].entries()) {
+    await r.sql(`UPDATE app_release SET ${change} WHERE store_id = '${e.store}'${k ? ` AND version = '1.${5 - k}.0'` : ''}`); await r.sql(`UPDATE download_artifact SET artifact_key = 'app.zip' WHERE store_id = '${e.store}' AND path = 'app.zip'`);
+    await r.send({ method: 'GET', path: '/releases/latest.json', headers: { 'x-app-key': 'acme', authorization: 'Bearer {{t}}' } }); await r.send({ method: 'GET', path: '/v1/admin/apps/releases', headers: e.as(ADMIN) }); await r.send({ method: 'GET', path: '/v1/apps/acme/downloads/app.zip', headers: { authorization: 'Bearer ' + key } });
+  }
+  await r.close();
+  // The oldest trial decides, whatever else the customer holds.
+  for (const [k, ends] of [[FAR, OLD], [OLD, FAR], [null, OLD]].entries()) {
+    const o = world('two trials ' + k); for (const i of [0, 1]) o.add('license', { id: o.id('3', i), app_key: 'acme', license_key: `T${i}-` + o.hex, source: 'admin', customer_id: o.id('1', 0), created_at: i ? '2024-01-01T00:00:00Z' : '2023-01-01T00:00:00Z', expires_at: ends[i], metadata: { kind: 'trial' } });
+    await r.open(o); await r.send({ method: 'POST', path: '/v1/licenses/trial', body: { app: 'acme', email: 'ann@example.com' } }); await r.close();
+  }
+  // A licence made by hand is not a trial: the customer gets one trial, once.
   const c = world('second trial'); c.add('license', { id: c.id('3', 0), app_key: 'acme', license_key: 'COMP-' + c.hex, source: 'admin', customer_id: c.id('1', 0), created_at: OLD, metadata: { kind: 'comp' } }); await r.open(c);
   for (let i = 0; i < 3; i++) await r.send({ method: 'POST', path: '/v1/licenses/trial', body: { app: 'acme', email: 'ann@example.com' } });
   await r.close();

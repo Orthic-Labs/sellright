@@ -63,7 +63,7 @@ adminLicenses.openapi(
     method: 'post',
     path: '/v1/admin/licenses',
     summary: 'Mint a license outside the order pipeline (creator/comp/support)',
-    request: { body: { content: J(MintIn) } },
+    request: { body: { required: true, content: J(MintIn) } }, // without it a request with no body skips validation (#503)
     responses: {
       200: {
         description: 'Minted',

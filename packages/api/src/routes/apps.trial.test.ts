@@ -23,6 +23,7 @@ vi.mock('../store-context.js', () => ({
     slug: 'sellright',
     name: 'SellRight',
     currency: 'USD',
+    config: { emailFrom: 'shop@example.com' },
   })),
 }));
 
@@ -44,7 +45,7 @@ describe('trial license route', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ ok: true, status: 'sent' });
     expect(sendTrialKey).toHaveBeenCalledWith(
-      { name: 'SellRight', currency: 'USD', appKey: 'someapp', storeId: 'store_1' },
+      { name: 'SellRight', currency: 'USD', appKey: 'someapp', config: { emailFrom: 'shop@example.com' }, storeId: 'store_1' },
       'trial@example.com',
       { key: 'SR-TRIAL-123', days: 14 },
     );
