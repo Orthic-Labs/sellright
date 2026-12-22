@@ -28,7 +28,6 @@ async function watchTotals(c, ms) {
   return seen;
 }
 const amount = (x) => (x ? parseFloat(String(x).replace(/[^0-9.]/g, '')) : NaN);
-const unit = 25; // monsuta-bead Titanium- Stonewashed, $25 (asserted from the page below)
 const fails = [];
 const [c1, c2] = await Promise.all([customer('C1'), customer('C2')]);
 await add(c1); await add(c2); await sleep(2500);

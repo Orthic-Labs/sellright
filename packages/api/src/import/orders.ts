@@ -440,7 +440,6 @@ export async function importOrders(ctx: ImportContext): Promise<void> {
     }
     for (const part of chunk(payRows, 1000)) await tx.insert(s.payment).values(part);
 
-    // eslint-disable-next-line no-console
     console.log(JSON.stringify({ store: ctx.storeId, orders: orderRows.length, lines: lineRows.length, payments: payRows.length,
       moneyReconciled: orderRows.every(row => (row.metadata.vendure.chargeProjectionV1 as { status: string }).status === 'exact-header') }, null, 2));
   }

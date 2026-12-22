@@ -20,6 +20,17 @@ export default [
       'bazel-testlogs',
       'dist',
       'dist-dev',
+      // Built server bundles and the e2e build (git-ignored)
+      'server',
+      'dist-e2e',
+      'server-e2e',
+      // Sample trees the checkers and tools read as data; several break the rules on purpose
+      'scripts/fixtures/brand-lint/tree',
+      'scripts/fixtures/layers/snippets',
+      'scripts/fixtures/layers/tree',
+      'tools/compose/fixtures/base-fixture',
+      'tools/compose/fixtures/brand-fixture',
+      'tools/inventory/fixtures',
       'lib',
       'etc',
       'external',
@@ -47,13 +58,19 @@ export default [
   // Base JavaScript recommended rules
   js.configs.recommended,
   
+  // Node scripts and tools; some pass functions that run in a browser page
+  {
+    files: ['**/*.mjs'],
+    languageOptions: { globals: { ...globals.browser, ...globals.node } },
+  },
+
   // Configuration for TypeScript and Qwik files
   {
     files: ['**/*.{ts,tsx,js,jsx}'],
     languageOptions: {
       parser: tsParser,
       parserOptions: {
-        project: ['./tsconfig.json'],
+        project: ['./tsconfig.check.json'],
         tsconfigRootDir: import.meta.dirname,
         ecmaVersion: 2021,
         sourceType: 'module',

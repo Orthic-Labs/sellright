@@ -1,5 +1,5 @@
 import { test, expect, prepareShopperPage, skipExternal } from './fixtures';
-import { PASSWORD, registerAndVerify, signInWithPassword, startSignIn } from './support/account';
+import { registerAndVerify, signInWithPassword, startSignIn } from './support/account';
 import { SKU, mailTo, paidOrder, readRows, sentEmails, uniq } from './support/api';
 import { linkInMail, mock } from './support/mock';
 

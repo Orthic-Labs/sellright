@@ -327,7 +327,7 @@ test('recoverJournals marks the history through the callback and ignores a missi
 // ------------------------------------------------------------------ review round 1
 
 /** An rm that dies partway, like a SIGKILL during the deletion: it removes the journal's own file, then throws. */
-const killedRm = (target) => (dir, opts) => {
+const killedRm = (target) => (dir) => {
 	rmSync(path.join(dir, 'journal.json'), { force: true });
 	const e = new Error('killed during cleanup');
 	e.target = target;
@@ -559,7 +559,7 @@ test('review 6.1: recovery killed after each of its own filesystem steps (every 
 		{ name: 'managed tree, crash after removals', fresh: () => managedWorld(t), step: 'remove' },
 	];
 	for (const sc of scenarios) {
-		let killedAt = 0;
+		let killedAt;
 		for (let k = 1; ; k++) {
 			const w = await sc.fresh();
 			const before = snapshot(w.out);

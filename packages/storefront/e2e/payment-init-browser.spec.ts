@@ -3,7 +3,7 @@ import { test, expect, skipExternal } from './fixtures';
 import { STRIPE_ENABLED } from './support/env.mjs';
 import { PRODUCT, uniq } from './support/api';
 import { mock } from './support/mock';
-import { addToCart, clickPay, fillShipping, goToCheckout, payAndConfirm, payButton, placeOrder } from './support/flows';
+import { addToCart, fillShipping, goToCheckout, payAndConfirm, payButton, placeOrder } from './support/flows';
 import { installStripeStub } from './support/stripe-stub';
 
 /**
@@ -48,7 +48,7 @@ for (const [viewportName, viewport] of [
 		test.describe('Stripe Elements loaderror', () => {
 			test.skip(!STRIPE_ENABLED, 'needs E2E_STRIPE=1 (Stripe seeded as the checkout card method): did not run, missing coverage');
 
-			test('loaderror shows a recoverable error with no PAY; Try again remounts on the same order and intent and PAY then confirms', async ({ apiProxyPage: page, api }) => {
+			test('loaderror shows a recoverable error with no PAY; Try again remounts on the same order and intent and PAY then confirms', async ({ apiProxyPage: page }) => {
 				const checkoutPosts = watchCheckoutPosts(page);
 				const stub = await installStripeStub(page);
 				await page.addInitScript(() => { (window as unknown as { __STRIPE_LOADERROR: string }).__STRIPE_LOADERROR = 'Stripe could not load the payment form'; });

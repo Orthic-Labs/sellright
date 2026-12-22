@@ -5,7 +5,6 @@
 import { z } from '@hono/zod-openapi';
 import { cutText } from './attribution.js';
 
-// eslint-disable-next-line no-control-regex
 const PRINTABLE = /^[^\u0000-\u001f\u007f]*$/;
 
 export const OrderTrackingIn = z

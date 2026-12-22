@@ -292,12 +292,6 @@ export function fontFaces(css, file = '') {
 const WEIGHT_WORDS = { normal: 400, bold: 700 };
 const toWeight = (w) => WEIGHT_WORDS[w] ?? (Number.isFinite(Number(w)) ? Number(w) : null);
 
-function weightCovers(faceWeight, w) {
-  const parts = faceWeight.split(/\s+/).map(toWeight);
-  if (parts.some((p) => p === null)) return false;
-  return parts.length === 2 ? w >= parts[0] && w <= parts[1] : parts[0] === w;
-}
-
 /** The h1 weight: the last brand rule whose selector names h1 and sets font-weight, else the base 700. */
 export function h1Weight(cssTexts) {
   let weight = BASE_H1_WEIGHT;
@@ -312,8 +306,6 @@ export function h1Weight(cssTexts) {
   }
   return weight;
 }
-
-const urlPath = (u) => u.split(/[?#]/)[0];
 
 export function checkFonts(root) {
   const findings = [];
@@ -344,7 +336,7 @@ export function checkFonts(root) {
   }
 
   const headRel = 'src/brand/head.json';
-  let preloads = [];
+  let preloads;
   try {
     preloads = JSON.parse(fs.readFileSync(path.join(root, headRel), 'utf8')).fontPreloads ?? [];
   } catch {

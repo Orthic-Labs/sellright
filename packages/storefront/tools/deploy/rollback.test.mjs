@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { activate, build, recover, resumeActivation, runCli as entryCli } from './entry.mjs';
+import { activate, build, recover, runCli as entryCli } from './entry.mjs';
 import { DeployError, EXIT, InjectedCrash } from './lib.mjs';
 import { pickComposedTarget, rollbackComposed, rollbackLegacy, rollbackPrevious, runCli } from './rollback.mjs';
 import { CLIENT_NAME, DEV_LINK, HASHES, HISTORY_ID, equalSnapshots, makeWorld, sha, snapshot } from './fixtures/world.mjs';
@@ -479,7 +479,7 @@ test('review 2.3: a previous-restore whose renames finished before the process d
 test('review 2.6: every failed state is retried without a second swap: legacy after a failed restart and after a failed smoke, composed likewise, previous-restore after its smoke', async (t) => {
 	// legacy: the swap completed, then the restart or the smoke failed
 	for (const [name, arm, disarm, want] of [
-		['restart', (w) => ({ ...NP, fault: 'restart' }), () => {}, EXIT.FAIL],
+		['restart', () => ({ ...NP, fault: 'restart' }), () => {}, EXIT.FAIL],
 		['smoke', (w) => ((w.smokeOk = false), NP), (w) => (w.smokeOk = true), EXIT.SMOKE],
 	]) {
 		const { w, tag } = legacyWorld(t);

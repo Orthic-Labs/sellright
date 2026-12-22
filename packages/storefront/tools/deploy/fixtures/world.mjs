@@ -170,7 +170,7 @@ export function makeWorld({ production = false, adopted = true } = {}) {
 			}
 			case 'compose-restore':
 				return ok(`brand layer restored from ${argv[argv.indexOf('--restore-inputs') + 1]}; hashes verified.${world.restoreNote ?? ''}\n`);
-			case 'install':
+			case 'install': {
 				// what pnpm does with a link: dependency: resolve it against the project directory; a missing target fails the install
 				mkdirSync(path.join(cwd, 'node_modules'), { recursive: true });
 				const pkg = JSON.parse(readFileSync(path.join(cwd, 'package.json'), 'utf8'));
@@ -183,6 +183,7 @@ export function makeWorld({ production = false, adopted = true } = {}) {
 					symlinkSync(target, path.join(cwd, 'node_modules', name));
 				}
 				return ok();
+			}
 			case 'build': {
 				const token = checkToken({ scriptDir: path.dirname(argv[1]), env });
 				if (!token.ok) return { status: 6, stdout: '', stderr: token.reason };

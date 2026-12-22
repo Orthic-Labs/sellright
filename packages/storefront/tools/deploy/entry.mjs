@@ -257,7 +257,7 @@ function composeFailure(step, err) {
 function adoptionChecks(ctx, opts) {
 	const { paths: p, cfg } = ctx;
 	const managed = fileExists(path.join(p.live, '.compose-managed.json'));
-	let liveNames = [];
+	let liveNames;
 	try {
 		liveNames = readdirSync(p.live);
 	} catch {
@@ -509,7 +509,7 @@ function keepPrevMarker(ctx, prevId) {
 /** Removes the retained markers of every release except those in `keepIds` (the transition that needed the others has committed or was reversed). */
 function pruneMarkers(ctx, keepIds) {
 	const keep = new Set(keepIds.filter((x) => x != null).map((id) => path.basename(prevMarkerBase(ctx, id))));
-	let names = [];
+	let names;
 	try {
 		names = readdirSync(ctx.paths.markerPrevDir);
 	} catch {
@@ -597,7 +597,7 @@ async function smokeCandidate(ctx, state) {
  * DeployError(FAIL) for restart or readiness failure (caller sets activate-failed) and DeployError(SMOKE) for a smoke
  * failure. `fault` simulates one of them without calling anything.
  */
-async function bringUp(ctx, { noRestart, smokePort, fault }) {
+async function bringUp(ctx, { smokePort, fault }) {
 	const { cfg, paths: p, deps } = ctx;
 	if (fault === 'restart') throw new DeployError(EXIT.FAIL, 'restart failed (injected)');
 	if (!cfg.production) return smokeLocal(ctx, { cwd: p.live, port: smokePort, smokeFault: fault === 'smoke' });

@@ -252,6 +252,5 @@ export async function importBusiness(ctx: ImportContext): Promise<void> {
     absent('waitlist_signup', 'WaitlistPlugin table absent from the source schema');
   }
 
-  // eslint-disable-next-line no-console
   console.log(JSON.stringify({ store: storeId, blogPosts: blogCount, affiliates: affiliateCount, affiliateSettles: settleCount, waitlistSignups: waitlistCount }, null, 2));
 }

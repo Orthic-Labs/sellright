@@ -545,7 +545,6 @@ export async function importCatalog(ctx: ImportContext): Promise<void> {
       if (variantId && assetId) await tx.insert(s.variantAsset).values({ storeId, variantId, assetId, position: va.position ?? 0 });
     }
 
-    // eslint-disable-next-line no-console
     console.log(JSON.stringify({
       store: storeId,
       assets: assetMap.size, products: productMap.size, optionGroups: groupMap.size,
@@ -553,7 +552,6 @@ export async function importCatalog(ctx: ImportContext): Promise<void> {
       promotions: promoCount, skuCollisions: skuCollisions.length,
     }, null, 2));
     if (skuCollisions.length) {
-      // eslint-disable-next-line no-console
       console.log('DUPLICATE SKUs in DD source (fix in Vendure; suffixed on import):\n' + JSON.stringify(skuCollisions, null, 2));
     }
   }

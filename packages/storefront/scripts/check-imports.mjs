@@ -319,7 +319,7 @@ const reexportTargets = (ctx) => resolvedSet(ctx, 'reexportCache', Object.values
 const typeOnlyTargets = (ctx) => resolvedSet(ctx, 'typeOnlyCache', ctx.layers.imports.typeOnlyAllow ?? []);
 
 /** r2: bare specifiers and the names imported from them. */
-function frameworkFindings(ctx, relFile, sf, node, spec, via, detail, typeOnly) {
+function frameworkFindings(ctx, relFile, sf, node, spec, via, detail) {
   const fw = ctx.layers.imports.framework ?? {};
   const f = (msg) => finding(relFile, sf, node, 'import-framework-symbol', msg);
   if (via === 'dynamic-import' || via === 'require' || via === 'import=') return [f(`'${spec}': a ${via} of a bare package cannot be name-checked; use a static named import`)];
@@ -366,7 +366,7 @@ export function importFindings(ctx, relFile, text) {
       continue;
     }
     if (!spec.startsWith('.') && !resolver.isAlias(spec)) { // a bare package
-      out.push(...frameworkFindings(ctx, relFile, sf, node, spec, via, detail, typeOnly));
+      out.push(...frameworkFindings(ctx, relFile, sf, node, spec, via, detail));
       continue;
     }
     const r = resolver.resolve(spec, relFile);
@@ -437,7 +437,7 @@ export function transitiveFindings(ctx, startRel, readFile) {
       if (!spec.startsWith('.') && !resolver.isAlias(spec)) { // a bare package: the framework packages get the r2 name check, any other package must be reviewed
         const fw = layers.imports.framework ?? {};
         if (Array.isArray(fw[spec])) {
-          for (const f of frameworkFindings(ctx, rel, sf, node, spec, via, detail, false)) out.push(finding(startRel, null, null, 'import-l1-transitive', `${here}: ${f.message}`));
+          for (const f of frameworkFindings(ctx, rel, sf, node, spec, via, detail)) out.push(finding(startRel, null, null, 'import-l1-transitive', `${here}: ${f.message}`));
         } else if (!(layers.imports.transitivePackagesAllow ?? []).includes(spec)) {
           out.push(finding(startRel, null, null, 'import-l1-transitive', `${here} imports package '${spec}', which is not in layers.json imports.transitivePackagesAllow`));
         }

@@ -8,6 +8,7 @@ export default [
       '**/.audit/**',
       '**/.agent/**',
       '**/.cache/**',
+      '.right-release/**',
       '**/drizzle/**',
       '**/src/generated/**',
       '**/*.config.*',

@@ -27,7 +27,7 @@ const logRecord = ({ startedAt, endedAt, method, path, status, origin }) => {
     startedAt,
     endedAt,
     method: /^[A-Z]{1,16}$/.test(method) ? method : 'OTHER',
-    path: String(path).replace(/[\u0000-\u001f\u007f]/g, '').slice(0, MAX_PATH_CHARS),
+    path: String(path).replace(/\p{Cc}/gu, '').slice(0, MAX_PATH_CHARS),
     status: Number.isInteger(status) ? status : 0,
     origin: origin === 'browser' ? 'browser' : 'server',
   };

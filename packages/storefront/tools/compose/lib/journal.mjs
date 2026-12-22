@@ -147,7 +147,7 @@ function snapshotDirs(roots, entries) {
 	}
 	const dirs = [];
 	for (const { root, rel } of wanted.values()) {
-		let st = null;
+		let st;
 		try {
 			st = lstatSync(path.join(rootDir(roots, root), rel));
 		} catch (e) {

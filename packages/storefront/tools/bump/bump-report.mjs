@@ -399,7 +399,7 @@ export function renderMarkdown(report) {
 }
 
 export function reportJson(report) {
-	return pretty({ ...report, sections: report.sections.map(({ lines, ...rest }) => rest) });
+	return pretty({ ...report, sections: report.sections.map((s) => ({ ...s, lines: undefined })) });
 }
 
 // ------------------------------------------------------------------------------------------------ CLI

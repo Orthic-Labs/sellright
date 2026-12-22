@@ -443,7 +443,7 @@ test.describe('17. shop document reloads through one server process, publication
 		let sawFsRead = false;
 		for (const [i, step] of steps.entries()) {
 			await setOnHand(api, step.sku, step.onHand);
-			generation = (await waitForNewGeneration(generation)).name;
+			await waitForNewGeneration(generation);
 			// let the burst settle: the last publication must carry the final state before the document is read
 			await new Promise((r) => setTimeout(r, 1_000));
 			generation = currentGeneration()!.name;

@@ -74,7 +74,6 @@ export function detailOf(text: string, cfg?: Pick<VeracoreConfig, 'password'>): 
 // ── XML ──────────────────────────────────────────────────────────────────────────────────────────────────────────────
 const XML_ESC: Record<string, string> = { '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;', "'": '&apos;' };
 /** Escape for XML text; characters XML 1.0 cannot carry are dropped. */
-// eslint-disable-next-line no-control-regex
 export const xmlEscape = (v: unknown) => String(v).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '').replace(/[<>&"']/g, (ch) => XML_ESC[ch]!);
 const el = (name: string, value: unknown) => (value === null || value === undefined || String(value).trim() === '' ? '' : `<${name}>${xmlEscape(String(value).trim())}</${name}>`);
 export const xmlUnescape = (v: string) => v.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');

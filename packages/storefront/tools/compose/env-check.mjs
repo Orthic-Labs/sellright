@@ -189,8 +189,8 @@ export async function checkEnv({ schema, brand, buildDir, loadEnv, problems = ne
 	}
 
 	const scratch = makeTempDir('compose-env-');
-	let legacy = {};
-	let fromBrand = {};
+	let legacy;
+	let fromBrand;
 	try {
 		createFile(path.join(scratch, '.env.production'), envProduction, 0o600);
 		fromBrand = load(BUILD_MODE, scratch, 'VITE_');

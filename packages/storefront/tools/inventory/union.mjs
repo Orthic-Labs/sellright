@@ -236,7 +236,7 @@ export function buildUnion({ brand, base, layers = null, git = null, exportsAll 
 	for (const r of [...rows]) {
 		if (r.kind !== 'file' || !isCodePath(r.path)) continue;
 		const mineSide = r.status === 'base-only' ? 'base' : 'brand';
-		let mine = new Map();
+		let mine;
 		let theirs = new Map();
 		if (r.status === 'diverged') {
 			mine = exportsOf('brand', r.path);

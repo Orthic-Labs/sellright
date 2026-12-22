@@ -12,7 +12,7 @@ import { API_LOG_FILE, API_TAP, TAP_URL } from './env.mjs';
 export interface ApiCall { startedAt: number; endedAt: number; method: string; path: string; status: number; origin: 'browser' | 'server' }
 
 function readAll(): ApiCall[] {
-	let raw = '';
+	let raw: string;
 	try { raw = readFileSync(API_LOG_FILE, 'utf8'); } catch { return []; }
 	return raw.split('\n').filter(Boolean).map((line) => JSON.parse(line) as ApiCall);
 }

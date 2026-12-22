@@ -422,10 +422,8 @@ function stageExtracted(dir) {
 	}
 }
 
-/** Journaled build steps, in order. `link` precedes `install`: pnpm resolves the dependency link while it installs. */
-const LEGACY_STEPS = ['stage', 'env', 'link', 'install', 'build', 'artifacts'];
-
-/** B: build the tag in a stage. Each completed step is journaled outside every build directory; a rerun rechecks them. */
+/** B: build the tag in a stage. Each completed step is journaled outside every build directory; a rerun rechecks them.
+ * `link` precedes `install`: pnpm resolves the dependency link while it installs. */
 async function buildLegacy(ctx, tag, closure) {
 	const { cfg, paths: p, deps } = ctx;
 	let state = readState(p);

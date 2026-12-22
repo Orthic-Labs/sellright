@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { after, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 import { PACKAGE_ROOT, checkOverlayImports, loadLayers } from './check-imports.mjs';
 import { shapeFindings } from './check-code-shape.mjs';
 import { buildTree } from './fixtures/layers/build-tree.mjs';

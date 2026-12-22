@@ -113,7 +113,6 @@ export async function importCustomers(ctx: ImportContext): Promise<void> {
     for (const part of chunk(addrRows, 500)) await tx.insert(s.address).values(part);
     for (const part of chunk(draftRows, 500)) await tx.insert(s.customerAddressDraft).values(part);
 
-    // eslint-disable-next-line no-console
     console.log(JSON.stringify({ store: ctx.storeId, customers: custRows.length, addresses: addrRows.length, addressDrafts: draftRows.length }, null, 2));
   }
 

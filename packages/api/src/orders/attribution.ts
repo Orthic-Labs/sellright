@@ -13,7 +13,6 @@ export type OrderAttribution = Partial<Record<AttributionKey, string>>;
 
 export const ATTRIBUTION_MAX_CHARS = 256;
 
-// eslint-disable-next-line no-control-regex
 const PRINTABLE = /^[^\u0000-\u001f\u007f]*$/;
 const value = z.string().max(ATTRIBUTION_MAX_CHARS).regex(PRINTABLE).optional();
 

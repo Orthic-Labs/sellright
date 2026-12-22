@@ -501,14 +501,12 @@ export function buildHttpApp(options: HttpAppOptions = {}): OpenAPIHono {
       // one row. Cheap canary against a buggy driver that resolves 0 rows.
       const rowCount = (result as { rowCount?: number | null }).rowCount ?? 0;
       if (rowCount < 1) {
-        // eslint-disable-next-line no-console
         console.error('[readyz] SELECT 1 returned no rows');
         return c.json({ status: 'unavailable' as const, db: 'error' as const, ...gauges() }, 503);
       }
       return c.json({ status: 'ok' as const, db: 'ok' as const, ...gauges() }, 200);
     } catch (err) {
       // SEC-5 parity: log full detail server-side, never echo to client.
-      // eslint-disable-next-line no-console
       console.error('[readyz] db ping failed', err);
       return c.json({ status: 'unavailable' as const, db: 'error' as const, ...gauges() }, 503);
     } finally {
