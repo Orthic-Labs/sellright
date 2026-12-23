@@ -73,7 +73,7 @@ func New(d Deps) (*Server, error) {
 		return nil, err
 	}
 	if s.document, err = contract(); err != nil {
-		return nil, fmt.Errorf("server: openapi.json.gz: %w", err)
+		return nil, fmt.Errorf("server: openapi.json: %w", err)
 	}
 	if err := s.mount(); err != nil {
 		return nil, err
