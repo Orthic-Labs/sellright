@@ -6,7 +6,7 @@
  *
  * Isolated interactive demo (packages/storefront/package.json `build:demo`):
  * VITE_SELLRIGHT_API_URL MUST be set to wherever the demo wrapper
- * (deploy/demo/interactive-server.mjs, DEMO_PORT 4310) is actually bound —
+ * (engine/internal/demo, DEMO_PORT 4310) is actually bound —
  * DEMO_BIND_HOST 172.22.0.1 (the nginx Docker bridge) once switched to the
  * private proxy path per deploy/demo/README.md, 127.0.0.1 before that switch
  * — never the default 127.0.0.1:3300. Only the wrapper can resolve an

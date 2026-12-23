@@ -24,7 +24,7 @@
     // browser's own constraint validation blocks submitting the bare literal
     // "admin" (no @) before it ever reaches our fetch. Relaxing it to a plain
     // text field is a client-side demo affordance only — the server-side
-    // credential check in interactive-server.mjs is what actually authorizes
+    // credential check in the demo engine is what actually authorizes
     // anything, and it accepts the same literal either way.
     const emailInput=form.querySelector('input[type=email]');
     if(emailInput)emailInput.type='text';

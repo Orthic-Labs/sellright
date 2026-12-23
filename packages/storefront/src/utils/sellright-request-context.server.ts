@@ -5,7 +5,7 @@
  * anonymous request — harmless on the normal storefront (auth pages already
  * re-fetch client-side after hydration) but fatal for the isolated demo,
  * where every /v1/* call is scoped to a per-visitor httpOnly cookie
- * (deploy/demo/interactive-server.mjs) and an anonymous SSR fetch 401s.
+ * (engine/internal/demo) and an anonymous SSR fetch 401s.
  *
  * `.server.ts` is a Qwik City convention: this module is stripped from the
  * client bundle (replaced with a throwing stub), so it is safe to import

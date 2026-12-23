@@ -6,7 +6,7 @@ import baseConfig from "../../vite.config.ts"; // Adjusted path
 // SSG (build-time prerendering) assumes a single, anonymous, always-available
 // catalog to fetch while building. The isolated demo has neither: every /v1/*
 // read requires an authenticated per-visitor cookie that only exists once a
-// browser has one (see deploy/demo/interactive-server.mjs), and prerendered
+// browser has one (see engine/internal/demo), and prerendered
 // HTML would otherwise get served to every visitor regardless of whose store
 // it is. SELLRIGHT_DISABLE_SSG turns prerendering off so every route is
 // rendered live per-request instead.

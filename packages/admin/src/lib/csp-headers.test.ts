@@ -2,18 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { CSP_DEV, CSP_PROD, cspFor } from './csp';
 
 /**
- * DISPATCH FE-7 — assert the admin SPA ships a Content-Security-Policy
- * in BOTH dev (vite.config.ts `server.headers`) and prod (nginx.conf.template).
- *
- * The dev/prod literals live in src/lib/csp.ts (one source of truth). The
- * nginx prod directive is duplicated by hand into the conf — `NGINX_CSP_PROD`
- * below MUST match CSP_PROD byte-for-byte so "works on dev, broken on prod"
- * can't slip through. If you change one, change the other (the test will
- * yell at you).
+ * The admin ships a Content-Security-Policy both from the dev server (vite.config.ts) and in production, where the web server
+ * in front of it sends CSP_PROD.
  */
-const NGINX_CSP_PROD =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self' https:; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
-
 const REQUIRED_DIRECTIVES = [
   "default-src 'self'",
   "frame-ancestors 'none'",
@@ -70,12 +61,5 @@ describe('admin SPA CSP (DISPATCH FE-7)', () => {
     // Sanity: dev and prod differ on script-src — if preview accidentally
     // serves the dev CSP, prod parity testing is meaningless.
     expect(CSP_PROD).not.toBe(CSP_DEV);
-  });
-
-  it('nginx.conf.template prod CSP directive is byte-identical to CSP_PROD', () => {
-    // If you change CSP_PROD, change NGINX_CSP_PROD above AND the
-    // add_header Content-Security-Policy line in nginx.conf.template.
-    // All three must agree — the test is the trip wire.
-    expect(NGINX_CSP_PROD).toBe(CSP_PROD);
   });
 });

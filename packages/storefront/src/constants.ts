@@ -72,7 +72,7 @@ export const LOCAL_API = localApi;
  * file's header comment), so `PROD_API` is always the dev-port default for
  * that image — this assertion checking `PROD_API` alone would refuse to
  * start EVERY generic-image container unconditionally, regardless of
- * `SELLRIGHT_API_URL` being correctly set (deploy/compose.yaml always
+ * `SELLRIGHT_API_URL` being correctly set (the installer always
  * defaults it to `http://api:3300`). Pass the runtime value in explicitly
  * (entry.express.tsx reads `process.env.SELLRIGHT_API_URL`) so a legacy
  * single-store build-time-configured deployment (PROD_API set, no

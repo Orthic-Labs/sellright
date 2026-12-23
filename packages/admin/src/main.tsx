@@ -198,7 +198,7 @@ function App() {
 // Sub-path mount (the isolated demo hosts this SPA at /admin, since / and
 // most of its own top-level paths — /shop, /products, /collections, /blog —
 // belong to the generic Qwik storefront there; see deploy/demo/README.md and
-// interactive-server.mjs). basename covers every <Link>/<NavLink>/navigate()
+// engine/internal/demo). basename covers every <Link>/<NavLink>/navigate()
 // call in this app automatically — there is no equivalent hardcoded-href
 // landmine here the way there is in the storefront's codebase. Empty for
 // every normal deployment, so BrowserRouter keeps mounting at '/'.
