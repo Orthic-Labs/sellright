@@ -268,8 +268,10 @@ func (b *build) settings() error {
 	if b.key, err = secrets.ParseKey(b.cfg.MasterKey); err != nil && !errors.Is(err, secrets.ErrNoMasterKey) {
 		return fmt.Errorf("SELLRIGHT_MASTER_KEY: %w", err)
 	}
+	// As the TypeScript engine: a broken value does not stop the start, and only what needs a configured account fails
+	// (gateway.Accounts validates on use). The value holds secrets and is never logged.
 	if _, err := gateway.ParseAccounts(b.cfg.GatewayAccounts); err != nil {
-		return errors.New("GATEWAY_ACCOUNTS_JSON: invalid value")
+		b.log.Warn("GATEWAY_ACCOUNTS_JSON is not valid: the NMI and Sezzle accounts of the server configuration cannot be used")
 	}
 	b.stores = stores.NewResolver(b.db, b.cfg.Production(), b.cfg.DevDefaultStoreSlug, b.cfg.HostStripPrefixes)
 	b.storeFor = server.StoreFor(b.stores)
