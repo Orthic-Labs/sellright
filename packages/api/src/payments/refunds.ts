@@ -25,7 +25,7 @@ import { isImportedCreditOrigin, readCurrentOrderPricingSnapshot } from '../mone
 import { loadOrderEmailDetails } from '../email/order-details.js';
 
 export class RefundError extends Error {
-  constructor(public status: 400 | 404 | 409 | 503, message: string) { super(message); }
+  constructor(public status: 400 | 403 | 404 | 409 | 503, message: string) { super(message); }
 }
 type Line = { orderLineId: string; quantity: number; restock: boolean };
 export interface RefundRequest {
@@ -40,6 +40,8 @@ export interface RefundRequest {
   reason?: string; returnId?: string;
   /** Explicit quantity-bearing return; never a provider cash transfer. */
   creditMerchandiseReturn?: boolean;
+  /** Server-set for an agent caller (#534), never from a request body: refuse unless the order was paid in test mode alone. */
+  testPaymentsOnly?: boolean;
   /** Server-set provenance. 'order_edit' = difference refund from an admin order
    *  edit (G13): never accepted from a request body, so a typed reason can never
    *  change amount-due accounting or order state. */
@@ -269,6 +271,17 @@ export async function previewReturnRefundAmounts(tx: Tx, returns: ReadonlyArray<
   return out;
 }
 
+/** #534: an agent moves no real money. Every settled payment of the order must be a provider's test-mode payment, and no
+ *  store credit may have paid for it: a refund would make that credit spendable again. A payment without a mode counts as live. */
+async function assertTestPaymentsOnly(tx: Tx, input: RefundRequest) {
+  const payments = await tx.select({ method: s.payment.method, mode: s.payment.gatewayMode }).from(s.payment)
+    .where(and(eq(s.payment.orderId, input.orderId), eq(s.payment.state, 'Settled')));
+  const [redeemed] = await tx.select({ id: s.accountCreditTransaction.id }).from(s.accountCreditTransaction)
+    .where(and(eq(s.accountCreditTransaction.orderId, input.orderId), eq(s.accountCreditTransaction.kind, 'REDEEM'))).limit(1);
+  const test = payments.length > 0 && payments.every(p => ['stripe', 'nmi', 'sezzle'].includes(p.method) && p.mode === 'test');
+  if (!test || redeemed || input.creditMerchandiseReturn) throw new RefundError(403, 'agents can refund only orders paid in test mode');
+}
+
 export async function requestRefund(input: RefundRequest, held?: HeldAdvisoryLocks) {
   if (!input.idempotencyKey || input.idempotencyKey.length > 200) throw new RefundError(400, 'A refund idempotency key is required');
   if (input.editId && input.source !== 'order_edit') throw new RefundError(400, 'Edit identity requires an order edit refund');
@@ -285,6 +298,7 @@ export async function requestRefund(input: RefundRequest, held?: HeldAdvisoryLoc
     const prepared = await withLockedSet(input.storeId, { kind: 'order', orderId: input.orderId }, async tx => {
       let [order] = await tx.select().from(s.order).where(eq(s.order.id, input.orderId)).for('update');
       if (!order || order.deletedAt) throw new RefundError(404, 'Order not found');
+      if (input.testPaymentsOnly) await assertTestPaymentsOnly(tx, input); // before the replay: that can finish a refund too
       assertImportedFinancialReconciliationAllowed(order.metadata);
       try { await assertNoPendingOrderEdit(tx, input.storeId, order.id, { allowEditId: input.source === 'order_edit' ? input.editId : undefined }); }
       catch (error) { throw new RefundError(409, error instanceof Error ? error.message : 'Resolve the pending order edit first'); }

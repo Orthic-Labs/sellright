@@ -65,12 +65,13 @@ export function createOrderCases(fixture: Fixture): MatrixCase[] {
       values ($1,$2,$3,5000,'manual','Settled','USD',$4)`, [paymentId, fixture.storeId, orderId, `matrix-${code}`]);
     return { orderId, code, lineId, variantId, sku: variant.sku, productName: variant.product_name, paymentId };
   }
-  const hardGroup = (access: Access) => access === 'cancel' || access === 'purge' ? 'irreversible_order' : access === 'refund' ? 'money_out' : undefined;
+  // #534: the refund route itself judges an agent (permission, then test-mode payments only); approving a return stays denied.
+  const hardGroup = (access: Access, key: string) => key === 'POST /v1/admin/orders/{code}/refund' ? undefined : access === 'cancel' || access === 'purge' ? 'irreversible_order' : access === 'refund' ? 'money_out' : undefined;
   const add = (key: string, access: Access, paid: boolean, prepare: (seed: Seed, principal: MatrixPrincipal) => Promise<Prepared>) => {
     const method = key.split(' ')[0]!;
     const cell = (principal: MatrixPrincipal): MatrixCell => {
       const status = STATUS[access][principal], allow = status === 200;
-      const hard = principal === 'agent' ? hardGroup(access) : undefined;
+      const hard = principal === 'agent' ? hardGroup(access, key) : undefined;
       return { effect: allow ? 'allow' : 'deny', status, ...(hard ? { errorCode: 'AGENT_NOT_ALLOWED' } : {}), async prepare() {
         // Fresh store-A target per cell; foreign-store owner B receives the same valid target.
         const seed = await seedOrder(paid), prepared = await prepare(seed, principal);

@@ -48,6 +48,8 @@ type Request struct {
 	ReturnID                       string
 	// CreditMerchandiseReturn takes goods back that were paid with store credit alone: no cash moves.
 	CreditMerchandiseReturn bool
+	// TestPaymentsOnly is set for an agent, never from a request body: the order must have been paid in test mode alone.
+	TestPaymentsOnly bool
 	// The order-edit fields are set by the engine, never from a request body.
 	OrderEdit bool
 	EditID    string
@@ -192,6 +194,11 @@ func (s *Service) RefundLocked(ctx context.Context, storeID string, in Request) 
 		if o == nil || o.deletedAt != nil {
 			return refuse(http.StatusNotFound, "Order not found")
 		}
+		if in.TestPaymentsOnly { // before the replay: that can finish a refund too
+			if err := assertTestPaymentsOnly(ctx, tx, in); err != nil {
+				return err
+			}
+		}
 		if orderstate.ReconciliationRequired(o.metadata) {
 			return &reservation.ReconciliationRequiredError{}
 		}
@@ -241,6 +248,38 @@ func (s *Service) RefundLocked(ctx context.Context, storeID string, in Request) 
 		s.stockChanged(slug)
 	}
 	return view, nil
+}
+
+// assertTestPaymentsOnly keeps real money out of an agent's reach. Every settled payment of the order must be a provider's
+// test-mode payment, and no store credit may have paid for it: a refund would make that credit spendable again. A payment
+// without a mode counts as live.
+func assertTestPaymentsOnly(ctx context.Context, tx *tenancy.Tx, in Request) error {
+	refused := refuse(http.StatusForbidden, "agents can refund only orders paid in test mode")
+	paid, err := settledPayments(ctx, tx, in.OrderID, false)
+	if err != nil {
+		return err
+	}
+	if len(paid) == 0 || in.CreditMerchandiseReturn {
+		return refused
+	}
+	for _, p := range paid {
+		switch gateway.Method(p.method) {
+		case gateway.Stripe, gateway.NMI, gateway.Sezzle:
+		default:
+			return refused
+		}
+		if gateway.Mode(deref(p.mode)) != gateway.Test {
+			return refused
+		}
+	}
+	var redeemed bool
+	if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM account_credit_transaction WHERE store_id = $1 AND order_id = $2 AND kind = 'REDEEM')", tx.StoreID(), in.OrderID).Scan(&redeemed); err != nil {
+		return err
+	}
+	if redeemed {
+		return refused
+	}
+	return nil
 }
 
 // replay answers a key that was used before. It finishes effects that were left open but never asks the provider again.

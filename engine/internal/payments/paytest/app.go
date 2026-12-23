@@ -12,8 +12,10 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -48,6 +50,8 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 	"github.com/Orthic-Labs/sellright/engine/internal/webhooks"
 )
+
+var parameter = regexp.MustCompile(`\{([A-Za-z]+)\}`)
 
 type ledger struct {
 	*credit.Service
@@ -195,6 +199,8 @@ func Serve() error {
 		return err
 	}
 	mux := chi.NewRouter()
+	var table []auth.Route
+	var builtin []string
 	for pattern, h := range map[string]func(http.ResponseWriter, *http.Request) error{
 		"POST /v1/shop/orders/{code}/pay":                                          pay.Pay,
 		"POST /v1/shop/orders/{code}/payment-intent":                               pay.CreateIntent,
@@ -223,14 +229,24 @@ func Serve() error {
 		"POST /v1/webhooks/stripe":                                                 hooks.StripeWebhook,
 		"POST /v1/webhooks/sezzle/{storeId}/{accountId}":                           hosted.Webhook,
 	} {
+		method, path, _ := strings.Cut(parameter.ReplaceAllString(pattern, ":$1"), " ")
+		table, builtin = append(table, auth.Route{Method: method, Template: path}), append(builtin, method+" "+path)
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			if err := h(w, r); err != nil {
 				httpx.Fail(w, r, log, false, err)
 			}
 		})
 	}
+	known, err := auth.NewRouteTable(table)
+	if err != nil {
+		return err
+	}
+	agents, err := auth.NewAgentRoutes(builtin, nil)
+	if err != nil {
+		return err
+	}
 	var h http.Handler = mux
-	h = auth.RequireAdminCredential(auth.AdminCSRF(auth.ShopCSRF(h)))
+	h = auth.RequireAdminCredential(auth.AdminCSRF(sessions.AgentGuard(known, agents)(auth.ShopCSRF(h))))
 	h = httpx.CORS(func(*http.Request, string) bool { return false })(h)
 	h = httpx.CachePolicy(httpx.RequestIDs(h))
 	go func() { _ = http.ListenAndServe("127.0.0.1:"+get("PAY_JOBS_PORT"), jobs(pay, hosted, db)) }()
