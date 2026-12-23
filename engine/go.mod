@@ -4,11 +4,11 @@ go 1.27.0
 
 require (
 	github.com/gen2brain/gav1d v0.4.1
-	github.com/go-chi/chi/v5 v5.2.3
+	github.com/go-chi/chi/v5 v5.5.0
 	github.com/jackc/pgx/v5 v5.13.0
 	github.com/kolesa-team/go-webp/v2 v2.1.0
 	github.com/kovidgoyal/imaging v1.11.0
-	golang.org/x/crypto v0.54.0
+	golang.org/x/crypto v0.62.0
 	golang.org/x/text v0.45.0
 )
 
