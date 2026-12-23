@@ -36,7 +36,7 @@ func testClient(t *testing.T, s *gatewaytest.Server) *Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.timeout = 250 * time.Millisecond
+	c.timeout = gatewaytest.Patience(nil)
 	return c
 }
 
@@ -57,6 +57,7 @@ func TestMatchesTypeScriptCorpus(t *testing.T) {
 		}
 		var got string
 		srv.Script(r.Replies)
+		c.timeout = gatewaytest.Patience(r.Replies)
 		switch r.Kind {
 		case "nmi.sale":
 			var in struct {

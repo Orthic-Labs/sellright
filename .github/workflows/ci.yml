@@ -1,0 +1,131 @@
+# Every pull request and every commit on main. "CI passed" is the one check the branch rule requires.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  NODE_VERSION: 26.15.0
+  PNPM_VERSION: 12.29.0
+
+jobs:
+  engine:
+    name: Engine tests ${{ matrix.shard }}/4
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust # disposable and only reachable from this job
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      PGHOST: 127.0.0.1
+      PGPORT: 5432
+      PGUSER: postgres
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache-dependency-path: engine/go.sum
+      - run: go build -o "$RUNNER_TEMP/sellright-engine" ./cmd/sellright-engine
+      - run: scripts/ci/template.sh "$RUNNER_TEMP/sellright-engine" ../packages/api/drizzle
+      - run: scripts/ci/test.sh ${{ matrix.shard }} 4
+
+  engine-static:
+    name: Engine format, vet and builds
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache-dependency-path: engine/go.sum
+      - name: gofmt
+        run: files=$(gofmt -l .); [ -z "$files" ] || { echo "$files"; exit 1; }
+      - run: go mod tidy -diff
+      - run: go vet ./...
+      - run: for arch in amd64 arm64; do CGO_ENABLED=0 GOARCH=$arch go build -trimpath -o /dev/null ./cmd/sellright-engine; done
+
+  web:
+    name: Lint, types, admin and client
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &pnpm
+        uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          install: false
+          node-version-file: false
+      - &node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            packages/admin/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --dir packages/admin install --frozen-lockfile
+      - run: pnpm audit:lint
+      - run: pnpm assert:no-vendure && pnpm assert:no-vendure:test
+      - run: pnpm --dir packages/admin typecheck
+      - run: pnpm --dir packages/admin test
+      - run: pnpm --dir packages/admin build
+      - run: pnpm --filter @sellright/storefront-client typecheck
+      - run: pnpm --filter @sellright/storefront-client test
+      - run: pnpm --filter @sellright/storefront-client generate:check
+
+  storefront:
+    name: Storefront ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: tests
+            run: pnpm test
+          - part: types, tools and build
+            run: pnpm typecheck && pnpm test:scripts && pnpm check:layers && pnpm check:gateway && pnpm check:shape:base && pnpm lint:brand && pnpm build
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - *pnpm
+      - *node
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @sellright/shared --filter @sellright/storefront-client build
+      - run: ${{ matrix.run }}
+        working-directory: packages/storefront
+
+  passed:
+    name: CI passed
+    if: always()
+    needs: [engine, engine-static, web, storefront]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - run: '[ "${{ join(needs.*.result, '' '') }}" = "success success success success" ]'

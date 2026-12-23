@@ -75,6 +75,7 @@ func TestFailedRetrievalIsPending(t *testing.T) {
 		"another order":  {twice(e(200, `{"id":"pi_1","amount":1234,"currency":"usd","status":"succeeded","metadata":{"orderCode":"SR-2"}}`)), gateway.Failed},
 	} {
 		srv.Script(c.replies)
+		s.client.timeout = gatewaytest.Patience(c.replies)
 		r := s.CreatePayment(t.Context(), payment())
 		if r.State != c.want || r.ProviderRef == nil || *r.ProviderRef != "pi_1" {
 			t.Errorf("%s: %+v", name, r)

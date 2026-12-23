@@ -23,7 +23,7 @@ func testService(t *testing.T, s *gatewaytest.Server) *Service {
 	if err != nil {
 		t.Fatal(err)
 	}
-	svc.client.timeout = 250 * time.Millisecond
+	svc.client.timeout = gatewaytest.Patience(nil)
 	svc.client.sleep = func(d time.Duration) {
 		if d != 500*time.Millisecond {
 			t.Errorf("retry delay %v", d)
@@ -75,6 +75,7 @@ func TestMatchesTypeScriptCorpus(t *testing.T) {
 			}
 		}
 		srv.Script(r.Replies)
+		s.client.timeout = gatewaytest.Patience(r.Replies)
 		ctx := t.Context()
 		var got any
 		var err error

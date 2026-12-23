@@ -64,6 +64,7 @@ func TestErrorsHoldNoSecretOrProviderText(t *testing.T) {
 		{{Status: 401, Body: secret}}, {{Body: secret}}, {{Body: signedIn}, {Status: 422, Body: secret}}, {{Body: signedIn}, {Body: "x" + secret}}, {{Body: signedIn}, {Fault: "drop"}}, {{Fault: "stall"}}, {{Body: signedIn}, {Fault: "partial", Body: secret}},
 	} {
 		srv.Script(replies)
+		c.authTimeout, c.timeout = gatewaytest.Patience(replies), gatewaytest.Patience(replies)
 		_, err := c.GetOrder(t.Context(), testAccount(gateway.Live), "o")
 		if err == nil {
 			t.Fatalf("%v was accepted", replies)

@@ -29,6 +29,17 @@ type Reply struct {
 	Fault   string            `json:"fault"` // drop, stall, partial or stallbody
 }
 
+// Patience is the deadline a client under test needs for these replies: short when one of them never finishes, because that
+// row waits for it, and long otherwise, so a busy machine cannot turn an answer into a timeout.
+func Patience(replies []Reply) time.Duration {
+	for _, r := range replies {
+		if strings.HasPrefix(r.Fault, "stall") {
+			return 500 * time.Millisecond
+		}
+	}
+	return 30 * time.Second
+}
+
 type Request struct {
 	Method  string            `json:"method"`
 	URL     string            `json:"url"`
