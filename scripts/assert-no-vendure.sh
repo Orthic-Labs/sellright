@@ -57,6 +57,9 @@ packages/api/src/licensing/account-bootstrap.ts
 packages/api/src/manifest/catalog.ts
 packages/api/src/manifest/catalog.db.test.ts
 packages/api/src/manifest/publish.ts
+packages/api/src/orders/availability.test.ts
+packages/api/src/orders/tabs-sql.db.test.ts
+packages/api/src/jobs/reservation-release-sweep.ts
 LIST
 
 is_allowlisted() {
