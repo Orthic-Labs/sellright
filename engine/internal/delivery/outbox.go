@@ -104,7 +104,8 @@ func (e *Emails) Pass(ctx context.Context) (sent, dead int, err error) {
 			if ctx.Err() != nil {
 				return sent, dead, e.release(ctx, store, due[i:])
 			}
-			if ours, err := e.renew(ctx, store, row.claimed); err != nil {
+			// Once it is this mail's turn a stop waits for it: a cancelled renewal would leave the rest of the batch claimed.
+			if ours, err := e.renew(context.WithoutCancel(ctx), store, row.claimed); err != nil {
 				return sent, dead, err
 			} else if !ours {
 				continue
