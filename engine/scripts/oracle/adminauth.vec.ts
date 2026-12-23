@@ -94,8 +94,9 @@ test('adminauth', async () => {
     const lonely = person(5, 'lonely');
     const nopass = person(6, 'nopass', { password_hash: null });
     const mixed = person(7, 'mixed', { totp_secret: sealTotpSecret(w.id('20', 7), b32(other)), is_installation_admin: false }, [[w.a, 'manager'], [w.b, 'staff']]);
-    sql.push(insert('admin_passkey_credential', { admin_user_id: pk, rp_id: 'example.com', credential_id: `cred-${base}-1`, public_key: new Raw("'\\x01'::bytea"), device_type: 'singleDevice', backed_up: false, label: 'Laptop', epoch: 0 }),
-      insert('admin_passkey_credential', { admin_user_id: mixed, rp_id: 'example.com', credential_id: `cred-${base}-2`, public_key: new Raw("'\\x02'::bytea"), device_type: 'multiDevice', backed_up: true, label: 'Phone', epoch: 0 }));
+    // Added on a fixed day: the reset mail names it.
+    sql.push(insert('admin_passkey_credential', { admin_user_id: pk, rp_id: 'example.com', credential_id: `cred-${base}-1`, public_key: new Raw("'\\x01'::bytea"), device_type: 'singleDevice', backed_up: false, label: 'Laptop', epoch: 0, created_at: '2026-01-05T09:45:00.526Z' }),
+      insert('admin_passkey_credential', { admin_user_id: mixed, rp_id: 'example.com', credential_id: `cred-${base}-2`, public_key: new Raw("'\\x02'::bytea"), device_type: 'multiDevice', backed_up: true, label: 'Phone', epoch: 0, created_at: '2026-01-05T09:45:00.526Z' }));
     const codes: [string, string, string | null][] = [['abcdefghijklmnop', totp, null], ['usedusedusedused', totp, '2024-01-01'], ['bcdefghijklmnopq', pk, null], ['cdefghijklmnopqr', plain, null], ['defghijklmnopqrs', mixed, null]];
     for (const [n, [c, owner, used]] of codes.entries()) sql.push(insert('admin_recovery_code', { id: w.id('21', n), admin_user_id: owner, code_hash: sha(`sellright-recovery:${c}`), used_at: used }));
     const owner = w.id('2', 1), both = w.id('2', 6), agent = w.id('2', 8), ownerSession = w.id('3', 1), bothSession = w.id('3', 6);

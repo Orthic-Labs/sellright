@@ -6,7 +6,8 @@ n 6: no hub, no push, and the server's configuration holds the Stripe live key, 
 extra variable `FUZZ_OFF=1` for the second file. It never reaches the network: the hub's targets, Stripe-less providers and the canary's webhook check
 are replaced, and what the targets answered is recorded with each request for the Go test's stand-in.
 
-`build/` is the artifact the build-info answer was made from: copies of BUILD-INFO.json and drizzle/meta/_journal.json of the TypeScript run.
+`build/` is the artifact the build-info answer was made from: copies of BUILD-INFO.json and drizzle/meta/_journal.json of the TypeScript run. Its `time` is a fixed
+day long past, because the masks name a recent time by how many days ago it was, which changes every day.
 
 `effective.jsonl.gz`: `scripts/oracle/adminsystem-effective.vec.ts`, seed 41, 700 cases of store settings and environment, each with TypeScript's
 config/v1 answer (build and process replaced on both sides; the signing key is derived from a seed by both sides). The route corpora answer that route
