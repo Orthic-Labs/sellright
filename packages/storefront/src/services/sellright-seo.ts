@@ -1,8 +1,8 @@
 import type { RequestHandler } from '@qwik.dev/router';
 import { apiBase, storeResolutionHeaders } from '~/utils/sellright';
 
-// Thin proxies to the SellRight API's own SEO routes (packages/api
-// src/routes/seo.ts) — the API is the source of truth for sitemaps, robots.txt,
+// Thin proxies to the SellRight API's own SEO routes (engine/internal/content/seo.go)
+// — the API is the source of truth for sitemaps, robots.txt,
 // and the IndexNow key file; this storefront never reconstructs them locally.
 //
 // WS-C: resolves the API base and the store via the SAME per-request logic

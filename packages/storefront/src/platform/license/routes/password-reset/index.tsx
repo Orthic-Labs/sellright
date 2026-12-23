@@ -3,7 +3,7 @@ import { type DocumentHead, useLocation } from '@qwik.dev/router';
 import { resetPassword } from '../../api';
 import { useHostVariant } from '../layout';
 
-// Landing route for the password-reset email. packages/api/src/routes/customer-tokens.ts
+// Landing route for the password-reset email. engine/internal/account/tokens.go
 // builds the emailed URL as exactly `${storefront}/password-reset?token=<raw>`,
 // so this route must live at /password-reset.
 const GENERIC_ERROR = 'That reset link is invalid, expired, or already used. Request a new one from the sign-in page.';

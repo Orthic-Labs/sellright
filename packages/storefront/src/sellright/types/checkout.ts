@@ -10,7 +10,7 @@
  * types marked NOT SCHEMA-DERIVED are hand-written because the upstream
  * OpenAPI doc types that field as `unknown[]` — the route exists and returns
  * a real shape at runtime (confirmed against
- * packages/api/src/shipping/calculator.ts), but zod-openapi never had a
+ * engine/internal/shipping), but zod-openapi never had a
  * response schema attached to it. Regenerate the client package's schema
  * and replace these two if the API ever adds one.
  */
@@ -56,7 +56,7 @@ export type OrderLine = OrderSummary['lines'][number];
 /** NOT SCHEMA-DERIVED (see file header): `OrderSummary['shippingAddress']` is
  *  typed `unknown` upstream. This is the actual normalized shape the API
  *  persists and returns — confirmed against `normalizeAddress()` in
- *  packages/api/src/routes/checkout.ts, which accepts either this shape or
+ *  engine/internal/checkout/request.go, which accepts either this shape or
  *  the storefront's own `streetLine1`/`countryCode` input aliases on write,
  *  but always returns THIS shape on read. Field names deliberately differ
  *  from `CheckoutRequest['shippingAddress']` — do not assume they match. */
@@ -90,7 +90,7 @@ export type ShopConfig = ConfigOp['responses'][200]['content']['application/json
 // ── GET /v1/shop/shipping-methods — eligible methods for a cart ────────────
 // NOT SCHEMA-DERIVED (see file header): the OpenAPI doc types `methods` as
 // `unknown[]`; this is the actual per-method shape returned by
-// packages/api/src/shipping/calculator.ts.
+// engine/internal/shipping.
 export interface ShopShippingMethod {
 	code: string;
 	name: string;

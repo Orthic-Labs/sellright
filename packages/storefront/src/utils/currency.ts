@@ -1,7 +1,7 @@
 /**
  * ISO 4217 minor-unit lookup. Every amount that reaches this storefront over
  * the SellRight API is an integer count of the currency's minor unit (its
- * `Money` type — see packages/api `src/money/`) — but "minor unit" is NOT
+ * `Money` type — see `engine/internal/money`) — but "minor unit" is NOT
  * always cents. Most currencies use 2 decimal places, several use 0 (whole
  * units only), and a handful use 3. Dividing by a hardcoded 100 and calling
  * `.toFixed(2)` is only correct for the 2-decimal majority; it silently

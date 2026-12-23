@@ -6,7 +6,7 @@
 
 A self-hosted, multi-store commerce backend with a REST API, a browser-based admin and a generic storefront.
 
-SellRight keeps catalog, carts, checkout, payments and order operations in one PostgreSQL-backed system. The included Qwik storefront resolves the store per request host and is still being migrated onto the REST path (see [features](docs/FEATURES.md)); other storefronts consume the API independently. An isolated, synthetic demo storefront is included for evaluation, not merchant deployment.
+SellRight keeps catalog, carts, checkout, payments and order operations in one PostgreSQL-backed system. The included Qwik storefront resolves the store per request host; other storefronts consume the API independently. An isolated, synthetic demo storefront is included for evaluation, not merchant deployment.
 
 > **Demo:** Try the synthetic shop at [demo.sellright.cc](https://demo.sellright.cc).
 
@@ -23,7 +23,7 @@ SellRight keeps catalog, carts, checkout, payments and order operations in one P
 | Payments | Stripe, NMI and Sezzle adapters; reconciliation; refunds. Implemented adapters are not a claim that every merchant deployment has passed acceptance |
 | Operations | Customer accounts, orders, returns, fulfillment, transactional email |
 | Multi-store | Staff permissions; PostgreSQL row-level security |
-| Integration | REST/OpenAPI, static catalog exports, Vendure importer, software licensing |
+| Integration | REST/OpenAPI, static catalog exports, software licensing |
 | Storefront | Generic Qwik storefront, store resolved per request host; typed REST client generated from the OpenAPI contract |
 | Mobile | [SellRight Admin for iOS](ios/README.md) covers store operations; push and Live Activities require APNs setup ([guide](docs/IOS-PUSH-SETUP.md)). Android is planned. |
 
@@ -31,67 +31,44 @@ See [architecture](docs/ARCHITECTURE.md) for boundaries and [features](docs/FEAT
 
 ## Run it
 
-Use a host with Docker Compose and ports 80/443 available. For an existing reverse proxy, adapt the edge routing rather than taking over those ports.
-
-The supported single-instance path is the installer from the [operations runbook](docs/runbooks/production-compose.md). It installs Docker and cosign, writes `deploy/.env` with generated secrets, pulls pinned, cosign-verified images from GHCR and installs the `sellright` management command:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/Orthic-Labs/sellright/main/deploy/install.sh | sudo sh
-```
-
-To run the stack by hand instead:
-
-1. Clone this repository and enter its directory.
-2. Copy `deploy/.env.example` to `deploy/.env`. Set the domain, store details and independently generated passwords/secrets, and add `SELLRIGHT_MASTER_KEY` (a long random secret, for example `openssl rand -hex 32`); `deploy/compose.yaml` refuses to start without it.
-3. Create `deploy/gateway-accounts.json` containing `[]` until configuring NMI or Sezzle. Never commit merchant keys. The profile format is defined in `packages/api/src/payments/gateway-account.ts`.
-4. Point the configured hostname at the host, then run:
-
-```sh
-docker compose --env-file deploy/.env -f deploy/compose.yaml up -d
-```
-
-`deploy/compose.yaml` pulls pinned images from GHCR and has no build contexts. To build from source instead, add `-f deploy/compose.build.yaml` and `--build`.
-
-The stack includes PostgreSQL, the API, admin, the storefront and the Caddy TLS proxy; the storefront is published only when `SELLRIGHT_STOREFRONT_DOMAIN` is set in `deploy/.env`. Migrations/bootstrap use the database owner; HTTP requests use a separate non-owner role. Bootstrap is create-only and does not reset existing passwords on restart.
-
-Read the [operations and restore runbook](docs/runbooks/production-compose.md) before relying on the deployment.
+The one-line installer is being finished in [#525](https://github.com/Orthic-Labs/sellright/issues/525). Until the first release, run it from source as below.
 
 ## Develop
 
-Use Node.js 24 and the exact pnpm version in `package.json`. PostgreSQL 17 is the integration-test target.
+Go (the version in `engine/go.mod`), Node.js 26 with the pnpm version in `package.json`, and PostgreSQL 17.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm --dir packages/admin install --frozen-lockfile
+pnpm engine:build
 ```
 
-Copy the package-local `.env.example` files to `packages/api/.env` and `packages/admin/.env`. Configure a development database and a non-owner runtime role using the [database-role runbook](docs/runbooks/postgres-app-role.md). Use the schema owner only for migrations/bootstrap.
+The engine takes its settings from environment variables. Create a development database with a schema owner and a separate, unprivileged runtime role ([database-role runbook](docs/runbooks/postgres-app-role.md)), then:
 
 ```sh
-pnpm --filter @sellright/shared build
-pnpm --filter @sellright/api build
-DATABASE_URL='<schema-owner-url>' pnpm --filter @sellright/api db:migrate:runtime
-pnpm --filter @sellright/api dev
+DATABASE_URL='<schema owner>' engine/bin/sellright-engine migrate
+DATABASE_URL='<schema owner>' engine/bin/sellright-engine bootstrap   # with BOOTSTRAP_STORE_SLUG, ADMIN_EMAIL and ADMIN_PASSWORD
+DATABASE_URL='<runtime role>' engine/bin/sellright-engine serve
+pnpm --dir packages/admin dev
 ```
 
-Replace the migration URL placeholder with your development schema-owner connection. Keep the API's package-local `DATABASE_URL` on the runtime role. Run the admin in another terminal with `pnpm --dir packages/admin dev`. The API contract is at `http://localhost:3300/v1/openapi.json`. First-store bootstrap requires `BOOTSTRAP_STORE_SLUG`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` (at least 12 characters); with those configured, run `pnpm --filter @sellright/api bootstrap:runtime` using the schema-owner connection. See the [deployment example](deploy/.env.example).
+The API contract is at `http://localhost:3300/v1/openapi.json`. See [the engine](engine/README.md) for its rules and tests.
 
 ## Verify
 
 ```sh
-pnpm verify:static
-pnpm --dir packages/admin test
+pnpm verify         # admin, storefront and client
+pnpm engine:test    # the engine, against a disposable PostgreSQL
 pnpm deps:audit
 ```
 
-Database tests require a dedicated disposable `*_test` database. They can truncate fixture tables: never point them at a development clone or production. After provisioning/migrating that test database, run `pnpm --filter @sellright/api test:db` and `pnpm verify:db`. Provider-enabled tests have additional opt-in guards.
+Every pull request runs all of this and the browser suites on GitHub.
 
 ## Documentation
 
 - [Architecture](docs/ARCHITECTURE.md)
 - [Email delivery](docs/EMAIL.md)
 - [Migrations](docs/runbooks/migrations.md)
-- [Deployment, backup and restore](docs/runbooks/production-compose.md)
 - [Isolated synthetic demo](deploy/demo/README.md)
 - [Contributing](CONTRIBUTING.md)
 - [Security reporting](SECURITY.md)

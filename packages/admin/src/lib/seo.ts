@@ -18,7 +18,7 @@ export function describeRefresh(r: RefreshResult): string[] {
   return out;
 }
 
-/** Must match packages/api's IndexNow key rule (seo/config.ts): hex, 8-128 chars. */
+/** Must match the engine's IndexNow key rule (engine/internal/content/seoconfig.go): hex, 8-128 chars. */
 const INDEXNOW_KEY_RE = /^[a-f0-9]{8,128}$/i;
 
 /** Error message for a site URL draft, or null when it is valid. Blank = clear. */

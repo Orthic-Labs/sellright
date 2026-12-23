@@ -3,7 +3,7 @@ import StarterKit from '@tiptap/starter-kit';
 import Image from '@tiptap/extension-image';
 
 /**
- * Editor schema mirrors the API allowlist in packages/api/src/lib/sanitize-html.ts,
+ * Editor schema mirrors the API allowlist in engine/internal/admincatalog/bloghtml/sanitize.go,
  * which is the Vendure blog allowlist (damned/admin/src/plugins/blog/services/
  * blog-post.service.ts): text/inline/list/quote/code/link/img nodes are real
  * ProseMirror nodes; everything the visual schema cannot express (div, section,

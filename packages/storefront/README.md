@@ -1,6 +1,6 @@
 # @sellright/storefront
 
-A generic, themeable e-commerce storefront built with [Qwik](https://qwik.dev/) and Qwik City, wired to the SellRight REST commerce API (`packages/api`). No brand identity is hardcoded in this package — store name, logo, colors, fonts, contact details, social links, payment providers, and JSON-LD organization data are all supplied per-deployment through `src/theme/theme.config.ts` and its environment variables.
+A generic, themeable e-commerce storefront built with [Qwik](https://qwik.dev/) and Qwik City, wired to the SellRight REST commerce API (`engine`). No brand identity is hardcoded in this package — store name, logo, colors, fonts, contact details, social links, payment providers, and JSON-LD organization data are all supplied per-deployment through `src/theme/theme.config.ts` and its environment variables.
 
 Pages: home, shop (with client-side category/search filters), collection/category pages, product detail (with variant selection), cart drawer, checkout, account, order tracking, search, and blog.
 
@@ -97,6 +97,5 @@ pnpm build
 
 ## Known gaps
 
-- `/v1/shop/collections/{slug}` (packages/api) returns `slug`/`name`/`minPrice` only — no image or in-stock flag, unlike `/v1/shop/catalog/search`. The collection page therefore renders a text/price grid, not full product cards. Adding `image`/`inStock` to that endpoint would allow reusing `ProductCard`.
+- `/v1/shop/collections/{slug}` returns `slug`/`name`/`minPrice` only — no image or in-stock flag, unlike `/v1/shop/catalog/search`. The collection page therefore renders a text/price grid, not full product cards. Adding `image`/`inStock` to that endpoint would allow reusing `ProductCard`.
 - `searchQueryWithCollectionSlug` (`src/providers/shop/products/products.ts`) silently drops `collectionSlug` when `term` is empty, because `/v1/shop/catalog/products` has no collection filter — only `/v1/shop/catalog/search` does, and that requires a non-empty term. The collection page works around this by calling `/v1/shop/collections/{slug}` directly instead.
-- No shop-facing affiliate-stats REST endpoint exists yet; `src/providers/shop/affiliate/affiliate.ts` still issues a raw GraphQL query against a Vendure plugin that this stack doesn't have. The `/affiliate` route is present but will not return real data until a `/v1/shop/affiliate/*` endpoint is added to `packages/api`.

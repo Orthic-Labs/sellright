@@ -24,7 +24,7 @@ import type {
 // ── Guest order tracking ──────────────────────────────────────────────────────
 
 /** The API returns the canonical address shape (line1/line2/country/phone —
- *  see packages/api `normalizeAddress()`); this only guards against a
+ *  see engine/internal/checkout/request.go); this only guards against a
  *  genuinely missing address (address-less digital-only orders) or a field
  *  that predates this build. Never invents a made-up key. */
 function normalizeTrackedAddress(raw: unknown): TrackedAddress | null {

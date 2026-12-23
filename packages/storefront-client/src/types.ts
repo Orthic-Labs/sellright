@@ -3,7 +3,7 @@
  * from the API's own OpenAPI contract), never hand-duplicated. Most of the
  * API's response schemas are defined inline in their route files (no
  * `.openapi('Name')` call registering a reusable named component — see
- * packages/api/src/routes/*.ts), so openapi-typescript inlines their shapes
+ * engine/internal/server/openapi.json), so openapi-typescript inlines their shapes
  * directly into `paths[...]`. `SuccessBody<Path, Method, Status>` below is
  * the one small piece of hand-written plumbing that extracts those inline
  * shapes back out as named types — it's a type-level lookup, not a
@@ -67,9 +67,8 @@ export type ShopConfig = SuccessBody<'/v1/shop/config', 'get'>;
 
 export type GatewayAttempt = components['schemas']['GatewayAttempt'];
 export type GatewayVerifyResult = components['schemas']['GatewayVerifyResult'];
-/** Every stable code a shop-facing route can put in `error.code` (see
- *  packages/api/src/lib/api-error.ts's SHOP_API_ERROR_CODES, drift-tested
- *  against every route's `errJson` call site). `ApiError.code` itself stays
+/** Every stable code a shop-facing route can put in `error.code`, from the
+ *  contract (engine/internal/server/openapi.json). `ApiError.code` itself stays
  *  typed as plain `string` (an admin/legacy call site can still emit an
  *  arbitrary slugified code) — this union is for a consumer that wants to
  *  exhaustively `switch` on the codes the shop surface actually documents. */

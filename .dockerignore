@@ -18,4 +18,3 @@ var
 packages/admin
 docs
 *.md
-!packages/api/**/*.md

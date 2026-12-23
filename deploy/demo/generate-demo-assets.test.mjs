@@ -5,14 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {DEMO_SEED_PRODUCTS,ensureDemoSeedAssets,sharpAvailable} from './generate-demo-assets.mjs';
 
-// This suite runs in two lanes: the dependency-free `node --check`/`node
-// --test deploy/demo/*.test.mjs` CI job (no `pnpm install`, so
-// packages/api/node_modules/sharp doesn't exist) and the full `pnpm verify`
-// lane where it does. Self-skip the pixel-output assertions in the former —
-// mirrors the repo's existing self-skipping-DB-suite convention — rather
-// than forcing a real dependency install onto a job whose whole point is to
-// be fast and dependency-free.
-const skip = sharpAvailable ? false : 'sharp is not installed in this environment (packages/api/node_modules)';
+const skip = sharpAvailable ? false : 'sharp is not installed in this environment (packages/storefront/node_modules)';
 
 test('renders one webp per seeded demo product',{skip},async()=>{
   const dir=await mkdtemp(join(tmpdir(),'sellright-demo-assets-'));

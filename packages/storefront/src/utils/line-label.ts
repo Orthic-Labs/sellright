@@ -1,5 +1,5 @@
 /**
- * Order-line naming (#346), mirroring packages/api/src/orders/line-label.ts: an order line has a variant snapshot
+ * Order-line naming (#346), mirroring engine/internal/orders: an order line has a variant snapshot
  * (`name`, e.g. "Medium - Midnight black") and a product snapshot (`productName`). Imported lines carry the product
  * inside the variant name and have no productName. Option separators " - " show as " · "; hyphens inside words stay.
  */

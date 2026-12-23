@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Reader/publisher contract (plan A4): the publisher writes `format: 2` markers (packages/api/src/manifest/publish.ts:
+ * Reader/publisher contract (plan A4): the publisher writes `format: 2` markers (engine/internal/manifest/publish.go:
  * `JSON.stringify({ format: 2, source: 'sellright', storeSlug, generation, generatedAt })`), and readCatalogSnapshot must
  * read a generation laid out exactly that way, however old its `generatedAt` is (no age-based expiry; the publisher
  * regenerates on every stock change). Marker format, tenant, path and generation-name validation are covered in

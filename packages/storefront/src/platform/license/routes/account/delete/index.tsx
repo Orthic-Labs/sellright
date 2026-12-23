@@ -4,7 +4,7 @@ import { deleteAccount, me } from '../../../api';
 import { useHostVariant } from '../../layout';
 
 // Account deletion entry point on the site. Wired against the
-// real endpoint — packages/api/src/routes/account.ts `DELETE /v1/shop/account`
+// real endpoint — engine/internal/account `DELETE /v1/shop/account`
 // — which hard-deletes the customer + PII-bearing rows and ANONYMIZES (not
 // deletes) order rows, since those are financial/legal records. It 409s if
 // there's an active subscription; that must be cancelled first.

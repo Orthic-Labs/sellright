@@ -1,6 +1,6 @@
 /**
  * Browser-only behavior: reading the CSRF token from `document.cookie` (the
- * `sr_cust_csrf` cookie — see packages/api/src/auth/cookies.ts's
+ * `sr_cust_csrf` cookie — see engine/internal/auth/cookies.go's
  * CUST_CSRF_COOKIE, deliberately NOT the admin `sr_csrf` cookie). `isBrowser`
  * is computed once at module load time, so `document` must exist BEFORE
  * `./client.js` is imported — this file stubs a minimal `document` and

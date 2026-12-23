@@ -1,6 +1,6 @@
 /**
- * Types for the native catalog manifest v2 (packages/api/src/manifest/
- * catalog.ts's `NativeProductManifestEntryV2`/`NativeProductDetailV2`).
+ * Types for the native catalog manifest v2 (engine/internal/manifest/
+ * build.go).
  *
  * The manifest is published as static JSON files (shop-catalog.v2.json,
  * products-v2/{slug}.json under the API's CATALOG_DIR) served directly by
@@ -8,13 +8,7 @@
  * unlike every other type in this package, these are NOT generated from
  * `/v1/openapi.json` (openapi-typescript has nothing to read). They're
  * mirrored here by hand from the API's source and MUST be kept in sync
- * manually when catalog.ts's native shapes change.
- *
- * Followup: extract these into `@sellright/shared` (a real, already
- * `exports`-based workspace package both `@sellright/api` and this package
- * could depend on with no fragile relative-path source coupling) so they
- * stop being two hand-synced copies. Deferred out of this PR to avoid
- * widening its footprint into the API's dependency graph.
+ * manually when build.go's native shapes change.
  *
  * `inStock` is the ONLY availability signal on either shape — never a stock
  * number. Consuming code must still re-check LIVE stock at cart/checkout

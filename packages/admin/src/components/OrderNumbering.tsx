@@ -10,7 +10,7 @@ export interface OrderNumberingSettings {
 }
 interface Draft { prefix: string; suffix: string; minDigits: string; nextNumber: string }
 
-/** Mirrors the API's formatOrderCode (packages/api/src/orders/order-number.ts): prefix + zero-padded number + suffix. */
+/** Mirrors the API's formatOrderCode (engine/internal/ordernumber): prefix + zero-padded number + suffix. */
 export function previewOrderCode(d: Draft): string | null {
   const n = Number(d.nextNumber), digits = Number(d.minDigits || '0');
   if (!/^\d+$/.test(d.nextNumber) || !Number.isSafeInteger(n) || n < 1 || !Number.isInteger(digits) || digits < 0 || digits > 12) return null;

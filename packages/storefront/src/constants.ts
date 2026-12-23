@@ -3,7 +3,7 @@ import { ENV_VARIABLES } from './env';
 import { AppState } from './types';
 import { theme, siteUrl } from './theme/theme.config';
 export const APP_STATE = createContextId<AppState>('app_state');
-/** The API's HttpOnly customer-session cookie (`CUST_COOKIE` in packages/api/src/auth/cookies.ts). The server-side
+/** The API's HttpOnly customer-session cookie (`CUST_COOKIE` in engine/internal/auth/cookies.go). The server-side
  *  guards (account layout, auth loader) can only see a signed-in shopper through THIS name; `authToken` was a leftover
  *  from the previous backend and made every full page load of /account/* bounce to /sign-in. */
 export const AUTH_TOKEN = 'sr_cust';
@@ -24,7 +24,7 @@ export const normalizeApiUrl = (value: string | undefined, fallback: string) => 
 	return normalized || fallback;
 };
 
-// Dev default is the SellRight API's own default port (packages/api/src/env.ts
+// Dev default is the SellRight API's own default port (engine/internal/config
 // PORT default), not the old legacy-era localhost:3100 fallback.
 export const SELLRIGHT_DEV_API_DEFAULT = 'http://localhost:3300';
 

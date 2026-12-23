@@ -9,7 +9,6 @@
     "**/.agent/**",
     "**/.cache/**",
     "**/pnpm-lock.yaml",
-    "packages/api/drizzle/meta/**",
     "packages/admin/dist/**"
   ]
 }

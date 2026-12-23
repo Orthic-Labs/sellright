@@ -210,7 +210,7 @@ func maintenanceCommand(r *run) int {
 	const prefix = "[maintenance] failed"
 	cmd, _ := r.arg(0)
 	if cmd != "on" && cmd != "off" && cmd != "status" {
-		r.errf("usage: maintenance-cli.js <on|off|status> [reason]")
+		r.errf("usage: sellright-engine maintenance <on|off|status> [reason]")
 		return 1
 	}
 	env := r.Env

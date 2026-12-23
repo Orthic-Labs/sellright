@@ -2,7 +2,7 @@
  * Points + reviews display helpers. PURE (no I/O, no Qwik) so they unit-test
  * cleanly. The API is authoritative for every number that is actually
  * granted or charged; these only format values and preview earn amounts the
- * same way the server computes them (packages/api/src/money/loyalty.ts).
+ * same way the server computes them (engine/internal/money/loyalty.go).
  * Nothing here hard-codes a rate: every rate comes from the store's program
  * settings (GET /v1/shop/config `loyalty`).
  */

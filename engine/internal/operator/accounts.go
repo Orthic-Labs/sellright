@@ -296,7 +296,7 @@ func agentToken(r *run) int {
 		role = "staff"
 	}
 	if slug == "" || name == "" || !auth.AgentRole(auth.Role(role)) {
-		r.errf("usage: node dist/scripts/agent-token.js <store-slug> <name> [staff|manager|read_only]")
+		r.errf("usage: sellright-engine agent-token <store-slug> <name> [staff|manager|read_only]")
 		return 1
 	}
 	c, db, err := r.database()
