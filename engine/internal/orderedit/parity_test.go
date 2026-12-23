@@ -447,6 +447,45 @@ func replayRecorded(t *testing.T, c *tallies) {
 		var o struct{ Code string }
 		_ = json.Unmarshal(r.Before["order"][0], &o)
 		got, _ := newShop(r.Seed, r.N).run(t, own, r.Seed, r.Before, o.Code)
-		c.compare("go", &r.Want, got, r.N)
+		at := recordedAt(t, r.Before)
+		c.compare("go", r.Want.redated(at, at), got.redated(at, time.Now()), r.N)
 	}
+}
+
+// recordedAt is when a scenario was recorded: its sessions were made for it.
+func recordedAt(t *testing.T, before rows) (at time.Time) {
+	for _, r := range before["session"] {
+		var s struct {
+			CreatedAt time.Time `json:"created_at"`
+		}
+		if json.Unmarshal(r, &s) == nil && s.CreatedAt.After(at) {
+			at = s.CreatedAt
+		}
+	}
+	if at.IsZero() {
+		t.Fatal("a recording without a session: the day it was made on is not known")
+	}
+	return at
+}
+
+// redated names the day of the run in every mail. A recording was run on the day it was made, and this run is today: an
+// order that an edit pays for is ordered on the day of the run, and an order that was loaded keeps the day of the
+// recording. A mail does not say which of the two it shows, so both get the one name.
+func (tr *transcript) redated(recorded time.Time, run time.Time) *transcript {
+	const long, name = "January 2, 2006", "<the day of the run>"
+	days := strings.NewReplacer(recorded.UTC().Format(long), name, run.UTC().Format(long), name)
+	out := &transcript{Rows: map[string][]string{}, Effects: []string{}}
+	for _, s := range tr.Steps {
+		out.Steps = append(out.Steps, step{s.Label, s.Status, json.RawMessage(days.Replace(string(s.Body)))})
+	}
+	for table, all := range tr.Rows {
+		for _, r := range all {
+			out.Rows[table] = append(out.Rows[table], days.Replace(r))
+		}
+		slices.Sort(out.Rows[table])
+	}
+	for _, e := range tr.Effects {
+		out.Effects = append(out.Effects, days.Replace(e))
+	}
+	return out
 }

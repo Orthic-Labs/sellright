@@ -166,6 +166,10 @@ func (s *side) load(t *testing.T, r rows) {
 		}
 	}
 	exec(t, s.db, "SET session_replication_role = DEFAULT")
+	// A recorded session is as old as its recording and would be idle by now. All move by the same amount so that the
+	// newest was used just now; the table is not compared.
+	exec(t, s.db, `UPDATE session s SET created_at = s.created_at + d.by, last_seen_at = s.last_seen_at + d.by, step_up_at = s.step_up_at + d.by
+		FROM (SELECT clock_timestamp() - max(greatest(created_at, coalesce(last_seen_at, created_at))) AS by FROM session) d WHERE d.by > interval '0'`)
 }
 
 func text(v any) string { b, _ := json.Marshal(v); return string(b) }
