@@ -53,7 +53,10 @@ func New(cfg Config, api http.Handler, admin fs.FS, log *slog.Logger) (*Edge, er
 			p.Out.Host = p.In.Host
 			p.Out.Header.Set("X-Forwarded-Host", p.In.Host)
 			p.Out.Header.Set("X-Forwarded-Proto", e.scheme(p.In))
-			p.Out.Header.Set("X-Real-IP", address(p.In.RemoteAddr))
+			// Without HTTPS here a proxy is in front, and it says who the visitor is.
+			if cfg.TLS || p.In.Header.Get("X-Real-IP") == "" {
+				p.Out.Header.Set("X-Real-IP", address(p.In.RemoteAddr))
+			}
 		},
 		Transport: &http.Transport{DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext, ResponseHeaderTimeout: time.Minute, MaxIdleConnsPerHost: 64, IdleConnTimeout: 90 * time.Second},
 		ErrorHandler: func(w http.ResponseWriter, r *http.Request, err error) {

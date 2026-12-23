@@ -186,11 +186,59 @@ jobs:
           path: packages/${{ matrix.package }}/test-results/
           retention-days: 7
 
+  # The release files of this commit, signed with a key made for the run, and everything they are used for: a server's whole life
+  # on each supported system (installer), and Docker Compose.
+  release-files:
+    name: Release files and Docker
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache-dependency-path: engine/go.sum
+      - *pnpm
+      - *node
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
+      - run: shellcheck deploy/install.sh scripts/release/*.sh
+      - run: pnpm install --frozen-lockfile && pnpm --dir packages/admin install --frozen-lockfile
+      - run: scripts/release/build.sh web
+      - run: scripts/release/rehearse.sh out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: releases
+          path: |
+            out
+            !out/docker
+          compression-level: 0
+          retention-days: 1
+      - run: scripts/release/rehearse-docker.sh out/docker 0.0.1 0.0.2
+
+  installer:
+    name: Installer on ${{ matrix.system }}
+    needs: release-files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ['ubuntu:22.04', 'ubuntu:24.04', 'ubuntu:26.04', 'debian:12', 'debian:13']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: releases
+          path: out
+      - run: scripts/release/rehearse-machine.sh ${{ matrix.system }} out rehearse-host.sh 0.0.1 0.0.2 0.0.3 0.0.4
+
   passed:
     name: CI passed
     if: always()
-    needs: [engine, engine-static, web, storefront, browser]
+    needs: [engine, engine-static, web, storefront, browser, release-files, installer]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - run: '[ "${{ join(needs.*.result, '' '') }}" = "success success success success success" ]'
+      - run: '[ "${{ join(needs.*.result, '' '') }}" = "success success success success success success success" ]'

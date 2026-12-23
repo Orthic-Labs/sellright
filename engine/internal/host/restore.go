@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Orthic-Labs/sellright/engine/internal/dbroles"
 	"github.com/Orthic-Labs/sellright/engine/internal/restore"
 )
 
@@ -72,7 +73,7 @@ func (h *Host) restore(args []string) error {
 		}
 	}
 
-	id := secret(4)
+	id := dbroles.Secret(4)
 	next, previous := "sellright_restore_"+id, "sellright_previous_"+id
 	h.say("Loading the database...")
 	if err := h.createDatabase(port, next); err != nil {

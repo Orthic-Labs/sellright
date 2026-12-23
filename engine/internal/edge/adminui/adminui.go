@@ -1,4 +1,4 @@
-// Package adminui carries the built admin (packages/admin/dist) in the binary. The release build and `pnpm engine:build:full` copy it
+// Package adminui carries the built admin (packages/admin/dist) in the binary. scripts/release/build.sh copies it
 // into files/ before the engine is compiled; a plain `go build` has none, and Files is then nil.
 package adminui
 

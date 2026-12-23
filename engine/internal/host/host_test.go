@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/config"
+	"github.com/Orthic-Labs/sellright/engine/internal/dbroles"
 	"github.com/Orthic-Labs/sellright/engine/internal/edge"
 	"github.com/Orthic-Labs/sellright/engine/internal/restore"
 )
@@ -32,7 +33,7 @@ func TestSettingsAreValid(t *testing.T) {
 		{domain: "admin.shop.io", storefront: "shop.io", tls: true, email: "me@shop.io", port: "5432"},
 		{domain: "admin.shop.io", port: "5433"},
 	} {
-		values := config.ParseEnvFile(s.settings(secret(32)))
+		values := config.ParseEnvFile(s.settings(dbroles.Secret(32)))
 		get := func(name string) (string, bool) { v, set := values[name]; return v, set }
 		c, err := config.FromLookup(get)
 		must(t, err)
@@ -52,13 +53,13 @@ func TestSettingsAreValid(t *testing.T) {
 		if !strings.Contains(string(k), values["SELLRIGHT_MASTER_KEY"]) {
 			t.Fatal("the kit lacks the master key")
 		}
-		p, err := password(values["DATABASE_URL"])
+		p, err := dbroles.Password("DATABASE_URL", values["DATABASE_URL"])
 		must(t, err)
 		if len(p) != 64 {
 			t.Fatalf("password %q", p)
 		}
 	}
-	if _, err := password("postgres://a:x'y@127.0.0.1/b"); err == nil {
+	if _, err := dbroles.Password("x", "postgres://a:0123456789abcdef0123456789abcdef'@127.0.0.1/b"); err == nil {
 		t.Fatal("a password that is not ours went through")
 	}
 }

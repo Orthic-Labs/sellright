@@ -10,6 +10,7 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/Orthic-Labs/sellright/engine/internal/dbroles"
 	"github.com/Orthic-Labs/sellright/engine/internal/version"
 )
 
@@ -97,7 +98,7 @@ func (h *Host) resetAdmin(args []string) error {
 	if err := isInstalled(); err != nil {
 		return err
 	}
-	fresh := secret(12)
+	fresh := dbroles.Secret(12)
 	if err := h.engine(h.current(), serviceUser, nil, []string{"ADMIN_PASSWORD=" + fresh}, "seed-admin", args[0]); err != nil {
 		return err
 	}

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/config"
+	"github.com/Orthic-Labs/sellright/engine/internal/dbroles"
 	"github.com/Orthic-Labs/sellright/engine/internal/edge"
 	"github.com/Orthic-Labs/sellright/engine/internal/version"
 )
@@ -274,7 +275,7 @@ func (h *Host) prepareDatabase(s site, again bool) error {
 		if there {
 			return fmt.Errorf("PostgreSQL already has a database named %s, but %s is missing; nothing was changed", database, settingsFile)
 		}
-		if err := write(ownerFile, []byte("# The database owner: migrations and restores use it. The service cannot read this file.\nOWNER_DATABASE_URL="+address("sellright", secret(32), s.port)+"\n"), 0o600, ""); err != nil {
+		if err := write(ownerFile, []byte("# The database owner: migrations and restores use it. The service cannot read this file.\nOWNER_DATABASE_URL="+address("sellright", dbroles.Secret(32), s.port)+"\n"), 0o600, ""); err != nil {
 			return err
 		}
 		if s.storefront != "" {
@@ -282,7 +283,7 @@ func (h *Host) prepareDatabase(s site, again bool) error {
 				return err
 			}
 		}
-		if err := write(settingsFile, []byte(s.settings(secret(32))), 0o640, serviceUser); err != nil {
+		if err := write(settingsFile, []byte(s.settings(dbroles.Secret(32))), 0o640, serviceUser); err != nil {
 			return err
 		}
 	}
@@ -303,8 +304,8 @@ func (h *Host) prepareDatabase(s site, again bool) error {
 	if err != nil {
 		return err
 	}
-	ownerPassword, err1 := password(owner)
-	appPassword, err2 := password(settings["DATABASE_URL"])
+	ownerPassword, err1 := dbroles.Password(ownerFile, owner)
+	appPassword, err2 := dbroles.Password(settingsFile, settings["DATABASE_URL"])
 	if err := errors.Join(err1, err2); err != nil {
 		return err
 	}
@@ -325,19 +326,6 @@ func ownerAddress() (string, error) {
 		return "", err
 	}
 	return owner["OWNER_DATABASE_URL"], nil
-}
-
-// password takes ours out of a database address.
-func password(address string) (string, error) {
-	u, err := url.Parse(address)
-	if err != nil || u.User == nil {
-		return "", errors.New("a database address in " + etcDir + " cannot be read")
-	}
-	p, _ := u.User.Password()
-	if p == "" || strings.Trim(p, "0123456789abcdef") != "" {
-		return "", errors.New("a database password in " + etcDir + " is not one the installer made")
-	}
-	return p, nil
 }
 
 // ownerRuns runs an operator command on the live database as its owner.

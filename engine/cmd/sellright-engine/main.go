@@ -6,6 +6,7 @@
 //	sellright-engine routes   print every API route as JSON, and whether this build serves it
 //	sellright-engine demo     the isolated hosted demo (package demo); nothing else
 //	sellright-engine host     look after a server of its own: install, update, backup, restore (package host); `sellright` runs it
+//	sellright-engine container  the same for Docker Compose: an example to start from, and the database (package container)
 //	sellright-engine image-codec  one uploaded picture, stdin to stdout (package imagecodec); the engine starts it itself
 //
 // and the operator commands of package operator, which alone may change the schema:
@@ -30,6 +31,7 @@ import (
 
 	"github.com/Orthic-Labs/sellright/engine/internal/compose"
 	"github.com/Orthic-Labs/sellright/engine/internal/config"
+	"github.com/Orthic-Labs/sellright/engine/internal/container"
 	"github.com/Orthic-Labs/sellright/engine/internal/demo"
 	"github.com/Orthic-Labs/sellright/engine/internal/edge"
 	"github.com/Orthic-Labs/sellright/engine/internal/edge/adminui"
@@ -49,6 +51,18 @@ func main() {
 	if err := config.LoadEnvFile(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
+	}
+	if len(os.Args) > 1 && os.Args[1] == "container" {
+		os.Exit(container.Main(context.Background(), os.Args[2:], os.Stdout, os.Stderr, func(ctx context.Context, command string, extra map[string]string) int {
+			h := process()
+			h.Env = func(name string) (string, bool) {
+				if v, set := extra[name]; set {
+					return v, true
+				}
+				return os.LookupEnv(name)
+			}
+			return operator.Run(ctx, command, nil, h)
+		}))
 	}
 	if len(os.Args) > 1 && operator.Has(os.Args[1]) {
 		os.Exit(operator.Run(context.Background(), os.Args[1], os.Args[2:], process()))

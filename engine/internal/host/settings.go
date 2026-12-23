@@ -1,8 +1,6 @@
 package host
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -13,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/config"
+	"github.com/Orthic-Labs/sellright/engine/internal/dbroles"
 )
 
 const (
@@ -25,12 +24,6 @@ const (
 
 // dataDirs are the service's own folders.
 var dataDirs = []string{"assets", "downloads", "state", "catalog", "certs"}
-
-func secret(bytes int) string {
-	raw := make([]byte, bytes)
-	_, _ = rand.Read(raw)
-	return hex.EncodeToString(raw)
-}
 
 // site is what the owner decides at installation.
 type site struct {
@@ -84,12 +77,12 @@ func (s site) settings(appPassword string) string {
 		"",
 		"# Made on this server. The master key opens the stored payment settings and the off-site backups; it is also in the",
 		"# recovery kit. Do not change it.",
-		"SELLRIGHT_MASTER_KEY=" + secret(32),
-		"RECOVERY_KIT_ID=" + secret(8),
-		"DOWNLOAD_URL_SECRET=" + secret(32),
-		"COOKIE_SECRET=" + secret(32),
-		"LICENSING_HMAC_SECRET=" + secret(32),
-		"CONTACT_FORM_SECRET=" + secret(32),
+		"SELLRIGHT_MASTER_KEY=" + dbroles.Secret(32),
+		"RECOVERY_KIT_ID=" + dbroles.Secret(8),
+		"DOWNLOAD_URL_SECRET=" + dbroles.Secret(32),
+		"COOKIE_SECRET=" + dbroles.Secret(32),
+		"LICENSING_HMAC_SECRET=" + dbroles.Secret(32),
+		"CONTACT_FORM_SECRET=" + dbroles.Secret(32),
 		"",
 		"# Mail: remove the # and fill in your mail provider's settings.",
 		"#SMTP_ENABLED=true",

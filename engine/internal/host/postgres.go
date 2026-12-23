@@ -7,12 +7,14 @@ import (
 	"io"
 	"os"
 	"strings"
+
+	"github.com/Orthic-Labs/sellright/engine/internal/dbroles"
 )
 
 const (
 	pgMajor  = "17"
 	pgBin    = "/usr/lib/postgresql/" + pgMajor + "/bin/"
-	database = "sellright"
+	database = dbroles.Database
 	pgKey    = "/usr/share/keyrings/sellright-postgresql.asc"
 	pgSource = "/etc/apt/sources.list.d/sellright-postgresql.sources"
 )
@@ -85,49 +87,19 @@ func (h *Host) databaseExists(port, name string) (bool, error) {
 	return out == "1", err
 }
 
-// roles makes the three accounts, or gives them these passwords again. The owner migrates; the service runs as
-// sellright_app, which row-level security binds; the resolver owns two functions and cannot log in. The passwords are
-// ours: hexadecimal.
+// roles, createDatabase and runtimeRights run package dbroles' SQL.
 func (h *Host) roles(port, owner, app string) error {
-	_, err := h.sql(port, "postgres", fmt.Sprintf(`
-DO $$ BEGIN
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'sellright') THEN CREATE ROLE sellright; END IF;
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'sellright_app') THEN CREATE ROLE sellright_app; END IF;
-  IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'sellright_resolver') THEN CREATE ROLE sellright_resolver; END IF;
-END $$;
-ALTER ROLE sellright LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS PASSWORD '%s';
-ALTER ROLE sellright_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT NOBYPASSRLS PASSWORD '%s';
-ALTER ROLE sellright_resolver NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT BYPASSRLS;
-GRANT sellright_resolver TO sellright WITH INHERIT TRUE;
-ALTER ROLE sellright_app SET statement_timeout = '30s';
-ALTER ROLE sellright_app SET lock_timeout = '5s';
-ALTER ROLE sellright_app SET idle_in_transaction_session_timeout = '15s';
-`, owner, app))
+	_, err := h.sql(port, "postgres", dbroles.Roles(owner, app))
 	return err
 }
 
-// createDatabase makes an empty database for the owner. name is one of ours.
 func (h *Host) createDatabase(port, name string) error {
-	if _, err := h.sql(port, "postgres", "CREATE DATABASE "+name+" OWNER sellright TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C.UTF-8';"); err != nil {
-		return err
-	}
-	return h.connectRights(port, name)
-}
-
-// connectRights lets only our own accounts in.
-func (h *Host) connectRights(port, name string) error {
-	_, err := h.sql(port, "postgres", "REVOKE ALL ON DATABASE "+name+" FROM PUBLIC; GRANT CONNECT ON DATABASE "+name+" TO sellright_app;")
+	_, err := h.sql(port, "postgres", dbroles.Create(name)+"\n"+dbroles.Connect(name))
 	return err
 }
 
-// runtimeRights gives the service what it needs on everything the owner will create.
 func (h *Host) runtimeRights(port, name string) error {
-	_, err := h.sql(port, name, `
-GRANT USAGE ON SCHEMA public TO sellright_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE sellright IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO sellright_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE sellright IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO sellright_app;
-ALTER DEFAULT PRIVILEGES FOR ROLE sellright IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO sellright_app;
-`)
+	_, err := h.sql(port, name, dbroles.Rights)
 	return err
 }
 
