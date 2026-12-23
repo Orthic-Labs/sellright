@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-// Codable mirrors of the zod schemas in packages/api/src/routes/admin*.ts.
+// Codable mirrors of the zod schemas in engine/internal/server/openapi.json.
 // All money values are integer cents (see packages/shared money primitives).
 
 struct StoreAccess: Codable, Identifiable, Hashable {

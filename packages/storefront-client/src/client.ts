@@ -10,7 +10,7 @@
  *     along automatically in a browser
  *   - the double-submit CSRF header (`x-csrf-token`, read from the
  *     `sr_cust_csrf` cookie) attached automatically on mutating methods —
- *     see packages/api/src/auth/cookies.ts's `customerCsrfValid`
+ *     see engine/internal/auth/cookies.go's `customerCsrfValid`
  *   - `idempotency-key` passthrough (the generated types already require it
  *     on the endpoints that need it — e.g. POST .../gateway-payment — this
  *     just documents the convention; nothing to opt into)
@@ -34,7 +34,7 @@ import { ApiError, NetworkError, unknownApiError } from './errors.js';
 
 const isBrowser = typeof document !== 'undefined';
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
-/** Matches packages/api/src/auth/cookies.ts's CUST_CSRF_COOKIE. Intentionally
+/** Matches engine/internal/auth/cookies.go's CUST_CSRF_COOKIE. Intentionally
  *  NOT the admin `sr_csrf` cookie — this client is shop-surface only. */
 const CUST_CSRF_COOKIE = 'sr_cust_csrf';
 const DEFAULT_TIMEOUT_MS = 8000;
@@ -43,7 +43,7 @@ export interface StorefrontClientOptions {
   /** e.g. `https://api.example.com` or `http://127.0.0.1:3300` for SSR. */
   baseUrl: string;
   /** Sent as `x-store-slug` on every request — the same header
-   *  `resolveStoreFromCtx` reads (packages/api/src/routes/store-context.ts).
+   *  `resolveStoreFromCtx` reads (engine/internal/shopper).
    *  Omit when resolving by Host instead (pass `forwardedHost`). */
   storeSlug?: string;
   /** SSR per-host store resolution (WS-C): forwarded as `x-forwarded-host`

@@ -7,7 +7,7 @@ SellRight welcomes focused bug fixes, tests, documentation improvements, and gen
 - Keep generic commerce behavior in SellRight; do not add brand/customer-specific migration behavior to the core.
 - Preserve the server-authoritative money model, store isolation, and fail-closed payment behavior.
 - Prefer a small change with focused tests over a broad rewrite.
-- Run the relevant package tests first, then `pnpm verify` for product changes.
+- Run the relevant package tests first, then `pnpm verify` and `pnpm engine:test` for product changes.
 - For dependency changes, also run `pnpm deps:audit` and `pnpm deps:check`.
 
 ## License

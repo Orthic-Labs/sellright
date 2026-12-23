@@ -26,31 +26,6 @@ const SKIP_DIRS = new Set(['node_modules', 'dist', '.git']);
 // These exceptions never affect the independent hard-coupling checks over original source.
 const CART_SUMMARY = 'Adopt a frozen Vendure cart or reconcile a browser snapshot once';
 const COMPATIBILITY = {
-  'packages/api/src/auth/cookies.ts': {
-    identifiers: ['__vendure_session'], strings: ['x-vendure-session-token'],
-    comments: [
-      '/** Vendure carriers are untrusted transport, consumed only by migration bootstrap. */',
-      '/** Preserve original signed HttpOnly Vendure cookie throughout rollback window. */',
-    ],
-  },
-  'packages/api/src/auth/legacy-cookies.test.ts': {
-    strings: ['__vendure_session'], templates: ['__vendure_session=', 'authToken=opaque_456; __vendure_session='],
-  },
-  'packages/api/src/routes/disputes-nmi.db.test.ts': { identifiers: ['vendure', 'vendureMethod'] },
-  'packages/api/src/routes/cart.ts': {
-    strings: [CART_SUMMARY], templates: ["->>'vendureId' = ", 'vendure-unresolved:'],
-  },
-  'packages/api/src/routes/gateway-payments.webhook.test.ts': {
-    identifiers: ['vendure', 'vendureMethod'], strings: ['vendure:damned'],
-  },
-  'packages/api/src/routes/legacy-session-cart.db.test.ts': {
-    identifiers: ['vendureId'], strings: ['vendure:test', '__vendure_session=', 'vendure-unresolved:999'],
-    templates: ['__vendure_session='],
-  },
-  'packages/api/src/payments/sezzle-reconcile.test.ts': {
-    identifiers: ['vendure', 'vendureMethod'], strings: ['vendure:damned', 'vendure:other'],
-  },
-  'packages/api/src/payments/sezzle-reconcile.ts': { identifiers: ['vendure', 'vendureMethod'] },
   'packages/storefront-client/src/generated/schema.d.ts': { comments: [`/** ${CART_SUMMARY} */`] },
   'packages/storefront-client/dist/generated/schema.d.ts': { comments: [`/** ${CART_SUMMARY} */`] },
   'packages/storefront/src/services/CartService.test.ts': { strings: ['vendure_local_cart'] },

@@ -3,7 +3,7 @@
  *
  * The server holds the cart (lines, price, stock, coupon, revision); the
  * browser holds only the opaque `sr_cart` token (the API has no httpOnly
- * cookie of its own — see `packages/api/src/routes/cart.ts` — so the client
+ * cookie of its own — see `engine/internal/cart` — so the client
  * persists the token itself, same mechanism as before). Every mutation is
  * either a BLIND APPEND (commutative — no revision) or a revisioned ABSOLUTE
  * SET that adopts the server's snapshot and retries exactly once on a 409.

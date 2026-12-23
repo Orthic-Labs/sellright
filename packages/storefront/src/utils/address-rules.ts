@@ -1,9 +1,9 @@
 /**
  * Checkout address rules (#407), shared by the storefront and the API.
  *
- * This file is kept byte-identical at `packages/storefront/src/utils/address-rules.ts` and
- * `packages/api/src/checkout/address-rules.ts` (the API parity test fails if they drift), so the
- * browser and the server accept and reject the same addresses. No imports: it must run in both.
+ * The API has the same rules in `engine/internal/checkoutrules/address.go`. Both are tested against the same recorded
+ * answers (`engine/internal/checkoutrules/testdata/corpus.jsonl`), so the browser and the server accept and reject the
+ * same addresses: change a rule in both and update the answers it changes.
  *
  * The rules are deliberately permissive. A rule that rejects a real address costs a sale, and the
  * carrier, not this file, is the authority on deliverability.

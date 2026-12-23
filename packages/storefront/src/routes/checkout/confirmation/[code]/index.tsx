@@ -53,7 +53,7 @@ const ConfirmationPage = component$(() => {
 			const rt = loc.url.searchParams.get('rt') || undefined;
 
 			// Sezzle's hosted checkout redirects back here with `paymentAttempt`
-			// (see packages/api/src/payments/session-input.ts's completeUrl) —
+			// (see engine/internal/payments's completeUrl) —
 			// reconcile it before reading the order so its own webhook lag
 			// doesn't leave the shopper looking at a stale PendingPayment state
 			// any longer than necessary. A failed/late reconcile here isn't

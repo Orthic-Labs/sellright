@@ -3,7 +3,7 @@ import { requireCacheAdminToken, CACHE_ADMIN_TOKEN_HEADER } from '~/utils/cache-
 import { resolveVisitorIp } from '~/utils/sellright-visitor-ip.server';
 
 // Thin proxy to the real Cloudflare purge route on the SellRight API
-// (packages/api/src/routes/admin-cache.ts). This used to point at
+// (engine/internal/cache). This used to point at
 // http://localhost:3100/cache-admin/purge, a backend endpoint that never
 // existed on this REST-first stack (see docs/ARCHITECTURE.md) — the /cache
 // debug page's "Clear" button 500'd unconditionally. The API does its own

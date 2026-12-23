@@ -191,7 +191,7 @@ func manifestFunctions(path string, log *slog.Logger) map[string]bool {
 	return storefrontFunctionHashes(manifest)
 }
 
-// seedAssets has generate-demo-assets.mjs draw the pictures that are missing: the same files the other demo uses. A
+// seedAssets has generate-demo-assets.mjs draw the pictures that are missing. A
 // failure leaves the placeholder icons and never stops the start.
 func seedAssets(ctx context.Context, e environment, demoDir, assetDir string, log *slog.Logger) {
 	missing := false

@@ -22,7 +22,6 @@ RUN npm install --global pnpm@12.29.0
 
 WORKDIR /workspace
 
-# Same cacheable-manifests-first pattern as packages/api/Dockerfile.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY packages/storefront/package.json packages/storefront/package.json
 COPY packages/shared/package.json packages/shared/package.json
@@ -42,7 +41,7 @@ RUN pnpm --filter @sellright/shared build \
  && pnpm --filter @sellright/storefront run build:runtime
 
 # Portable deployment directory (pnpm 11 requires --legacy without
-# inject-workspace-packages — see packages/api/Dockerfile for the same note).
+# inject-workspace-packages).
 RUN pnpm --filter @sellright/storefront deploy --legacy --prod /runtime
 
 FROM node:26.15.0-bookworm-slim AS runtime

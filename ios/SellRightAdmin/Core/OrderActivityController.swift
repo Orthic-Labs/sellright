@@ -4,7 +4,7 @@ import Foundation
 /// Local control of order Live Activities.
 ///
 /// The server STARTS an activity via push-to-start when an order is paid (see
-/// packages/api/src/push/outbox.ts). Moving it forward is done locally, from the
+/// engine/internal/delivery/push.go). Moving it forward is done locally, from the
 /// app, because the operator fulfilling the order IS the person holding the
 /// phone — no per-activity push token needs to exist for that flow.
 ///

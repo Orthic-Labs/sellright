@@ -5,9 +5,8 @@
  * (`@sellright/storefront-client`) is `never` — none of the content-area
  * endpoints (blog, track, contact, newsletter, affiliate, SEO) publish a
  * named OpenAPI component schema, only inline per-path shapes. So these
- * types are hand-authored against the deployed API contract (packages/api
- * `src/routes/shop-extra.ts`, `order-facts.ts`, `checkout.ts`
- * `normalizeAddress`) rather than generated — but they are the SAME native
+ * types are hand-authored against the deployed API contract (engine/internal:
+ * `content`, `account/orders.go`, `checkout/request.go`) rather than generated — but they are the SAME native
  * vocabulary the API actually returns. Kept in one file so every consumer in
  * this area (routes, services, components) imports from here instead of
  * reaching for `~/types.ts`.
@@ -15,12 +14,12 @@
 
 // ── Guest order tracking (GET /v1/shop/track) ────────────────────────────────
 
-/** The API's real order.state (packages/api `src/money/fsm.ts`). Shipment
+/** The API's real order.state (`engine/internal/orderstate`). Shipment
  *  progress is a SEPARATE concept that lives on fulfillments, not on this
  *  enum — there is no 'PaymentSettled'/'Shipped'/'Delivered' order state. */
 export type TrackedOrderState = 'PendingPayment' | 'Paid' | 'PartiallyRefunded' | 'Refunded' | 'Cancelled';
 
-/** packages/api `src/db/schema-core.ts` `fulfillmentState` enum. */
+/** `engine/internal/migrations/sql` `fulfillmentState` enum. */
 export type TrackedFulfillmentState = 'Pending' | 'Shipped' | 'Delivered' | 'Cancelled';
 
 /** UI-only derived status — never persisted, never sent by the API. Folds
@@ -36,7 +35,7 @@ export type TrackedOrderDisplayStatus =
 	| 'Cancelled';
 
 /** Canonical address shape (matches the `address` table and
- *  `normalizeAddress()` in packages/api `src/routes/checkout.ts`: line1/line2/
+ *  `normalizeAddress()` in `engine/internal/checkout/request.go`: line1/line2/
  *  country/phone — not the storefront's old legacy streetLine1/
  *  countryCode/phoneNumber aliases that function accepts as INPUT only). */
 export interface TrackedAddress {
@@ -72,7 +71,7 @@ export interface TrackedOrderLine {
 	shipLabel?: string | null;
 }
 
-/** packages/api `src/routes/order-facts.ts` `OrderPaymentFact` — the guest
+/** `engine/internal/account/orders.go` `OrderPaymentFact` — the guest
  *  tracking endpoint returns real payment facts (`loadOrderPayments`), the
  *  storefront just never typed or rendered them before this change. */
 export interface TrackedPayment {

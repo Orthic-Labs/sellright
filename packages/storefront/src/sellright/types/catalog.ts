@@ -92,7 +92,7 @@ export const UNCHECKED_STOCK = { inStock: false, availableQuantity: 0 } as const
 
 /**
  * Raw shape written by the (out-of-scope, backend) manifest publisher
- * (packages/api/src/manifest/catalog.ts) into shop-catalog.json — the v1
+ * (engine/internal/manifest/build.go) into shop-catalog.json — the v1
  * on-disk serialization format (flat integer-cents, `id`=slug pseudo-id).
  * This is the ONLY place the raw file shape may appear in the catalog area:
  * every caller past this function only ever sees a `CatalogListItem`.

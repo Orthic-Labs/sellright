@@ -46,7 +46,7 @@ describe('assertProdApiConfigured', () => {
 	});
 
 	// WS-C: the generic runtime image (packages/storefront/Dockerfile) never
-	// bakes in VITE_SELLRIGHT_PROD_URL by design — deploy/compose.yaml's
+	// bakes in VITE_SELLRIGHT_PROD_URL by design — the installer's
 	// `SELLRIGHT_API_URL: ${SELLRIGHT_API_URL:-http://api:3300}` is what
 	// configures it at runtime instead, and startup must not refuse to serve
 	// just because the legacy build-time variable is unset.

@@ -4,7 +4,7 @@ import { timingSafeEqual } from 'node:crypto';
 export const CACHE_ADMIN_TOKEN_HEADER = 'x-cache-admin-token';
 
 /** Constant-time compare — same rule as the real API route
- * (packages/api/src/routes/admin-cache.ts). Different lengths short-circuit
+ * (engine/internal/cache). Different lengths short-circuit
  * before ever calling timingSafeEqual, which throws on mismatched buffer
  * lengths. */
 function tokenMatches(expected: string, provided: string | null): boolean {

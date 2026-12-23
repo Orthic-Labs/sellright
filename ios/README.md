@@ -114,7 +114,7 @@ payload does not identify its originating server/account.
 
 Order lands → banner + sound → the Dynamic Island tracks it Paid → Shipped →
 Delivered → tap to open the order. The server side is a transactional outbox
-(`packages/api/src/push/`) enqueued in the same txn as the paid transition, so a
+(`engine/internal/delivery/push.go`) enqueued in the same txn as the paid transition, so a
 rolled-back order never dings anyone.
 
 **Requires an APNs key that only Adrian can mint** — see

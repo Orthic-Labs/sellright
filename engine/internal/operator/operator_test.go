@@ -179,7 +179,7 @@ func TestSetupLink(t *testing.T) {
 
 func TestAgentToken(t *testing.T) {
 	w := newWorld(t)
-	expect(t, w.run(nil, "agent-token", "acme"), 1, "", "usage: node dist/scripts/agent-token.js <store-slug> <name> [staff|manager|read_only]\n")
+	expect(t, w.run(nil, "agent-token", "acme"), 1, "", "usage: sellright-engine agent-token <store-slug> <name> [staff|manager|read_only]\n")
 	expect(t, w.run(nil, "agent-token", "acme", "bot", "owner"), 1, "", "*")
 	expect(t, w.run(nil, "agent-token", "acme", "bot"), 2, "", "[agent-token] no store with slug acme\n")
 	w.exec("INSERT INTO store (slug, name, currency) VALUES ('acme', 'Acme', 'USD')")
@@ -339,7 +339,7 @@ func TestFunctionalCheckCartFailure(t *testing.T) {
 func TestMaintenance(t *testing.T) {
 	w := newWorld(t)
 	w.env["DATABASE_URL"] = "" // the flag must not need a database
-	expect(t, w.run(nil, "maintenance"), 1, "", "usage: maintenance-cli.js <on|off|status> [reason]\n")
+	expect(t, w.run(nil, "maintenance"), 1, "", "usage: sellright-engine maintenance <on|off|status> [reason]\n")
 	expect(t, w.run(nil, "maintenance", "status"), 0, "{\"maintenance\":false}\n", "")
 	r := w.run(map[string]string{"STORE_SLUG": "acme"}, "maintenance", "on")
 	expect(t, r, 0, "maintenance: on\nmaintenance: edge purge skipped\n", "")

@@ -55,23 +55,23 @@ updates:
     labels:
       - dependencies
 
-  - package-ecosystem: docker
-    directory: /packages/api
+  - package-ecosystem: gomod
+    directory: /engine
     schedule:
       interval: weekly
       day: monday
       time: '06:00'
       timezone: Asia/Kolkata
     open-pull-requests-limit: 5
-    ignore:
-      - dependency-name: '*'
-        update-types:
-          - 'version-update:semver-major'
+    groups:
+      engine:
+        patterns:
+          - '*'
     labels:
       - dependencies
 
   - package-ecosystem: docker
-    directory: /packages/admin
+    directory: /deploy/docker
     schedule:
       interval: weekly
       day: monday

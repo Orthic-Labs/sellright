@@ -1,11 +1,6 @@
-// Launches the generic Qwik storefront (packages/storefront/server-demo/
-// entry.express.js) for the isolated demo, the same way run.mjs launches
-// interactive-server.mjs: strip anything that looks like a database or
-// external-service credential from the inherited environment FIRST, so a
-// pm2/shell environment leak can't hand this process something it must never
-// have. Unlike interactive-server.mjs this process has no database access at
-// all — it only talks same-origin /v1/* back to the demo wrapper (port 4310),
-// which is the one process allowed to touch sellright_demo.
+// Launches the generic storefront (packages/storefront/server-demo/entry.express.js) for the isolated demo. Anything that looks like
+// a database or external-service credential is removed from the environment first. This process has no database: it only talks
+// /v1/* back to the demo engine (port 4310).
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';

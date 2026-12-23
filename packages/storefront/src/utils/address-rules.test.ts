@@ -1,6 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   addressFieldErrors,
+  postcodeLabel,
+  postcodeNoun,
+  postcodeRequired,
+  regionRequired,
+  type RuleResult,
   validateAddressLine,
   validateCity,
   validatePersonName,
@@ -128,5 +135,25 @@ describe('lenient (server) mode (#407)', () => {
       province: 'State/Province is required',
       postalCode: 'Please enter a valid ZIP code (e.g. 10001 or 10001-1234)',
     });
+  });
+});
+
+// The engine is tested against the same file (engine/internal/checkoutrules/corpus_test.go).
+describe('the browser and the server accept the same addresses', () => {
+  const rows = readFileSync(resolve(import.meta.dirname, '../../../../engine/internal/checkoutrules/testdata/corpus.jsonl'), 'utf8')
+    .trim().split('\n').map((line) => JSON.parse(line));
+  const message = (r: RuleResult) => (r.isValid ? '' : r.message);
+  const answers: Record<string, (input: any) => unknown> = {
+    country: (c) => [postcodeRequired(c), regionRequired(c), postcodeLabel(c), postcodeNoun(c)],
+    fields: ({ a, requireName, lenient }) => Object.entries(addressFieldErrors(a, { requireName, lenient })),
+    single: ({ country, region, code, phone, required }) => [
+      message(validateRegion(region, country)), message(validatePostcode(code, country)), message(validatePhoneLoose(phone, required)),
+      message(validatePersonName(region, 'N')), message(validateCity(region)),
+    ],
+  };
+  it.each(Object.keys(answers))('%s', (kind) => {
+    const cases = rows.filter((r) => r.kind === kind);
+    expect(cases.length).toBeGreaterThan(50);
+    for (const { in: input, out } of cases) expect(answers[kind](input), JSON.stringify(input)).toEqual(out);
   });
 });

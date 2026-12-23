@@ -1,7 +1,7 @@
 /**
  * Typed errors for the SellRight storefront client. Every non-2xx response
  * from the API is the structured envelope defined in
- * packages/api/src/lib/api-error.ts: `{ error: { code, message, param?,
+ * engine/internal/httpx/errors.go: `{ error: { code, message, param?,
  * requestId? }, ...siblingFields }`. `ApiError` mirrors that shape so a
  * consumer can branch on `.code` (stable, never changes wording) instead of
  * pattern-matching `.message` (display text, can be reworded any time).

@@ -1,7 +1,7 @@
 [[check]]
 id = "manifests-json"
-cmd = "node -e \"for (const f of ['package.json','packages/api/package.json','packages/admin/package.json']) JSON.parse(require('fs').readFileSync(f,'utf8'))\""
+cmd = "node -e \"for (const f of ['package.json','packages/admin/package.json']) JSON.parse(require('fs').readFileSync(f,'utf8'))\""
 
 [[check]]
 id = "deploy-unit-tests"
-cmd = "node --test deploy/demo/policy.test.mjs deploy/demo/safety.test.mjs deploy/demo/visitors.test.mjs deploy/demo/interactive-policy.test.mjs deploy/demo/migration-gate.test.mjs deploy/demo/native-auth.test.mjs deploy/demo/admin-login-isolation.test.mjs"
+cmd = "node --test deploy/demo/generate-demo-assets.test.mjs"

@@ -6,7 +6,7 @@
  * script in index.html, so dev relaxes `script-src` with 'unsafe-inline'
  * to avoid dev-only console errors. The PROD bundle ships neither.
  *
- * `nginx.conf.template` mirrors CSP_PROD verbatim — see csp-headers.test.ts.
+ * The web server in front of the built admin sends CSP_PROD.
  */
 
 export const CSP_PROD = [
@@ -41,7 +41,7 @@ export const CSP_DEV = [
  * and the HMR client over ws://, both of which CSP_PROD forbids — serving the
  * prod CSP under `--mode qa` blanked the page (SR-13). Unknown modes stay on
  * CSP_PROD (fail-closed). The strict CSP is exercised against the built bundle
- * via `vite preview` + nginx instead.
+ * via `vite preview` instead.
  */
 const DEV_SERVER_MODES = new Set(['development', 'qa']);
 

@@ -4,7 +4,7 @@ import { consumeMagicLink } from '../../../api';
 import { useHostVariant } from '../../layout';
 
 // Landing route for the magic-link email. Its path and
-// query param are NOT arbitrary — packages/api/src/routes/auth.ts builds the
+// query param are NOT arbitrary — engine/internal/account/magiclink.go builds the
 // emailed URL as exactly `${STOREFRONT_URL}/account/magic-link?token=<raw>`,
 // so this route must live at /account/magic-link.
 export default component$(() => {

@@ -89,7 +89,7 @@ export const getOrderStatus = (order: TrackedOrder): OrderStatusView => {
 export type TrackingCarrier = 'usps' | 'fedex' | 'ups';
 
 /** The carrier a tracking number belongs to: the fulfilment's own `carrier` text when it names one, else the number's
- *  shape (same rules as the API's `inferCarrier`, packages/api/src/routes/admin-order-utils.ts, and the admin tracking
+ *  shape (same rules as the API's `inferCarrier`, engine/internal/fulfilment, and the admin tracking
  *  import). Null when neither says. */
 export const detectCarrier = (trackingCode: string, carrier?: string | null): TrackingCarrier | null => {
 	const named = (carrier ?? '').toLowerCase();

@@ -1,7 +1,7 @@
 /**
  * Landing attribution: the UTM parameters and the ad platforms' auto-appended `oppref` click reference, captured from the
  * URL the shopper lands on and sent with POST /v1/shop/checkout, where the API stores them as order.metadata.attribution
- * (packages/api/src/orders/attribution.ts holds the same allowlist and cap and re-validates).
+ * (engine/internal/checkoutrules/attribution.go holds the same allowlist and cap and re-validates).
  *
  * Touch model: LAST touch within the tab's session. A URL carrying any attribution key replaces the whole stored set (never
  * merged, so one campaign's utm_content never joins another's utm_source); a URL with none (internal navigation, cart,

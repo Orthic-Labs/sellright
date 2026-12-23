@@ -6,7 +6,7 @@
  *
  * Isolated interactive demo (packages/storefront/package.json `build:demo`):
  * VITE_SELLRIGHT_API_URL MUST be set to wherever the demo wrapper
- * (deploy/demo/interactive-server.mjs, DEMO_PORT 4310) is actually bound —
+ * (engine/internal/demo, DEMO_PORT 4310) is actually bound —
  * DEMO_BIND_HOST 172.22.0.1 (the nginx Docker bridge) once switched to the
  * private proxy path per deploy/demo/README.md, 127.0.0.1 before that switch
  * — never the default 127.0.0.1:3300. Only the wrapper can resolve an
@@ -80,8 +80,8 @@ export function storeResolutionHeaders(): Record<string, string> {
 }
 
 /**
- * Double-submit CSRF token, browser-side only. packages/api's shop/admin CSRF
- * guards (app.ts) require `x-csrf-token` to match the readable `sr_cust_csrf`
+ * Double-submit CSRF token, browser-side only. The API's shop/admin CSRF
+ * guards (engine/internal/auth/cookies.go) require `x-csrf-token` to match the readable `sr_cust_csrf`
  * (customer session) or `sr_csrf` (admin / isolated demo) cookie for any
  * mutation once a session cookie exists (customer session on
  * the real API; every visitor on the isolated demo, which has no anonymous
@@ -165,7 +165,7 @@ export const srErrorBody = <T = unknown>(e: unknown): T | undefined =>
   (e as { body?: T } | null)?.body;
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Store identity/theme (WS-C) — mirrors packages/api/src/routes/store-identity.ts
+// Store identity/theme (WS-C) — mirrors engine/internal/stores
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface SrStoreIdentity {
@@ -245,7 +245,7 @@ export const srMaintenanceStatus = async (): Promise<SrMaintenanceStatus> => {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Auth & account — mirrors packages/api/src/routes/{auth,account,customer-tokens}.ts
+// Auth & account — mirrors engine/internal/account
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Shared customer shape returned by register/login/google/me (CustomerOut). */
@@ -345,7 +345,7 @@ export const srDeleteAddress = (id: string) =>
   sr<{ ok: boolean }>(`/v1/shop/account/addresses/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Account orders — mirrors packages/api/src/routes/account.ts
+// Account orders — mirrors engine/internal/account
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface SrAccountOrderSummary {
@@ -425,7 +425,7 @@ export const srGetOrder = (code: string, rt?: string) => {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Catalog — raw REST shapes (mirrors packages/api/src/routes/catalog.ts)
+// Catalog — raw REST shapes (mirrors engine/internal/catalog)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** GET /v1/shop/catalog/search & /catalog/products list item. Prices in integer minor units. */
@@ -578,7 +578,7 @@ export const srCollectionBySlug = (slug: string, opts: { page?: number; pageSize
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Cart — raw REST shapes (mirrors packages/api/src/routes/cart.ts)
+// Cart — raw REST shapes (mirrors engine/internal/cart)
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface SrCartLine {
@@ -674,7 +674,7 @@ export const srMergeCart = (token: string, expectedRevision: number) =>
   sr<SrCart>(`/v1/shop/cart/${encodeURIComponent(token)}/merge?expectedRevision=${expectedRevision}`, { method: 'POST' });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Gateway payments — mirrors packages/api/src/routes/{gateway-payments,shop-config,shop-extra}.ts
+// Gateway payments — mirrors engine/internal/payments
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** GET /v1/shop/config — public runtime config: which tender paths the store

@@ -6,7 +6,7 @@ import { ADMIN_PORT, ADMIN_URL, API_PORT, API_URL, AUTH_FILE, assertSafeTargets 
  * the *production build* of the app under test (dist-e2e, built by `pnpm test:e2e`), a real API,
  * one worker (a single shared database backs every spec).
  *
- *   webServer[0]  throwaway API from packages/api/dist on :3399 — start-api.mjs drops/recreates
+ *   webServer[0]  throwaway engine (engine/bin/sellright-engine) on :3399 — start-api.mjs drops/recreates
  *                 `sellright_admin_e2e`, migrates, bootstraps the store + owner, then serves.
  *   webServer[1]  `vite preview` serving dist-e2e with /v1 + /assets proxied to that API
  *                 (preview.proxy defaults to the same server.proxy the real dev flow uses).
