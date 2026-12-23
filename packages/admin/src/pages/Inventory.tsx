@@ -124,6 +124,7 @@ export default function Inventory() {
         columns={columns}
         rows={data?.items}
         rowKey={(r) => r.variantId}
+        rowLabel={(r) => `Select ${r.sku}`}
         loading={isLoading}
         isFetching={isFetching}
         error={error ? (error as Error).message : null}

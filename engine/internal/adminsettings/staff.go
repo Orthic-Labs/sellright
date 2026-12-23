@@ -293,7 +293,7 @@ func (s *Service) RemoveStaff() adminreq.Handler {
 
 // permissionKeys are the grants the admin page edits. Others in the column belong to somebody else and are kept.
 func permissionKeys() []string {
-	return []string{"giftcards", "webhooks", "refunds", "cancel_orders", "releases", "loyalty", "affiliate_payouts", "customer_verification"}
+	return []string{"giftcards", "account_credit", "webhooks", "refunds", "cancel_orders", "releases", "loyalty", "affiliate_payouts", "customer_verification"}
 }
 
 func mergePermissions(before obj, sent *reqin.Object) obj {

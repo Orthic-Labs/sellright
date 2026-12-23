@@ -2,6 +2,9 @@ package adminsettings
 
 import (
 	"net/http/httptest"
+	"os"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -28,4 +31,27 @@ func TestInviteLimitSaysWhenToComeBack(t *testing.T) {
 		return
 	}
 	t.Fatal("the budget was never spent")
+}
+
+// The staff page saves its whole list of grants at once: one key the engine does not know and none of them can be saved.
+func TestEveryGrantOnTheStaffPageCanBeSaved(t *testing.T) {
+	page, err := os.ReadFile("../../../packages/admin/src/pages/staff-permissions.tsx")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var keys []string
+	for _, m := range regexp.MustCompile(`\{ key: '([a-z_]+)', label: `).FindAllStringSubmatch(string(page), -1) {
+		keys = append(keys, m[1])
+	}
+	if len(keys) < 9 {
+		t.Fatalf("the page lists %d grants: %v", len(keys), keys)
+	}
+	for _, key := range keys {
+		if !slices.Contains(permissionKeys(), key) {
+			t.Errorf("the staff page offers %q and the engine refuses it", key)
+		}
+	}
+	if len(keys) != len(permissionKeys()) {
+		t.Errorf("the page offers %v, the engine knows %v", keys, permissionKeys())
+	}
 }
