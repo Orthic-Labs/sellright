@@ -1,20 +1,10 @@
 /**
- * Run via `pnpm generate` / `pnpm generate:check` (tsx, see package.json) —
- * generates this package's types FROM the API's own OpenAPI contract, never
- * hand-duplicated. Two steps:
+ * Run via `pnpm generate` / `pnpm generate:check`. Generates this package's types from the API's own contract,
+ * engine/internal/server/openapi.json, never by hand.
  *
- *   1. Boot the real Hono app in-process (no server socket needed —
- *      `app.request()` runs the whole middleware/route chain against an
- *      in-memory Request/Response, including the `.doc('/v1/openapi.json',
- *      ...)` route app.ts registers) and dump its OpenAPI document.
- *   2. Feed that document straight into openapi-typescript's Node API and
- *      write the resulting `.d.ts`.
- *
- * `pnpm generate` writes both `openapi.json` (the spec snapshot, committed
- * so a diff shows exactly what contract changed) and `src/generated/
- * schema.d.ts`. `pnpm generate:check` (--check) does the same generation
- * into a temp location and fails if it differs from what's committed — the
- * CI gate that keeps this package from silently drifting from the API.
+ * `pnpm generate` writes `openapi.json` (the copy this package publishes) and `src/generated/schema.d.ts`.
+ * `pnpm generate:check` fails when either differs from what the contract gives: the gate that keeps this package from
+ * drifting from the API.
  */
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
@@ -24,29 +14,13 @@ import openapiTS, { astToString } from 'openapi-typescript';
 const CHECK = process.argv.includes('--check');
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PKG_ROOT = join(HERE, '..');
-// Cross-package relative import (dev-only: this script never ships — see
-// package.json's `generate`/`generate:check` scripts, both tsx/dev-time
-// only). Although @sellright/api has exported library entry points, this
-// generator needs its live OpenAPI document; importing app.ts directly lets
-// it call app.request() without standing up a real HTTP server in CI.
-const API_APP_ENTRY = join(PKG_ROOT, '..', 'api', 'src', 'app.ts');
-
-async function dumpOpenApiDocument(): Promise<Record<string, unknown>> {
-  const { createApp } = (await import(API_APP_ENTRY)) as { createApp: () => { request: (path: string) => Promise<Response> } };
-  const app = createApp();
-  const res = await app.request('/v1/openapi.json');
-  if (!res.ok) throw new Error(`GET /v1/openapi.json returned ${res.status}`);
-  // The access-log middleware writes one JSON line to stdout per request
-  // (see lib/request-id.ts) — this script only wants the response BODY, so
-  // read it directly rather than via any captured stdout.
-  return (await res.json()) as Record<string, unknown>;
-}
+const CONTRACT = join(PKG_ROOT, '..', '..', 'engine', 'internal', 'server', 'openapi.json');
 
 async function generate(): Promise<{ openapiJson: string; schemaDts: string }> {
-  const document = await dumpOpenApiDocument();
+  const document = JSON.parse(await readFile(CONTRACT, 'utf8')) as Record<string, unknown>;
   const openapiJson = JSON.stringify(document, null, 2) + '\n';
   const ast = await openapiTS(document as never, {
-    // Every response is fully typed via zod-openapi — no `unknown` escape
+    // Every response is fully typed in the contract — no `unknown` escape
     // hatch needed for an undocumented shape.
     alphabetize: true,
   });
@@ -73,7 +47,7 @@ async function main() {
     return;
   }
   console.error('storefront-client: generated output is STALE. Run `pnpm --filter @sellright/storefront-client generate` and commit the result.');
-  if (!jsonOk) console.error("  - openapi.json differs from the API's current /v1/openapi.json");
+  if (!jsonOk) console.error("  - openapi.json differs from engine/internal/server/openapi.json");
   if (!dtsOk) console.error('  - src/generated/schema.d.ts differs from a fresh openapi-typescript run');
   process.exitCode = 1;
 }
