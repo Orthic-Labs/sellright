@@ -85,21 +85,20 @@ test.describe('payments settings', () => {
 	});
 
 	test('the Stripe mode cannot be flipped to live until live credentials exist (no copy from test)', async ({ page, api }) => {
-		await page.goto('/settings');
-		await page.getByRole('button', { name: 'Payments', exact: true }).click();
-		await expect(page.getByRole('heading', { name: 'Payment providers' })).toBeVisible();
-		const modeSelect = page.getByRole('combobox').filter({ has: page.locator('option[value="live"]') });
-		await expect(modeSelect).toHaveValue('test');
+		await page.goto('/settings/payments');
+		const card = section(page, 'Stripe');
+		await expect(card).toContainText('Test keys');
 
+		await card.getByRole('button', { name: 'Switch to live…' }).click();
 		const attempt = page.waitForResponse((r) => r.url().endsWith('/settings/payments/stripe-mode') && r.request().method() === 'PATCH');
-		await modeSelect.selectOption('live');
+		await page.getByRole('button', { name: 'Switch to live', exact: true }).click();
 		const res = await attempt;
 		expect(res.status()).toBe(409);
 		expect((await res.json()).error.message).toContain('Stripe live credentials are not configured');
-		// the refusal is shown to the operator (not swallowed), and the select snaps back to the stored mode
-		await expect(toast(page, 'Could not switch Stripe mode')).toBeVisible();
+		// the refusal is shown to the operator (not swallowed), and the card still says which keys checkout uses
+		await expect(toast(page, 'Not changed')).toBeVisible();
 		await expect(page.getByText('Stripe live credentials are not configured').first()).toBeVisible();
-		await expect(modeSelect).toHaveValue('test');
+		await expect(card.getByRole('button', { name: 'Switch to live…' })).toBeVisible();
 
 		// still on test, and the live credential set is still empty even though the test set has a key
 		expect((await api.get('/settings/store')).stripeMode).toBe('test');

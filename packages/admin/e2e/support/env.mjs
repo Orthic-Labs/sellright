@@ -4,7 +4,6 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const ADMIN_DIR = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..');
-export const API_DIR = resolve(ADMIN_DIR, '..', 'api');
 export const RUN_DIR = join(ADMIN_DIR, 'e2e', '.run');
 export const AUTH_FILE = join(RUN_DIR, 'owner.storage.json');
 

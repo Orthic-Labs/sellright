@@ -3,7 +3,7 @@
 	// the e2e suite. The build and Vite read tsconfig.json.
 	"extends": "./tsconfig.json",
 	"compilerOptions": {
-		"rootDir": "..",
+		"rootDir": "../..",
 		"lib": ["es2022", "DOM", "WebWorker", "DOM.Iterable"],
 		"paths": {
 			"~/*": ["./src/*"],

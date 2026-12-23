@@ -213,7 +213,7 @@ func TestDDLDoesNotQueueBehindALongTransaction(t *testing.T) {
 
 // The engine's own migrations apply to an empty database, one row each, and a second run changes nothing.
 func TestTheRealMigrations(t *testing.T) {
-	const dir = "../../../packages/api/drizzle"
+	const dir = "" // the migrations built into the binary
 	db := emptyDatabase(t)
 	files, err := ReadFiles(dir)
 	if err != nil {

@@ -47,7 +47,7 @@ jobs:
           go-version-file: engine/go.mod
           cache-dependency-path: engine/go.sum
       - run: go build -o "$RUNNER_TEMP/sellright-engine" ./cmd/sellright-engine
-      - run: scripts/ci/template.sh "$RUNNER_TEMP/sellright-engine" ../packages/api/drizzle
+      - run: scripts/ci/template.sh "$RUNNER_TEMP/sellright-engine"
       - run: scripts/ci/test.sh ${{ matrix.shard }} 4
 
   engine-static:
@@ -124,11 +124,73 @@ jobs:
       - run: ${{ matrix.run }}
         working-directory: packages/storefront
 
+  # The admin and the storefront in a real browser, against the engine built from this commit and made-up payment providers.
+  browser:
+    name: Browser ${{ matrix.part }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: admin
+            package: admin
+            run: pnpm exec playwright test
+          - part: storefront
+            package: storefront
+            run: pnpm exec playwright test
+          - part: storefront with Stripe
+            package: storefront
+            stripe: '1'
+            run: pnpm exec playwright test payment-init-browser express-checkout
+          - part: storefront stock rules
+            package: storefront
+            run: bash e2e/support/run-parity.sh
+    services:
+      postgres:
+        image: postgres:17-bookworm
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust # disposable and only reachable from this job
+        ports: ['5432:5432']
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
+    env:
+      E2E_DB_ADMIN_URL: postgres://postgres@127.0.0.1:5432/postgres
+      E2E_DATABASE_URL: postgres://postgres@127.0.0.1:5432/sellright_${{ matrix.package }}_e2e
+      E2E_APP_DATABASE_URL: postgres://sellright_app@127.0.0.1:5432/sellright_${{ matrix.package }}_e2e
+      E2E_PLATFORM_PROBE: '1'
+      E2E_STRIPE: ${{ matrix.stripe }}
+      VITE_SELLRIGHT_STORE_SLUG: e2e
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache-dependency-path: engine/go.sum
+      - *pnpm
+      - *node
+      - run: pnpm engine:build
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @sellright/shared --filter @sellright/storefront-client build
+      - run: pnpm --dir packages/admin install --frozen-lockfile
+        if: matrix.package == 'admin'
+      - run: pnpm e2e:build
+        working-directory: packages/${{ matrix.package }}
+      - run: pnpm exec playwright install --with-deps chromium
+        working-directory: packages/${{ matrix.package }}
+      - run: ${{ matrix.run }}
+        working-directory: packages/${{ matrix.package }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: browser ${{ matrix.part }}
+          path: packages/${{ matrix.package }}/test-results/
+          retention-days: 7
+
   passed:
     name: CI passed
     if: always()
-    needs: [engine, engine-static, web, storefront]
+    needs: [engine, engine-static, web, storefront, browser]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
-      - run: '[ "${{ join(needs.*.result, '' '') }}" = "success success success success" ]'
+      - run: '[ "${{ join(needs.*.result, '' '') }}" = "success success success success success" ]'

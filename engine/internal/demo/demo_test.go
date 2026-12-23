@@ -154,14 +154,58 @@ func (c *client) want(status int, method, path, body string, headers ...string) 
 	return v
 }
 
+func addStore(t *testing.T, id, slug, config string) {
+	t.Helper()
+	if _, err := testdb.Owner(t).Exec(t.Context(), `INSERT INTO store(id,slug,name,currency,config) VALUES($1,$2,'SellRight Demo','USD',$3::jsonb)`, id, slug, config); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func newDemo(t *testing.T) *Demo {
+	t.Helper()
+	d := emptyDemo(t)
+	addStore(t, baselineStore, "demo", `{"demo":true,"payments":{"stripe":false}}`)
+	return d
+}
+
+// A new demo database needs no seed step: the first start gives it its one permanent store.
+func TestAnEmptyDatabaseGetsItsBaseline(t *testing.T) {
+	d := emptyDemo(t)
+	if _, err := d.assertDatabase(t.Context()); err == nil {
+		t.Fatal("an empty database was accepted")
+	}
+	for range 2 {
+		if err := d.ensureBaseline(t.Context()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := d.assertDatabase(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, d, "SELECT count(*) FROM store"); n != 1 {
+		t.Fatalf("%d stores", n)
+	}
+}
+
+// A database that already holds something else is neither changed nor served.
+func TestAMerchantsDatabaseIsLeftAlone(t *testing.T) {
+	d := emptyDemo(t)
+	addStore(t, "00000000-0000-4000-8000-0000000000aa", "merchant", "{}")
+	if err := d.ensureBaseline(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(t, d, "SELECT count(*) FROM store"); n != 1 {
+		t.Fatalf("%d stores", n)
+	}
+	if _, err := d.assertDatabase(t.Context()); err == nil {
+		t.Fatal("a merchant's database was accepted")
+	}
+}
+
+func emptyDemo(t *testing.T) *Demo {
 	t.Helper()
 	app, _ := testdb.Env(t)
 	testdb.Reset(t)
-	owner := testdb.Owner(t)
-	if _, err := owner.Exec(t.Context(), `INSERT INTO store(id,slug,name,currency,config) VALUES($1,'demo','SellRight Demo','USD','{"demo":true,"payments":{"stripe":false}}')`, baselineStore); err != nil {
-		t.Fatal(err)
-	}
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	db := testdb.Open(t, "6")
 	cfg := testdb.Config(t, app, "6")

@@ -1,6 +1,5 @@
-// Package migrator applies the migration files, exactly as packages/api/src/scripts/migrate.ts does with drizzle-orm: the
-// same hashes, the same journal table and rows, the same single transaction, under the same advisory lock and lock_timeout.
-// Either engine can therefore continue where the other stopped.
+// Package migrator applies the migration files the way drizzle-orm did for the first engine: the same hashes, journal table
+// and rows, one transaction, under an advisory lock and a lock_timeout. A database made by either continues here.
 //
 // It opens its own owner connections, which is why the static rules let it import the driver, and why only the operator
 // commands may import it: a serving process never applies DDL.
@@ -13,9 +12,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"math"
 	"net/url"
-	"os"
 	"regexp"
 	"strconv"
 	"strings"
@@ -72,10 +71,11 @@ type Migration struct {
 	Statements []string
 }
 
-// ReadFiles is drizzle's readMigrationFiles.
+// ReadFiles is drizzle's readMigrationFiles. An empty dir means the migrations built into this binary.
 func ReadFiles(dir string) ([]Migration, error) {
-	raw, err := os.ReadFile(dir + "/meta/_journal.json")
-	if errors.Is(err, os.ErrNotExist) {
+	files := migrations.Files(dir)
+	raw, err := fs.ReadFile(files, "meta/_journal.json")
+	if errors.Is(err, fs.ErrNotExist) {
 		return nil, errors.New("Can't find meta/_journal.json file")
 	}
 	if err != nil {
@@ -88,14 +88,13 @@ func ReadFiles(dir string) ([]Migration, error) {
 		} `json:"entries"`
 	}
 	if err := json.Unmarshal(raw, &journal); err != nil || journal.Entries == nil {
-		return nil, fmt.Errorf("the migration journal in %s cannot be read", dir)
+		return nil, fmt.Errorf("the migration journal in %s cannot be read", migrations.Source(dir))
 	}
 	out := make([]Migration, 0, len(journal.Entries))
 	for _, e := range journal.Entries {
-		path := dir + "/" + e.Tag + ".sql"
-		file, err := os.ReadFile(path)
+		file, err := fs.ReadFile(files, e.Tag+".sql")
 		if err != nil {
-			return nil, fmt.Errorf("No file %s found in %s folder", path, dir)
+			return nil, fmt.Errorf("No file %s.sql found in %s", e.Tag, migrations.Source(dir))
 		}
 		sum := sha256.Sum256(file)
 		out = append(out, Migration{Tag: e.Tag, When: e.When, Hash: hex.EncodeToString(sum[:]), Statements: strings.Split(string(file), breakpoint)})

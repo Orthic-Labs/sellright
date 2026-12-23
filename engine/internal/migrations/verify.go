@@ -1,13 +1,12 @@
 // Package migrations checks that the database is current. It never applies a migration: only the migrate command does
-// (package migrator), against the same files, journal and applied-version records as the TypeScript migrator.
+// (package migrator), against the same files, journal and applied-version records.
 package migrations
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
+	"io/fs"
 	"strings"
 )
 
@@ -38,9 +37,9 @@ func (e *PendingError) Error() string {
 	return fmt.Sprintf("refusing to serve: unapplied migrations: %s. Run the migrate step with the owner credential first", strings.Join(e.Pending, ", "))
 }
 
-// ReadJournal reads <dir>/meta/_journal.json, the same file the TypeScript engine verifies against.
+// ReadJournal reads the journal of the folder dir, or of the migrations built into this binary when dir is empty.
 func ReadJournal(dir string) ([]Entry, error) {
-	raw, err := os.ReadFile(filepath.Join(dir, "meta", "_journal.json"))
+	raw, err := fs.ReadFile(Files(dir), "meta/_journal.json")
 	if err != nil {
 		return nil, fmt.Errorf("migration journal not found: %w", err)
 	}
@@ -51,7 +50,7 @@ func ReadJournal(dir string) ([]Entry, error) {
 		return nil, fmt.Errorf("migration journal is not valid JSON: %w", err)
 	}
 	if len(j.Entries) == 0 { // an empty journal would make every database look current
-		return nil, fmt.Errorf("migration journal in %s has no entries", dir)
+		return nil, fmt.Errorf("migration journal in %s has no entries", Source(dir))
 	}
 	return j.Entries, nil
 }

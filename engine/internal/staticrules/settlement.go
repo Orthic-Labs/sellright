@@ -64,6 +64,7 @@ func CheckSettlement(root string) ([]Violation, error) {
 		rel, _ := filepath.Rel(root, path)
 		rel = filepath.ToSlash(rel)
 		switch {
+		case strings.HasPrefix(rel, "internal/migrations/sql/"): // the schema itself, which only the migrate command applies
 		case strings.HasSuffix(rel, ".sql"): // a file the binary could embed
 			b, err := os.ReadFile(path)
 			if err != nil {

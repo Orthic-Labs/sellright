@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Makes the database every engine test is cloned from: the schema, one store with its owner, and a small catalog. Synthetic
 # identities only. PGHOST/PGPORT/PGUSER must name a superuser of a disposable PostgreSQL 17; the name must end in _test.
-#   template.sh <engine binary> <migrations folder> [database]
+#   template.sh <engine binary> [database]
 set -euo pipefail
-ENGINE=$(realpath "$1"); MIGRATIONS=$(realpath "$2"); DB=${3:-sr_template_test}; HERE=$(cd "$(dirname "$0")" && pwd)
+ENGINE=$(realpath "$1"); DB=${2:-sr_template_test}; HERE=$(cd "$(dirname "$0")" && pwd)
 [[ $DB =~ ^[a-z0-9_]+_test$ ]] || { echo "refusing a database name that does not end in _test"; exit 2; }
 psql -q -v ON_ERROR_STOP=1 -d postgres <<SQL
 SET client_min_messages = warning;
@@ -24,7 +24,7 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE O
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO sellright_app;
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT EXECUTE ON FUNCTIONS TO sellright_app;
 SQL
-export NODE_ENV=test SELLRIGHT_MIGRATIONS_DIR=$MIGRATIONS DATABASE_URL="postgres://sellright@127.0.0.1:${PGPORT:-5432}/$DB"
+export NODE_ENV=test DATABASE_URL="postgres://sellright@127.0.0.1:${PGPORT:-5432}/$DB"
 "$ENGINE" migrate | tail -1
 BOOTSTRAP_STORE_SLUG=phase0-shop BOOTSTRAP_STORE_NAME='Phase0 Synthetic Shop' BOOTSTRAP_STORE_CURRENCY=USD BOOTSTRAP_STORE_URL=http://localhost:4300 \
   BOOTSTRAP_STORE_HOSTNAMES=phase0-shop.localhost ADMIN_EMAIL=admin@phase0.invalid ADMIN_PASSWORD="$(head -c 24 /dev/urandom | base64 | tr -d '/+=')" "$ENGINE" bootstrap | tail -1

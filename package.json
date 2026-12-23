@@ -10,7 +10,8 @@
   "scripts": {
     "build": "pnpm -r build && pnpm --dir packages/admin build",
     "typecheck": "pnpm -r typecheck && pnpm --dir packages/admin typecheck",
-    "test": "pnpm --filter @sellright/api test",
+    "engine:build": "cd engine && go build -trimpath -o bin/sellright-engine ./cmd/sellright-engine",
+    "engine:test": "cd engine && scripts/ci/test.sh 1 1",
     "verify:static": "pnpm -r build && pnpm -r typecheck && pnpm --dir packages/admin typecheck && pnpm --dir packages/admin build && pnpm --filter @sellright/api test && pnpm --filter @sellright/api assert:agent-boundary && pnpm --filter @sellright/storefront-client test && pnpm assert:no-vendure && pnpm assert:no-vendure:test && pnpm --filter @sellright/storefront-client generate:check",
     "verify:db": "pnpm --filter @sellright/api db:assert-rls && pnpm --filter @sellright/api db:assert-hand-written && pnpm --filter @sellright/api assert:shop-isolation && pnpm --filter @sellright/api assert:settlement",
     "verify": "pnpm verify:static && pnpm verify:db",

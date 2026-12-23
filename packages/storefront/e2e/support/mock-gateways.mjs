@@ -1,14 +1,15 @@
 // One local process that stands in for everything the API would otherwise reach over the internet:
 //
-//   /nmi/*      NMI Payment API (sandbox.nmi.com)         -> POST /nmi/api/transact.php
-//   /sezzle/*   Sezzle gateway (sandbox.gateway.sezzle.com) -> /sezzle/v2/{authentication,session,order/...}
-//   /stripe/*   Stripe API (api.stripe.com)               -> /stripe/v1/payment_intents[/:id[/confirm|/cancel]]
-//   /indexnow/* IndexNow (api.indexnow.org)               -> POST /indexnow/indexnow, recorded; answers 200
-//   /hook/*     the "customer's" webhook receiver (order.shipped, ...), see preload.mjs for how the API reaches it
-//   :SMTP_PORT  an SMTP sink, so the real nodemailer path + email_outbox 'sent' transition run for real
+//   /sandbox.nmi.com/*             NMI Payment API  -> POST /api/transact.php
+//   /sandbox.gateway.sezzle.com/*  Sezzle gateway   -> /v2/{authentication,session,order/...}
+//   /api.stripe.com/*              Stripe API       -> /v1/payment_intents[/:id[/confirm|/cancel]]
+//   Host: api.indexnow.org         IndexNow         -> POST /indexnow, recorded; answers 200
+//   /hook/*     the "customer's" webhook receiver (order.shipped, ...)
+//   :SMTP_PORT  an SMTP sink, so the engine's real mail path + email_outbox 'sent' transition run for real
 //   /control/*  inspection + steering for specs (see support/mock.ts)
 //
-// The API reaches the first three only through the preload's host rewrite; specs reach /control directly.
+// The engine puts a provider's host first in the path (HARNESS_FAKE_PROVIDER) and connects here for every other message,
+// whatever its address (HARNESS_RECEIVERS); a live provider host is therefore answered 404. Specs reach /control directly.
 import { createServer as createHttp } from 'node:http';
 import { createServer as createSmtp } from 'node:net';
 import { randomUUID } from 'node:crypto';
@@ -46,10 +47,8 @@ function nmi(req, res, path, raw) {
 
 
 // ── Stripe (API side only; Stripe.js in the browser is stubbed by e2e/support/stripe-stub.ts) ─────────────────
-// The API only creates and retrieves PaymentIntents (src/payments/stripe.ts). `confirm` is what Stripe.js would do
-// in the browser; specs drive it through /control/stripe/confirm with the outcome they want. Each recorded call
-// carries `via` ('fetch' | 'https'): the header the preload sets when it reroutes api.stripe.com — this answers the
-// plan's A6 item 1 probe (which transport stripe-node uses) from real traffic.
+// The API only creates and retrieves PaymentIntents (engine/internal/gateway/stripe). `confirm` is what Stripe.js would do
+// in the browser; specs drive it through /control/stripe/confirm with the outcome they want.
 const form = (raw) => {
   // application/x-www-form-urlencoded with bracket keys: metadata[orderCode]=X -> { metadata: { orderCode: 'X' } }
   // Request-supplied keys only ever index Maps while parsing (so '__proto__', 'constructor' and the like are plain
@@ -74,7 +73,7 @@ const intentView = (pi) => ({
   client_secret: pi.client_secret, latest_charge: pi.latest_charge ?? null, last_payment_error: pi.last_payment_error ?? null, livemode: false,
 });
 function stripe(req, res, path, raw) {
-  state.calls.push({ service: 'stripe', method: req.method, path, via: req.headers['x-e2e-via'] ?? 'unknown', idempotencyKey: req.headers['idempotency-key'] ?? null, at: Date.now() });
+  state.calls.push({ service: 'stripe', method: req.method, path, idempotencyKey: req.headers['idempotency-key'] ?? null, at: Date.now() });
   if (!/^Bearer sk_test_/.test(req.headers.authorization ?? '')) return json(res, 401, { error: { type: 'invalid_request_error', message: 'Invalid API Key provided' } });
   if (path === '/v1/payment_intents' && req.method === 'POST') {
     const b = form(raw);
@@ -179,10 +178,10 @@ createHttp(async (req, res) => {
   const path = req.url.split('?')[0];
   try {
     if (path === '/health') return json(res, 200, { ok: true });
-    if (path.startsWith('/nmi/')) return nmi(req, res, path.slice(4), raw);
-    if (path.startsWith('/sezzle/')) return sezzle(req, res, path.slice(7), raw);
-    if (path.startsWith('/stripe/')) return stripe(req, res, path.slice(7), raw);
-    if (path.startsWith('/indexnow/')) {
+    if (path.startsWith('/sandbox.nmi.com/')) return nmi(req, res, path.slice(16), raw);
+    if (path.startsWith('/sandbox.gateway.sezzle.com/')) return sezzle(req, res, path.slice(27), raw);
+    if (path.startsWith('/api.stripe.com/')) return stripe(req, res, path.slice(15), raw);
+    if (req.headers.host === 'api.indexnow.org') {
       let body = null; try { body = JSON.parse(raw); } catch { /* recorded as null */ }
       state.indexnow.push({ method: req.method, path, headers: req.headers, body, at: Date.now() });
       return json(res, 200, { ok: true });
@@ -201,18 +200,20 @@ createHttp(async (req, res) => {
 }).listen(MOCK_PORT, '127.0.0.1', () => console.log(`[mock] gateways + webhook receiver on :${MOCK_PORT}`));
 
 // ── SMTP sink ────────────────────────────────────────────────────────────────────────────────────────────
+/** =C3=A9 is one letter: the escapes are bytes, read as UTF-8 together. */
+const unquote = (text) => text.replace(/(?:=[0-9A-F]{2})+/gi, (run) => Buffer.from(run.replaceAll('=', ''), 'hex').toString('utf8'));
 function decodePart(headers, body) {
   const enc = /content-transfer-encoding:\s*(\S+)/i.exec(headers)?.[1]?.toLowerCase();
   if (enc === 'base64') return Buffer.from(body.replace(/\s+/g, ''), 'base64').toString('utf8');
   if (enc === 'quoted-printable') {
-    return body.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+    return unquote(body.replace(/=\r?\n/g, ''));
   }
   return body;
 }
 function decodeWords(v) {
   return v.replace(/=\?utf-8\?([bq])\?([^?]*)\?=/gi, (_, k, t) => k.toLowerCase() === 'b'
     ? Buffer.from(t, 'base64').toString('utf8')
-    : t.replace(/_/g, ' ').replace(/=([0-9A-F]{2})/gi, (__, h) => String.fromCharCode(parseInt(h, 16))));
+    : unquote(t.replace(/_/g, ' ')));
 }
 function parseMail(rawMsg) {
   const [head, ...rest] = rawMsg.split(/\r\n\r\n/);

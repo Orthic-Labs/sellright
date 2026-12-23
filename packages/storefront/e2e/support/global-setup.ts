@@ -32,11 +32,11 @@ export default async function globalSetup() {
 	if (!methods.has(SHIPPING.free)) await api.post('/shipping-methods', { code: SHIPPING.free, name: 'E2E Free Shipping', calculator: { flat: 0, min: 100000 }, enabled: true });
 
 	// Gateways, the way an operator sets them up: enable the method in test mode, then store the credentials encrypted.
-	// The keys are fake; the API process only ever reaches the local mock (see support/preload.mjs).
+	// The keys are fake; the API process only ever reaches the local mock (engine/scripts/e2e/start.mjs).
 	await api.patch('/settings/payments', { nmi: { enabled: true, mode: 'test' }, sezzle: { enabled: true, mode: 'test' } });
 	await api.put('/payments/settings/nmi/test', { fields: NMI });
 	await api.put('/payments/settings/sezzle/sandbox', { fields: SEZZLE });
-	// Stripe test mode (opt-in, E2E_STRIPE=1): fake keys; the API only ever reaches the mock's /stripe (preload.mjs).
+	// Stripe test mode (opt-in, E2E_STRIPE=1): fake keys; the API only ever reaches the mock.
 	if (STRIPE_ENABLED) {
 		await api.put('/payments/settings/stripe/test', { fields: STRIPE });
 		await api.patch('/settings/payments', { stripe: { enabled: true } });

@@ -2,9 +2,9 @@ package server
 
 import (
 	"bytes"
-	"compress/gzip"
 	"context"
 	_ "embed"
+	"encoding/json"
 	"fmt"
 	"io"
 	"math"
@@ -21,18 +21,16 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
-// openapi.json.gz is the contract as the TypeScript engine publishes it, written by scripts/oracle/openapi.vec.ts. It names
-// the routes that answer 501 here too: clients are generated from the whole API.
+// openapi.json is the contract of the public API and its source: a route changes together with its entry here, and the types
+// of packages/storefront-client are generated from it. It is indented to be read; clients get it without the whitespace.
 //
-//go:embed openapi.json.gz
-var openapiGZ []byte
+//go:embed openapi.json
+var openapiJSON []byte
 
 func contract() ([]byte, error) {
-	z, err := gzip.NewReader(bytes.NewReader(openapiGZ))
-	if err != nil {
-		return nil, err
-	}
-	return io.ReadAll(z)
+	var b bytes.Buffer
+	err := json.Compact(&b, openapiJSON)
+	return b.Bytes(), err
 }
 
 func (s *Server) openapi(w http.ResponseWriter, r *http.Request) error {

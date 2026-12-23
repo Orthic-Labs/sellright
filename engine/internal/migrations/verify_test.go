@@ -11,7 +11,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/testdb"
 )
 
-const realJournal = "../../../packages/api/drizzle"
+const realJournal = "" // the migrations built into the binary
 
 func TestVerifyAgainstRealDatabase(t *testing.T) {
 	db := testdb.Open(t, "1") // the runtime role, which cannot read the journal table itself

@@ -153,6 +153,7 @@ test.describe('orders index', () => {
 
 		await select(page, paid).uncheck();
 		await bar.getByRole('button', { name: 'Cancel unpaid' }).click();
+		await page.getByRole('alertdialog', { name: 'Cancel 1 order?' }).getByRole('button', { name: 'Cancel orders' }).click();
 		await expect(toast(page, '1 order cancelled')).toBeVisible();
 		expect((await api.order(unpaid)).state).toBe('Cancelled');
 		expect((await api.order(paid)).state).toBe('Paid');
@@ -175,6 +176,7 @@ test.describe('orders index', () => {
 		await select(page, unpaid).check();
 		await select(page, paid).check();
 		await page.getByRole('button', { name: 'Move to trash' }).click();
+		await page.getByRole('alertdialog', { name: 'Move 2 orders to trash?' }).getByRole('button', { name: 'Move to trash' }).click();
 		await expect(toast(page, '2 orders moved to trash')).toBeVisible();
 		await expect(row(page, unpaid)).toHaveCount(0);
 

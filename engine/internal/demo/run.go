@@ -93,9 +93,6 @@ func open(ctx context.Context, e environment, log *slog.Logger) (_ *Demo, _ func
 	if err != nil {
 		return nil, nil, fmt.Errorf("configuration: %w", err)
 	}
-	if cfg.MigrationsDir == "" {
-		cfg.MigrationsDir = filepath.Join(root, "packages", "api", "drizzle")
-	}
 	// The wrapper is the only way in: no test override of the role check is honoured.
 	db, err := tenancy.Open(ctx, cfg, log)
 	if err != nil {
@@ -109,7 +106,7 @@ func open(ctx context.Context, e environment, log *slog.Logger) (_ *Demo, _ func
 	if _, err := migrations.Verify(ctx, db, cfg.MigrationsDir); err != nil {
 		var pending *migrations.PendingError
 		if errors.As(err, &pending) {
-			log.Error("Demo not started. Apply migrations first: node deploy/demo/run.mjs --migrate")
+			log.Error("Demo not started. Apply migrations first: sellright-engine migrate, with the owner's DATABASE_URL")
 		}
 		return nil, nil, err
 	}
@@ -142,6 +139,9 @@ func open(ctx context.Context, e environment, log *slog.Logger) (_ *Demo, _ func
 		storefront: net.JoinHostPort("127.0.0.1", port), now: time.Now, functions: manifestFunctions(filepath.Join(root, "packages", "storefront", "dist-demo", "q-manifest.json"), log),
 		// Its own transport: the storefront is the one place the demo may call, and encodings pass through untouched.
 		proxy: &http.Transport{DisableCompression: true, MaxIdleConnsPerHost: 16, DialContext: (&net.Dialer{Timeout: 5 * time.Second}).DialContext}}
+	if err := d.ensureBaseline(ctx); err != nil {
+		return nil, nil, err
+	}
 	if _, err := d.assertDatabase(ctx); err != nil {
 		return nil, nil, err
 	}

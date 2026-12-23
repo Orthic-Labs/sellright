@@ -77,8 +77,8 @@ test.describe('#4 refund per line with restock', () => {
 });
 
 test.describe('#5 partial fulfillment with tracking + notify', () => {
-	// The merchant's endpoint (created in global setup): a public-looking address the API reaches via the preload's
-	// reroute to the mock receiver. Its signing secret is handed over through the environment.
+	// The merchant's endpoint (created in global setup): a public-looking address, for which the contained
+	// engine connects to the mock receiver. Its signing secret is handed over through the environment.
 	const hookSecret = () => process.env.E2E_HOOK_SECRET!;
 
 	test('ship one of two lines with tracking and notify -> signed order.shipped webhook delivered + shipping email sent; the rest ships later', async ({ api }) => {
