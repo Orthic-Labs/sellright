@@ -26,6 +26,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/config"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
 	"github.com/Orthic-Labs/sellright/engine/internal/maintenance"
+	"github.com/Orthic-Labs/sellright/engine/internal/migrations"
 	"github.com/Orthic-Labs/sellright/engine/internal/migrator"
 	"github.com/Orthic-Labs/sellright/engine/internal/restore"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
@@ -144,13 +145,9 @@ func (r *run) one(db *tenancy.DB, fn func(context.Context, *tenancy.Tx) error) e
 func migrate(r *run) int {
 	dir, set := r.Env("MIGRATIONS_DIR")
 	if !set {
-		// This binary has no packaged folder, so the engine's own setting names it.
 		dir, _ = r.Env("SELLRIGHT_MIGRATIONS_DIR")
 	}
-	if dir == "" {
-		return r.failed("[migrate] failed", errors.New("MIGRATIONS_DIR (or SELLRIGHT_MIGRATIONS_DIR) is required"))
-	}
-	r.out("[migrate] applying migrations from %s", dir)
+	r.out("[migrate] applying migrations from %s", migrations.Source(dir))
 	c, err := r.config()
 	if err != nil {
 		return r.failed("[migrate] failed", err)
@@ -197,7 +194,7 @@ func genSigningKey(r *run) int {
 		list[i] = strconv.Itoa(int(b))
 	}
 	fmt.Fprintf(r.Stderr, "\n--- PRIVATE KEY above (stdout) ---\n"+
-		"Set it as LICENSE_SIGNING_KEY in packages/api/.env (single line, escape newlines as \\n).\n"+
+		"Set it as LICENSE_SIGNING_KEY in the engine's environment (single line, escape newlines as \\n).\n"+
 		"NEVER commit it.\n\n"+
 		"--- PUBLIC KEY (embed in each app, non-secret) ---\n"+
 		"hex:        %s\nbase64url:  %s\nRust [u8;32]: [%s]\n",

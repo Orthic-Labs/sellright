@@ -56,6 +56,20 @@ func truthy(v any) bool {
 	return true
 }
 
+// ensureBaseline gives a new, empty demo database its one permanent store. Any other database is left as it is, and
+// assertDatabase then decides whether it may be served.
+func (d *Demo) ensureBaseline(ctx context.Context) error {
+	stores, err := d.db.Stores(ctx)
+	if err != nil || len(stores) > 0 {
+		return err
+	}
+	return d.scoped(ctx, baselineStore, func(ctx context.Context, tx *tenancy.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO store(id,slug,name,currency,config) VALUES($1,'demo','SellRight Demo','USD',$2::jsonb) ON CONFLICT DO NOTHING`, baselineStore,
+			`{"demo":true,"hostnames":["demo.sellright.cc","localhost","127.0.0.1"],"storefrontUrl":"https://demo.sellright.cc","payments":{"stripe":false,"nmi":false,"sezzle":false,"cod":false,"manual":false}}`)
+		return err
+	})
+}
+
 // assertDatabase holds every store to the demo's shape: a marked baseline, and nothing but visitor tenants beside it,
 // none with a way to take money. It runs at start, on every readiness probe and before cleanup.
 func (d *Demo) assertDatabase(ctx context.Context) ([]tenant, error) {

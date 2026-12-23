@@ -25,7 +25,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/testdb"
 )
 
-const migrations = "../../../packages/api/drizzle"
+const migrations = "../migrations/sql"
 
 var masterKey = strings.Repeat("ab", 32)
 
