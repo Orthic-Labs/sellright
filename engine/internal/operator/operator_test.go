@@ -144,7 +144,7 @@ func TestBootstrapAndAccounts(t *testing.T) {
 		t.Fatal("a rerun changed the password")
 	}
 
-	expect(t, w.run(nil, "seed-admin"), 1, "", "usage: ADMIN_PASSWORD=<pw> tsx src/scripts/seed-admin.ts <email>\n")
+	expect(t, w.run(nil, "seed-admin"), 1, "", "usage: ADMIN_PASSWORD=<pw> sellright-engine seed-admin <email>\n")
 	expect(t, w.run(nil, "seed-admin", "owner@example.test", "synthetic-password-2"), 0,
 		"[seed-admin] updated password for owner@example.test ("+admin+")\n[seed-admin] granted owner on acme\n[seed-admin] done\n", "")
 	if !auth.VerifyPassword("synthetic-password-2", w.query("SELECT password_hash FROM admin_user")) {
@@ -159,6 +159,20 @@ func TestBootstrapAndAccounts(t *testing.T) {
 	if w.query("SELECT count(*) FROM store") != "1" {
 		t.Fatal("a refused bootstrap wrote a store")
 	}
+}
+
+// The installer creates the store without an admin: its owner claims it through the setup link.
+func TestBootstrapWithoutAdmin(t *testing.T) {
+	w := newWorld(t)
+	env := map[string]string{"BOOTSTRAP_STORE_SLUG": "shop", "BOOTSTRAP_STORE_URL": "https://shop.example.test", "BOOTSTRAP_STORE_HOSTNAMES": "shop.example.test"}
+	r := w.run(env, "bootstrap")
+	expect(t, r, 0, "[bootstrap] created store shop ("+w.query("SELECT id FROM store")+")\n", "")
+	expect(t, w.run(env, "bootstrap"), 0, "[bootstrap] store shop already exists; leaving settings unchanged\n", "")
+	if w.query("SELECT count(*) FROM admin_user") != "0" {
+		t.Fatal("an admin was created")
+	}
+	env["ADMIN_EMAIL"] = "o@example.test"
+	expect(t, w.run(env, "bootstrap"), 1, "", "[bootstrap] failed Error: ADMIN_EMAIL and ADMIN_PASSWORD go together: set both, or neither to claim the store with a setup link\n")
 }
 
 func TestSetupLink(t *testing.T) {

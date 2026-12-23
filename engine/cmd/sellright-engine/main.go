@@ -5,12 +5,13 @@
 //	sellright-engine verify   check configuration, role and schema, then exit
 //	sellright-engine routes   print every API route as JSON, and whether this build serves it
 //	sellright-engine demo     the isolated hosted demo (package demo); nothing else
+//	sellright-engine host     look after a server of its own: install, update, backup, restore (package host); `sellright` runs it
 //	sellright-engine image-codec  one uploaded picture, stdin to stdout (package imagecodec); the engine starts it itself
 //
 // and the operator commands of package operator, which alone may change the schema:
 //
 //	sellright-engine migrate | bootstrap | setup-link | seed-admin | agent-token | maintenance | gen-signing-key |
-//	                 totp-secrets | functional-check | restore
+//	                 totp-secrets | functional-check
 package main
 
 import (
@@ -32,6 +33,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/demo"
 	"github.com/Orthic-Labs/sellright/engine/internal/edge"
 	"github.com/Orthic-Labs/sellright/engine/internal/edge/adminui"
+	"github.com/Orthic-Labs/sellright/engine/internal/host"
 	"github.com/Orthic-Labs/sellright/engine/internal/imagecodec"
 	"github.com/Orthic-Labs/sellright/engine/internal/migrations"
 	"github.com/Orthic-Labs/sellright/engine/internal/operator"
@@ -41,12 +43,15 @@ import (
 
 func main() {
 	imagecodec.Child()
+	if len(os.Args) > 1 && os.Args[1] == "host" {
+		os.Exit(host.Main(context.Background(), os.Args[2:]))
+	}
 	if err := config.LoadEnvFile(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 	if len(os.Args) > 1 && operator.Has(os.Args[1]) {
-		os.Exit(operator.Run(context.Background(), os.Args[1], os.Args[2:], host()))
+		os.Exit(operator.Run(context.Background(), os.Args[1], os.Args[2:], process()))
 	}
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", "sellright-engine")
 	if len(os.Args) == 2 && os.Args[1] == "demo" {
@@ -62,8 +67,8 @@ func main() {
 	}
 }
 
-// host gives an operator command this process: its environment, its streams, and the engine for functional-check.
-func host() operator.Host {
+// process gives an operator command this process: its environment, its streams, and the engine for functional-check.
+func process() operator.Host {
 	return operator.Host{Env: os.LookupEnv, Stdout: os.Stdout, Stderr: os.Stderr,
 		Build: func(ctx context.Context, cfg config.Config, db *tenancy.DB, log *slog.Logger) (operator.App, error) {
 			app, err := compose.New(ctx, cfg, db, log, compose.Extensions{})

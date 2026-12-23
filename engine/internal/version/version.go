@@ -1,4 +1,5 @@
-// Package version holds the engine version both engines report on /v1/health.
+// Package version holds the engine version the engine reports on /v1/health.
 package version
 
-const Engine = "0.1.0"
+// Engine is set when a release is built: -ldflags "-X github.com/Orthic-Labs/sellright/engine/internal/version.Engine=1.2.3".
+var Engine = "0.1.0"

@@ -6,14 +6,18 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
+	"strings"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account/reqin"
 	"github.com/Orthic-Labs/sellright/engine/internal/adminreq"
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
+	"github.com/Orthic-Labs/sellright/engine/internal/migrations"
 )
 
 // Reports describes the running process. The two answers hold install-wide facts (paths, database identity, secret fingerprints,
@@ -25,16 +29,25 @@ type Reports interface {
 	EffectiveConfig(ctx context.Context, store *auth.StoreAccess) (any, error)
 }
 
-// Build reads the build identity from the artifact's directory: BUILD-INFO.json and drizzle/meta/_journal.json. Without the
-// first file the build is null, never a guess.
+// Build is the identity of the running program: what the Go toolchain recorded in it, and the migrations it carries. With
+// Root set it is read from that folder instead: BUILD-INFO.json and drizzle/meta/_journal.json, as older releases had them.
+// Without a recorded commit the build is null, never a guess.
 type Build struct {
-	Root          string // the package root, with a trailing slash in the TypeScript engine; either works here
+	Root          string
 	EngineVersion string
-	Node          string // the runtime's version, as `process.version` words it
+	Node          string // the runtime's version
 	Plugins       []string
 }
 
 func (b Build) file(name string) (raw []byte, found bool, err error) {
+	if b.Root == "" {
+		if name == buildInfoFile {
+			raw = recorded()
+			return raw, raw != nil, nil
+		}
+		raw, err = fs.ReadFile(migrations.Files(""), strings.TrimPrefix(name, "drizzle/"))
+		return raw, err == nil, err
+	}
 	raw, err = os.ReadFile(filepath.Join(b.Root, name))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, false, nil
@@ -42,10 +55,30 @@ func (b Build) file(name string) (raw []byte, found bool, err error) {
 	return raw, err == nil, err
 }
 
+const buildInfoFile = "BUILD-INFO.json"
+
+// recorded is what `go build` wrote into this program about its commit, in the shape of the file; nil when it was built
+// outside a checkout.
+func recorded() []byte {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return nil
+	}
+	set := map[string]string{}
+	for _, s := range info.Settings {
+		set[s.Key] = s.Value
+	}
+	if set["vcs.revision"] == "" {
+		return nil
+	}
+	raw, _ := json.Marshal(map[string]any{"sha": set["vcs.revision"], "dirty": set["vcs.modified"] == "true", "time": set["vcs.time"], "node": info.GoVersion})
+	return raw
+}
+
 // BuildInfo is collectBuildInfo.
 func (b Build) BuildInfo(context.Context) (obj, error) {
 	var build any
-	if raw, found, err := b.file("BUILD-INFO.json"); err != nil {
+	if raw, found, err := b.file(buildInfoFile); err != nil {
 		return nil, err
 	} else if found {
 		var f struct {

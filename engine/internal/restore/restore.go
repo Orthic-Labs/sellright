@@ -1,8 +1,6 @@
-// Package restore is the file half of `sellright restore` inside a disposable API container: it receives the backup parts,
-// checks and unpacks them beside the live folders, keeps a copy of the live files, and swaps them. The host script
-// deploy/sellright.sh drives it one step at a time. It holds the rules of the helper the script installs in the
-// TypeScript image: no archive path reaches an external tool, and only plain files and folders below the expected root
-// are written.
+// Package restore is the file half of `sellright restore`: it receives the backup parts, checks and unpacks them beside the
+// live folders, keeps a copy of the live files, and swaps them. Package host drives it one step at a time. No archive path
+// reaches an external tool, and only plain files and folders below the expected root are written.
 package restore
 
 import (
@@ -27,9 +25,6 @@ import (
 // the folders assets, downloads and state.
 type Dirs struct{ Base, Live string }
 
-// Default is the layout inside the appliance's container.
-var Default = Dirs{Base: "/tmp/sellright-restore", Live: "/app/var"}
-
 var (
 	parts = []string{"database.dump", "assets.tar.gz", "downloads.tar.gz"}
 	roots = []string{"assets", "downloads"}
@@ -38,33 +33,7 @@ var (
 
 const manifest = "manifest.json"
 
-// Main runs one step: [--base DIR] [--live DIR] receive PART | stage | assert-empty | snapshot | promote | rollback.
-// It returns the exit code.
-func Main(args []string, stdin io.Reader, stderr io.Writer) int {
-	d := Default
-	for len(args) >= 2 && (args[0] == "--base" || args[0] == "--live") {
-		if args[0] == "--base" {
-			d.Base = args[1]
-		} else {
-			d.Live = args[1]
-		}
-		args = args[2:]
-	}
-	op, part := "", ""
-	if len(args) > 0 {
-		op = args[0]
-	}
-	if len(args) > 1 {
-		part = args[1]
-	}
-	if err := d.Step(op, part, stdin); err != nil {
-		fmt.Fprintln(stderr, "Restore staging:", err)
-		return 1
-	}
-	return 0
-}
-
-// Step runs one operation. part and stdin are read by receive alone.
+// Step runs one operation: receive PART, stage, assert-empty, snapshot, promote or rollback. part and stdin are read by receive alone.
 func (d Dirs) Step(op, part string, stdin io.Reader) error {
 	if err := os.MkdirAll(d.Base, 0o700); err != nil {
 		return err
