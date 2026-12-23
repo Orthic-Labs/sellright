@@ -103,7 +103,18 @@ test.describe('#7 last-unit race', () => {
 			await fillShipping(b, `${uniq('raceb')}@example.net`, { first: 'Bob', last: 'Racer' });
 			expect((await api.stock(sku)).available, 'still one unit: nothing is reserved before PLACE ORDER').toBe(1);
 
-			// ...and both press PLACE ORDER at the same moment.
+			// ...and both press PLACE ORDER at the same moment. Each order waits at the network until the other is on its way too:
+			// otherwise the second shopper's own stock check may already see the unit sold, and no second order is ever sent.
+			let bothSent!: () => void;
+			const both = new Promise<void>((resolve) => { bothSent = resolve; });
+			let sent = 0;
+			for (const p of [a, b]) {
+				await p.route('**/v1/shop/checkout', async (route) => {
+					if (++sent === 2) bothSent();
+					await both;
+					await route.fallback();
+				});
+			}
 			const checkoutResponse = (p: typeof a) => p.waitForResponse((r) => r.url().includes('/v1/shop/checkout') && r.request().method() === 'POST');
 			const [ra, rb] = [checkoutResponse(a), checkoutResponse(b)];
 			await Promise.all([placeOrderButton(a).click(), placeOrderButton(b).click()]);
