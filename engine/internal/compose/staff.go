@@ -4,7 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
-	"strings"
+	"os"
 	"time"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account/turnstile"
@@ -16,6 +16,7 @@ import (
 	shipping "github.com/Orthic-Labs/sellright/engine/internal/fulfilment/mail"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/stripe"
+	"github.com/Orthic-Labs/sellright/engine/internal/imagecodec"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
 	"github.com/Orthic-Labs/sellright/engine/internal/marketing"
 	"github.com/Orthic-Labs/sellright/engine/internal/outbound"
@@ -48,21 +49,13 @@ func (b *build) number(name string, def float64) float64 {
 	return def
 }
 
-// noCodec refuses images on a server without an image program. The rest of the admin works.
-type noCodec struct{}
-
-func (noCodec) Reencode(context.Context, []byte) (admincatalog.WebP, error) {
-	return admincatalog.WebP{}, &admincatalog.ImageError{Status: http.StatusServiceUnavailable, Message: "image uploads are not set up on this server"}
-}
-
-// images is the program IMAGE_CODEC names, with its arguments: scripts/image-codec.mjs explains what it must do.
-func (b *build) images() admincatalog.ImageCodec {
-	command := strings.Fields(b.text("IMAGE_CODEC"))
-	if len(command) == 0 {
-		b.log.Warn("IMAGE_CODEC is not set: image uploads are refused")
-		return noCodec{}
+// images runs this binary again for every picture. Its main must begin with imagecodec.Child.
+func images() (admincatalog.ImageCodec, error) {
+	self, err := os.Executable()
+	if err != nil {
+		return nil, err
 	}
-	return admincatalog.ExecCodec{Command: command, Timeout: codecTimeout}
+	return admincatalog.ExecCodec{Command: []string{self, imagecodec.Command}, Timeout: codecTimeout}, nil
 }
 
 // contained keeps a client inside the sandbox: under NODE_ENV=test its connections, the encrypted ones too, go in the clear to
@@ -101,7 +94,11 @@ func (b *build) staff() (err error) {
 	}
 	// The settings packages tell the other processes themselves; here only this one forgets.
 	forget := func(slug string) { b.stores.Invalidate(slug, "") }
-	goods, err := admincatalog.New(admincatalog.Deps{DB: b.db, Auth: b.sessions, Publish: b.trigger, Cache: b.edge, Loyalty: b.points, Mail: b.mail, Images: b.images(), AssetDir: assets, Limiter: b.limiter,
+	pictures, err := images()
+	if err != nil {
+		return err
+	}
+	goods, err := admincatalog.New(admincatalog.Deps{DB: b.db, Auth: b.sessions, Publish: b.trigger, Cache: b.edge, Loyalty: b.points, Mail: b.mail, Images: pictures, AssetDir: assets, Limiter: b.limiter,
 		ClientIP: b.clientIP, StoreChanged: forget, CacheAdminToken: secrets.Secret(b.text("CACHE_ADMIN_TOKEN")), IndexNow: b.contained(b.http).Do, Warehouse: b.depot.IssueCount, Log: b.log})
 	if err != nil {
 		return err

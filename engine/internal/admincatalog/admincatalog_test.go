@@ -9,7 +9,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -18,6 +17,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/cache"
 	"github.com/Orthic-Labs/sellright/engine/internal/effects"
+	"github.com/Orthic-Labs/sellright/engine/internal/imagecodec"
 	"github.com/Orthic-Labs/sellright/engine/internal/locks"
 	"github.com/Orthic-Labs/sellright/engine/internal/loyalty"
 	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
@@ -119,28 +119,20 @@ func TestExecCodec(t *testing.T) {
 	}
 }
 
-// ENGINE_IMAGE_CODEC names the package.json from which scripts/image-codec.mjs loads its library. The program must give the
-// bytes the TypeScript engine stored.
-func TestImageProgramMatchesTypeScript(t *testing.T) {
-	library := os.Getenv("ENGINE_IMAGE_CODEC")
-	if library == "" {
-		t.Skip("ENGINE_IMAGE_CODEC is not set")
-	}
-	codec := ExecCodec{Command: []string{"node", "../../scripts/image-codec.mjs", library}, Timeout: 30 * time.Second}
+// Whatever the first engine took or refused, with the same status and size, this one does too.
+func TestImagesAreTakenAsRecorded(t *testing.T) {
 	images := replay.Images(t, "admincatalog.jsonl.gz", "ENGINE_ADMINCATALOG_CORPUS")
 	if len(images) < 10 {
 		t.Fatalf("only %d images", len(images))
 	}
 	for _, x := range images {
-		got, err := codec.Reencode(t.Context(), x.In)
-		var refused *ImageError
-		if errors.As(err, &refused) {
-			got, err = WebP{}, nil
-		} else {
-			refused = &ImageError{}
+		data, size, err := imagecodec.Convert(x.In)
+		var refused *imagecodec.Refusal
+		if !errors.As(err, &refused) {
+			refused = &imagecodec.Refusal{}
 		}
-		if err != nil || !bytes.Equal(got.Data, x.Data) || got.Width != x.Width || got.Height != x.Height || refused.Status != x.Status || refused.Message != x.Message {
-			t.Errorf("%d bytes in: got %dx%d %d bytes %v %v, want %dx%d %d bytes %d %s", len(x.In), got.Width, got.Height, len(got.Data), refused, err, x.Width, x.Height, len(x.Data), x.Status, x.Message)
+		if refused.Status != x.Status || x.Status == 0 && (err != nil || len(data) == 0 || int64(size.X) != x.Width || int64(size.Y) != x.Height) {
+			t.Errorf("%d bytes in: got %v %d bytes %v, want %dx%d %d %s", len(x.In), size, len(data), err, x.Width, x.Height, x.Status, x.Message)
 		}
 	}
 }

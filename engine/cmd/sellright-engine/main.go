@@ -5,6 +5,7 @@
 //	sellright-engine verify   check configuration, role and schema, then exit
 //	sellright-engine routes   print every API route as JSON, and whether this build serves it
 //	sellright-engine demo     the isolated hosted demo (package demo); nothing else
+//	sellright-engine image-codec  one uploaded picture, stdin to stdout (package imagecodec); the engine starts it itself
 //
 // and the operator commands of package operator, which alone may change the schema:
 //
@@ -29,6 +30,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/compose"
 	"github.com/Orthic-Labs/sellright/engine/internal/config"
 	"github.com/Orthic-Labs/sellright/engine/internal/demo"
+	"github.com/Orthic-Labs/sellright/engine/internal/imagecodec"
 	"github.com/Orthic-Labs/sellright/engine/internal/migrations"
 	"github.com/Orthic-Labs/sellright/engine/internal/operator"
 	"github.com/Orthic-Labs/sellright/engine/internal/server"
@@ -36,6 +38,7 @@ import (
 )
 
 func main() {
+	imagecodec.Child()
 	if err := config.LoadEnvFile(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
@@ -86,9 +89,6 @@ func run(ctx context.Context, args []string, log *slog.Logger) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("configuration: %w", err)
-	}
-	if cfg.MigrationsDir == "" {
-		return errors.New("configuration: SELLRIGHT_MIGRATIONS_DIR is required (the folder holding meta/_journal.json)")
 	}
 	signals, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()

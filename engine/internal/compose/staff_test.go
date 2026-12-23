@@ -51,7 +51,7 @@ func TestUploadsHaveTheirOwnDoor(t *testing.T) {
 	}{
 		{"nobody", "/v1/admin/assets", 10, nil, 401, "NOT_AUTHENTICATED"},
 		{"a cookie without its token", "/v1/admin/assets", 10, map[string]string{"Cookie": "sr_admin=synthetic-uploads"}, 403, "CSRF_INVALID"},
-		{"larger than the common limit", "/v1/admin/assets", 3 << 20, owner, 503, "image uploads are not set up"}, // past every check: only the image program is missing
+		{"larger than the common limit", "/v1/admin/assets", 3 << 20, owner, 415, "could not decode image"}, // past every check, and through the image program: it is no picture
 		{"too large", "/v1/admin/assets", 11 << 20, owner, 413, "max 10MB"},
 		{"another route", "/v1/admin/products", 3 << 20, owner, 413, "PAYLOAD_TOO_LARGE"},
 	} {

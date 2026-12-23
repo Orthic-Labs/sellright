@@ -47,7 +47,7 @@ type ImageError struct {
 
 func (e *ImageError) Error() string { return e.Message }
 
-// ImageCodec turns an upload into WebP at quality 85 without its metadata, first page only. It takes jpeg, png, webp, avif and
+// ImageCodec turns an upload into WebP at quality 85, upright and without its metadata, first page only. It takes jpeg, png, webp, avif and
 // gif up to 16383 px per edge and 64 million pixels, judged from the header before anything is decoded, and refuses the rest,
 // broken files included, with an *ImageError.
 type ImageCodec interface {

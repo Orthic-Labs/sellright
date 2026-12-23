@@ -6,5 +6,4 @@ fresh clone of the template, `FUZZ_SEED`, `FUZZ_N`, `FUZZ_OUT`, `ASSET_DIR` (emp
 "synthetic", `CACHE_ADMIN_TOKEN=synthetic-cache-admin-token-synthetic-cache` and `SELLRIGHT_MASTER_KEY` set to 43 times "k".
 The generator never reaches the network: it replaces `fetch`.
 
-The corpus holds what the image library made of each upload, so the test needs no library. `ENGINE_IMAGE_CODEC=<package.json from which
-sharp resolves>` also runs `scripts/image-codec.mjs` over the same images and compares the bytes.
+The corpus holds what the first engine's image library made of each upload, so the test needs no library.
