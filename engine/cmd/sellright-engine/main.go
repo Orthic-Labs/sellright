@@ -30,6 +30,8 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/compose"
 	"github.com/Orthic-Labs/sellright/engine/internal/config"
 	"github.com/Orthic-Labs/sellright/engine/internal/demo"
+	"github.com/Orthic-Labs/sellright/engine/internal/edge"
+	"github.com/Orthic-Labs/sellright/engine/internal/edge/adminui"
 	"github.com/Orthic-Labs/sellright/engine/internal/imagecodec"
 	"github.com/Orthic-Labs/sellright/engine/internal/migrations"
 	"github.com/Orthic-Labs/sellright/engine/internal/operator"
@@ -139,15 +141,36 @@ func run(ctx context.Context, args []string, log *slog.Logger) error {
 }
 
 func serve(ctx context.Context, cfg config.Config, s *server.Server, worker *compose.Worker, log *slog.Logger) error {
-	h := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 65 * time.Second}
+	api := s.Handler()
+	front, on, err := edge.ConfigFrom(cfg.Lookup)
+	if err != nil {
+		return fmt.Errorf("configuration: %w", err)
+	}
+	h := &http.Server{Handler: api, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 65 * time.Second}
+	public := &edge.Listeners{}
+	if on {
+		e, err := edge.New(front, api, adminui.Files(), log)
+		if err != nil {
+			return err
+		}
+		if front.TLS {
+			// The API's own address stays: the storefront asks it there.
+			if public, err = edge.Listen(front, e.Handler(), log); err != nil {
+				return err
+			}
+		} else {
+			h.Handler = e.Handler()
+		}
+	}
 	ln, err := net.Listen("tcp", net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)))
 	if err != nil {
 		return err
 	}
 	log.Info("routes", "served", len(s.Routes())-len(s.Unserved()), "notPorted", len(s.Unserved()))
 	log.Info("api listening", "addr", ln.Addr().String(), "env", cfg.Env)
-	failed := make(chan error, 1)
+	failed := make(chan error, 3)
 	go func() { failed <- h.Serve(ln) }()
+	public.Serve(failed)
 	if worker != nil {
 		worker.Scheduler.Start()
 		log.Info("scheduler on", "jobs", worker.Scheduler.Names())
@@ -181,7 +204,7 @@ func serve(ctx context.Context, cfg config.Config, s *server.Server, worker *com
 	defer func() { <-jobsEnded }()
 	drain, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout*8/10)
 	defer cancel()
-	if err := h.Shutdown(drain); err != nil {
+	if err := errors.Join(public.Shutdown(drain), h.Shutdown(drain)); err != nil {
 		_ = h.Close()
 		return fmt.Errorf("shutdown forced after the drain timeout: %w", err)
 	}
