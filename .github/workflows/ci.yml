@@ -91,6 +91,7 @@ jobs:
             packages/admin/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm --dir packages/admin install --frozen-lockfile
+      - run: pnpm --filter @sellright/shared --filter @sellright/storefront-client build
       - run: pnpm audit:lint
       - run: pnpm assert:no-vendure && pnpm assert:no-vendure:test
       - run: pnpm --dir packages/admin typecheck
@@ -118,6 +119,8 @@ jobs:
       - *node
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @sellright/shared --filter @sellright/storefront-client build
+      - run: pnpm generate:placeholder-assets
+        working-directory: packages/storefront
       - run: ${{ matrix.run }}
         working-directory: packages/storefront
 

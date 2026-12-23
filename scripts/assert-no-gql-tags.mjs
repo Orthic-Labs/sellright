@@ -60,6 +60,13 @@ const COMPATIBILITY = {
   'packages/storefront/src/providers/shop/account/bootstrap.test.ts': { strings: ['__vendure_session='] },
   'packages/storefront/src/routes/account/layout.tsx': { strings: ['__vendure_session'] },
   'packages/storefront/src/routes/layout.tsx': { strings: ['__vendure_session'] },
+  'packages/storefront/src/utils/session-customer.server.ts': { strings: ['__vendure_session'] },
+  'packages/storefront/src/utils/session-customer.server.test.ts': { strings: ['__vendure_session'] },
+  'packages/storefront/src/utils/root-layout-per-visitor.test.ts': { regexes: ['/bootstrapCustomer|AUTH_TOKEN|__vendure_session/'] },
+  'packages/storefront/src/platform/early-reads.test.ts': { strings: ['vendure_local_cart'] },
+  'packages/storefront/src/platform/early-reads.ts': {
+    strings: ["try{if(L.getItem('vendure_local_cart')!==null)ok=0;var it=JSON.parse(L.getItem('sr_cart_intent')||'null');"],
+  },
 };
 
 function requireParsedSource(sf) {
@@ -83,6 +90,7 @@ export function findUnexpectedVendureMentions(fileName, text) {
   (function visit(node) {
     if (ts.isIdentifier(node) && allowed.identifiers?.includes(node.text)) erase(node.getStart(sf), node.end);
     else if (ts.isStringLiteralLike(node) && allowed.strings?.includes(node.text)) erase(node.getStart(sf), node.end);
+    else if (ts.isRegularExpressionLiteral(node) && allowed.regexes?.includes(node.text)) erase(node.getStart(sf), node.end);
     else if ([ts.SyntaxKind.TemplateHead, ts.SyntaxKind.TemplateMiddle, ts.SyntaxKind.TemplateTail].includes(node.kind) &&
       allowed.templates?.includes(node.text)) erase(node.getStart(sf), node.end);
     for (const comment of ts.getLeadingCommentRanges(text, node.getFullStart()) ?? []) {
