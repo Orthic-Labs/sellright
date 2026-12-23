@@ -137,12 +137,34 @@ func TestGuardsRunBeforeRoutes(t *testing.T) {
 	}
 }
 
+// A broken GATEWAY_ACCOUNTS_JSON does not stop the start, as in the TypeScript engine: the engine says so once, without
+// the value, and the store answers. Only what needs a configured account fails (gateway.Accounts, on use).
+func TestStartsWithBrokenGatewayAccounts(t *testing.T) {
+	for name, value := range map[string]string{"not JSON": `[{accountId:do-not-show}]`, "a profile that fails validation": `[{"securityKey":"do-not-show"}]`} {
+		cfg, err := settings(t, map[string]string{"GATEWAY_ACCOUNTS_JSON": value})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var said strings.Builder
+		app, err := compose.New(t.Context(), cfg, testdb.Open(t, "4"), slog.New(slog.NewTextHandler(&said, nil)), compose.Extensions{})
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if code, body, _ := answer(app.Server.Handler(), "GET", "/v1/health", nil); code != 200 {
+			t.Errorf("%s: health %d %s", name, code, body)
+		}
+		app.Close(context.Background())
+		if log := said.String(); strings.Count(log, "GATEWAY_ACCOUNTS_JSON is not valid") != 1 || !strings.Contains(log, "level=WARN") || strings.Contains(log, "do-not-show") {
+			t.Errorf("%s: logged %q", name, log)
+		}
+	}
+}
+
 func TestRefusesToStart(t *testing.T) {
 	db := testdb.Open(t, "2")
 	for name, env := range map[string]map[string]string{
-		"JOBS_ENABLED":          {"JOBS_ENABLED": "1"},
-		"GATEWAY_ACCOUNTS_JSON": {"GATEWAY_ACCOUNTS_JSON": `[{"securityKey":"do-not-show"}]`},
-		"SELLRIGHT_MASTER_KEY":  {"SELLRIGHT_MASTER_KEY": "do-not-show"},
+		"JOBS_ENABLED":         {"JOBS_ENABLED": "1"},
+		"SELLRIGHT_MASTER_KEY": {"SELLRIGHT_MASTER_KEY": "do-not-show"},
 	} {
 		cfg, err := settings(t, env)
 		if err != nil {
