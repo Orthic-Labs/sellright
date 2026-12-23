@@ -43,7 +43,7 @@ test.describe('balance pay after an order edit', () => {
 		const rows = await sentEmails(api, email, 'order_updated');
 		expect(rows).toHaveLength(1);
 		const mail = await mailTo(email, (m) => /was updated/i.test(m.subject), 'order-updated email');
-		expect(mail.text + mail.html).toMatch(/Amount due: 25\.00 USD/);
+		expect(mail.text).toMatch(/Amount due\s+\$25\.00/);
 		const link = linkInMail(mail, '?rt=')!;
 		expect(link).toBeTruthy();
 		const url = new URL(link);
@@ -100,7 +100,7 @@ test.describe('balance pay after an order edit', () => {
 		expect(committed).toMatchObject({ balance: 2500, amountDue: 2500, settlement: { type: 'leave_due', status: 'due' } });
 		await sentEmails(api, email, 'order_updated');
 		const mail = await mailTo(email, (m) => /was updated/i.test(m.subject), 'order-updated email');
-		expect(mail.text + mail.html).toMatch(/Amount due: 25\.00 USD/);
+		expect(mail.text).toMatch(/Amount due\s+\$25\.00/);
 		expect(linkInMail(mail, 'pay=balance')).toBeUndefined();
 		expect(linkInMail(mail, 'rt=')).toBeUndefined();
 		expect((await api.order(placed.code)).paymentStatus).toBe('balance_due');

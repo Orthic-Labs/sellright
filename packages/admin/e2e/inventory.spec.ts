@@ -63,11 +63,13 @@ test.describe('inventory', () => {
 		await page.getByLabel('Search SKU or name').fill(u);
 		await expect(row(page, SKU_A)).toHaveCount(1);
 		await expect(row(page, SKU_B)).toHaveCount(1);
-		await page.getByLabel(`Select row ${a.variantId}`).check();
-		await page.getByLabel(`Select row ${b.variantId}`).check();
+		await page.getByLabel(`Select ${SKU_A}`, { exact: true }).check();
+		await page.getByLabel(`Select ${SKU_B}`, { exact: true }).check();
 		await expect(page.getByText('2 selected', { exact: true })).toBeVisible();
 		await page.getByLabel('New on-hand value for selected variants').fill('25');
 		await page.getByRole('button', { name: 'Set stock for 2 selected' }).click();
+		await expect(page.getByRole('alertdialog')).toContainText('Set 2 variants to 25?');
+		await page.getByRole('alertdialog').getByRole('button', { name: 'Set stock' }).click();
 		await expect(toast(page, 'Stock saved')).toBeVisible();
 		await expect(toast(page, '2 variants set to 25')).toBeVisible();
 
@@ -97,7 +99,7 @@ test.describe('inventory', () => {
 		await page.getByRole('tab', { name: 'Low stock' }).click();
 		const r = row(page, SKU_LOW);
 		await expect(r.getByRole('cell').nth(4)).toHaveText(String(live.allocated)); // Committed
-		await expect(r.getByRole('cell').nth(5)).toHaveText(String(live.available)); // Available
+		await expect(r.getByRole('cell').nth(6)).toHaveText(String(live.available)); // Sellable, after Incoming
 
 		// quick edit raises on-hand above the threshold -> it leaves the low-stock tab
 		await r.getByLabel(`On hand for ${SKU_LOW}`).fill('30');

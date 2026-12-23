@@ -66,6 +66,15 @@ const quotes = (page: Page) => {
 	return seen;
 };
 
+/** The product page asks for Stripe only after the shopper's first interaction (#360): touch the page until it has. */
+const gotoAndTouch = async (page: Page, stub: Awaited<ReturnType<typeof installStripeStub>>, url: string) => {
+	await page.goto(url);
+	await expect.poll(async () => {
+		await page.mouse.click(5, 5);
+		return (await stub.calls()).some((c) => c.fn === 'elements.create');
+	}, { timeout: 20_000 }).toBe(true);
+};
+
 test.describe('express checkout (wallet)', () => {
 	test.skip(!STRIPE_ENABLED, 'needs E2E_STRIPE=1 (Stripe seeded as the checkout card method): did not run, missing coverage');
 
@@ -176,7 +185,7 @@ test.describe('express checkout (wallet)', () => {
 			if (new URL(r.url()).pathname === '/v1/shop/cart' && r.method() === 'POST') cartCreates.push({ body: r.postDataJSON(), cookie: (await r.allHeaders()).cookie });
 		});
 
-		await page.goto('/__express-buy-now-probe/');
+		await gotoAndTouch(page, stub, '/__express-buy-now-probe/');
 		await expect.poll(async () => (await stub.calls()).some((c) => c.fn === 'elements.create' && c.type === 'expressCheckout')).toBe(true);
 		const buttons = page.getByTestId('express-buy-now-buttons');
 		await expect(buttons).toHaveAttribute('aria-hidden', 'true');
@@ -184,7 +193,7 @@ test.describe('express checkout (wallet)', () => {
 		expect(noVariant.rejected, 'no wallet sheet without a variant').toBe(true);
 		expect(cartCreates, 'no buy-now cart without a variant').toHaveLength(0);
 
-		await page.goto(`/__express-buy-now-probe/?sku=${SKU.mug}`);
+		await gotoAndTouch(page, stub, `/__express-buy-now-probe/?sku=${SKU.mug}`);
 		await expect(buttons).toHaveAttribute('aria-hidden', 'false', { timeout: 15_000 });
 		expect((await stub.calls()).filter((c) => c.fn === 'elements.create' && c.type === 'expressCheckout').at(-1)?.options).toMatchObject({ buttonHeight: 48, buttonType: { applePay: 'buy', googlePay: 'buy' } });
 		await expect(buttons.getByText(/or continue below/i)).toHaveCount(0);
@@ -212,13 +221,13 @@ test.describe('express checkout (wallet)', () => {
 	test('PDP pay-later messaging: the price in cents, hidden when the element fails to load', async ({ apiProxyPage: page }) => {
 		test.skip(process.env.E2E_PLATFORM_PROBE !== '1', 'needs E2E_PLATFORM_PROBE=1 (the PDP probe route): did not run, missing coverage');
 		const stub = await installStripeStub(page);
-		await page.goto('/__express-buy-now-probe/?amount=8000');
+		await gotoAndTouch(page, stub, '/__express-buy-now-probe/?amount=8000');
 		// The stub draws no messaging iframe: shown = the wrapper is displayed once the element reports ready.
 		await expect(page.getByTestId('pay-later-messaging')).toHaveCSS('display', 'block', { timeout: 15_000 });
-		expect((await stub.calls()).find((c) => c.fn === 'elements.create' && c.type === 'paymentMethodMessaging')?.options).toEqual({ amount: 8000, currency: 'USD' });
+		expect((await stub.calls()).find((c) => c.fn === 'elements.create' && c.type === 'paymentMethodMessaging')?.options).toEqual({ amount: 8000, currency: 'USD', countryCode: 'US' });
 
 		await page.addInitScript(() => { (window as unknown as { __STRIPE_LOADERROR: string }).__STRIPE_LOADERROR = 'blocked'; });
-		await page.goto('/__express-buy-now-probe/?amount=7500');
+		await gotoAndTouch(page, stub, '/__express-buy-now-probe/?amount=7500');
 		await expect.poll(async () => (await stub.calls()).some((c) => c.fn === 'elements.create' && c.type === 'paymentMethodMessaging')).toBe(true);
 		await expect(page.getByTestId('pay-later-messaging')).toHaveCSS('display', 'none');
 		stub.assertReached();

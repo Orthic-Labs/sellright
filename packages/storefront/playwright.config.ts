@@ -19,7 +19,7 @@ import { defineConfig, devices } from '@playwright/test';
  *
  * Never points at :3300, sellright_dev, dd_sellright, rh_sellright, sellright_demo or rightsites (assertSafeTargets).
  */
-import { API_TAP, API_URL, CATALOG_DIR, EXTERNAL_API, FS_LOG_FILE, MOCK_PORT, SHOP_API_URL, STORE_PORT, STORE_URL, SUPPORT_DIR, TAP_URL, assertSafeTargets } from './e2e/support/env.mjs';
+import { API_TAP, API_URL, CATALOG_DIR, EXTERNAL_API, MOCK_PORT, SHOP_API_URL, STORE_PORT, STORE_URL, SUPPORT_DIR, TAP_URL, assertSafeTargets } from './e2e/support/env.mjs';
 
 assertSafeTargets();
 
@@ -63,8 +63,6 @@ const storefrontServer = {
 		// suite's database): with no directory the shop reads the live API, which is what a fresh CI store does.
 		// E2E_CATALOG_DIR opts in to the harness-owned directory the real publisher writes (see start-api.mjs).
 		CATALOG_DIR: CATALOG_DIR ?? '',
-		// fs tap (E2E_FS_TAP=1): records every marker.json / shop-catalog*.json read of the storefront server.
-		...(process.env.E2E_FS_TAP === '1' ? { E2E_FS_LOG: FS_LOG_FILE, NODE_OPTIONS: `--import=${SUPPORT_DIR}/fs-tap.mjs` } : {}),
 	},
 };
 

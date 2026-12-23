@@ -7,6 +7,14 @@ import { createOrder, uniq, SKU, US_ADDRESS } from './support/api';
  * reads "Balance due". Stock is asserted from the live inventory endpoint, never a fixture.
  * Supersedes: admin-order-edit.db.test.ts (route + settlement paths), orders/order-edit.test.ts (HTTP-visible rules).
  */
+/** A real Canadian address: the page refuses a US state and ZIP code with Canada before anything is sent. */
+async function moveToCanada(page: import('@playwright/test').Page) {
+	await page.locator('#addr-shipping-city').fill('Toronto');
+	await page.locator('#addr-shipping-province').fill('ON');
+	await page.locator('#addr-shipping-postalCode').fill('M5V 2T6');
+	await page.locator('#addr-shipping-country').fill('CA');
+}
+
 test.describe('edit a paid order', () => {
 	test('add item + change quantity + adjustment + address -> preview -> commit leave_due -> Balance due', async ({ page, api }) => {
 		const email = `${uniq('oe')}@example.net`;
@@ -20,7 +28,7 @@ test.describe('edit a paid order', () => {
 		// stage: a ship-to country change. It cannot be saved directly, so the address card hands the staged
 		// address to the same edit session as the item changes below.
 		await page.getByRole('button', { name: 'Edit shipping address' }).click();
-		await page.locator('#addr-shipping-country').fill('CA');
+		await moveToCanada(page);
 		await page.getByRole('button', { name: 'Save address' }).click();
 		await expect(page.getByRole('heading', { name: 'Edit order' })).toBeVisible();
 		await expect(page.getByText('Address change')).toBeVisible();
@@ -107,7 +115,7 @@ test.describe('edit a paid order', () => {
 		const { code } = await createOrder(api, { email: `${uniq('oc')}@example.net` });
 		await page.goto(`/orders/${code}`);
 		await page.getByRole('button', { name: 'Edit shipping address' }).click();
-		await page.locator('#addr-shipping-country').fill('CA');
+		await moveToCanada(page);
 		await page.getByRole('button', { name: 'Save address' }).click();
 		// the API refuses a direct save across countries; the UI continues inside the edit session
 		await expect(toast(page, 'Country changed')).toBeVisible();

@@ -1,5 +1,4 @@
 export const ADMIN_DIR: string;
-export const API_DIR: string;
 export const RUN_DIR: string;
 export const AUTH_FILE: string;
 export const API_PORT: number;

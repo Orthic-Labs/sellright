@@ -4,9 +4,8 @@
  * the *live* truth back (stock, order state, emails). Nothing here caches — stock-architecture lock: every stock
  * assertion re-reads the inventory endpoint at the moment it is made.
  */
-import { createRequire } from 'node:module';
-import { join } from 'node:path';
-import { API_DIR, API_URL, DB_OWNER_URL, OWNER_EMAIL, OWNER_PASSWORD, STORE_SLUG } from './env.mjs';
+import pg from 'pg';
+import { API_URL, DB_OWNER_URL, OWNER_EMAIL, OWNER_PASSWORD, STORE_SLUG } from './env.mjs';
 
 export class ApiFailure extends Error {
 	constructor(public status: number, public body: unknown, what: string) {
@@ -114,8 +113,6 @@ export async function shopGatewayPayment(code: string, receiptToken: string, bod
 }
 
 // ── read-only verification queries ───────────────────────────────────────────────────────────────────────
-const { Client } = createRequire(join(API_DIR, 'package.json'))('pg');
-
 /**
  * Read-only verification queries against the throwaway e2e database, for facts no endpoint exposes
  * (email_outbox status, payment_attempt rows, ...). Runs in a READ ONLY transaction with the tenant GUC set, so it
@@ -124,7 +121,7 @@ const { Client } = createRequire(join(API_DIR, 'package.json'))('pg');
 export async function readRows<T = Record<string, unknown>>(api: AdminApi, sqlText: string, params: unknown[] = []): Promise<T[]> {
 	const me = await api.get<{ stores: { storeId: string; slug: string }[] }>('/me');
 	const storeId = me.stores.find((s) => s.slug === api.slug)!.storeId;
-	const c = new Client({ connectionString: DB_OWNER_URL });
+	const c = new pg.Client({ connectionString: DB_OWNER_URL });
 	await c.connect();
 	try {
 		await c.query('BEGIN READ ONLY');
@@ -141,7 +138,7 @@ export async function readRows<T = Record<string, unknown>>(api: AdminApi, sqlTe
 export async function writeSetup(api: AdminApi, sqlText: string, params: unknown[] = []): Promise<void> {
 	const me = await api.get<{ stores: { storeId: string; slug: string }[] }>('/me');
 	const storeId = me.stores.find((s) => s.slug === api.slug)!.storeId;
-	const c = new Client({ connectionString: DB_OWNER_URL });
+	const c = new pg.Client({ connectionString: DB_OWNER_URL });
 	await c.connect();
 	try {
 		await c.query('BEGIN');

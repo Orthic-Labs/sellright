@@ -8,13 +8,15 @@ import { join } from 'node:path';
 import { uniq, type AdminApi } from './api';
 import { CATALOG_DIR } from './env.mjs';
 
-/** A throwaway physical product with one variant, so parity specs never disturb the seeded fixtures. */
+/** A throwaway physical product with one variant, so parity specs never disturb the seeded fixtures. With the publisher on it returns once
+ *  the product is published WITH its variant: a page opened between the two publications says, rightly, that there is no such product. */
 export async function createStockProduct(api: AdminApi, prefix: string, onHand: number) {
 	const tag = uniq(prefix).toLowerCase();
 	const slug = `par-${tag}`;
 	const sku = `E2E-PAR-${tag}`.toUpperCase();
 	const { id } = await api.post<{ id: string }>('/products', { name: `Parity ${tag}`, slug, status: 'active' });
 	await api.post(`/products/${id}/variants`, { sku, name: `Parity ${tag}`, price: 2500, onHand });
+	await waitForPublishedProduct(slug, onHand > 0);
 	return { slug, sku };
 }
 

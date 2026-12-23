@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
-import { CATALOG_DIR, FS_LOG_FILE, SHOP_API_URL, STORE_URL } from './support/env.mjs';
+import { CATALOG_DIR, SHOP_API_URL, STORE_URL } from './support/env.mjs';
 import { clientIp } from './support/api';
 import { apiLog, STOCK_PATTERNS } from './support/api-log';
 import { addToCart, fillShipping, goToCheckout, placeOrderButton } from './support/flows';
@@ -23,7 +23,7 @@ import { join } from 'node:path';
  *
  * Implemented here: 1 (same-document + reload), 2, 3a/3b/3c, 4, 5, 6, 8, 10c, 11 (dynamic), 12, 13 (base), 15, 15b (q-loader + probe-form action headers), 17 (dynamic). Static scenarios 9 (publisher
  * source), 10a/b/d, 12 (static), 14, 17 (structural) live in unit suites that run with `pnpm test`:
- *   packages/api/src/manifest/{stock-hook,no-search-index}.test.ts, packages/storefront/src/services/stock-guards.test.ts.
+ *   engine/internal/manifest, packages/storefront/src/services/stock-guards.test.ts.
  * NOT implemented (blocked): 7 (needs an option-group product seed), 16 and 18 (owner decision O1, Rotten product route).
  */
 test.skip(!apiLog.enabled, 'stock parity observes API-side requests: needs E2E_API_TAP=1 (api tap). Did not run: missing coverage, not a pass');
@@ -39,6 +39,13 @@ async function purchasable(page: Page): Promise<boolean> {
 	const select = await page.getByRole('button', { name: /select options/i }).isVisible().catch(() => false);
 	return select && (await page.locator('button:not([disabled])').filter({ hasText: '$' }).count()) > 0;
 }
+/** Press whatever "Add to cart" the page offers right now; a page that offers none is as good as a refusal. */
+async function tryToAdd(page: Page) {
+	const add = page.locator('button:not([disabled])').filter({ hasText: /^\s*add to cart\s*$/i, visible: true }).first();
+	if ((await add.count()) > 0) await add.click({ timeout: 2_000 }).catch(() => undefined);
+}
+/** Requests that put something in a cart. */
+const cartWrites = async (mark: number) => (await apiLog.since(mark, /^\/v1\/shop\/cart(\/[^/]+\/lines)?(\?|$)/, { origin: 'browser' })).filter((c) => c.method !== 'GET');
 const expectPurchasable = (page: Page) => expect.poll(() => purchasable(page), { timeout: 20_000 }).toBe(true);
 const expectNotPurchasable = async (page: Page) => {
 	await expect.poll(() => purchasable(page), { timeout: 20_000 }).toBe(false);
@@ -173,16 +180,14 @@ test.describe('3. cart and checkout stock checks', () => {
 		await expect.poll(async () => droppedNotice.test(await page.locator('body').innerText()) || (await placeOrderButton(page).count()) === 0 || !(await placeOrderButton(page).isEnabled().catch(() => true))).toBe(true);
 	});
 
-	// A guard that refreshes only on the FIRST checkout entry per document (module-level flag, in-memory cache) passes 3b,
-	// whose second entry is a full load (new document, fresh module state). This entry is a second SPA entry in the SAME
-	// document. The drawer is opened and settled first, so its own cart-open read is outside the isolated window and the
-	// only read that can satisfy the assertion after the mark is the checkout-entry read.
-	// UNVERIFIED: header link / cart button on the checkout page follow 3a and spaToShop; adjust on first run.
-	test('3b-ii checkout entry twice in the SAME document: the second SPA entry issues its own live cart read and shows the change', async ({ apiProxyPage: page, api }) => {
+	// A guard that remembers an earlier checkout entry (session storage, a server-side memo) passes 3b's reload but not this:
+	// back to the shop inside the same document, then into checkout again from the drawer, which loads the checkout document
+	// (#427). The drawer is opened and settled first, so its own cart-open read is outside the isolated window and the only
+	// read that can satisfy the assertion after the mark is the checkout-entry read.
+	test('3b-ii checkout entered again from the drawer: the second entry issues its own live cart read and shows the change', async ({ apiProxyPage: page, api }) => {
 		const p = await createStockProduct(api, 'entry2', 5);
 		await addToCart(page, p.slug);
 		await goToCheckout(page); // entry 1
-		await markDocument(page, 'doc-entry');
 		// Place Order is aria-disabled here (shipping/customer fields are empty), so it says nothing about stock. The proof is
 		// the line itself: this product's own row in the order summary is present and not marked out of stock now ...
 		// the cart line is an <li> carrying the product name ("Parity <tag>", unique per test); the name link is not always rendered
@@ -196,15 +201,13 @@ test.describe('3. cart and checkout stock checks', () => {
 		await page.waitForLoadState('networkidle');
 		await setOnHand(api, p.sku, 0); // the drawer still shows the unit; only a live read can see it gone
 		const mark = apiLog.mark();
-		await page.getByRole('button', { name: /^checkout$/i }).click(); // entry 2: SPA navigation
+		await page.getByRole('button', { name: /^checkout$/i }).click(); // entry 2
 		await page.waitForURL('**/checkout/**');
 		await page.waitForLoadState('networkidle');
 
-		expect(await sameDocument(page), 'entry 2 must be an SPA navigation in the same document (no reload)').toBe('doc-entry');
-		await expect.poll(async () => (await apiLog.since(mark, STOCK_PATTERNS.cartRead, { origin: 'browser' })).length, { message: 'second entry in the same document must issue a NEW live cart read after the mark' }).toBeGreaterThanOrEqual(1);
+		await expect.poll(async () => (await apiLog.since(mark, STOCK_PATTERNS.cartRead, { origin: 'browser' })).length, { message: 'the second entry must issue a NEW live cart read after the mark' }).toBeGreaterThanOrEqual(1);
 		// ... and after the second entry it is gone or shows its own "Out of stock": only a fresh live read can cause either.
 		await expect.poll(async () => (await line.count()) === 0 || (await line.getByText(/out of stock/i).count()) > 0, { message: `the line for ${p.sku} must be removed or marked out of stock after the second entry` }).toBe(true);
-		expect(await sameDocument(page), 'still the same document after the read').toBe('doc-entry');
 	});
 
 	test('3c-i submit with stock gone is refused by the pre-submit live read: no order POST, the UI says so', async ({ apiProxyPage: page, api }) => {
@@ -291,31 +294,42 @@ test('4. no stock in sessionStorage/localStorage after a PDP visit; reload with 
 
 // ── 5. PDP shell ──────────────────────────────────────────────────────────────────────────────────────────────────
 test.describe('5. PDP shell', () => {
-	test('5a document HTML with JavaScript disabled never offers an enabled add-to-cart (stock ships as 0)', async ({ browser, api }) => {
-		const p = await createStockProduct(api, 'shell', 5); // really in stock: a leak would show as purchasable
+	// #382: the document paints the published product-level fact, so an in-stock product does not open as "Sold Out" and a sold-out
+	// one does. It carries no quantity, and nothing can be added from it: the click takes the live read first (5b, 8).
+	test('5a the document (JavaScript disabled) paints the published fact, never a quantity', async ({ browser, api }) => {
+		const inStock = await createStockProduct(api, 'shell', 5);
+		const soldOut = await createStockProduct(api, 'shellout', 5);
+		await setOnHand(api, soldOut.sku, 0);
+		await waitForPublishedProduct(soldOut.slug, false);
 		const context = await browser.newContext({ javaScriptEnabled: false });
 		try {
 			const page = await context.newPage();
-			await page.goto(`${STORE_URL}${brand.pdpPath(p.slug)}`);
+			await page.goto(`${STORE_URL}${brand.pdpPath(soldOut.slug)}`);
 			await expect(page.locator('h1').first()).toBeVisible();
-			expect(await page.locator('button:not([disabled])').filter({ hasText: /^\s*add to cart\s*$/i }).count()).toBe(0);
 			expect(await purchasable(page)).toBe(false);
+			await page.goto(`${STORE_URL}${brand.pdpPath(inStock.slug)}`);
+			await expect(page.locator('h1').first()).toBeVisible();
+			await expect(page.getByText(/sold out|out of stock/i)).toHaveCount(0);
+			expect(await page.content(), 'no stock quantity in the document').not.toMatch(/"(onHand|available|allocated|stockLevel)"\s*:\s*"?[1-9]/);
 		} finally {
 			await context.close();
 		}
 	});
 
-	test('5b the shell paints while the live stock request is still pending; stock then enables it (shell time independent of the stock endpoint)', async ({ apiProxyPage: page, api }) => {
+	test('5b while the live stock request is pending the page paints but a click adds nothing; the answer then lets it through', async ({ apiProxyPage: page, api }) => {
 		const p = await createStockProduct(api, 'gate', 5);
 		let release!: () => void;
 		const gate = new Promise<void>((resolve) => { release = resolve; });
 		// Registered after the proxy, so it runs first and hands the request on (fallback) once the test releases it.
 		await page.route((url) => STOCK_PATTERNS.productStock.test(url.pathname), async (route) => { await gate; await route.fallback(); });
+		const mark = apiLog.mark();
 		await page.goto(brand.pdpPath(p.slug), { waitUntil: 'domcontentloaded' });
 		await expect(page.locator('h1').first()).toBeVisible();
-		expect(await purchasable(page), 'while the stock call is held, the shell must stay fail-closed').toBe(false);
+		await tryToAdd(page);
+		await page.waitForTimeout(1_500);
+		expect(await cartWrites(mark), 'while the stock call is held nothing may be added').toEqual([]);
 		release();
-		await expectPurchasable(page);
+		await expect.poll(async () => { if ((await cartWrites(mark)).length === 0) await tryToAdd(page); return (await cartWrites(mark)).length; }, { timeout: 20_000 }).toBeGreaterThanOrEqual(1);
 	});
 });
 
@@ -337,7 +351,7 @@ test('6. every PDP document request issues its own JSON-LD call and availability
 });
 
 // ── 8. fail closed ────────────────────────────────────────────────────────────────────────────────────────────────
-test.describe('8. fail closed: a broken live stock answer never makes the product purchasable', () => {
+test.describe('8. fail closed: with a broken live stock answer nothing can be added to the cart', () => {
 	const modes: Array<{ name: string; handle: (route: import('@playwright/test').Route, path: string) => Promise<void> }> = [
 		{ name: '500', handle: (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":{"code":"BOOM"}}' }) },
 		{ name: 'timeout / aborted', handle: (r) => r.abort('timedout') },
@@ -353,16 +367,18 @@ test.describe('8. fail closed: a broken live stock answer never makes the produc
 	];
 	for (const mode of modes) {
 		test(`8 ${mode.name}`, async ({ apiProxyPage: page, api }) => {
-			const p = await createStockProduct(api, 'closed', 5); // truly in stock: only a fail-open bug shows it as purchasable
+			const p = await createStockProduct(api, 'closed', 5); // truly in stock and painted so: only a fail-open bug lets it through
 			await page.route((url) => STOCK_PATTERNS.productStock.test(url.pathname), (route) => {
 				const u = new URL(route.request().url());
 				return mode.handle(route, u.pathname + u.search);
 			});
+			const mark = apiLog.mark();
 			await page.goto(brand.pdpPath(p.slug));
 			await page.waitForLoadState('networkidle');
-			await page.waitForTimeout(1_500); // let the failed refresh settle
-			expect(await purchasable(page), `stock answer "${mode.name}" must leave the PDP fail-closed`).toBe(false);
-			await expect(page.getByRole('button', { name: /^add to cart$/i })).toHaveCount(0);
+			await tryToAdd(page);
+			await page.waitForTimeout(1_500); // let the read the click takes fail too
+			expect(await cartWrites(mark), `stock answer "${mode.name}": nothing may be added`).toEqual([]);
+			await expect(page.getByRole('button', { name: /items in cart/ })).toHaveText(/^\s*0?\s*$/);
 		});
 	}
 });
@@ -414,23 +430,17 @@ test('13. base PDP: the live stock request is issued by the browser on its own (
 	expect(brand.pdpTrigger).toBe('qidle'); // the brand's declared trigger; other brands: A8 / owner decision O3
 });
 
-// ── 11 + 17. shop document reads through one server process (reader contract, plan A4; owner decision O2 = no age expiry) ─
-const FS_TAP = process.env.E2E_FS_TAP === '1';
-/** marker.json and shop-catalog*.json reads the storefront server made since `mark` (fs tap; empty when the tap is off). */
-function fsReadsSince(mark: number): { marker: number; catalog: number } {
-	if (!FS_TAP) return { marker: 0, catalog: 0 };
-	let raw = '';
-	try { raw = readFileSync(FS_LOG_FILE, 'utf8'); } catch { /* no log yet */ }
-	const rows = raw.split('\n').filter(Boolean).map((l) => JSON.parse(l) as { time: number; path: string }).filter((r) => r.time >= mark);
-	return { marker: rows.filter((r) => /marker\.json$/.test(r.path)).length, catalog: rows.filter((r) => /shop-catalog[^/]*\.json$/.test(r.path)).length };
-}
+// ── 11 + 17. every shop document lists LIVE stock (ADR-0001 DP-6, #425): the published files never decide what is in stock ─
 const shopListingCalls = (mark: number) => apiLog.since(mark, STOCK_PATTERNS.shopCatalog);
 const shopCard = (page: Page, slug: string) => page.locator(`a[href*="${slug}"]`);
+
+/** The storefront server's own live listing reads while it rendered: exactly what decides which products are shown. */
+const serverListingCalls = async (mark: number) => (await shopListingCalls(mark)).filter((c) => c.origin === 'server');
 
 test.describe('17. shop document reloads through one server process, publications in between', () => {
 	test.skip(!CATALOG_DIR, 'needs E2E_CATALOG_DIR (the real publisher): did not run, missing coverage');
 
-	test('17 every document load reads marker.json and shop-catalog.json from disk, follows each publication, and never calls the live listing while a fresh generation exists', async ({ page, api }) => {
+	test('17 every document load makes its own live listing read and shows the stock of that moment, before and after a publication', async ({ page, api }) => {
 		const a = await createStockProduct(api, 'shopa', 5);
 		const b = await createStockProduct(api, 'shopb', 5);
 		let generation = currentGeneration()?.name ?? null;
@@ -440,37 +450,27 @@ test.describe('17. shop document reloads through one server process, publication
 			{ sku: b.sku, onHand: 0, expect: [[a.slug, true], [b.slug, false]] },
 			{ sku: b.sku, onHand: 3, expect: [[a.slug, true], [b.slug, true]] },
 		] as const;
-		let sawFsRead = false;
 		for (const [i, step] of steps.entries()) {
 			await setOnHand(api, step.sku, step.onHand);
-			await waitForNewGeneration(generation);
-			// let the burst settle: the last publication must carry the final state before the document is read
-			await new Promise((r) => setTimeout(r, 1_000));
-			generation = currentGeneration()!.name;
-			for (const load of ['after the publication', 'again with no publication in between'] as const) {
+			for (const load of ['at once', 'after the publication'] as const) {
+				if (load === 'after the publication') {
+					await waitForNewGeneration(generation);
+					await new Promise((r) => setTimeout(r, 1_000)); // no trailing generation may land in the next step
+					generation = currentGeneration()!.name;
+				}
 				const mark = Date.now();
 				await page.goto(brand.shopPath);
 				await page.waitForLoadState('networkidle');
 				for (const [slug, visible] of step.expect) {
 					await expect(shopCard(page, slug), `step ${i + 1} ${load}: ${slug} must ${visible ? 'be listed' : 'be hidden by "in stock only"'}`).toHaveCount(visible ? 1 : 0);
 				}
-				expect(await shopListingCalls(mark), `step ${i + 1} ${load}: a fresh generation exists, so the reader must serve the shop (no live listing call)`).toEqual([]);
-				if (FS_TAP) {
-					const reads = fsReadsSince(mark);
-					sawFsRead ||= reads.marker + reads.catalog > 0;
-					if (sawFsRead) {
-						expect(reads.marker, `step ${i + 1} ${load}: the document request must re-read marker.json`).toBeGreaterThanOrEqual(1);
-						expect(reads.catalog, `step ${i + 1} ${load}: the document request must re-read shop-catalog.json (no reader memo / generation-keyed cache)`).toBeGreaterThanOrEqual(1);
-					}
-				}
+				expect((await serverListingCalls(mark)).length, `step ${i + 1} ${load}: the document must read the live listing itself (no memo, no published file)`).toBeGreaterThanOrEqual(1);
 			}
 		}
-		if (FS_TAP) expect(sawFsRead, 'the fs tap recorded no read at all: it did not reach the server (plan A9 scenario 17 gap) — report, do not pass silently').toBe(true);
-		else test.info().annotations.push({ type: 'fs-tap', description: 'E2E_FS_TAP=1 not set: the per-load disk-read assertion did not run' });
 	});
 });
 
-test.describe.serial('11. a snapshot that is invalid or absent falls back to the live API; a valid old one does not', () => {
+test.describe.serial('11. the shop lists live stock whatever state the published snapshot is in', () => {
 	test.skip(!CATALOG_DIR, 'needs E2E_CATALOG_DIR (the real publisher): did not run, missing coverage');
 
 	/** Run `body` with the current generation's marker replaced; always restore it. */
@@ -495,43 +495,43 @@ test.describe.serial('11. a snapshot that is invalid or absent falls back to the
 		const mark = Date.now();
 		await page.goto(brand.shopPath);
 		await page.waitForLoadState('networkidle');
-		return { mark, calls: await shopListingCalls(mark) };
+		return { mark, calls: await serverListingCalls(mark) };
 	}
 
-	test('11a a valid generation hours old is still served from disk (no age-based expiry)', async ({ page, api }) => {
+	test('11a an old but intact generation does not stand in for live stock', async ({ page, api }) => {
 		const p = await createStockProduct(api, 'old', 5);
 		await waitForManifest(p.slug, true);
 		await withMarker((m) => ({ ...m, generatedAt: new Date(Date.now() - 6 * 3_600_000).toISOString() }), async () => {
 			const { calls } = await loadShop(page);
-			expect(calls, 'an old but intact generation must not trigger the live listing').toEqual([]);
+			expect(calls.length).toBeGreaterThanOrEqual(1);
 			await expect(shopCard(page, p.slug)).toHaveCount(1);
 		});
 	});
 
-	test('11b a foreign tenant marker is rejected: live listing is used and stock stays live', async ({ page, api }) => {
+	test('11b a foreign tenant marker changes nothing: stock stays live', async ({ page, api }) => {
 		const p = await createStockProduct(api, 'foreign', 5);
 		await setOnHand(api, p.sku, 0);
 		await waitForManifest(p.slug, false);
 		await withMarker((m) => ({ ...m, storeSlug: 'another-tenant' }), async () => {
 			const { calls } = await loadShop(page);
-			expect(calls.filter((c) => c.origin === 'server').length, 'the rejected snapshot must fall back to the live API').toBeGreaterThanOrEqual(1);
+			expect(calls.length, 'the listing is read live').toBeGreaterThanOrEqual(1);
 			await expect(shopCard(page, p.slug), 'live listing: the sold-out product is hidden by "in stock only"').toHaveCount(0);
 		});
 	});
 
-	test('11c an unsupported marker format or a bad generation name is rejected the same way', async ({ page, api }) => {
+	test('11c an unsupported marker format or a bad generation name changes nothing either', async ({ page, api }) => {
 		const p = await createStockProduct(api, 'badmark', 5);
 		await waitForManifest(p.slug, true);
 		for (const mutate of [(m: Record<string, unknown>) => ({ ...m, format: 3 }), (m: Record<string, unknown>) => ({ ...m, generation: '00000000-0000-0000-0000-000000000000' })]) {
 			await withMarker(mutate, async () => {
 				const { calls } = await loadShop(page);
-				expect(calls.filter((c) => c.origin === 'server').length).toBeGreaterThanOrEqual(1);
+				expect(calls.length).toBeGreaterThanOrEqual(1);
 				await expect(shopCard(page, p.slug)).toHaveCount(1); // live stock says 5
 			});
 		}
 	});
 
-	test('11d a missing current pointer falls back to the live API; the shop never serves an empty or fail-open list', async ({ page, api }) => {
+	test('11d with no current pointer the shop is still live and never serves an empty or fail-open list', async ({ page, api }) => {
 		const p = await createStockProduct(api, 'nocurrent', 5);
 		await waitForManifest(p.slug, true);
 		const current = join(CATALOG_DIR!, 'current');
@@ -539,7 +539,7 @@ test.describe.serial('11. a snapshot that is invalid or absent falls back to the
 		renameSync(current, parked);
 		try {
 			const { calls } = await loadShop(page);
-			expect(calls.filter((c) => c.origin === 'server').length).toBeGreaterThanOrEqual(1);
+			expect(calls.length).toBeGreaterThanOrEqual(1);
 			await expect(shopCard(page, p.slug)).toHaveCount(1);
 		} finally {
 			if (existsSync(current)) rmSync(parked, { force: true }); else renameSync(parked, current);
