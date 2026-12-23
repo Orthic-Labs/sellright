@@ -80,9 +80,9 @@ var agentDeniedRoutes = denyMap(map[DenyGroup][]string{
 		"POST /v1/admin/orders/bulk-cancel",
 		"POST /v1/admin/orders/bulk-purge",
 	},
-	// money leaving the store; approving a return requests its refund, rejecting one stays allowed
+	// money leaving the store. POST /v1/admin/orders/:code/refund is not here: it refuses an agent unless the order was
+	// paid in test mode alone. Approving a return requests its refund, rejecting one stays allowed
 	DenyMoneyOut: {
-		"POST /v1/admin/orders/:code/refund",
 		"POST /v1/admin/orders/:code/edit/:editId/refund",
 		"POST /v1/admin/affiliates/:id/settle",
 		"POST /v1/admin/returns/:id/approve",

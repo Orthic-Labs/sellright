@@ -149,7 +149,7 @@ func (r *R) credited(a, b, c int) {
 
 // Scenarios is every story, in a fixed order: a scenario's number names its rows.
 func Scenarios() []Scenario {
-	return slicesOf(paymentStories(), gatewayStories(), webhookStories(), refundStories(), disputeStories(), adminStories(), differences(), editStories())
+	return slicesOf(paymentStories(), gatewayStories(), webhookStories(), refundStories(), disputeStories(), adminStories(), differences(), editStories(), agentStories())
 }
 
 func slicesOf(lists ...[]Scenario) (out []Scenario) {
@@ -934,6 +934,61 @@ func webhookStories() []Scenario {
 func (r *R) invoice(id, reason string, paid int) string {
 	return fmt.Sprintf(`{"id":%q,"subscription":"sub_1","customer":"cus_1","payment_intent":"pi_%s","amount_paid":%d,"currency":"usd","billing_reason":%q,"status_transitions":{"paid_at":1500000000},"lines":{"data":[{"price":{"id":"price_1"},"period":{"end":4080000000}}]},"subscription_details":{"metadata":{"storeId":%q,"orderCode":%q}},"metadata":{"storeId":%q}}`,
 		id, id, paid, reason, r.Store, r.Code, r.Store)
+}
+
+// Agent gives the store an agent seat and returns the header that names it.
+func (r *R) Agent(permissions string) Header {
+	id, token := ID(8, r.N), fmt.Sprintf("sra_synthetic-%d", r.N)
+	r.SQL("INSERT INTO admin_user (id, email, kind) VALUES (" + q(id) + "," + q(fmt.Sprintf("bot%d@agents.invalid", r.N)) + ",'agent')")
+	r.SQL("INSERT INTO admin_user_store (admin_user_id, store_id, role, permissions) VALUES (" + q(id) + "," + q(r.Store) + ",'staff'," + q(permissions) + ")")
+	r.SQL("INSERT INTO admin_api_token (id, admin_user_id, store_id, name, token_hash, last_used_at) VALUES (" + q(ID(9, r.N)) + "," + q(id) + "," + q(r.Store) + ",'bot', encode(sha256(convert_to(" + q(token) + ",'UTF8')),'hex'), now())")
+	return Header{"Authorization": "Bearer " + token}
+}
+
+// agentStories are #534: an agent refunds what was paid in test mode, and never real money.
+func agentStories() []Scenario {
+	return []Scenario{
+		{Name: "refunds/agent in test mode", Case: "agent refunds", Run: func(r *R) {
+			r.Seed(seed{paid: "stripe"})
+			agent := r.Agent("{}")
+			refund := func(label, body string) { r.Do(label, "POST", "/v1/admin/orders/"+r.Code+"/refund", body, agent) }
+			refund("no permission", `{"idempotencyKey":"a"}`)
+			r.SQL("UPDATE admin_user_store SET permissions = '{\"refunds\":true}' WHERE admin_user_id = " + q(ID(8, r.N)))
+			refund("store credit back", `{"idempotencyKey":"a","creditMerchandiseReturn":true}`)
+			r.Want(0, 0)
+			refund("one unit", `{"idempotencyKey":"a"`+r.lines(1, `,"restock":true`)+`}`)
+			refund("one unit again", `{"idempotencyKey":"a"`+r.lines(1, `,"restock":true`)+`}`)
+			r.State("PartiallyRefunded")
+			refund("the rest", `{"idempotencyKey":"b","restock":true}`)
+			r.State("Refunded")
+			r.Want(0, 2)
+		}},
+		{Name: "refunds/agent and real money", Case: "agent refunds", Run: func(r *R) {
+			r.Seed(seed{paid: "stripe"})
+			agent := r.Agent(`{"refunds":true}`)
+			refund := func(label, key string) {
+				r.Do(label, "POST", "/v1/admin/orders/"+r.Code+"/refund", `{"idempotencyKey":"`+key+`","amount":100}`, agent)
+			}
+			mode := func(v string) { r.SQL("UPDATE payment SET gateway_mode = " + v + " WHERE id = " + q(ID(7, r.N))) }
+			mode("'live'")
+			refund("live payment", "a")
+			mode("NULL")
+			refund("payment without a mode", "a")
+			mode("'test'")
+			r.Refund("owner", `,"amount":100`)
+			mode("'live'")
+			refund("the owner's live refund again", "owner")
+			mode("'test'")
+			r.SQL("INSERT INTO payment (id, store_id, order_id, amount, method, state, currency) VALUES (" + q(ID(70, r.N)) + "," + q(r.Store) + "," + q(ID(6, r.N)) + ",100,'manual','Settled','USD')")
+			refund("a manual payment beside it", "a")
+			r.SQL("DELETE FROM payment WHERE id = " + q(ID(70, r.N)))
+			r.credited(100, 100, 100)
+			refund("store credit beside it", "a")
+			r.Do("approve a return", "POST", "/v1/admin/returns/"+ID(97, r.N)+"/approve", `{}`, agent)
+			r.State("PartiallyRefunded")
+			r.Want(0, 1)
+		}},
+	}
 }
 
 func refundStories() []Scenario {

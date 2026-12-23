@@ -22,7 +22,7 @@ export const AGENT_DENIED: ReadonlyMap<string, DenyGroup> = new Map<string, Deny
   // orders: cancel + purge are terminal; trash/restore (bulk-soft-delete / bulk-restore) are reversible and allowed
   ...D('irreversible_order', 'POST /v1/admin/orders/:code/cancel', 'POST /v1/admin/orders/bulk-cancel', 'POST /v1/admin/orders/bulk-purge'),
   // money leaving the store
-  ...D('money_out', 'POST /v1/admin/orders/:code/refund', 'POST /v1/admin/orders/:code/edit/:editId/refund', 'POST /v1/admin/affiliates/:id/settle',
+  ...D('money_out', 'POST /v1/admin/orders/:code/edit/:editId/refund', 'POST /v1/admin/affiliates/:id/settle',
     'POST /v1/admin/returns/:id/approve'), // approval reserves + requests the refund (admin-orders.ts) — D11; reject stays allowed
   // settlement reconciliation: re-drives money and entitlement effects (effects/events retry, stripe-reconcile, verify)
   ...D('settlement', 'POST /v1/admin/payment-reconciliation/:id/verify', 'POST /v1/admin/payment-reconciliation/effects/:id/retry',
@@ -61,6 +61,7 @@ export const AGENT_DENIED: ReadonlyMap<string, DenyGroup> = new Map<string, Deny
 
 /** Routes the invariant regex would flag but that are deliberately allowed. Keep this list short and justified. */
 export const AGENT_DENY_EXCEPTIONS: ReadonlySet<string> = new Set([
+  'POST /v1/admin/orders/:code/refund', // #534: requestRefund refuses an agent unless the order was paid in test mode alone
   'POST /v1/admin/agents/browser-session', // the agent's own token→cookie exchange
   'POST /v1/admin/email/settings/test-send', // sends one e-mail; changes nothing
   'POST /v1/admin/cache/purge', // CDN cache purge: harmless, re-fills on the next request

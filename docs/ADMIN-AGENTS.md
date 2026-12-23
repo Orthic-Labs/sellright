@@ -20,7 +20,7 @@ Create a **service token** (Zero Trust → Access → Service Auth) and send `CF
 ## What an agent can never do (403, audited, whatever its role or grants)
 - **Delete** anything (products, variants, collections, assets, posts, reviews, discounts, promotions, shipping methods, tax zones, webhooks, devices, staff, agents). Disable, unpublish or trash instead.
 - **Cancel or purge** orders. Trash and restore are fine.
-- **Move money out**: refunds, order-edit refunds (including `settlement: refund_now` on an otherwise ordinary edit), return approval (it reserves a refund — rejecting a return is fine), affiliate payouts.
+- **Move money out**: refunds of real payments (an order paid in a provider's test mode alone may be refunded with the `refunds` permission; a payment with no recorded mode, a manual payment, a gift card or store credit makes it a real one), order-edit refunds (including `settlement: refund_now` on an otherwise ordinary edit), return approval (it reserves a refund — rejecting a return is fine), affiliate payouts.
 - **Re-drive settlement**: payment-reconciliation verify / retry / reconcile.
 - **Record a manual payment** on an order edit (`settlement: record_payment`): same rule as below, an agent never asserts that money arrived.
 - **Turn a draft into a paid order** (`markPaid`): that is a fulfilment request and, for licensed products, a licence. The agent prepares; a human approves. A customer paying through the storefront moves it automatically.

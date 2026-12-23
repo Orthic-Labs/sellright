@@ -14,7 +14,8 @@ describe('agent deny set', () => {
     expect(agentDenied('DELETE', '/v1/admin/products/:id')).toBe('delete');
     expect(agentDenied('POST', '/v1/admin/orders/:code/cancel')).toBe('irreversible_order');
     expect(agentDenied('POST', '/v1/admin/orders/bulk-purge')).toBe('irreversible_order');
-    expect(agentDenied('POST', '/v1/admin/orders/:code/refund')).toBe('money_out');
+    expect(agentDenied('POST', '/v1/admin/orders/:code/refund')).toBeNull(); // #534: requestRefund lets an agent refund test-mode payments only
+    expect(agentDenied('POST', '/v1/admin/orders/:code/edit/:editId/refund')).toBe('money_out');
     expect(agentDenied('POST', '/v1/admin/affiliates/:id/settle')).toBe('money_out');
     expect(agentDenied('POST', '/v1/admin/returns/:id/approve')).toBe('money_out');
     expect(agentDenied('POST', '/v1/admin/payment-reconciliation/effects/:id/retry')).toBe('settlement');

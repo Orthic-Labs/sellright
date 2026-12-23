@@ -99,7 +99,6 @@ const DENIED: { method: string; path: string; body?: unknown; table?: string; gr
   { method: 'POST', path: `/v1/admin/orders/${ORDER_PENDING}/cancel`, body: {}, group: 'irreversible_order' }, // cancel only admits PendingPayment (admin.ts)
   { method: 'POST', path: '/v1/admin/orders/bulk-cancel', body: { codes: [ORDER_PENDING] }, group: 'irreversible_order', control: false }, // bulk returns 200 with per-item outcomes; single-cancel control covers the path
   { method: 'POST', path: '/v1/admin/orders/bulk-purge', body: { codes: [ORDER_TRASH] }, group: 'irreversible_order', control: false },
-  { method: 'POST', path: `/v1/admin/orders/${ORDER_FULL}/refund`, body: { amount: 1 }, group: 'money_out', control: false },
   { method: 'POST', path: `/v1/admin/returns/${RET}/approve`, body: {}, group: 'money_out', control: false }, // D11
   { method: 'POST', path: '/v1/admin/payment-reconciliation/effects/00000000-0000-4000-8000-000000000000/retry', body: {}, group: 'settlement', control: false },
   { method: 'POST', path: '/v1/admin/licenses', body: {}, group: 'entitlement', control: false },

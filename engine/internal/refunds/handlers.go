@@ -112,7 +112,7 @@ func (s *Service) RefundOrder(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	in.Actor = admin.Email
+	in.Actor, in.TestPaymentsOnly = admin.Email, admin.Kind != auth.KindHuman
 	code := r.PathValue("code")
 	id, found, err := locks.OrderIDByCode(r.Context(), s.DB, st.StoreID, code)
 	if err != nil {

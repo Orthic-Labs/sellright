@@ -215,7 +215,7 @@ adminOrders.openapi(createRoute({
   const [order] = await withStore(st.storeId, tx => tx.select({ id: s.order.id }).from(s.order).where(eq(s.order.code, code)));
   if (!order) throw new HttpError(404, 'Order not found');
   try {
-    const result = await requestRefund({ ...body, storeId: st.storeId, orderId: order.id, actor: admin.email,
+    const result = await requestRefund({ ...body, storeId: st.storeId, orderId: order.id, actor: admin.email, testPaymentsOnly: admin.kind !== 'human',
       lines: body.lines?.map(line => ({ ...line, restock: line.restock ?? body.restock })) });
     return c.json({ code, ...result }, 200);
   } catch (error) { if (error instanceof RefundError) throw new HttpError(error.status, error.message); throw error; }

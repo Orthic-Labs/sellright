@@ -327,9 +327,9 @@ func TestAgentRequestsAreAudited(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	defs := []Route{{"POST", "/v1/admin/tags"}, {"POST", "/v1/admin/orders/:code/refund"}}
+	defs := []Route{{"POST", "/v1/admin/tags"}, {"POST", "/v1/admin/returns/:id/approve"}}
 	table, _ := NewRouteTable(defs)
-	routes, _ := NewAgentRoutes([]string{"POST /v1/admin/tags", "POST /v1/admin/orders/:code/refund"}, nil)
+	routes, _ := NewAgentRoutes([]string{"POST /v1/admin/tags", "POST /v1/admin/returns/:id/approve"}, nil)
 	panics := false
 	h := s.AgentGuard(table, routes)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if panics {
@@ -351,7 +351,7 @@ func TestAgentRequestsAreAudited(t *testing.T) {
 	if c := send("/v1/admin/tags"); c != 422 {
 		t.Errorf("allowed mutation answered %d", c)
 	}
-	if c := send("/v1/admin/orders/A1/refund"); c != 403 {
+	if c := send("/v1/admin/returns/A1/approve"); c != 403 {
 		t.Errorf("denied mutation answered %d", c)
 	}
 	panics = true
@@ -372,7 +372,7 @@ func TestAgentRequestsAreAudited(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := []string{`request {"route": "/v1/admin/tags", "method": "POST", "status": 422}`,
-		`denied {"group": "money_out", "route": "/v1/admin/orders/:code/refund", "method": "POST"}`,
+		`denied {"group": "money_out", "route": "/v1/admin/returns/:id/approve", "method": "POST"}`,
 		`request {"route": "/v1/admin/tags", "method": "POST", "status": 500}`}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("audit rows %q", got)
