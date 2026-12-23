@@ -10,6 +10,13 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+### Added
+
+- **Installer, updates and backups (#525).** One command installs SellRight on Ubuntu 22.04, 24.04, 26.04 or Debian 12, 13 (x86-64 and ARM64) without Docker: PostgreSQL 17, HTTPS certificates, a confined service, nightly backups, and the storefront when wanted. `sellright update` installs a signed release and goes back by itself when it does not work; `sellright backup`, `restore`, `status`, `restart`, `reset-admin`, `setup-link` and `recovery-kit` look after the rest. See `docs/runbooks/installation.md`.
+- **Docker images (#525).** `ghcr.io/orthic-labs/sellright` and `sellright-storefront`, made of the same files, with an example Compose file that `container init` writes.
+- **Releases (#525).** A version tag builds, signs, rehearses and publishes a release (`.github/workflows/release.yml`).
+- `sellright-engine bootstrap` creates the store alone when neither `ADMIN_EMAIL` nor `ADMIN_PASSWORD` is set; its owner claims it with the setup link.
+
 ### Changed
 
 - **The Go engine is the only engine (#486, #525).** `packages/api`, its plugin kit (`packages/sample-plugin`, `deploy/sdk`), the one-off Vendure importer and the Docker Compose appliance built on it are gone from the repository; git history up to `6c1d116f` has them. Migrations, the API contract and image handling are part of the `sellright-engine` binary.

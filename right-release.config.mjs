@@ -19,12 +19,11 @@ export default {
   hostedWorkflows: {
     policy: "declared-unrelated",
     files: {
-      "ci.yml": {
-        reason: "Web and server CI: lint, typecheck, tests, the Postgres-backed API suite, and the release, verify-appliance and verify-update jobs that push server images to ghcr.io with GITHUB_TOKEN; its iOS job only runs swift test on copied model sources",
-        idToken: "cosign keyless signing of the server images pushed to ghcr.io (release, verify-update)",
+      "ci.yml": "Web and server CI on every pull request: lint, types, engine, admin, storefront and browser tests, and a rehearsal of the server installer on clean machines with a signature key made for the run",
+      "release.yml": {
+        reason: "Server releases from v* tags: builds, signs, rehearses and publishes the engine and storefront archives on GitHub Releases and the Docker images on ghcr.io with GITHUB_TOKEN; touches nothing under ios/",
+        idToken: "cosign keyless signing of SHA256SUMS and of the images",
       },
-      "codeql.yml": "CodeQL code scanning for the TypeScript packages",
-      "refresh-dependencies.yml": "Manual pnpm dependency refresh: runs the web verify and audit, then commits refreshed manifests and lockfiles; touches nothing under ios/",
     },
   },
   targets: {

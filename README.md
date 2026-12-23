@@ -31,7 +31,15 @@ See [architecture](docs/ARCHITECTURE.md) for boundaries and [features](docs/FEAT
 
 ## Run it
 
-The one-line installer is being finished in [#525](https://github.com/Orthic-Labs/sellright/issues/525). Until the first release, run it from source as below.
+On a server of its own (Ubuntu 22.04, 24.04 or 26.04, Debian 12 or 13), with your domains pointing at it:
+
+```sh
+curl -fsSL https://github.com/Orthic-Labs/sellright/releases/latest/download/install.sh | sudo sh -s -- --domain admin.example.com --storefront shop.example.com
+```
+
+It installs SellRight and PostgreSQL, gets the HTTPS certificates, and prints a link that makes you the owner. `sudo sellright update` installs new versions, and goes back by itself when one does not work.
+
+There is a Docker image with an example Compose file too. Both are in [Installing and running SellRight](docs/runbooks/installation.md); backups are in [Backup and recovery](docs/runbooks/recovery.md).
 
 ## Develop
 

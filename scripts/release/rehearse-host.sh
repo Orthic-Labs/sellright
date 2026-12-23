@@ -55,7 +55,7 @@ sign_in owner@sellright.test "$password"
 step "Back up, also off-site"
 sed -i 's|^SELLRIGHT_OFFSITE_REMOTE=.*|SELLRIGHT_OFFSITE_REMOTE=/var/tmp/offsite|' /etc/sellright/sellright.env
 set_dir=$(sellright backup --offsite); offsite=/var/tmp/offsite/$(basename "$set_dir"); ls -l "$set_dir" "$offsite"
-systemctl start sellright-backup.service; ls /var/backups/sellright | grep nightly
+systemctl start sellright-backup.service; compgen -G "/var/backups/sellright/*-nightly"
 cp /etc/sellright/recovery-kit.json /root/kit.json
 
 step "A release that was changed after signing is refused"
