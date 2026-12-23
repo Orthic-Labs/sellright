@@ -13,7 +13,7 @@ SellRight competes with ecommerce platforms and backend frameworks. Its wedge is
 | WooCommerce | WordPress-native commerce with broad plugin ecosystem. | SellRight avoids WordPress/plugin sprawl and treats multi-store as backend architecture, not separate installs. |
 | Vendure | Extensible Node commerce with GraphQL, channels, plugins. | SellRight replaces plugin/GraphQL ceremony with a smaller REST-first owned backend. |
 | Medusa | Open-source commerce framework with modules and REST APIs. | SellRight is narrower and more opinionated: one multi-tenant brand-portfolio backend, not a general framework. |
-| Saleor | GraphQL-first headless commerce with strong API model. | SellRight keeps a TypeScript/Postgres stack but rejects GraphQL as the primary app contract. |
+| Saleor | GraphQL-first headless commerce with strong API model. | SellRight keeps a Go/Postgres stack but rejects GraphQL as the primary app contract. |
 
 ## Shopify
 
@@ -96,7 +96,7 @@ Saleor is headless and GraphQL-first. Its API docs describe GraphQL as the API t
 SellRight's contrast:
 
 - REST/OpenAPI as the public contract;
-- TypeScript/Hono/Drizzle rather than a Python/Django core;
+- a Go engine rather than a Python/Django core;
 - smaller self-hosted operational surface;
 - multi-store operator wedge rather than broad enterprise headless platform.
 

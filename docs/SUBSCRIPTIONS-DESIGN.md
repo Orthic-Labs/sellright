@@ -1,5 +1,7 @@
 # Subscriptions / recurring billing — design (#2)
 
+> Historical record. It describes the TypeScript API, which was removed; the engine is now Go (`engine/`). File paths below refer to the last commit that has it, `6c1d116f`.
+
 > Status: **design for sign-off** — not built yet. Grounded in Stripe research (`.audit/stripe-research.json`). Approve / adjust the decisions, then I implement in the phases below.
 
 ## Why this is small for SellRight

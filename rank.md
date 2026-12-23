@@ -1,5 +1,7 @@
 # Model Ranking — SellRight Migration-Readiness Audit (2026-07-04)
 
+> Historical record. It describes the TypeScript API, which was removed; the engine is now Go (`engine/`). File paths and line numbers below refer to the audited commit, `25c4b35`.
+
 Six models (deepseek, qwen, kimi, minimax, glm, mimo) each audited this repo for live-store migration readiness. This ranks them **on the quality of that audit**, not on general reputation. The grade is `correctness × depth × novelty × actionability`, measured by re-verifying their load-bearing claims against the actual code at commit `25c4b35`.
 
 Verification is the key input: 22 of their most load-bearing claims were checked line-by-line. **20 confirmed, 1 partial (a HIGH that RLS actually blocks), 1 largely refuted (3 of 4 "missing" indexes exist).** Which model made the wrong claims is what separates the top from the middle.

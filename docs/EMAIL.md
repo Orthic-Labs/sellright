@@ -1,12 +1,10 @@
 # Email Delivery
 
-SellRight sends transactional email through `packages/api/src/email/mailer.ts`.
-The mailer uses Nodemailer SMTP and no-ops with a log line when SMTP is not
-configured.
+The engine sends mail over SMTP (`engine/internal/delivery`). Transactional mail waits in `email_outbox` and is sent by the worker's `emails` job.
 
 ## Base SMTP
 
-Configure the API in `packages/api/.env`:
+Set these as environment variables, or in the file named by `DOTENV_CONFIG_PATH`:
 
 ```env
 SMTP_HOST=smtp.gmail.com
@@ -18,13 +16,11 @@ SMTP_ENABLED=true
 STOREFRONT_URL=https://store.example.com
 ```
 
-`SMTP_ENABLED` may be omitted; email auto-enables when `SMTP_HOST` is set. Set
-`SMTP_ENABLED=false` to force the no-op path for demos or load tests.
+A set `SMTP_HOST` serves every store. Without it, a store can use its own SMTP account from the admin's email settings. `SMTP_ENABLED=false` stops all sending. With no relay at all, a send fails with `smtp_not_configured`.
 
 ## Vendure Gmail Aliases
 
-SellRight also understands the Gmail env names used by the older Vendure
-stores:
+The Gmail names used by older Vendure stores also work:
 
 ```env
 GMAIL_USER=sender@example.com
@@ -32,24 +28,20 @@ EMAIL_PASS=app-password
 FROM_EMAIL=sender@example.com
 ```
 
-When `SMTP_*` values are empty, `GMAIL_USER` + `EMAIL_PASS` automatically map to
-`smtp.gmail.com:587`.
+When `SMTP_HOST` is empty and a user is set, the host is `smtp.gmail.com`.
 
 ## Per-App Sender Routing
 
-Shared stores can route email by app. This is used by RightSites, where one
-`rightsites` store sells multiple app brands.
+A store that sells several apps can route email by app:
 
 ```env
 EMAIL_FROM_BY_APP=appkey=hello@app.example,otherapp=hello@other.example
+EMAIL_NAME_BY_APP=appkey=Example App
 STOREFRONT_URL_BY_APP=appkey=https://app.example,otherapp=https://other.example
 ```
 
-Checkout derives the app key from the purchased product variants'
-`product_variant.app_key`. If all order lines belong to one app, confirmation
-email uses that app's sender and storefront URL. If a cart mixes apps or no app
-key is available, SellRight falls back to `SMTP_FROM` and `STOREFRONT_URL`.
+The app key comes from the purchased variants' `product_variant.app_key`. If all order lines belong to one app, the confirmation uses that app's values. A mixed cart, or one without an app key, uses the store's own values.
 
-Keep the mapped sender addresses configured as allowed Gmail/Workspace senders;
-otherwise Gmail may reject or rewrite the visible `From`.
+Keep the mapped addresses configured as allowed senders at your provider; otherwise it may reject or rewrite `From`.
 
+Look and theme are set per store: see [EMAIL-THEME](policies/EMAIL-THEME.md).
