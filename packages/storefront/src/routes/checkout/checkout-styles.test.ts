@@ -30,3 +30,11 @@ describe('checkout sticky CTA (CLS)', () => {
 		expect(css).toContain('.sticky-cta-total-amount{white-space:nowrap}');
 	});
 });
+
+describe('checkout sticky CTA steps aside for the express row (#532)', () => {
+	it('a yielding bar is moved out, hidden and takes no taps, below 768px only', () => {
+		const rule = '.sticky-cta-bar.is-yielding{transform:translateY(110%);visibility:hidden;pointer-events:none;';
+		expect(mobile()).toContain(rule);
+		expect(CHECKOUT_STYLES.indexOf(rule)).toBeGreaterThan(CHECKOUT_STYLES.indexOf('@media (max-width:767px)'));
+	});
+});

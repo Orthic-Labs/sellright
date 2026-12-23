@@ -1,7 +1,9 @@
-import { $, component$, type QRL, type Signal } from '@qwik.dev/core';
+import { $, component$, useOnDocument, useOnWindow, useSignal, useTask$, type QRL, type Signal } from '@qwik.dev/core';
+import { isBrowser } from '@qwik.dev/core/build';
 import { Link } from '@qwik.dev/router';
 import { policySentence } from '~/theme/theme.config';
 import { checkoutCtaLabel } from './cta-label';
+import { barYields } from './cta-yield';
 import { useStoreIdentityLoader } from '~/routes/layout';
 
 interface CheckoutCtaProps {
@@ -75,8 +77,30 @@ export const CheckoutDesktopCta = component$<CheckoutCtaProps>((props) => {
   );
 });
 
-export const CheckoutMobileCta = component$<CheckoutCtaProps>((props) => (
-  <div class="sticky-cta-bar">
+export const CheckoutMobileCta = component$<CheckoutCtaProps>((props) => {
+  // The fixed bar never covers the express pay buttons (#532): while their row is shown and on screen the bar steps aside, as
+  // the product page's bar does for its purchase controls; it returns once the row scrolls away. Layout only, no data.
+  const yielding = useSignal(false);
+  const measure = $(() => {
+    const read = () => {
+      const row = document.querySelector<HTMLElement>('.checkout-express');
+      yielding.value = barYields(row?.getBoundingClientRect() ?? null, row?.getAttribute('aria-hidden') !== 'true', window.innerHeight);
+      return row as (HTMLElement & { srBarWatch?: MutationObserver }) | null;
+    };
+    // The row shows itself when the wallet buttons have painted (aria-hidden flips, its height does not change): read again then.
+    const row = read();
+    if (row && !row.srBarWatch) {
+      row.srBarWatch = new MutationObserver(read);
+      row.srBarWatch.observe(row, { attributes: true, attributeFilter: ['aria-hidden'] });
+    }
+  });
+  useOnWindow('scroll', measure);
+  useOnWindow('resize', measure);
+  // The first measure on browser idle (a document event, not an eager visible task); on a client-side entry, after the render.
+  useOnDocument('qidle', measure);
+  useTask$(() => { if (isBrowser) requestAnimationFrame(() => { void measure(); }); });
+  return (
+  <div class={`sticky-cta-bar${yielding.value ? ' is-yielding' : ''}`} aria-hidden={yielding.value ? 'true' : undefined} inert={yielding.value || undefined}>
     <div class="sticky-cta-total">
       <div class="sticky-cta-total-label">Total</div>
       <div class="sticky-cta-total-amount">
@@ -105,4 +129,5 @@ export const CheckoutMobileCta = component$<CheckoutCtaProps>((props) => (
       )}
     </button>
   </div>
-));
+  );
+});

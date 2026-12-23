@@ -60,7 +60,11 @@ export const CHECKOUT_STYLES = `
     align-items:center;
     gap:12px;
     box-shadow:0 -4px 20px rgba(0,0,0,0.06);
+    visibility:visible;
+    transition:transform 0.2s ease,visibility 0s linear 0s;
   }
+  /* #532: while the express pay buttons are on screen the bar steps aside (CheckoutMobileCta), as .sr-mobile-bar does. */
+  .sticky-cta-bar.is-yielding{transform:translateY(110%);visibility:hidden;pointer-events:none;transition:transform 0.2s ease,visibility 0s linear 0.2s}
   /* CLS: the total arrives with the live read (a dash, then the formatted total); a fixed-width column keeps PLACE ORDER (flex:1) from
      narrowing and moving when it does. */
   .sticky-cta-total{
