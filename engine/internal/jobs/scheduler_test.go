@@ -74,8 +74,8 @@ func TestSchedulerLimits(t *testing.T) {
 	gate := make(chan struct{})
 	var now, most, urgent atomic.Int64
 	slow := func(ctx context.Context) error {
-		if n := now.Add(1); n > most.Load() {
-			most.Store(n)
+		n := now.Add(1)
+		for m := most.Load(); n > m && !most.CompareAndSwap(m, n); m = most.Load() { // two passes start at once
 		}
 		defer now.Add(-1)
 		select {
