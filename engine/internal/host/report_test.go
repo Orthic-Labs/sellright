@@ -11,11 +11,13 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"flag"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -207,5 +209,45 @@ func TestMissingArgumentsDoNotAsk(t *testing.T) {
 	h.in = pipe
 	if err := h.confirm("?"); err == nil || !strings.Contains(err.Error(), "--yes") {
 		t.Fatal(err)
+	}
+}
+
+// Whatever stops a command that was asked for JSON, a program still gets one document of the known form and a failing exit code.
+func TestJSONEvenWhenNothingCanBeRead(t *testing.T) {
+	unreadable := errors.New("open /etc/sellright/sellright.env: permission denied")
+	for _, c := range []struct {
+		name string
+		args []string
+		want map[string]any
+	}{
+		{"status", []string{"--json"}, map[string]any{"schema": 1.0, "installed": false, "maintenance": false, "healthy": false, "problem": unreadable.Error()}},
+		{"preflight", []string{"--domain", "admin.shop.io", "-json"}, map[string]any{"schema": 1.0, "ok": false, "probes": []any{}, "problem": unreadable.Error()}},
+		{"update", []string{"--check", "--json=true"}, map[string]any{"schema": 1.0, "installed": "", "updateAvailable": false, "problem": unreadable.Error()}},
+	} {
+		h, out, errOut := listening(t)
+		if code := h.exit(c.name, c.args, unreadable); code != 1 || errOut.Len() > 0 {
+			t.Errorf("%s: exit %d, %q", c.name, code, errOut)
+		}
+		var got map[string]any
+		if err := json.Unmarshal(out.Bytes(), &got); err != nil || !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: %v %s", c.name, err, out)
+		}
+	}
+	for _, c := range []struct {
+		name string
+		args []string
+		err  error
+		code int
+		said string
+	}{
+		{"status", nil, unreadable, 1, "sellright: " + unreadable.Error() + "\n"},
+		{"backup", []string{"--json"}, unreadable, 1, "sellright: " + unreadable.Error() + "\n"}, // it has no JSON answer
+		{"status", []string{"--json"}, errReported, 1, ""},
+		{"status", []string{"--json", "--wrong"}, flag.ErrHelp, 2, ""},
+	} {
+		h, out, errOut := listening(t)
+		if code := h.exit(c.name, c.args, c.err); code != c.code || out.Len() > 0 || errOut.String() != c.said {
+			t.Errorf("%s %v: exit %d, %q, %q", c.name, c.args, code, out, errOut)
+		}
 	}
 }

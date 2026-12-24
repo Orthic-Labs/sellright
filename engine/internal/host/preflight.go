@@ -33,9 +33,10 @@ type probe struct {
 }
 
 type preflightReport struct {
-	Schema int     `json:"schema"`
-	OK     bool    `json:"ok"`
-	Probes []probe `json:"probes"`
+	Schema  int     `json:"schema"`
+	OK      bool    `json:"ok"`
+	Probes  []probe `json:"probes"`
+	Problem string  `json:"problem,omitempty"` // why nothing could be looked at
 }
 
 // surroundings are what the preflight looks at; tests put others there.

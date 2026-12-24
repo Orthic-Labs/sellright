@@ -28,14 +28,14 @@ func (h *Host) status(args []string) error {
 		return err
 	}
 	if err := isInstalled(); err != nil {
-		if asJSON {
-			return errors.Join(h.printJSON(statusReport{Schema: answerSchema, Problem: "SellRight is not installed on this machine"}), errReported)
-		}
 		return err
 	}
 	settings, err := read(settingsFile)
 	if err != nil {
 		return err
+	}
+	if settings["SELLRIGHT_DOMAIN"] == "" {
+		return errors.New("the settings in " + settingsFile + " name no SELLRIGHT_DOMAIN")
 	}
 	have := installed()
 	r := describe(settings, have)

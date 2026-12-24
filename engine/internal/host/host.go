@@ -18,6 +18,8 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"slices"
+	"strings"
 	"syscall"
 )
 
@@ -92,22 +94,57 @@ func Main(ctx context.Context, args []string) int {
 		return 2
 	}
 	if os.Geteuid() != 0 {
-		fmt.Fprintf(h.err, "sellright: this needs root. Try: sudo sellright %s\n", name)
+		problem := "this needs root. Try: sudo sellright " + name
+		if h.answersJSON(name, rest) {
+			return h.exit(name, rest, errors.New(problem))
+		}
+		fmt.Fprintln(h.err, "sellright: "+problem)
 		return 1
 	}
 	// Secrets pass through here: whatever this process creates is root's alone unless a line says otherwise.
 	syscall.Umask(0o077)
-	switch err := run(rest); {
+	return h.exit(name, rest, run(rest))
+}
+
+// exit tells how a command ended and returns its exit code. A command that was asked for JSON always leaves one document on
+// standard output, whatever stopped it; only a wrong option is told in words, with exit code 2.
+func (h *Host) exit(name string, args []string, err error) int {
+	switch {
 	case err == nil:
 		return 0
 	case errors.Is(err, flag.ErrHelp):
 		return 2
 	case errors.Is(err, errReported):
 		return 1
-	default:
-		fmt.Fprintln(h.err, "sellright:", err)
-		return 1
+	case h.answersJSON(name, args):
+		if h.printJSON(failed(name, err)) == nil {
+			return 1
+		}
 	}
+	fmt.Fprintln(h.err, "sellright:", err)
+	return 1
+}
+
+func (h *Host) answersJSON(name string, args []string) bool {
+	return failed(name, errReported) != nil && slices.ContainsFunc(args, func(a string) bool {
+		a = strings.TrimPrefix(a, "-")
+		return a == "-json" || a == "json" || a == "-json=true" || a == "json=true"
+	})
+}
+
+// failed is a command's answer when it could not look at all: its usual form with the problem in words and nothing else known.
+// The words are this program's or the system's about a file, never what a file holds.
+func failed(name string, err error) any {
+	switch name {
+	case "status":
+		have := installed()
+		return statusReport{Schema: answerSchema, Installed: have != "", Version: have, Problem: err.Error()}
+	case "preflight":
+		return preflightReport{Schema: answerSchema, Probes: []probe{}, Problem: err.Error()}
+	case "update":
+		return updateReport{Schema: answerSchema, Installed: installed(), Problem: err.Error()}
+	}
+	return nil
 }
 
 // errReported is a failure that the command's own output has told already.

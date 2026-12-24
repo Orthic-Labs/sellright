@@ -127,6 +127,13 @@ while IFS='=' read -r _ value; do
   [ ${#value} -lt 32 ] || ! grep -qF -- "$value" /tmp/answers.json || fail "an answer holds a secret"
 done < <(grep -hE '^[A-Z_]*(SECRET|KEY|URL)=' /etc/sellright/sellright.env /etc/sellright/database.env)
 systemctl stop sellright; refuses sellright status --json > /tmp/stopped.json; jq -e '.healthy == false and (.problem | length > 0)' /tmp/stopped.json >/dev/null
+mv /etc/sellright/sellright.env /tmp/away.env; mkdir /etc/sellright/sellright.env # there, and nothing that can be read
+for command in "status" "update --check" "preflight"; do
+  # shellcheck disable=SC2086
+  refuses sellright $command --json > /tmp/unreadable.json 2>/tmp/unreadable.err
+  jq -es 'length == 1 and .[0].schema == 1 and (.[0].problem | length > 0)' /tmp/unreadable.json >/dev/null || fail "$command --json without readable settings: $(cat /tmp/unreadable.json)"
+done
+rmdir /etc/sellright/sellright.env; mv /tmp/away.env /etc/sellright/sellright.env
 systemctl start sellright; for _ in $(seq 60); do sellright status >/dev/null 2>&1 && break; sleep 1; done; sellright status
 
 step "Settings that do not work are refused while the shop runs"
