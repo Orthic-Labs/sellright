@@ -36,13 +36,24 @@ export function waitPhrase(seconds: number | undefined): string {
   return `in ${Math.ceil(seconds / 60)} minutes`;
 }
 
+/** A refused input on some public routes (the claim among them) is `{ name: 'ZodError', message: '<the issues, as JSON>' }`.
+ *  The first issue says which field and why; the JSON itself is never something to show. */
+function firstIssue(nested: Record<string, unknown> | null): { message: string; param?: string } | null {
+  if (nested?.name !== 'ZodError') return null;
+  let issue: Record<string, unknown> | null = null;
+  try { issue = record((JSON.parse(String(nested.message)) as unknown[])[0]); } catch { /* said in general below */ }
+  const path = Array.isArray(issue?.path) ? issue.path.join('.') : '';
+  return { message: text(issue?.message) ?? 'The server did not accept what was sent.', param: path || undefined };
+}
+
 /** The API returns `{ error: { code, message, param, requestId } }` (older routes: `{ error: string }`). */
 export function apiError(status: number, body: unknown, fallback: string, retryAfter?: number | null): ApiError {
   const json = record(body);
   const nested = record(json?.error);
-  const err = new ApiError(status, text(json?.error) ?? text(nested?.message) ?? fallback);
+  const issue = firstIssue(nested);
+  const err = new ApiError(status, text(json?.error) ?? issue?.message ?? text(nested?.message) ?? fallback);
   err.code = text(nested?.code);
-  err.param = text(nested?.param);
+  err.param = issue?.param ?? text(nested?.param);
   err.requestId = text(nested?.requestId);
   if (retryAfter !== null) err.retryAfter = retryAfter;
   err.body = json ?? undefined;
@@ -57,7 +68,9 @@ export async function readReply<T>(res: Response, fallback = `HTTP ${res.status}
   try { raw = await res.text(); } catch { throw apiError(res.status || 0, null, MSG_UNAVAILABLE, retryAfter); }
   let json: unknown;
   try { json = raw ? JSON.parse(raw) : {}; } catch { throw apiError(res.status, null, MSG_UNAVAILABLE, retryAfter); }
-  if (!res.ok) throw apiError(res.status, json, fallback, retryAfter);
+  // A proxy in front of a stopped server answers 502, 503 or 504 with nothing to read: that is "unavailable" too.
+  const gateway = res.status >= 502 && res.status <= 504;
+  if (!res.ok) throw apiError(res.status, json, gateway ? MSG_UNAVAILABLE : fallback, retryAfter);
   return json as T;
 }
 

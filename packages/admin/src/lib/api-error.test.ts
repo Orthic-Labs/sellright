@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ApiError, MSG_UNAVAILABLE, isOutage, parseRetryAfter, readReply, waitPhrase } from './api-error';
+import { ApiError, MSG_UNAVAILABLE, apiError, isOutage, parseRetryAfter, readReply, waitPhrase } from './api-error';
 
 const reply = (body: string, status: number, headers: Record<string, string> = {}) => new Response(body, { status, headers });
 const refused = async (res: Response) => { try { await readReply(res); } catch (e) { return e as ApiError; } throw new Error('expected a refusal'); };
@@ -52,4 +52,18 @@ it('tells an outage from an answer', () => {
   expect([0, 408, 429, 500, 503].every((s) => isOutage(err(s)))).toBe(true);
   expect([400, 401, 403, 404].some((s) => isOutage(err(s)))).toBe(false);
   expect(isOutage(err(200, MSG_UNAVAILABLE))).toBe(true);
+});
+
+// Found by the first-run browser flow: the claim's refusal showed its issue list, as JSON, to the visitor.
+it('reads a ZodError body as the field and its reason, never as JSON to show', () => {
+  const issues = [{ code: 'invalid_format', path: ['email'], message: 'Invalid email address' }];
+  const e = apiError(400, { success: false, error: { name: 'ZodError', message: JSON.stringify(issues, null, 2) } }, 'HTTP 400');
+  expect([e.param, e.message]).toEqual(['email', 'Invalid email address']);
+  expect(apiError(400, { error: { name: 'ZodError', message: 'not json' } }, 'HTTP 400').message).toBe('The server did not accept what was sent.');
+});
+
+// Found by the first-run browser flow: with the engine stopped the screen said "HTTP 502".
+it('says unavailable for a proxy answering for a stopped server with an empty body', async () => {
+  for (const status of [502, 503, 504]) expect((await refused(reply('', status))).message).toBe(MSG_UNAVAILABLE);
+  expect((await refused(reply(JSON.stringify({ error: { message: 'SELLRIGHT_MASTER_KEY is not configured' } }), 503))).message).toBe('SELLRIGHT_MASTER_KEY is not configured');
 });

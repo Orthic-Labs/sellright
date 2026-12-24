@@ -1,0 +1,18 @@
+export declare const ADMIN_DIR: string;
+export declare const RUN_DIR: string;
+export declare const MAILBOX_FILE: string;
+export declare const API_PORT: number;
+export declare const FAKES_PORT: number;
+export declare const SMTP_PORT: number;
+export declare const ADMIN_PORT: number;
+export declare const SHOP_PORT: number;
+export declare const API_URL: string;
+export declare const FAKES_URL: string;
+export declare const ADMIN_URL: string;
+export declare const SHOP_URL: string;
+export declare const DB_NAME: string;
+export declare const STORE_SLUG: string;
+export declare const MASTER_KEY: string;
+export declare const KEYS: Record<'stripeTest' | 'stripeLive' | 'stripePublishable' | 'nmi' | 'sezzlePublic' | 'sezzlePrivate', string>;
+export declare function databases(): { adminUrl: string; ownerUrl: string; appUrl: string };
+export declare const ENGINE_ENV: Record<string, string>;

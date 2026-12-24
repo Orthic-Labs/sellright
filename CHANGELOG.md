@@ -10,6 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Fixed: a mistyped password in "Confirm it's you" is said there instead of reloading the admin, and a stopped server behind a
+  proxy reads as unavailable, not "HTTP 502".
+
 - Fixed: the claim link no longer loses its token on first load; first-run forms keep what was typed and explain each error.
 - Fixed: a server that does not answer is shown as unavailable, not as signed out.
 - Changed: the setup checklist separates required, recommended, to check yourself and not needed, and tells tested from only

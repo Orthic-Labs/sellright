@@ -4,7 +4,9 @@ import { uniq } from './support/api';
 /**
  * Plan 1.3 #17 — Payments settings: the page renders every provider with separate test/live (sandbox/production)
  * credential sets, saving one mode never touches the other, secrets are never echoed back, and "Test connection"
- * is exercised WITHOUT any real gateway call (the verify request is fulfilled in the browser).
+ * is exercised WITHOUT any real gateway call (the verify request is fulfilled in the browser). The connection tests here
+ * therefore have STUBBED server answers; the engine's side of testing and saving keys, against a local fake provider, is
+ * e2e-first-run/first-run.spec.ts (playwright.first-run.config.ts).
  * Supersedes: admin-payment-settings.db.test.ts (status/PUT shape), lib/payment-providers.test.ts.
  */
 test.describe('payments settings', () => {

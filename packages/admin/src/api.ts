@@ -80,9 +80,11 @@ async function req<T>(method: string, path: string, body?: unknown, signal?: Abo
   } catch (e) {
     throw networkError(e);
   }
+  // A 401 from /step-up is a refused password or code, not an ended session: the dialog that asked shows it.
   // A relayed 401 means the saved account (or this browser's hub session) ended: back to this server's own sign-in.
-  if (res.status === 401 && hub.slot) { hub.slot = null; location.assign(adminHref('/accounts?error=reauth')); }
-  else if (res.status === 401 && !path.startsWith('/login') && !isPublicAdminPath()) location.assign(adminHref('/login'));
+  const signedOut = res.status === 401 && path !== '/step-up';
+  if (signedOut && hub.slot) { hub.slot = null; location.assign(adminHref('/accounts?error=reauth')); }
+  else if (signedOut && !path.startsWith('/login') && !isPublicAdminPath()) location.assign(adminHref('/login'));
   return readReply<T>(res);
 }
 

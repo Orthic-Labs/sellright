@@ -1,8 +1,10 @@
 import { test, expect } from './fixtures';
 
 /**
- * First run and launch readiness. The e2e installation is claimed and published, so the answers of an unclaimed or
- * unpublished one are given in the browser; the screens are the real build.
+ * First run and launch readiness, SCREENS ONLY. The e2e installation is claimed and published, so the server answers of
+ * an unclaimed or unpublished one are STUBBED in the browser (page.route); the screens are the real build. The same flow
+ * against the real engine, with nothing stubbed in the browser, is e2e-first-run/first-run.spec.ts
+ * (playwright.first-run.config.ts).
  */
 type Pg = import('@playwright/test').Page;
 const answer = (page: Pg, url: string, status: number, body: unknown) =>
