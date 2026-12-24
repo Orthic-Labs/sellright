@@ -12,18 +12,22 @@ import (
 	"encoding/pem"
 	"errors"
 	"flag"
+	"log/slog"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/config"
 	"github.com/Orthic-Labs/sellright/engine/internal/dbroles"
+	"github.com/Orthic-Labs/sellright/engine/internal/edge"
 )
 
 func listening(t *testing.T) (*Host, *bytes.Buffer, *bytes.Buffer) {
@@ -140,51 +144,62 @@ func TestAnswersJSON(t *testing.T) {
 	}
 }
 
-// A port of an installed server is well only when what answers there is SellRight, and is well itself.
+// A port of an installed server is well only when what answers there is SellRight, is well itself, and serves the names of the
+// settings. The engine's public side is the real one here.
 func TestLocalAnswer(t *testing.T) {
 	status := map[string]int{}
-	location := ""
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Host != "admin.shop.io" {
-			w.WriteHeader(http.StatusMisdirectedRequest)
-			return
-		}
-		if location != "" {
-			w.Header().Set("Location", location)
-		}
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if code := status[r.URL.Path]; code != 0 {
 			w.WriteHeader(code)
 		}
-	}))
-	defer server.Close()
-	address := strings.TrimPrefix(server.URL, "http://")
-	engine := func() error { return localAnswer(t.Context(), address, "admin.shop.io") }
-	must(t, engine())
-	status["/"] = http.StatusServiceUnavailable // closed for maintenance
-	must(t, engine())
-	if err := localAnswer(t.Context(), address, "new.shop.io"); err == nil {
-		t.Error("a domain that the service does not accept")
+	})
+	shop := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("shop")) }))
+	defer shop.Close()
+	upstream, err := url.Parse(shop.URL)
+	must(t, err)
+	listen := func(h http.Handler) string {
+		server := httptest.NewServer(h)
+		t.Cleanup(server.Close)
+		return strings.TrimPrefix(server.URL, "http://")
 	}
-	status["/"], status["/v1/readyz"] = 0, http.StatusServiceUnavailable
-	if engine() == nil {
-		t.Error("no database, and the admin's page answers")
-	}
-	status["/v1/readyz"], status["/v1/health"] = 0, http.StatusNotFound
-	if engine() == nil {
-		t.Error("another program on the engine's port")
-	}
+	running := edge.Config{Domain: "admin.shop.io", Storefronts: []string{"shop.io", "www.shop.io"}, Upstream: upstream}
+	front, err := edge.New(running, api, fstest.MapFS{"index.html": {Data: []byte("<html>admin</html>")}}, slog.New(slog.DiscardHandler))
+	must(t, err)
+	behindProxy, alone := listen(front.Handler()), listen(api)
 
-	for _, c := range []struct {
-		code     int
-		location string
-		ok       bool
-	}{
-		{308, "https://admin.shop.io/", true}, {200, "", false}, {404, "", false}, {301, "https://admin.shop.io/", false}, {308, "https://other.shop.io/", false},
-	} {
-		status["/"], location = c.code, c.location
-		if err := redirects(t.Context(), address, "admin.shop.io"); (err == nil) != c.ok {
-			t.Errorf("%d %q: %v", c.code, c.location, err)
+	is := func(what string, err error, well bool) {
+		t.Helper()
+		if (err == nil) != well {
+			t.Errorf("%s: %v", what, err)
 		}
+	}
+	good := site{domain: "admin.shop.io", storefront: "shop.io,www.shop.io"}
+	renamed := []site{{domain: "admin.shop.io", storefront: "new.shop.io"}, {domain: "admin.shop.io", storefront: "shop.io,new.shop.io"}, {domain: "shop.io"}}
+	is("behind a proxy", localAnswer(t.Context(), behindProxy, good), true)
+	for _, s := range renamed {
+		is("not restarted for "+strings.Join(s.names(), " "), localAnswer(t.Context(), behindProxy, s), false)
+	}
+	withTLS := good
+	withTLS.tls = true
+	is("the API alone", localAnswer(t.Context(), alone, withTLS), true)
+	status["/v1/readyz"] = http.StatusServiceUnavailable
+	is("no database", localAnswer(t.Context(), behindProxy, good), false)
+	status["/v1/readyz"], status["/v1/health"] = 0, http.StatusNotFound
+	is("another program on the engine's port", localAnswer(t.Context(), alone, withTLS), false)
+
+	// Port 80 with the engine's own redirect.
+	running.TLS = true
+	plain := listen(edge.Redirect(running))
+	is("port 80", redirectsAll(t.Context(), plain, good), true)
+	for _, s := range append(renamed[:2:2], site{domain: "new.shop.io"}) {
+		is("port 80, not restarted for "+strings.Join(s.names(), " "), redirectsAll(t.Context(), plain, s), false)
+	}
+	for _, code := range []int{200, 301, 404} { // another program
+		other := listen(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Location", "https://"+r.Host+"/")
+			w.WriteHeader(code)
+		}))
+		is("port 80 of another program", redirectsAll(t.Context(), other, good), false)
 	}
 }
 
@@ -231,7 +246,7 @@ func TestPreflight(t *testing.T) {
 	around := surroundings{certDir: certs, now: now,
 		machine:  func(site) []probe { return []probe{{"machine", "system", pass, ""}, {"machine", "disk", pass, ""}} },
 		portFree: func(string) error { return nil },
-		answers:  func(context.Context, string, string) error { return nil },
+		answers:  func(context.Context, string, site) error { return nil },
 		// Addresses of a CDN, not of this machine.
 		lookup: func(context.Context, string) ([]string, error) { return []string{"203.0.113.7", "2001:db8::7"}, nil },
 	}

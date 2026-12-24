@@ -46,7 +46,7 @@ type preflightReport struct {
 type surroundings struct {
 	machine  func(site) []probe
 	portFree func(address string) error
-	answers  func(ctx context.Context, address, domain string) error // one request to a local port, as the proxy would send it
+	answers  func(ctx context.Context, address string, s site) error // asks one local port of an installed server, as the proxy would
 	lookup   func(ctx context.Context, name string) ([]string, error)
 	certDir  string
 	now      time.Time
@@ -192,11 +192,7 @@ func localPort(ctx context.Context, s site, there bool, address string, around s
 		if strings.HasPrefix(address, ":") {
 			address = "127.0.0.1" + address
 		}
-		domain := s.domain
-		if address == storefrontAddress {
-			domain = firstName(s.storefront)
-		}
-		err = around.answers(ctx, address, domain)
+		err = around.answers(ctx, address, s)
 	} else {
 		err = around.portFree(address)
 	}
@@ -207,8 +203,9 @@ func localPort(ctx context.Context, s site, there bool, address string, around s
 }
 
 // localAnswer proves that what listens on a port of an installed server is SellRight and is well, each port by what it is for.
-// It does not ask port 443 for a certificate: that could make the engine order one.
-func localAnswer(ctx context.Context, address, domain string) error {
+// Names that were put into the settings and that the running engine does not know yet are found here too, on port 80 or, where a
+// proxy does HTTPS, on the engine's own port. It does not ask port 443 for a certificate: that could make the engine order one.
+func localAnswer(ctx context.Context, address string, s site) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
 	switch {
@@ -219,22 +216,47 @@ func localAnswer(ctx context.Context, address, domain string) error {
 		}
 		return c.Close()
 	case strings.HasSuffix(address, ":80"):
-		return redirects(ctx, address, domain)
+		return redirectsAll(ctx, address, s)
 	case address == storefrontAddress:
-		res, err := get(ctx, address, "/", domain)
+		res, err := get(ctx, address, "/", firstName(s.storefront))
 		if err == nil && !storefrontWorks(res) {
 			err = errors.New("answers " + res.Status)
 		}
 		return err
 	}
-	// The engine: it and its database answer, and it accepts the domain. Both of these answer in maintenance too.
+	// The engine: it and its database answer. Both of these answer in maintenance too, and under any name.
 	for _, path := range []string{"/v1/health", "/v1/readyz"} {
-		res, err := get(ctx, address, path, domain)
+		res, err := get(ctx, address, path, s.domain)
 		if err != nil {
 			return err
 		}
 		if res.StatusCode != http.StatusOK {
 			return errors.New("GET " + path + " answers " + res.Status)
+		}
+	}
+	if s.tls {
+		return nil // the names are served on ports 80 and 443; behind this one is the API alone
+	}
+	// Behind a proxy this port serves every name, and one that the engine does not know as the storefront's gets the admin.
+	for _, name := range s.names() {
+		res, err := get(ctx, address, "/", name)
+		if err != nil {
+			return err
+		}
+		switch admin := edge.IsAdmin(res.Header); {
+		case admin && name != s.domain:
+			return errors.New("shows the admin under " + name + ", which is a storefront domain; restart SellRight if the settings were changed")
+		case !admin && name == s.domain:
+			return errors.New("does not show the admin under " + name + "; restart SellRight if the settings were changed")
+		}
+	}
+	return nil
+}
+
+func redirectsAll(ctx context.Context, address string, s site) error {
+	for _, name := range s.names() {
+		if err := redirects(ctx, address, name); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -247,7 +269,7 @@ func redirects(ctx context.Context, address, domain string) error {
 		return err
 	}
 	if res.StatusCode != http.StatusPermanentRedirect || res.Header.Get("Location") != "https://"+domain+"/" {
-		return errors.New("answers " + res.Status + " and not the redirect to https://" + domain + "/")
+		return errors.New("answers " + res.Status + " and not the redirect to https://" + domain + "/; restart SellRight if the settings were changed")
 	}
 	return nil
 }
