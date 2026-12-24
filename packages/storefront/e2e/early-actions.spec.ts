@@ -91,6 +91,11 @@ for (const loader of ['missing', 'dropped', 'throws'] as const) {
 	});
 }
 
+test('a page nobody has touched says it too: it may show only "Loading"', async ({ page }) => {
+	await open(page, 'missing');
+	await expect(page.getByRole('alert')).toContainText('did not finish loading');
+});
+
 test('a loader that hangs gets the notice, and the actions still run when it arrives', async ({ page }) => {
 	await open(page, 'hangs');
 	await page.locator('#size').click();

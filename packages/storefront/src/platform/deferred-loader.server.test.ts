@@ -173,9 +173,7 @@ describe('#425 deferred Qwik loader', () => {
 		page.wait(2000);
 		page.added[2].onerror();
 		expect(page.added).toHaveLength(3);
-		expect(page.shown).toEqual([]); // nobody has tried anything yet
-		page.fire('input', page.el('email'));
-		expect(page.shown).toEqual([]); // typing alone loses nothing
+		expect(page.shown).toHaveLength(1); // at once: the page may have nothing to tap yet
 		expect(page.fire('submit', page.form('news')).prevented).toBe(true);
 		page.fire('click', page.button('menu'));
 		expect(page.shown).toHaveLength(1);
