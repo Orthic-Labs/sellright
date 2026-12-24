@@ -31,10 +31,7 @@ func (h *Host) installPostgres(codename string) error {
 		return nil
 	}
 	h.say("Installing PostgreSQL %s...", pgMajor)
-	apt := func(args ...string) error {
-		return h.run(step{name: "apt-get", args: append([]string{"-qq", "-o", "DPkg::Lock::Timeout=300"}, args...), env: []string{"DEBIAN_FRONTEND=noninteractive"}})
-	}
-	if err := errors.Join(apt("update"), apt("install", "-y", "--no-install-recommends", "ca-certificates")); err != nil {
+	if err := h.packages("ca-certificates"); err != nil {
 		return err
 	}
 	if err := write(pgKey, signingKey, 0o644, ""); err != nil {
@@ -44,7 +41,15 @@ func (h *Host) installPostgres(codename string) error {
 	if err := write(pgSource, []byte(source), 0o644, ""); err != nil {
 		return err
 	}
-	return errors.Join(apt("update"), apt("install", "-y", "--no-install-recommends", "postgresql-"+pgMajor))
+	return h.packages("postgresql-" + pgMajor)
+}
+
+// packages installs packages of this system, from fresh lists.
+func (h *Host) packages(names ...string) error {
+	apt := func(args ...string) error {
+		return h.run(step{name: "apt-get", args: append([]string{"-qq", "-o", "DPkg::Lock::Timeout=300"}, args...), env: []string{"DEBIAN_FRONTEND=noninteractive"}})
+	}
+	return errors.Join(apt("update"), apt(append([]string{"install", "-y", "--no-install-recommends"}, names...)...))
 }
 
 // cluster returns the port of this machine's PostgreSQL 17 server, and starts the server when it is down.

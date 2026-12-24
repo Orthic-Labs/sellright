@@ -87,6 +87,11 @@ func (h *Host) install(args []string) error {
 	if err := h.installPostgres(codename); err != nil {
 		return err
 	}
+	if s.storefront != "" { // the libraries of the storefront's Node that a small system lacks
+		if err := h.packages("libatomic1", "libstdc++6"); err != nil {
+			return err
+		}
+	}
 	if s.port, err = h.cluster(); err != nil {
 		return err
 	}
