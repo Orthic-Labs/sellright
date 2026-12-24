@@ -134,6 +134,8 @@ test.describe('admin sign-in', () => {
 		await page.goto('/login');
 		await page.getByRole('link', { name: 'Forgot password?' }).click();
 		await expect(page).toHaveURL(/\/forgot-password$/);
+		// the address changes before the page's code has loaded: without this the e-mail can go into the sign-in form
+		await expect(page.getByRole('heading', { name: 'Reset your password' })).toBeVisible();
 		await field(page, 'Email').fill(a.email);
 		await page.getByRole('button', { name: 'Send reset link' }).click();
 		await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();

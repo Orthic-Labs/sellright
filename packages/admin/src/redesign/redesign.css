@@ -316,7 +316,7 @@
   .rd .fbar .fsearch{flex:1 1 100%;width:auto;height:34px}
   .rd .fbar .chip,.rd .fbar .btn,.rd .bulk .btn{height:32px}
   .rd .foot{padding:0 14px;height:48px}
-  .rd .foot .btn{width:40px;height:34px}
+  .rd .foot .btn{min-width:40px;height:34px}
   .rd .keyhint{display:none}
   /* Menus of these bars open across the bar: beside a button in the middle of a phone there is no room for one. */
   .rd .ph,.rd .fbar{position:relative}
