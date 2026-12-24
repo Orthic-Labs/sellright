@@ -7,9 +7,10 @@ set -euo pipefail
 OLD=$1 NEW=$2 BROKEN=$3 TAMPERED=$4
 [ -e /releases/disposable ] && [ ! -e /etc/sellright ] || { echo "this is not a disposable machine" >&2; exit 2; }
 ADMIN=admin.sellright.test SHOP=shop.sellright.test
-export SELLRIGHT_RELEASES_URL=http://127.0.0.1:8099 SELLRIGHT_ACME_DIRECTORY=https://localhost:14000/dir
+. /scripts/test-ca.sh
+export SELLRIGHT_RELEASES_URL=http://127.0.0.1:8099 SELLRIGHT_ACME_DIRECTORY=$TEST_CA
 step() { printf '\n=== %s\n' "$*"; }
-fail() { echo "FAILED: $*" >&2; sellright status || true; journalctl -u sellright -u sellright-storefront -n 60 --no-pager || true; tail -n 20 /var/log/pebble.log || true; exit 1; }
+fail() { echo "FAILED: $*" >&2; sellright status || true; journalctl -u sellright -u sellright-storefront -n 60 --no-pager || true; tail -n 20 "$TEST_CA_LOG" || true; exit 1; }
 refuses() { if "$@"; then fail "should have been refused: $*"; fi; }
 version_is() { [ "$(curl -fsS "https://$ADMIN/v1/health" | jq -r .version)" = "$1" ] || fail "version $1 is not what answers"; }
 open_shop() { [ "$(sellright maintenance status | jq -r .maintenance)" = false ] || fail "the shop was left closed"; }
@@ -22,16 +23,7 @@ step "Releases on a local web server, and a certificate authority for tests"
 grep -v sellright.test /etc/hosts > /tmp/hosts; echo "127.0.0.1 $ADMIN $SHOP" >> /tmp/hosts; cat /tmp/hosts > /etc/hosts
 (cd /releases && exec python3 -m http.server 8099 --bind 127.0.0.1 >/dev/null 2>&1) &
 curl -fsS --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8099/
-mkdir -p /opt/pebble && cd /opt/pebble
-openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout key.pem -out /usr/local/share/ca-certificates/pebble-api.crt -subj /CN=localhost -addext subjectAltName=DNS:localhost 2>/dev/null
-cat > config.json <<'J'
-{"pebble": {"listenAddress": "127.0.0.1:14000", "managementListenAddress": "127.0.0.1:15000", "certificate": "/usr/local/share/ca-certificates/pebble-api.crt",
- "privateKey": "/opt/pebble/key.pem", "httpPort": 80, "tlsPort": 443, "ocspResponderURL": "", "externalAccountBindingRequired": false}}
-J
-install -m 755 /releases/pebble pebble
-PEBBLE_VA_NOSLEEP=1 ./pebble -config config.json >/var/log/pebble.log 2>&1 &
-for _ in $(seq 50); do curl -fsk https://localhost:15000/roots/0 -o /usr/local/share/ca-certificates/pebble-root.crt && break; sleep 0.2; done
-update-ca-certificates >/dev/null 2>&1
+test_ca /releases
 
 if [ "$(. /etc/os-release; echo "$ID$VERSION_ID")" = ubuntu24.04 ]; then
   step "This server has another PostgreSQL already, and makes no clusters by itself"

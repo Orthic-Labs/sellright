@@ -17,7 +17,7 @@ final class VariantEditTests: XCTestCase {
 
     private func model(_ server: StubServer) throws -> VariantEditModel {
         let variant = try APIClient.decoder.decode(VariantDetail.self, from: Data(variantJSON().utf8))
-        return VariantEditModel(variant: variant, productID: "p-1", client: server.client, locale: Locale(identifier: "en_US"))
+        return VariantEditModel(variant: variant, productID: "p-1", currency: "USD", client: server.client, locale: Locale(identifier: "en_US"))
     }
 
     private func body(_ data: Data) throws -> NSDictionary {

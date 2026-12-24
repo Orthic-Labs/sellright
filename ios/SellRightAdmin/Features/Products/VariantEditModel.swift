@@ -39,14 +39,16 @@ final class VariantEditModel {
     private let productID: String
     private let client: APIClient
     private let locale: Locale
+    private let currency: String
 
-    init(variant: VariantDetail, productID: String, client: APIClient, locale: Locale = .current) {
+    init(variant: VariantDetail, productID: String, currency: String, client: APIClient, locale: Locale = .current) {
         self.variant = variant
         self.productID = productID
         self.client = client
         self.locale = locale
-        priceText = Money.inputText(cents: variant.price, locale: locale)
-        salePriceText = variant.salePrice.map { Money.inputText(cents: $0, locale: locale) } ?? ""
+        self.currency = currency
+        priceText = Money.inputText(cents: variant.price, currency: currency, locale: locale)
+        salePriceText = variant.salePrice.map { Money.inputText(cents: $0, currency: currency, locale: locale) } ?? ""
         enabled = variant.enabled
         onHandText = "\(variant.onHand)"
     }
@@ -59,14 +61,14 @@ final class VariantEditModel {
     func patch() throws -> VariantPatch {
         var patch = VariantPatch()
         if priceText != priceInput(variant) {
-            let price = try Money.parse(priceText, locale: locale)
+            let price = try Money.parse(priceText, currency: currency, locale: locale)
             if price != variant.price { patch.price = price }
         }
         if salePriceText != saleInput(variant) {
             if salePriceText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 if variant.salePrice != nil { patch.salePrice = .clear }
             } else {
-                let sale = try Money.parse(salePriceText, locale: locale)
+                let sale = try Money.parse(salePriceText, currency: currency, locale: locale)
                 if sale != variant.salePrice { patch.salePrice = .set(sale) }
             }
         }
@@ -173,8 +175,8 @@ final class VariantEditModel {
 
     var hasUnsavedChanges: Bool { detailsChanged || (tracksStock && stockChanged) }
 
-    private func priceInput(_ variant: VariantDetail) -> String { Money.inputText(cents: variant.price, locale: locale) }
+    private func priceInput(_ variant: VariantDetail) -> String { Money.inputText(cents: variant.price, currency: currency, locale: locale) }
     private func saleInput(_ variant: VariantDetail) -> String {
-        variant.salePrice.map { Money.inputText(cents: $0, locale: locale) } ?? ""
+        variant.salePrice.map { Money.inputText(cents: $0, currency: currency, locale: locale) } ?? ""
     }
 }

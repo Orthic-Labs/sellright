@@ -12,6 +12,8 @@ must update the matching changelog in the same push.
 
 - Changed: the shop, collection and search lists and the admin order list read less of the database for each page. On 1 vCPU and
   2 GiB with 100,000 orders under mixed load, their p95 fell by a third to four fifths (`docs/perf/`).
+- Added: an optional Caddy profile in `compose.yaml` that does HTTPS, with certificates it obtains and renews itself.
+- Added: a guide for building a storefront with a coding agent.
 - Fixed: Sezzle is offered only by stores it can serve: with an https address, selling in US dollars.
 - Changed: publishing is refused when the live keys or the mail settings changed after their last test.
 
