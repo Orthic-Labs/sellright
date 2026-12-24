@@ -70,7 +70,7 @@ The last command prints a one-time token for `https://admin.example.com/setup?to
 
 ## Develop from source
 
-Go 1.27.0 or later ([engine/go.mod](engine/go.mod)), Node.js 26.15.0 or later ([.nvmrc](.nvmrc)), pnpm 12.29.0 or later ([package.json](package.json)) and PostgreSQL 17.
+Go 1.27.5 or later ([engine/go.mod](engine/go.mod)), Node.js 26.15.1 or later ([.nvmrc](.nvmrc)), pnpm 12.30.1 or later ([package.json](package.json)) and PostgreSQL 17.
 
 ```sh
 pnpm install --frozen-lockfile
