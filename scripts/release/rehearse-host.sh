@@ -62,7 +62,7 @@ create() { curl -fsS -H 'content-type: application/json' -H "authorization: Bear
 product=$(create products '{"name": "Mug", "slug": "mug", "status": "active"}' | jq -r .id)
 create "products/$product/variants" '{"sku": "MUG", "name": "Mug", "price": 1200, "onHand": 5}' >/dev/null
 # The admin opens a shop once payments and mail work, and this machine has neither.
-runuser -u postgres -- psql -qX -d sellright -c "UPDATE store SET config = config || '{\"published\": true}'"
+runuser -u postgres -- psql -p "$(pg_lsclusters -h | awk '$1 == 17 { print $3 }')" -qX -d sellright -c "UPDATE store SET config = config || '{\"published\": true}'"
 sellright restart
 sells() { [ "$(curl -fsS "https://$SHOP/v1/shop/catalog/products" | jq -r '.items[].slug')" = mug ] || fail "the shop does not show its product"; }
 sells
