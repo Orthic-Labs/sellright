@@ -12,6 +12,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/adminreq"
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog/jsval"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway"
+	"github.com/Orthic-Labs/sellright/engine/internal/gateway/sezzle"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/stripe"
 	"github.com/Orthic-Labs/sellright/engine/internal/secrets"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
@@ -61,6 +62,7 @@ type Readiness struct {
 // facts are what the checks are decided from.
 type facts struct {
 	raw                                 json.RawMessage
+	currency                            string
 	taxRate                             int64
 	active, drafts, sellable            int64
 	physical, digital                   bool // among what is on sale, or among the drafts when nothing is
@@ -85,7 +87,7 @@ const readCatalog = `with item as (
 func (r Readiness) facts(c *adminreq.Call) (f facts, err error) {
 	f.secrets = map[string]time.Time{}
 	err = c.Tx(func(ctx context.Context, tx *tenancy.Tx) error {
-		if err := tx.QueryRow(ctx, "select coalesce(config, '{}'), coalesce(tax_rate, 0) from store where id = $1", tx.StoreID()).Scan(&f.raw, &f.taxRate); err != nil {
+		if err := tx.QueryRow(ctx, "select coalesce(config, '{}'), coalesce(tax_rate, 0), currency from store where id = $1", tx.StoreID()).Scan(&f.raw, &f.taxRate, &f.currency); err != nil {
 			return err
 		}
 		if err := tx.QueryRow(ctx, readCatalog, tx.StoreID()).Scan(&f.active, &f.drafts, &f.sellable, &f.physical, &f.digital, &f.shippingMethods, &f.zones, &f.taxingZones); err != nil {
@@ -178,7 +180,7 @@ var liveMethods = []struct{ provider, mode, test, name string }{{"stripe", "live
 
 // atCheckout says why shoppers could not pay real money with a method now, and "" when they can. It asks what the storefront's
 // list of payment methods asks (content.Config): the method is on, it runs on live keys, and those are complete.
-func (r Readiness) atCheckout(ctx context.Context, storeID string, method gateway.Method, config json.RawMessage) (missing string, err error) {
+func (r Readiness) atCheckout(ctx context.Context, storeID, currency string, method gateway.Method, config json.RawMessage) (missing string, err error) {
 	if !gateway.Enabled(config, string(method)) {
 		return "It is not active at checkout: turn it on", nil
 	}
@@ -194,7 +196,10 @@ func (r Readiness) atCheckout(ctx context.Context, storeID string, method gatewa
 		if err != nil {
 			return "", err
 		}
-		if !creds.Usable(gateway.Live) {
+		switch {
+		case !creds.Configured(gateway.Live):
+			return "Checkout has no live secret key", nil
+		case !creds.Usable(gateway.Live):
 			return "Checkout also needs the live publishable key", nil
 		}
 		return "", nil
@@ -207,6 +212,11 @@ func (r Readiness) atCheckout(ctx context.Context, storeID string, method gatewa
 		return "Checkout still uses test keys: switch it to live", nil
 	case method == gateway.NMI && account.TokenizationKey == "":
 		return "Checkout also needs the live tokenization key", nil
+	case method == gateway.Sezzle:
+		address, _ := jsval.Text(jsval.Get(jsval.Parse(config), "storefrontUrl"))
+		if why := sezzle.Serves(address, currency, account.Mode); why != nil {
+			return why.Error(), nil
+		}
 	}
 	return "", nil
 }
@@ -225,7 +235,7 @@ func (r Readiness) payments(ctx context.Context, storeID string, f facts, cfg ob
 	for _, m := range liveMethods {
 		at := adminreq.At(cfg, "payments", m.provider, m.mode, "verifiedAt")
 		tested = tested || jsval.Truthy(adminreq.At(cfg, "payments", m.provider, m.test, "verifiedAt"))
-		missing, err := r.atCheckout(ctx, storeID, gateway.Method(m.provider), f.raw)
+		missing, err := r.atCheckout(ctx, storeID, f.currency, gateway.Method(m.provider), f.raw)
 		if err != nil {
 			return x, err
 		}
@@ -236,6 +246,11 @@ func (r Readiness) payments(ctx context.Context, storeID string, f facts, cfg ob
 			}
 			offer(state, missing == "", detail, at)
 		}
+		_, selected := r.Accounts.Selected(storeID, gateway.Method(m.provider), f.raw)
+		server := selected == nil // the server's configuration holds the keys that checkout uses
+		if m.provider == "stripe" {
+			server = r.Stripe.Live.Configured(gateway.Live)
+		}
 		if jsval.Truthy(at) {
 			changed, stored := f.secrets[m.provider+":"+m.mode]
 			if m.provider == "sezzle" && !stored {
@@ -243,21 +258,18 @@ func (r Readiness) payments(ctx context.Context, storeID string, f facts, cfg ob
 			}
 			if passed, current := stillProves(at, changed); current {
 				known(Verified, m.name+" passed its live connection test", passed)
-			} else {
-				known(Configured, "The live "+m.name+" keys changed after their last connection test. Test them again", "")
+				continue
+			} else if !server { // nothing is known of the keys that are there now
+				offer(Configured, false, "The live "+m.name+" keys changed after their last connection test. Test them again", "")
+				continue
 			}
-			continue
 		}
-		if m.provider == "stripe" {
-			if r.Stripe.Live.SecretKey != "" {
-				known(Configured, "The server's configuration holds the live Stripe keys. They have not been tested from here", "")
-			}
-			continue
-		}
-		switch _, err := r.Accounts.Selected(storeID, gateway.Method(m.provider), f.raw); {
-		case err == nil:
+		switch {
+		case server && m.provider == "stripe":
+			known(Configured, "The server's configuration holds the live Stripe keys. They have not been tested from here", "")
+		case server:
 			known(Configured, "The server's configuration holds the "+m.name+" account. It has not been tested from here", "")
-		case !errors.Is(err, gateway.ErrNoSelection):
+		case m.provider != "stripe" && !errors.Is(selected, gateway.ErrNoSelection):
 			offer(Unavailable, false, "The "+m.name+" account this store uses cannot be read from the server's configuration", "")
 		}
 	}
@@ -287,7 +299,7 @@ func (r Readiness) email(f facts, cfg obj) Check {
 		}
 		return x
 	}
-	x.State, x.Done = Configured, true
+	x.State, x.Done = Configured, managed
 	var changed time.Time
 	if !managed {
 		if changed = f.secrets["smtp:"+relayMode]; f.mailChanged != nil && f.mailChanged.After(changed) {
@@ -296,7 +308,7 @@ func (r Readiness) email(f facts, cfg obj) Check {
 	}
 	switch passed, current := stillProves(at, changed); {
 	case current:
-		x.State, x.Detail, x.CheckedAt = Verified, "A test email was delivered", passed
+		x.State, x.Done, x.Detail, x.CheckedAt = Verified, true, "A test email was delivered", passed
 	case managed:
 		x.Detail = "The server's configuration holds the mail settings. Send a test email to verify delivery"
 	default:

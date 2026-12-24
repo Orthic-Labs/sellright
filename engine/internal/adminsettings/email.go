@@ -164,6 +164,7 @@ func (s *Service) SetEmailSettings() adminreq.Handler {
 func (s *Service) TestEmail() adminreq.Handler {
 	in := adminreq.Input{Body: reqin.Shape(field("to", reqin.String(reqin.Max(254), reqin.Email()))), May: []adminreq.May{adminreq.Write}}
 	return s.desk.Route(in, func(c *call) error {
+		started := s.now() // settings saved while the message is under way were not tested by it
 		wrong, err := s.testRelay(c, c.Body.Text("to"))
 		if err != nil {
 			return err
@@ -172,7 +173,7 @@ func (s *Service) TestEmail() adminreq.Handler {
 			return c.OK(obj{kv("delivered", false), kv("error", wrong)})
 		}
 		if _, err := s.configs.Edit(c.Context(), c.Store.StoreID, adminreq.Edit{Change: func(cfg obj) obj { // a store goes live only with mail that was tested
-			return adminreq.Set(cfg, "email", adminreq.Set(adminreq.Object(adminreq.Value(cfg, "email")), "verifiedAt", jsval.ISO(s.now())))
+			return adminreq.Set(cfg, "email", adminreq.Set(adminreq.Object(adminreq.Value(cfg, "email")), "verifiedAt", jsval.ISO(started)))
 		}}); err != nil {
 			return err
 		}

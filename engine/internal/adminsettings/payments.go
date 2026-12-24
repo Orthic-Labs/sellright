@@ -133,8 +133,8 @@ func (s *Service) seal(ctx context.Context, tx *tenancy.Tx, c *call, p secrets.P
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `insert into store_secret (store_id, provider, mode, field, key_version, iv, ciphertext, auth_tag, last4, updated_by, metadata)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::text::jsonb) on conflict (store_id, provider, mode, field) do update set key_version = excluded.key_version, iv = excluded.iv,
+	_, err = tx.Exec(ctx, `insert into store_secret (store_id, provider, mode, field, key_version, iv, ciphertext, auth_tag, last4, updated_by, metadata, updated_at)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::text::jsonb, $12) on conflict (store_id, provider, mode, field) do update set key_version = excluded.key_version, iv = excluded.iv,
 		ciphertext = excluded.ciphertext, auth_tag = excluded.auth_tag, last4 = excluded.last4, updated_by = excluded.updated_by, updated_at = $12, metadata = excluded.metadata`,
 		tx.StoreID(), string(p), mode, name, e.V, e.IV, e.CT, e.Tag, secrets.Last4(value), c.Admin.Email, about, s.nowMS())
 	return err

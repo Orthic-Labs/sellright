@@ -94,12 +94,13 @@ export function readoutKey(store: string | undefined, creds: CredStatus, def: Pr
 /** The other keys the provider tests together with this one, such as the second half of a Sezzle key pair. */
 export const testedWith = (def: ProviderDef, field: FieldDef): FieldDef[] => (field.tested ? def.keys.filter((k) => k.tested && k.key !== field.key) : []);
 
-/** The last passed connection test of this mode, and whether it was made with the keys saved now. */
+/** The last passed connection test of this mode, and whether it was made with the keys saved now. Only the keys it uses count. */
 export function verification(creds: CredStatus, def: ProviderDef, m: KeyMode, s: StoreSettings): { at: string; current: boolean } | null {
   const at = lastVerified(def.id, m, s);
   if (!at) return null;
   const tested = Date.parse(at);
   const changed = def.keys.some((f) => {
+    if (!f.tested) return false;
     const saved = Date.parse(fieldStatus(creds, def.id, m, f.key)?.updatedAt ?? '');
     return !Number.isNaN(saved) && saved > tested;
   });

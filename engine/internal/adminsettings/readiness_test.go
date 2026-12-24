@@ -199,6 +199,43 @@ func TestAStoreOpensOnlyWithALiveMethodAtCheckout(t *testing.T) {
 	opens()
 }
 
+// Sezzle turns every order of such a store away, so it must not open the store either.
+func TestSezzleNeedsDollarsAndAnHTTPSAddress(t *testing.T) {
+	const live = `{"storefrontUrl":%s,"payments":{"sezzle":{"enabled":true,"mode":"live","production":{"verifiedAt":"2099-01-01T00:00:00.000Z"}}}}`
+	for i, c := range []struct {
+		address, currency, why string
+		ok                     bool
+	}{{`"https://shop.example"`, "USD", "passed its live connection test", true}, {`"https://shop.example"`, "EUR", "US dollars only", false},
+		{`null`, "USD", "https address", false}, {`"http://localhost:4100"`, "USD", "https address", false}} {
+		x := newShop(t, "ready-sezzle-"+itoa(int64(i)), strings.Replace(live, "%s", c.address, 1))
+		x.texts("update store set currency = '" + c.currency + "' where id = $store returning id::text")
+		x.want(200, "", "PUT", "/v1/admin/payments/settings/sezzle/production", `{"fields":{"publicKey":"pub_synthetic","privateKey":"priv_synthetic"}}`)
+		if got := x.checklist()["payments"]; got.OK != c.ok || !strings.Contains(got.Detail, c.why) {
+			t.Errorf("%s %s: %+v", c.address, c.currency, got)
+		}
+	}
+}
+
+// STRIPE_SECRET_KEY alone stands for both modes: a test key there is no live key.
+func TestATestKeyOfTheServerIsNoLiveKey(t *testing.T) {
+	x := newShop(t, "ready-legacy-key", `{"payments":{"stripe":true},"stripe":{"mode":"live"}}`)
+	x.s.Stripe.Live.SecretKey = "sk_test_synthetic"
+	if got := x.checklist()["payments"]; got.OK || strings.Contains(got.Detail, "holds the live") {
+		t.Errorf("%+v", got)
+	}
+}
+
+// The time a key was saved is this program's, as the time of its test is: the database's clock may run ahead.
+func TestSavingAndTestingAKeyUseOneClock(t *testing.T) {
+	x := newShop(t, "ready-clock", "{}")
+	early := time.Now().Add(-time.Hour)
+	x.s.now = func() time.Time { return early }
+	x.sellsWithNMI()
+	x.w.Answer(http.StatusOK, "<nm_response></nm_response>", 1)
+	x.want(200, `{"ok":true}`, "POST", "/v1/admin/payments/settings/nmi/live/verify", "")
+	x.is("payments", "required", "verified", true)
+}
+
 func TestAPassedTestBelongsToTheKeysItWasMadeWith(t *testing.T) {
 	x := newShop(t, "ready-rotation", "{}")
 	x.sellsWithNMI()
@@ -216,7 +253,9 @@ func TestAPassedTestBelongsToTheKeysItWasMadeWith(t *testing.T) {
 	x.want(200, "", "PUT", "/v1/admin/payments/settings/nmi/live", `{"fields":{"privateKey":"hook_synthetic3333"}}`)
 	x.is("payments", "required", "verified", true) // the webhook's secret is not what was tested
 	x.want(200, "", "PUT", "/v1/admin/payments/settings/nmi/live", `{"fields":{"securityKey":"nmi_synthetic2222"}}`)
-	x.is("payments", "required", "configured", true)
+	x.is("payments", "required", "configured", false) // nothing is known of the new key
+	x.administrator()
+	x.want(409, `"payments"`, "PATCH", "/v1/admin/settings/publish", `{"published":true}`)
 	if got := x.checklist()["payments"]; got.CheckedAt != nil || !strings.Contains(got.Detail, "changed") {
 		t.Errorf("after new keys: %+v", got)
 	}
@@ -231,7 +270,7 @@ func TestEmailIsVerifiedByADeliveryWithTheCurrentSettings(t *testing.T) {
 	x.want(200, `"delivered":true`, "POST", "/v1/admin/email/settings/test-send", `{"to":"owner@example.com"}`)
 	x.is("email", "required", "verified", true)
 	x.texts("update audit_log set at = now() + interval '1 hour' where store_id = $store and data->>'section' = 'email_smtp' returning id::text") // a later change of the relay
-	x.is("email", "required", "configured", true)
+	x.is("email", "required", "configured", false)
 	x.s.SMTPHost = "relay.example.com"
 	x.texts("update store set config = config - 'email' where id = $store returning id::text")
 	x.is("email", "required", "configured", true) // the server's own relay counts, and nothing says it was tested

@@ -9,6 +9,7 @@ import (
 
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog/jsval"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway"
+	"github.com/Orthic-Labs/sellright/engine/internal/gateway/sezzle"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/stripe"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
@@ -113,8 +114,9 @@ func (s *Service) Config(w http.ResponseWriter, r *http.Request) error {
 		}
 	}
 	if gateway.Enabled(st.Config, string(gateway.Sezzle)) {
-		_, err := s.Accounts.ForStore(ctx, st.ID, gateway.Sezzle, st.Config)
-		out.Gateways.Sezzle = err == nil
+		a, err := s.Accounts.ForStore(ctx, st.ID, gateway.Sezzle, st.Config)
+		address, _ := jsval.Text(jsval.Get(config, "storefrontUrl"))
+		out.Gateways.Sezzle = err == nil && sezzle.Serves(address, st.Currency, a.Mode) == nil
 	}
 	out.Loyalty = loyaltyFor(st.Config)
 	out.Auth.MagicLink, out.Auth.Passkeys = s.SignIn.MagicLink, s.SignIn.Passkeys

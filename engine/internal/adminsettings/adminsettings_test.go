@@ -104,7 +104,7 @@ func asRecorded(next http.Handler) http.Handler {
 		case "/v1/admin/payments/settings":
 			body = updatedPart.ReplaceAllString(body, "")
 		case publishPath:
-			body = withoutPayments(r.Method, publishPath, body)
+			body = withoutStrict(r.Method, publishPath, body)
 		case "/v1/admin/settings/preview-token":
 			body = previewPart.ReplaceAllString(body, `"token":"$1","previewUrl":"https://store.example.com/?preview_token=$1"`)
 		}
@@ -116,13 +116,19 @@ func asRecorded(next http.Handler) http.Handler {
 
 const publishPath = "/v1/admin/settings/publish"
 
-// withoutPayments leaves payments out of what a refused publish names: the TypeScript engine let a store open whose checkout ran
-// on test keys, and this one does not (readiness_test.go).
-func withoutPayments(_, path, body string) string {
+var strict = regexp.MustCompile(`"(?:payments|email)",?`)
+
+// withoutStrict leaves payments and email out of what a refused publish names: the TypeScript engine let a store open whose
+// checkout ran on test keys, or whose keys or mail settings changed after their test. This one does not (readiness_test.go).
+func withoutStrict(_, path, body string) string {
 	if path != publishPath {
 		return body
 	}
-	return strings.NewReplacer(`"failing":["payments",`, `"failing":[`).Replace(body)
+	named, rest, refused := strings.Cut(body, "]")
+	if !refused || !strings.HasPrefix(named, `{"failing":[`) {
+		return body
+	}
+	return strings.TrimSuffix(strict.ReplaceAllString(named, ""), ",") + "]" + rest
 }
 
 // Every request was answered by the TypeScript engine over the same rows (testdata/README.md).
@@ -133,7 +139,7 @@ func TestMatchesTypeScript(t *testing.T) {
 	if err := rows.Exec("UPDATE store SET config = config - 'hostnames' WHERE config ? 'hostnames'"); err != nil {
 		t.Fatal(err)
 	}
-	replay.Reduce(t, "adminsettings.jsonl.gz", "ENGINE_ADMINSETTINGS_CORPUS", withoutPayments)
+	replay.Reduce(t, "adminsettings.jsonl.gz", "ENGINE_ADMINSETTINGS_CORPUS", withoutStrict)
 	replay.Run(t, "adminsettings.jsonl.gz", "ENGINE_ADMINSETTINGS_CORPUS", rows, func(w *replay.World) (http.Handler, func()) {
 		_, h, wait := open(t, db, w)
 		return asRecorded(h), wait
@@ -146,7 +152,7 @@ func TestMatchesTypeScriptOnAManagedServer(t *testing.T) {
 	if err := rows.Exec("UPDATE store SET config = config - 'hostnames' WHERE config ? 'hostnames'"); err != nil {
 		t.Fatal(err)
 	}
-	replay.Reduce(t, "adminsettings-managed.jsonl.gz", "ENGINE_ADMINSETTINGS_MANAGED_CORPUS", withoutPayments)
+	replay.Reduce(t, "adminsettings-managed.jsonl.gz", "ENGINE_ADMINSETTINGS_MANAGED_CORPUS", withoutStrict)
 	replay.Run(t, "adminsettings-managed.jsonl.gz", "ENGINE_ADMINSETTINGS_MANAGED_CORPUS", rows, func(w *replay.World) (http.Handler, func()) {
 		_, h, wait := open(t, db, w)
 		return asRecorded(h), wait

@@ -58,6 +58,12 @@ async function qaMock(path: string, qs: URLSearchParams, init?: RequestInit): Pr
 /** POSTs that only read (dry runs): QA mode may mock them like GETs. Every writing POST still passes through. */
 const READ_ONLY_POSTS = new Set(['/import-tracking/preview']);
 
+const STEP_UP = new Set(['/step-up', '/step-up/passkey/verify']);
+async function refusedProof(res: Response): Promise<boolean> {
+  const code = await res.clone().json().then((b: { error?: { code?: unknown } }) => b?.error?.code, () => undefined);
+  return code === 'INVALID_PASSWORD_OR_2FA_CODE' || code === 'PASSKEY_INVALID';
+}
+
 async function req<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   // QA mock short-circuit — gated by VITE_QA_MOCK + ?qa=1 in qa-mocks.ts.
   // Mutations always pass through so we don't accidentally let QA mode write
@@ -80,9 +86,9 @@ async function req<T>(method: string, path: string, body?: unknown, signal?: Abo
   } catch (e) {
     throw networkError(e);
   }
-  // A 401 from /step-up is a refused password or code, not an ended session: the dialog that asked shows it.
+  // A refused password, code or passkey while confirming who you are is not an ended session: the dialog that asked shows it.
   // A relayed 401 means the saved account (or this browser's hub session) ended: back to this server's own sign-in.
-  const signedOut = res.status === 401 && path !== '/step-up';
+  const signedOut = res.status === 401 && !(STEP_UP.has(path) && await refusedProof(res));
   if (signedOut && hub.slot) { hub.slot = null; location.assign(adminHref('/accounts?error=reauth')); }
   else if (signedOut && !path.startsWith('/login') && !isPublicAdminPath()) location.assign(adminHref('/login'));
   return readReply<T>(res);

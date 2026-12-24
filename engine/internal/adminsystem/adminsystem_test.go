@@ -194,9 +194,17 @@ func openWorld(t *testing.T, db *tenancy.DB, w *replay.World, hub bool) *world {
 // more about them, and decides the other lines by its own rules (readiness_test.go has those). Payments are among those: the
 // TypeScript engine let a store open whose checkout ran on test keys.
 func gates(body string) string {
-	var lines map[string]struct{ OK bool }
+	var lines map[string]struct {
+		OK     bool
+		Detail string
+	}
 	if !strings.Contains(body, `"payments"`) || json.Unmarshal([]byte(body), &lines) != nil {
 		return body // a refusal
+	}
+	for _, key := range []string{"products", "domain", "payments", "email", "shipping", "tax", "shippingAndTax", "recoveryKit", "offSiteBackup"} {
+		if line, there := lines[key]; !there && strings.Contains(body, `"requirement"`) || there && line.Detail == "" {
+			return body // this engine's own checklist has lost a line or its words: show it as a difference
+		}
 	}
 	out, _ := json.Marshal([]bool{lines["email"].OK, lines["recoveryKit"].OK, lines["offSiteBackup"].OK})
 	return string(out)

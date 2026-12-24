@@ -10,6 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Fixed: Sezzle is offered only by stores it can serve: with an https address, selling in US dollars.
+- Changed: publishing is refused when the live keys or the mail settings changed after their last test.
+
 - Changed: a store can be published only when shoppers can pay real money at checkout: at least one method is on, runs on live
   keys and has all of them. Test mode is for the preview. Stores that are open already stay open.
 
