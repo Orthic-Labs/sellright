@@ -138,11 +138,12 @@ Log in as the same user that runs `docker compose` (with `sudo` if you use it th
 
 What you need: Docker Engine with the Compose plugin, on x86-64 or ARM64; a domain for the admin, and another for the shop if you want the storefront, pointing at the server; and for HTTPS either your own web server holding ports 80 and 443, or those two ports free for the Caddy in the example. SellRight itself listens on `127.0.0.1:3300` only, and PostgreSQL publishes no port.
 
-Use a new, empty folder, and name the version:
+Use a new, empty folder, and name the version. The [Caddy in the example](#https-with-the-caddy-in-the-example) needs a release newer than 0.1.2, so choose one here if you want it.
 
 ```bash
+v=0.1.2   # the version you want, from the releases page; for the Caddy in the example, one newer than 0.1.2
 mkdir sellright && cd sellright
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" ghcr.io/orthic-labs/sellright:0.1.2 container init --domain admin.example.com --storefront shop.example.com
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" ghcr.io/orthic-labs/sellright:$v container init --domain admin.example.com --storefront shop.example.com
 docker compose up -d --wait
 docker compose exec -T sellright sellright-engine setup-link
 ```
@@ -178,14 +179,28 @@ Sign-in and claiming need HTTPS: the cookies are not sent over plain HTTP. Check
 
 ### HTTPS with the Caddy in the example
 
-For a Linux server whose ports 80 and 443 are free and open, with the domains pointing straight at it. The `compose.yaml` written by releases up to 0.1.2 does not have it.
+For a Linux server whose ports 80 and 443 are free and open, with the domains pointing straight at it. It needs a release newer than 0.1.2: the `compose.yaml` written by releases up to 0.1.2 does not have it.
 
-In the Compose folder, copy your two domain lines to `.env`, add `caddy` to the profiles there, and start:
+An existing folder keeps its old `compose.yaml`, so replace that first. [Update](#update) to the newer release, then, in the Compose folder, let `container init` of that release write its files into an empty folder and copy only its `compose.yaml` over yours (the domain given here goes into files that you do not copy):
+
+```bash
+v=X.Y.Z   # the release you updated to
+new=$(mktemp -d)
+docker run --rm --user "$(id -u):$(id -g)" -v "$new:/out" ghcr.io/orthic-labs/sellright:$v container init --domain admin.example.com &&
+  cp "$new/compose.yaml" compose.yaml
+```
+
+Then, in the Compose folder, copy your two domain lines to `.env`, add `caddy` to the profiles there, and start:
 
 ```bash
 grep -E '^SELLRIGHT_(DOMAIN|STOREFRONT_DOMAINS)=' sellright.env >> .env
 if grep -q '^COMPOSE_PROFILES=' .env; then sed -i 's/^COMPOSE_PROFILES=storefront$/COMPOSE_PROFILES=storefront,caddy/' .env; else echo 'COMPOSE_PROFILES=caddy' >> .env; fi
-docker compose up -d --wait
+if docker compose config --services | grep -qx caddy; then
+  docker compose up -d --wait
+else
+  echo 'Caddy is not switched on: compose.yaml must have the caddy service, and COMPOSE_PROFILES in .env must name caddy' >&2
+  false
+fi
 ```
 
 - Caddy gets and renews the certificates and sends HTTP to HTTPS. It answers 421 to any other name. It refuses to start when a name in `.env` is not a domain name; `docker compose logs caddy` says why, and why a certificate did not come.
@@ -193,8 +208,6 @@ docker compose up -d --wait
 - Certificates are in the volume `caddy_data`. It stays through restarts and updates; `docker compose down -v` deletes it with everything else.
 - Behind a CDN or another proxy, Caddy would see that proxy's address as the visitor's: use [your own proxy](#https-with-your-own-proxy) setup there.
 - When you change a domain, change it in `sellright.env` and in `.env`, then run `docker compose up -d --wait`.
-
-An existing folder keeps its old `compose.yaml`. To add Caddy to it, back up, run `container init` of the newer version in an empty folder, and copy only its `compose.yaml` over yours.
 
 ### Back up
 
