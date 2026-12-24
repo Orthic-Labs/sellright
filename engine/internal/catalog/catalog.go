@@ -111,9 +111,10 @@ func (s *Service) list(ctx context.Context, st *Store, where string, limit, offs
 	all := append([]any{string(money.VariantPriceRuleFromConfig(st.Config))}, args...)
 	err := s.DB.WithStore(ctx, st.ID, func(ctx context.Context, tx *tenancy.Tx) error {
 		n := len(all)
+		// The page is chosen first: the stock and price of a product that is only skipped over are not worked out.
 		rows, err := tx.Query(ctx, `select product.slug, product.name, product.status::text, `+inStockColumn+`, product.tags, `+minimumPrice+`, `+listingVariant+`, asset.path
-			from product left join asset on asset.id = product.featured_asset_id where `+where+`
-			order by product.name, product.id limit $`+jsval.Number(float64(n+1))+` offset $`+jsval.Number(float64(n+2)), append(all, limit, offset)...)
+			from (select * from product where `+where+` order by product.name, product.id limit $`+jsval.Number(float64(n+1))+` offset $`+jsval.Number(float64(n+2))+`) product
+			left join asset on asset.id = product.featured_asset_id order by product.name, product.id`, append(all, limit, offset)...)
 		if err != nil {
 			return err
 		}
