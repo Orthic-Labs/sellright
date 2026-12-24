@@ -12,6 +12,7 @@ must update the matching changelog in the same push.
 
 - Changed: dependencies are at their latest releases: Go 1.27.5 (0.1.2 was built with 1.27.0), Node 26.15.1, pnpm 12.30.1
   and the packages. `pnpm audit` reports nothing.
+- Fixed: licences created at the same moment keep one order in the admin list.
 
 ## 0.1.2 - 2026-12-24
 
