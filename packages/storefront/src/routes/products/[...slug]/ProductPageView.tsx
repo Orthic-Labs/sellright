@@ -96,10 +96,12 @@ export const ProductPageView = component$((props: Record<string, any>) => {
                 alt={`${product.name} — view ${i + 1}`}
               />
               {i === 0 && (
-                <div class="sr-enlarge-hint">
+                <div class="sr-enlarge-hint" aria-hidden="true">
                   <span class="sr-enlarge-label">Click to enlarge</span>
                 </div>
               )}
+              {/* The keyboard and screen reader way in. A pointer click on it reaches the item's handler, as before. */}
+              <button type="button" class="sr-zoom-btn" aria-haspopup="dialog" aria-label={`Enlarge product image ${i + 1}`} />
             </div>
           ))}
         </div>
@@ -111,14 +113,17 @@ export const ProductPageView = component$((props: Record<string, any>) => {
         >
           {allVariantsSoldOut.value && <div class="sr-badge sr-badge-soldout">Sold Out</div>}
           {isPreOrder.value && !allVariantsSoldOut.value && <div class="sr-badge sr-badge-preorder">Pre-order</div>}
-          <div
-            onClick$={() => {
+          <button
+            type="button"
+            class="sr-zoom-mobile"
+            aria-haspopup="dialog"
+            aria-label="Enlarge product image"
+            onClick$={(_, button) => {
               const src = currentImageSig.value.preview.includes('asset_placeholder')
                 ? currentImageSig.value.preview
                 : currentImageSig.value.preview + '?preset=modal';
-              openImageModal(src, currentImageIndex.value);
+              openImageModal(src, currentImageIndex.value, button);
             }}
-            style={{ cursor: 'zoom-in' }}
           >
             <OptimizedImage
               src={currentImageSig.value.preview}
@@ -127,7 +132,7 @@ export const ProductPageView = component$((props: Record<string, any>) => {
               width={800} height={1000}
               responsive="productMain"
             />
-          </div>
+          </button>
           {orderedAssets.value.length > 1 && (
             <>
               <button class="sr-carousel-btn sr-carousel-btn-prev"

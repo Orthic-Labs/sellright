@@ -1,6 +1,7 @@
 // A13: blog index platform code moved verbatim from src/routes/blog/index.tsx (loader + SEO head).
 import { sanitizeBlogHtml } from '~/utils/sanitize';
 import { routeLoader$ } from '@qwik.dev/router';
+import { srErrorStatus } from '~/utils/sellright';
 import { createSEOHead } from '~/utils/seo';
 import { getBlogPostBySlug, getBlogPosts, type BlogPostSummary } from '~/providers/shop/blog/blog';
 import { theme, siteUrl } from '~/theme/theme.config';
@@ -14,7 +15,13 @@ import { renamedBlogPath } from '~/platform/blog-redirects';
 export const BLOG_PAGE_SIZE: number = blogPageSize(BRAND_ROUTES);
 
 export const useBlogPosts = routeLoader$(async () => {
-    return getBlogPosts(BLOG_PAGE_SIZE, 0);
+    try {
+        return await getBlogPosts(BLOG_PAGE_SIZE, 0);
+    } catch (e) {
+        // 404: the shop is not open to this visitor (the layout shows that shell). Anything else is an error.
+        if (srErrorStatus(e) !== 404) throw e;
+        return { items: [] as BlogPostSummary[], totalItems: 0 };
+    }
 }, { serializationStrategy: 'always' });
 
 // Moved verbatim from routes/blog/[slug]/index.tsx (the route re-exports them, the A13 pattern).

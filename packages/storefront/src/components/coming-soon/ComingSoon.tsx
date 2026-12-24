@@ -10,9 +10,9 @@ interface ComingSoonProps {
  * token. Deliberately reveals nothing about the store beyond a generic
  * name/message — an unpublished store must be indistinguishable from an
  * unknown one to an outside observer (the API's /v1/shop/identity 404s the
- * same way for both).
+ * same way for both). The base shell names no store: `storeName` is for a brand's own view (platform/gateway).
  */
-export default component$<ComingSoonProps>(({ storeName }) => {
+export default component$<ComingSoonProps>(() => {
 	return (
 		<div
 			style={{
@@ -26,8 +26,8 @@ export default component$<ComingSoonProps>(({ storeName }) => {
 				fontFamily: 'system-ui, sans-serif',
 			}}
 		>
-			<h1 style={{ fontSize: '1.75rem', marginBottom: '0.5rem' }}>{storeName}</h1>
-			<p style={{ color: '#71717a' }}>This store is being set up. Check back soon.</p>
+			<h1 style={{ fontSize: '1.75rem', marginBottom: '0.5rem' }}>Not open yet</h1>
+			<p style={{ color: '#71717a' }}>This store is not open yet. Please check back soon.</p>
 		</div>
 	);
 });
