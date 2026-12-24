@@ -25,6 +25,7 @@ ask "$ADMIN" / | grep -qi '<div id="root"'
 public_routes; shell_is 404 "Not open yet"
 token=$(docker compose exec -T sellright sellright-engine setup-link)
 session=$(ask "$ADMIN" /v1/setup/claim -f -H 'content-type: application/json' -d "$(jq -n --arg t "$token" '{token: $t, email: "owner@sellright.test", name: "Owner", password: "rehearsal-password"}')")
+shell_is 404 "Not open yet"
 create() { ask "$ADMIN" "/v1/admin/$1" -f -H 'content-type: application/json' -H "authorization: Bearer $(jq -r .token <<<"$session")" -H "x-store-slug: $(jq -r .storeSlug <<<"$session")" -d "$2"; }
 product=$(create products '{"name": "Mug", "slug": "mug", "status": "active"}' | jq -r .id)
 create "products/$product/variants" '{"sku": "MUG", "name": "Mug", "price": 1200, "onHand": 5}' >/dev/null

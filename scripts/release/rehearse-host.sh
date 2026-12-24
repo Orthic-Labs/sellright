@@ -51,6 +51,8 @@ systemctl is-enabled sellright sellright-storefront sellright-backup.timer
 [ "$(stat -c %U "/proc/$(systemctl show -p MainPID --value sellright)")" = sellright ] || fail "the service does not run as its own user"
 ss -Hltn | awk '{print $4}' | grep -E ':(3300|4100|5432)$' | grep -vE '^(127\.0\.0\.1|\[::1\]):' && fail "an inner port is public"
 
+shell_is 404 "Not open yet" # nobody has claimed it, let alone opened it
+
 step "Claim it in the browser's way"
 token=$(sed -n 's/.*setup?token=//p' /tmp/installed); password=rehearsal-$(openssl rand -hex 8)
 session=$(curl -fsS -H 'content-type: application/json' -d "$(jq -n --arg t "$token" --arg p "$password" '{token: $t, email: "owner@sellright.test", name: "Owner", password: $p}')" "https://$ADMIN/v1/setup/claim")
