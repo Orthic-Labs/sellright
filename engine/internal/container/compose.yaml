@@ -62,6 +62,12 @@ services:
     tmpfs: ['/tmp']
     cap_drop: [ALL]
     security_opt: ['no-new-privileges:true']
+    healthcheck:
+      test: ['CMD', '/app/node', '-e', "require('net').connect(4100, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
     restart: unless-stopped
 
 volumes:
