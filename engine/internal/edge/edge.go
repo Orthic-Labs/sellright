@@ -29,6 +29,48 @@ func prefixes(list ...string) (out []netip.Prefix) {
 	return out
 }
 
+// The names a public route of the engine answers on: the admin's domain (and any name that is not a storefront's), and every
+// storefront domain.
+const (
+	onAdmin = 1 << iota
+	onShop
+)
+
+// owned are the public routes outside /v1 and /assets that are the engine's: every such route of server/routes.json, by
+// method and exact path. All answer on both kinds of name. An installed app may have been given either the API's address or
+// the product's website: licences are found by app key, not by host. Saved passwords (the app file) are those of the admin's
+// domain for the admin app and of the shop's domain for shoppers. The storefront has no page at any of these paths; every
+// other path under /api/, /releases/ and /.well-known/ stays with whoever owns the name.
+var owned = []struct {
+	method, path string
+	names        int
+}{
+	{http.MethodPost, "/api/licenses/activate", onAdmin | onShop},
+	{http.MethodPost, "/api/licenses/refresh", onAdmin | onShop},
+	{http.MethodPost, "/api/licenses/deactivate", onAdmin | onShop},
+	{http.MethodPost, "/api/licenses/trial", onAdmin | onShop},
+	{http.MethodGet, "/releases/latest.json", onAdmin | onShop},
+	{http.MethodGet, "/.well-known/apple-app-site-association", onAdmin | onShop},
+}
+
+// engines reports whether this request on this kind of name is for one of the owned routes. HEAD goes with GET, and a
+// browser's preflight with the route it asks about: the API answers both.
+func engines(r *http.Request, name int) bool {
+	method := r.Method
+	switch method {
+	case http.MethodHead:
+		method = http.MethodGet
+	case http.MethodOptions:
+		method = r.Header.Get("Access-Control-Request-Method")
+	}
+	for _, o := range owned {
+		if o.path == r.URL.Path && o.method == method && o.names&name != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // Edge routes a public request. Make one with New.
 type Edge struct {
 	cfg    Config
@@ -124,8 +166,12 @@ func (e *Edge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "No such site.", http.StatusMisdirectedRequest)
 		return
 	}
+	name := onAdmin
+	if shop {
+		name = onShop
+	}
 	switch path := r.URL.Path; {
-	case path == "/v1" || strings.HasPrefix(path, "/v1/"):
+	case path == "/v1" || strings.HasPrefix(path, "/v1/") || engines(r, name):
 		e.api.ServeHTTP(w, r)
 	case strings.HasPrefix(path, "/assets/"):
 		e.assets.ServeHTTP(w, r)
