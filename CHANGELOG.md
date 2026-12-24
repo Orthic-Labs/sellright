@@ -12,6 +12,7 @@ must update the matching changelog in the same push.
 
 - Added: an optional Caddy profile in `compose.yaml` that does HTTPS, with certificates it obtains and renews itself.
 - Added: a guide for building a storefront with a coding agent.
+- A new installation's shop is closed to the public from its first start, not only once its owner has claimed it.
 
 - The built-in web server answers the app licence routes, the update feed and the Apple associated-domains file on both the
   admin and storefront domains; before, it answered them with a web page.
