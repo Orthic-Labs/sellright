@@ -118,7 +118,7 @@ when a proxy that sets `X-Forwarded-Host` is the only way in.
 
 ### From source (developers)
 
-Needs Node.js 26.15.0 or later and pnpm 12.29.0 or later. From the repository
+Needs Node.js 26.15.1 or later and pnpm 12.30.1 or later. From the repository
 root:
 
 ```shell
