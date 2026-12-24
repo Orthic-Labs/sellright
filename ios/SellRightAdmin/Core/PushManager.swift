@@ -37,7 +37,7 @@ struct SystemPushDevice: PushDevice {
             Diagnostics.record("push_permission", ["granted": granted ? "true" : "false"])
             if granted { UIApplication.shared.registerForRemoteNotifications() }
         } catch {
-            Diagnostics.record("push_permission_error", ["message": error.localizedDescription])
+            Diagnostics.record("push_permission_error", ["message": Diagnostics.label(error)])
         }
     }
 
@@ -209,7 +209,7 @@ final class PushManager: NSObject, SessionPushManaging {
             let _: DeviceRegistrationResponse = try await client.post("/v1/admin/devices", body: DeviceRegistration(token: token, kind: kind, environment: environment, topics: nil))
             Diagnostics.record("push_registered", ["store": client.storeSlug ?? "", "kind": kind])
         } catch {
-            Diagnostics.record("push_register_error", ["message": error.localizedDescription])
+            Diagnostics.record("push_register_error", ["message": Diagnostics.label(error)])
         }
     }
 
@@ -261,7 +261,7 @@ final class PushManager: NSObject, SessionPushManaging {
                 try credentials.remove(registration.receipt.credentialKey)
             } catch {
                 remaining.append(registration)
-                Diagnostics.record("push_cleanup_error", ["message": error.localizedDescription])
+                Diagnostics.record("push_cleanup_error", ["message": Diagnostics.label(error)])
             }
         }
         registrations = remaining
@@ -284,7 +284,7 @@ final class PushManager: NSObject, SessionPushManaging {
     }
 
     func didFailToRegister(error: Error) {
-        Diagnostics.record("push_register_failed", ["message": error.localizedDescription])
+        Diagnostics.record("push_register_failed", ["message": Diagnostics.label(error)])
     }
 
     func clearBadge() { UNUserNotificationCenter.current().setBadgeCount(0) { _ in } }

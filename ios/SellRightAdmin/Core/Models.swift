@@ -1,8 +1,8 @@
 import Foundation
 import Observation
 
-// Codable mirrors of the zod schemas in engine/internal/server/openapi.json.
-// All money values are integer cents (see packages/shared money primitives).
+// Codable mirrors of the server's admin JSON (engine/internal/server/openapi.json).
+// All money values are integer cents.
 
 struct StoreAccess: Codable, Identifiable, Hashable {
     let storeId: String
@@ -10,12 +10,57 @@ struct StoreAccess: Codable, Identifiable, Hashable {
     let name: String
     let currency: String
     let role: String
+    /// What an owner granted this account beyond its role. Owners and managers have no list; they hold everything.
+    var permissions: StorePermissions?
 
     var id: String { storeId }
+
+    /// Mirrors the server's rule, which still decides: owners and managers may, staff need the permission granted.
+    func allows(_ permission: String) -> Bool {
+        switch role {
+        case "owner", "manager": return true
+        case "staff": return permissions?.granted.contains(permission) ?? false
+        default: return false
+        }
+    }
 
     static func canWrite(role: String?) -> Bool {
         guard let role else { return false }
         return ["owner", "manager", "staff"].contains(role)
+    }
+}
+
+/// The names a store grants. The server sends an object; only a value of exactly `true` grants anything.
+struct StorePermissions: Codable, Hashable {
+    static let refunds = "refunds"
+    static let cancelOrders = "cancel_orders"
+
+    let granted: Set<String>
+
+    private struct Name: CodingKey {
+        let stringValue: String
+        var intValue: Int? { nil }
+        init(stringValue: String) { self.stringValue = stringValue }
+        init?(intValue: Int) { nil }
+    }
+
+    init(granted: Set<String>) { self.granted = granted }
+
+    init(from decoder: Decoder) throws {
+        guard let values = try? decoder.container(keyedBy: Name.self) else {
+            granted = []
+            return
+        }
+        var names: Set<String> = []
+        for key in values.allKeys where (try? values.decode(Bool.self, forKey: key)) == true {
+            names.insert(key.stringValue)
+        }
+        granted = names
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: Name.self)
+        for name in granted { try values.encode(true, forKey: Name(stringValue: name)) }
     }
 }
 
@@ -55,6 +100,8 @@ struct AdminIdentity: Codable, Hashable {
 struct MeResponse: Decodable {
     let email: String
     let stores: [StoreAccess]
+    /// The account must set up a second factor first; until then the server refuses every store request.
+    var totpEnrollmentRequired: Bool?
 
     var admin: AdminIdentity { AdminIdentity(email: email) }
 }
@@ -182,6 +229,60 @@ struct OrderDetail: Decodable {
     let payments: [OrderPayment]
     let fulfillments: [OrderFulfillment]
     let events: [OrderEvent]
+    var refunds: [OrderRefund]?
+    /// Absent for an order that was never given one, such as a digital order.
+    var shippingAddress: OrderAddress?
+}
+
+/// Where an order goes. Shown on the order page only: it never enters a push, a diagnostic record or a map.
+/// Imported orders can hold any JSON here, so a field that is not text is left out instead of failing the order.
+struct OrderAddress: Decodable, Equatable {
+    var fullName: String?
+    var company: String?
+    var line1: String?
+    var line2: String?
+    var city: String?
+    var province: String?
+    var postalCode: String?
+    var country: String?
+    var phone: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case fullName, company, line1, line2, city, province, postalCode, country, phone
+    }
+
+    init(from decoder: Decoder) throws {
+        guard let fields = try? decoder.container(keyedBy: CodingKeys.self) else { return }
+        func text(_ key: CodingKeys) -> String? {
+            guard let value = try? fields.decode(String.self, forKey: key) else { return nil }
+            let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            return trimmed.isEmpty ? nil : trimmed
+        }
+        fullName = text(.fullName)
+        company = text(.company)
+        line1 = text(.line1)
+        line2 = text(.line2)
+        city = text(.city)
+        province = text(.province)
+        postalCode = text(.postalCode)
+        country = text(.country)
+        phone = text(.phone)
+    }
+
+    /// The address as on a label, without the phone number. Empty when there is nothing to send to.
+    var lines: [String] {
+        let region = [province, postalCode].compactMap { $0 }.joined(separator: " ")
+        let town = [city, region.isEmpty ? nil : region].compactMap { $0 }.joined(separator: ", ")
+        return [fullName, company, line1, line2, town.isEmpty ? nil : town, country].compactMap { $0 }
+    }
+}
+
+struct OrderRefund: Decodable, Identifiable {
+    let id: String
+    let state: String // "Pending" | "Settled" | "Failed"
+    let amount: Int
+    let createdAt: Date
+    var reason: String?
 }
 
 struct OrderCustomer: Decodable {
@@ -208,13 +309,26 @@ struct OrderLine: Decodable, Identifiable {
     let fulfilledQty: Int
     let refundedQty: Int
 
-    /// Units still refundable on this line.
-    var refundableQty: Int { max(quantity - refundedQty, 0) }
+    var cancelledQty: Int?
+    var isPreOrder: Bool?
+    /// Units the server still accepts for a refund, and the cash for 1, 2, … of them. No amounts means the server
+    /// cannot prove what a unit was worth, so the line is not offered.
+    var refundAvailableQuantity: Int?
+    var refundCashAmounts: [Int]?
 
-    /// Server prices a partial line refund as round(lineTotal / quantity) * qty.
-    func refundAmount(for qty: Int) -> Int {
-        guard quantity > 0 else { return 0 }
-        return Int((Double(lineTotal) / Double(quantity)).rounded()) * qty
+    /// Units still to ship.
+    var openQty: Int { max(quantity - fulfilledQty - (cancelledQty ?? 0), 0) }
+
+    var refundableQty: Int {
+        guard let amounts = refundCashAmounts, let available = refundAvailableQuantity else { return 0 }
+        return min(max(available, 0), amounts.count)
+    }
+
+    /// What the server pays back for `units` of this line. nil when it would refuse that number.
+    func refundAmount(for units: Int) -> Int? {
+        if units == 0 { return 0 }
+        guard units > 0, units <= refundableQty, let amounts = refundCashAmounts else { return nil }
+        return amounts[units - 1]
     }
 }
 
@@ -257,21 +371,26 @@ struct FulfillResponse: Decodable {
     let fulfillment: String
 }
 
-struct RefundLineRequest: Encodable {
+struct RefundLineRequest: Codable, Equatable {
     let orderLineId: String
     let quantity: Int
 }
 
+/// The body of a refund. The server requires the key and treats the same key as the same refund for good.
 struct RefundRequest: Encodable {
-    var lines: [RefundLineRequest]?  // per-line; server derives the amount
-    var amount: Int?                 // cents override; nil + no lines = full remaining
-    var restock: Bool
-    var reason: String?
+    let idempotencyKey: String
+    /// Always sent, so the server never refunds another amount than the one that was confirmed.
+    let amount: Int
+    let lines: [RefundLineRequest]?
+    let restock: Bool
+    let reason: String?
 }
 
 struct RefundResponse: Decodable {
     let code: String
     let state: String
+    let refundId: String
+    let refundState: String // "Pending" | "Settled" | "Failed"
     let refunded: Int
 }
 
@@ -382,11 +501,11 @@ struct VariantDetail: Decodable, Identifiable {
     let id: String
     let sku: String
     let name: String
-    let price: Int
-    let salePrice: Int?
-    let enabled: Bool
+    var price: Int
+    var salePrice: Int?
+    var enabled: Bool
     let fulfillmentType: String
-    let onHand: Int
+    var onHand: Int
     let allocated: Int
     let available: Int
 }
@@ -426,15 +545,52 @@ struct VariantPatchResponse: Decodable {
 
 struct StockPatch: Encodable {
     let onHand: Int
+    /// The count the editor was looking at. The server refuses with 409 when it is no longer the current one.
+    let expectedOnHand: Int
 }
 
 struct StockPatchResponse: Decodable {
     let id: String
     let onHand: Int
+    /// Set when more units are promised to orders than are on hand.
+    var warning: String?
 }
 
 // MARK: - Errors
 
-struct APIErrorBody: Decodable {
-    let error: String
+/// The server's answer to a refused request: {"error":{"code","message","param","requestId"}}. Servers before the
+/// envelope sent {"error":"message"}, which has no code.
+struct ServerError: Decodable, Equatable {
+    var code: String?
+    var message: String
+    var param: String?
+    var requestId: String?
+
+    init(code: String? = nil, message: String, param: String? = nil, requestId: String? = nil) {
+        self.code = code
+        self.message = message
+        self.param = param
+        self.requestId = requestId
+    }
+
+    private enum Outer: String, CodingKey { case error }
+    private enum Inner: String, CodingKey { case code, message, param, requestId }
+
+    init(from decoder: Decoder) throws {
+        let outer = try decoder.container(keyedBy: Outer.self)
+        if let text = try? outer.decode(String.self, forKey: .error) {
+            self.init(message: text)
+            return
+        }
+        let inner = try outer.nestedContainer(keyedBy: Inner.self, forKey: .error)
+        self.init(code: try inner.decodeIfPresent(String.self, forKey: .code),
+                  message: try inner.decode(String.self, forKey: .message),
+                  param: try inner.decodeIfPresent(String.self, forKey: .param),
+                  requestId: try inner.decodeIfPresent(String.self, forKey: .requestId))
+    }
+
+    /// The codes this app acts on. Everything else is shown and never matched by its text.
+    static let challengeExpired = "LOGIN_CHALLENGE_EXPIRED"
+    static let challengeExhausted = "LOGIN_CHALLENGE_EXHAUSTED"
+    static let enrollmentRequired = "TOTP_ENROLLMENT_REQUIRED"
 }
