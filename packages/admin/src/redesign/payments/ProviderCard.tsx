@@ -1,7 +1,8 @@
+import type { KeyboardEvent } from 'react';
 import { AlertTriangle } from 'lucide-react';
 import { dateTime } from '../../lib/format';
 import {
-  NMI_WEBHOOK, STRIPE_WEBHOOK, fieldStatus, hasKeys, lastVerified, maskedKey, modeInUse, providerEnabled, wireMode,
+  NMI_WEBHOOK, STRIPE_WEBHOOK, fieldStatus, hasKeys, maskedKey, modeInUse, providerEnabled, verification, wireMode,
   type CredStatus, type FieldDef, type KeyMode, type ProviderDef, type StoreSettings,
 } from './model';
 
@@ -29,6 +30,11 @@ interface Props {
   domains?: DomainRow[];
 }
 
+const MODES = ['test', 'live'] as const;
+const STEP: Record<string, (i: number) => number> = {
+  ArrowRight: (i) => i + 1, ArrowDown: (i) => i + 1, ArrowLeft: (i) => i - 1, ArrowUp: (i) => i - 1, Home: () => 0, End: () => MODES.length - 1,
+};
+
 function KeyRow({ def, creds, mode, field, canManage, onKey }: { def: ProviderDef; creds: CredStatus; mode: KeyMode; field: FieldDef; canManage: boolean; onKey: (f: FieldDef) => void }) {
   const st = fieldStatus(creds, def.id, mode, field.key);
   return (
@@ -51,12 +57,20 @@ export function ProviderCard(p: Props) {
   const on = providerEnabled(settings.payments?.[def.id]);
   const inUse = modeInUse(def.id, settings);
   const ready = hasKeys(creds, def, inUse);
-  const verified = lastVerified(def.id, showing, settings);
+  const verified = verification(creds, def, showing, settings);
   const nmiHook = def.id === 'nmi' ? fieldStatus(creds, 'nmi', inUse, NMI_WEBHOOK.key) : undefined;
   const nmiHookMissing = def.id === 'nmi' && !nmiHook?.configured;
   const stripeHook = def.id === 'stripe' ? fieldStatus(creds, 'stripe', showing, STRIPE_WEBHOOK.key) : undefined;
   const stripeSecret = def.id === 'stripe' ? fieldStatus(creds, 'stripe', showing, 'secretKey') : undefined;
   const mLabel = (m: KeyMode) => def.modeLabel[m];
+  const viewKey = (e: KeyboardEvent<HTMLElement>) => {
+    const step = STEP[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const to = (step(MODES.indexOf(showing)) + MODES.length) % MODES.length;
+    p.onShow(MODES[to]!);
+    e.currentTarget.querySelectorAll<HTMLElement>('[role=radio]')[to]?.focus();
+  };
   const toMode: KeyMode = inUse === 'live' ? 'test' : 'live';
 
   return (
@@ -94,10 +108,10 @@ export function ProviderCard(p: Props) {
       </div>
 
       <div className="setsub">
-        <span className="fl-l" id={`show-${def.id}`}>Showing</span>
-        <div className="seg" role="radiogroup" aria-labelledby={`show-${def.id}`}>
-          {(['test', 'live'] as const).map((m) => (
-            <button key={m} role="radio" aria-checked={showing === m} tabIndex={showing === m ? 0 : -1} onClick={() => p.onShow(m)}>{mLabel(m)} keys</button>
+        <span className="fl-l" id={`show-${def.id}`}>Viewing</span>
+        <div className="seg" role="radiogroup" aria-labelledby={`show-${def.id}`} onKeyDown={viewKey}>
+          {MODES.map((m) => (
+            <button key={m} type="button" role="radio" aria-checked={showing === m} tabIndex={showing === m ? 0 : -1} onClick={() => p.onShow(m)}>{mLabel(m)} keys</button>
           ))}
         </div>
         <span className="hint">This only changes which keys you see. Checkout uses {mLabel(inUse).toLowerCase()} keys.</span>
@@ -145,7 +159,9 @@ export function ProviderCard(p: Props) {
         <span className="k">Connection</span>
         {p.test
           ? <span className={`dot ${p.test.ok ? 'g' : 'a'}`} role="status">{p.test.message}</span>
-          : verified ? <span className="dot g">Last test passed {dateTime(verified)}</span> : <span className="dot">Not tested</span>}
+          : verified?.current ? <span className="dot g">Last test passed {dateTime(verified.at)}</span>
+          : verified ? <span className="dot a">Keys changed since the last test. Test them again</span>
+          : <span className="dot">Not tested</span>}
         <button className="btn sm" onClick={p.onTest} disabled={!canManage || p.testing}>{p.testing ? 'Testing…' : 'Test connection'}</button>
       </div>
       <div className="cfoot muted">Testing is read-only: it never charges, refunds or moves money. It checks the saved {mLabel(showing).toLowerCase()} keys ({wireMode(def.id, showing)}).</div>

@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Package, CreditCard, Mail, ArrowRight, Truck, AlertTriangle, Users, CheckCircle2, TrendingUp, Warehouse } from 'lucide-react';
 import { api, type Dashboard } from '../api';
 import { useAuth } from '../auth';
 import { money, dateTime } from '../lib/format';
 import { halfPeriodDelta, periodWindows, sparkHeights, totals, trendDeltaLabel, type TrendSeries } from '../lib/report-deltas';
-import { Badge, Loading, ErrorState, PageHeader, KpiCard, EmptyStateActionPanel } from '../components/ui';
+import { Badge, Loading, ErrorState, PageHeader, KpiCard, EmptyStateActionPanel, InlineAlert } from '../components/ui';
 import SetupChecklist from '../components/SetupChecklist';
 import { BUILTIN_VIEWS, EMPTY_FILTERS, filtersToParams } from '../lib/order-status';
 
@@ -48,14 +48,12 @@ function TrendSpark({ series, pick }: { series: TrendSeries; pick: (p: TrendSeri
 
 export default function Dashboard() {
   const { store } = useAuth();
-  const navigate = useNavigate();
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: ['dashboard', store?.slug],
     queryFn: () => api.get<Dashboard>('/dashboard'),
   });
 
-  // 30-day trend sits underneath the operational cards. Fails silently if the
-  // reports endpoint errors — the operator KPIs above stay usable.
+  // The 30-day trend sits underneath the operational cards, which stay usable when it fails to load.
   const trend = useQuery({
     queryKey: ['dash-trend', store?.slug],
     queryFn: () => api.get<{ totalRevenue: number; totalOrders: number; series: TrendSeries }>(`/reports/sales?days=30`),
@@ -89,7 +87,7 @@ export default function Dashboard() {
           <div className="mt-4 grid gap-2 sm:grid-cols-3">
             {[
               { icon: <Package size={16} />, title: 'Add a product', desc: 'Build your catalog', to: '/products/new' },
-              { icon: <CreditCard size={16} />, title: 'Set up payments', desc: 'Connect a provider', to: '/settings' },
+              { icon: <CreditCard size={16} />, title: 'Set up payments', desc: 'Connect a provider', to: '/settings/payments' },
               { icon: <Mail size={16} />, title: 'Connect marketing', desc: 'Sync your audience', to: '/marketing' },
             ].map((s) => (
               <Link key={s.title} to={s.to} className="panel border p-4 hover:border-gray-300 transition-colors">
@@ -115,6 +113,11 @@ export default function Dashboard() {
             <KpiCard label="Paid orders" value={<span className="tnum">{data.orders}</span>} hint="all-time" to={DASHBOARD_PAID_ORDERS_HREF} />
           </div>
 
+          {trend.isError && (
+            <div className="mb-6"><InlineAlert tone="attention" title="The 30-day trend could not be loaded">
+              {(trend.error as Error).message} <button type="button" className="underline" onClick={() => void trend.refetch()}>Try again</button>
+            </InlineAlert></div>
+          )}
           {/* 30-day trend — derived from real /reports/sales series. */}
           {!fresh && !trend.isLoading && trend.data && trend.data.series.length >= 4 && (
             <section className="card overflow-hidden mb-6" aria-label="30-day sales trend">
@@ -160,8 +163,8 @@ export default function Dashboard() {
             </tr></thead>
             <tbody>
               {data.recentOrders.map((o) => (
-                <tr key={o.code} className="row-link" onClick={() => navigate(`/orders/${encodeURIComponent(o.code)}`)}>
-                  <td className="td font-medium">{o.code}</td>
+                <tr key={o.code} className="row-link relative">
+                  <td className="td font-medium"><Link to={`/orders/${encodeURIComponent(o.code)}`} className="after:absolute after:inset-0">{o.code}</Link></td>
                   <td className="td text-gray-500">{dateTime(o.placedAt ?? o.createdAt)}</td>
                   <td className="td text-gray-600 truncate">{o.email ?? '—'}</td>
                   <td className="td"><Badge value={o.state} /> {o.isDemo && <Badge value="Demo" tone="neutral" />}</td>

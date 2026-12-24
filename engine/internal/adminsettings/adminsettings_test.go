@@ -2,8 +2,12 @@ package adminsettings
 
 import (
 	"context"
+	"io"
 	"log/slog"
+	"maps"
 	"net/http"
+	"net/http/httptest"
+	"regexp"
 	"testing"
 	"time"
 
@@ -80,6 +84,33 @@ func open(t *testing.T, db *tenancy.DB, w *replay.World) (*Service, http.Handler
 	return s, h, edge.Wait
 }
 
+var (
+	storefrontPart = regexp.MustCompile(`,"storefront":\{[^}]*\}`)
+	updatedPart    = regexp.MustCompile(`,"updatedAt":(?:null|"[^"]*")`)
+	previewPart    = regexp.MustCompile(`"token":"([^"]*)","previewUrl":(?:null|"[^"]*")`)
+)
+
+// asRecorded takes away what this engine tells beyond the TypeScript one: where a store's shop is, and when a key changed. Its
+// preview link leads to the store's own shop, not always to the installation's. safety_test.go and readiness_test.go check these.
+func asRecorded(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec := httptest.NewRecorder()
+		next.ServeHTTP(rec, r)
+		body := rec.Body.String()
+		switch r.URL.Path {
+		case "/v1/admin/settings/identity":
+			body = storefrontPart.ReplaceAllString(body, "")
+		case "/v1/admin/payments/settings":
+			body = updatedPart.ReplaceAllString(body, "")
+		case "/v1/admin/settings/preview-token":
+			body = previewPart.ReplaceAllString(body, `"token":"$1","previewUrl":"https://store.example.com/?preview_token=$1"`)
+		}
+		maps.Copy(w.Header(), rec.Header())
+		w.WriteHeader(rec.Code)
+		_, _ = io.WriteString(w, body)
+	})
+}
+
 // Every request was answered by the TypeScript engine over the same rows (testdata/README.md).
 func TestMatchesTypeScript(t *testing.T) {
 	db := testdb.Open(t, "4")
@@ -90,7 +121,7 @@ func TestMatchesTypeScript(t *testing.T) {
 	}
 	replay.Run(t, "adminsettings.jsonl.gz", "ENGINE_ADMINSETTINGS_CORPUS", rows, func(w *replay.World) (http.Handler, func()) {
 		_, h, wait := open(t, db, w)
-		return h, wait
+		return asRecorded(h), wait
 	})
 }
 
@@ -102,6 +133,6 @@ func TestMatchesTypeScriptOnAManagedServer(t *testing.T) {
 	}
 	replay.Run(t, "adminsettings-managed.jsonl.gz", "ENGINE_ADMINSETTINGS_MANAGED_CORPUS", rows, func(w *replay.World) (http.Handler, func()) {
 		_, h, wait := open(t, db, w)
-		return h, wait
+		return asRecorded(h), wait
 	})
 }

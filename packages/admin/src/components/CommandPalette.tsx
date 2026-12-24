@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, ArrowRight, ShoppingBag, Package, Users, FileText, Mail, BarChart3, Gift, Award, Settings, Warehouse, HandCoins, Receipt, Webhook, Coins, RotateCcw, Layers, Percent, Boxes, Activity, Shield, Plus, Upload, ShoppingCart, BadgeCheck, Star, BellRing, Globe } from 'lucide-react';
+import { Search, ArrowRight, ShoppingBag, Package, Users, FileText, Mail, BarChart3, Gift, Award, Settings, Warehouse, HandCoins, Receipt, Webhook, Coins, RotateCcw, Layers, Percent, Boxes, Activity, Shield, Plus, Upload, ShoppingCart, BadgeCheck, Star, BellRing, Globe, CreditCard, Truck, ShieldCheck } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { useToast } from './Toast';
@@ -106,6 +106,10 @@ export function CommandPalette() {
     { id: 'go:seo', label: 'Go to SEO', section: 'Navigate', keywords: ['seo','sitemap','indexnow','robots'], to: '/settings/seo', icon: Globe },
     { id: 'go:activity', label: 'Go to Activity', section: 'Navigate', keywords: ['activity','audit log'], to: '/activity', icon: Activity },
     { id: 'go:settings', label: 'Go to Settings', section: 'Navigate', keywords: ['settings','config'], to: '/settings', icon: Settings },
+    { id: 'go:payments', label: 'Go to Payments', section: 'Navigate', keywords: ['payments','stripe','nmi','sezzle','apple pay','google pay'], to: '/settings/payments', icon: CreditCard },
+    { id: 'go:email', label: 'Go to Email', section: 'Navigate', keywords: ['email','smtp','sender'], to: '/settings/email', icon: Mail },
+    { id: 'go:shipping', label: 'Go to Shipping methods', section: 'Navigate', keywords: ['shipping','delivery','rates'], to: '/settings/shipping', icon: Truck },
+    { id: 'go:security', label: 'Go to Security', section: 'Navigate', keywords: ['security','password','2fa','passkey'], to: '/settings/security', icon: ShieldCheck },
     { id: 'go:staff', label: 'Go to Staff', section: 'Navigate', keywords: ['staff','team','permissions','roles'], to: '/staff', icon: Shield },
     { id: 'go:tax-zones', label: 'Go to Taxes', section: 'Navigate', keywords: ['tax'], to: '/tax-zones', icon: Receipt },
     { id: 'go:webhooks', label: 'Go to Webhooks', section: 'Navigate', keywords: ['webhooks','events'], to: '/webhooks', icon: Webhook },
@@ -114,7 +118,7 @@ export function CommandPalette() {
     { id: 'act:new-order', label: 'Create new order', section: 'Create', keywords: ['new','order','draft'], to: '/orders/new', icon: Plus },
     { id: 'act:new-product', label: 'Create new product', section: 'Create', keywords: ['new','product','create'], to: '/products/new', icon: Plus },
     { id: 'act:new-customer', label: 'Create new customer', section: 'Create', keywords: ['new','customer','create'], to: '/customers', icon: Plus },
-    { id: 'act:import-tracking', label: 'Import tracking numbers', section: 'Create', keywords: ['import','tracking','csv'], to: '/orders/import-tracking', icon: Upload },
+    { id: 'act:import-tracking', label: 'Import tracking numbers', section: 'Create', keywords: ['import','tracking','csv'], to: '/fulfilment/upload', icon: Upload },
     { id: 'act:abandoned-carts', label: 'View abandoned carts', section: 'Create', keywords: ['abandoned','carts'], to: '/abandoned-carts', icon: ShoppingCart },
   ], []);
 

@@ -10,6 +10,17 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Fixed: the claim link no longer loses its token on first load; first-run forms keep what was typed and explain each error.
+- Fixed: a server that does not answer is shown as unavailable, not as signed out.
+- Changed: the setup checklist separates required, recommended, to check yourself and not needed, and tells tested from only
+  set. A refused publish names what is missing.
+- Fixed: payment keys can be tested before saving; Sezzle's two keys can be replaced together. Test and wallet results show
+  only for the keys they belong to.
+- Fixed: the onboarding preview never links to the admin or another store's shop.
+- Changed: orders and inventory show as cards on phones; the menu drawer keeps keyboard focus.
+- Changed: settings sections have their own addresses; the base tax rate is on the Taxes page.
+- Fixed: failed reports no longer look empty.
+
 ## 0.1.2 - 2026-12-24
 
 - SellRight is open source under the Apache License 2.0. The `LICENSE` file, and so the 0.1.0 and 0.1.1 archives, still held

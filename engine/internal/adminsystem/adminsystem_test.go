@@ -1,12 +1,17 @@
 package adminsystem
 
 import (
+	"compress/gzip"
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -99,7 +104,11 @@ func masked(next http.Handler) http.Handler {
 			w.Header().Set("Retry-After", "<n>")
 		}
 		w.WriteHeader(rec.Code)
-		_, _ = io.WriteString(w, hide(rec.Body.String()))
+		body := hide(rec.Body.String())
+		if r.Method == http.MethodGet && r.URL.Path == checklistPath {
+			body = gates(body)
+		}
+		_, _ = io.WriteString(w, body)
 	})
 }
 
@@ -188,8 +197,71 @@ func openWorld(t *testing.T, db *tenancy.DB, w *replay.World, hub bool) *world {
 	return &world{s, sessions, masked(routes), routes, edge.Wait}
 }
 
+// gates reduces a checklist to what both engines mean alike: whether each of the four facts holds. This engine's checklist says
+// more about them, and decides the other lines by its own rules (readiness_test.go has those).
+func gates(body string) string {
+	var lines map[string]struct{ OK bool }
+	if !strings.Contains(body, `"payments"`) || json.Unmarshal([]byte(body), &lines) != nil {
+		return body // a refusal
+	}
+	out, _ := json.Marshal([]bool{lines["payments"].OK, lines["email"].OK, lines["recoveryKit"].OK, lines["offSiteBackup"].OK})
+	return string(out)
+}
+
+const checklistPath = "/v1/admin/system/checklist"
+
+// reduceCorpus copies a corpus with its checklists reduced, and points the replay at the copy.
+func reduceCorpus(t *testing.T, file, env string) {
+	path := os.Getenv(env)
+	if path == "" {
+		path = "testdata/" + file
+	}
+	must := func(err error) {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := os.Open(path)
+	must(err)
+	defer f.Close()
+	var in io.Reader = f
+	if strings.HasSuffix(path, ".gz") {
+		in, err = gzip.NewReader(f)
+		must(err)
+	}
+	copied := filepath.Join(t.TempDir(), "corpus.jsonl")
+	out, err := os.Create(copied)
+	must(err)
+	defer out.Close()
+	lines, write := json.NewDecoder(in), json.NewEncoder(out)
+	write.SetEscapeHTML(false)
+	for {
+		var line struct {
+			Steps []map[string]json.RawMessage `json:"steps"`
+		}
+		if err := lines.Decode(&line); errors.Is(err, io.EOF) {
+			break
+		} else {
+			must(err)
+		}
+		for _, step := range line.Steps {
+			var method, path, body string
+			_ = json.Unmarshal(step["m"], &method)
+			_ = json.Unmarshal(step["p"], &path)
+			_ = json.Unmarshal(step["b"], &body)
+			if method == http.MethodGet && path == checklistPath {
+				step["b"], err = json.Marshal(gates(body))
+				must(err)
+			}
+		}
+		must(write.Encode(line))
+	}
+	t.Setenv(env, copied)
+}
+
 func TestMatchesTypeScript(t *testing.T) {
 	db := testdb.Open(t, "4")
+	reduceCorpus(t, "adminsystem.jsonl.gz", "ENGINE_ADMINSYSTEM_CORPUS")
 	replay.Run(t, "adminsystem.jsonl.gz", "ENGINE_ADMINSYSTEM_CORPUS", owner(t), func(w *replay.World) (http.Handler, func()) {
 		o := openWorld(t, db, w, true)
 		return o.handler, o.wait
@@ -198,6 +270,7 @@ func TestMatchesTypeScript(t *testing.T) {
 
 func TestMatchesTypeScriptWithTheHubOff(t *testing.T) {
 	db := testdb.Open(t, "4")
+	reduceCorpus(t, "adminsystem-off.jsonl.gz", "ENGINE_ADMINSYSTEM_OFF_CORPUS")
 	replay.Run(t, "adminsystem-off.jsonl.gz", "ENGINE_ADMINSYSTEM_OFF_CORPUS", owner(t), func(w *replay.World) (http.Handler, func()) {
 		o := openWorld(t, db, w, false)
 		return o.handler, o.wait

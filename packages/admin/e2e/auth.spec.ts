@@ -105,7 +105,7 @@ test.describe('admin sign-in', () => {
 		await page.locator('input[autocomplete="one-time-code"]').fill(totpAt(a.secret!, a.enabledAtStep + 1));
 		await expect(page).toHaveURL(`${ADMIN_URL}/`);
 		await gotoStable(page, '/settings');
-		await page.getByRole('button', { name: 'Security' }).click();
+		await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Security' }).click();
 		await field(page, 'Passkey name').fill('E2E virtual key');
 		await page.getByRole('button', { name: 'Add a passkey' }).click();
 		const dialog = page.getByRole('dialog');
@@ -196,7 +196,7 @@ test.describe('account security (P1b)', () => {
 		await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 		await expect(page).toHaveURL(`${ADMIN_URL}/`);
 		await page.goto('/settings');
-		await page.getByRole('button', { name: 'Security' }).click();
+		await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: 'Security' }).click();
 
 		await field(page, 'Current password').fill(password);
 		await field(page, 'New password').fill(newPassword);

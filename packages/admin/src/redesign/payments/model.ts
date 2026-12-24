@@ -3,7 +3,11 @@
 export type Provider = 'stripe' | 'nmi' | 'sezzle';
 export type KeyMode = 'test' | 'live';
 
-export interface FieldStatus { envManaged: boolean; configured: boolean; last4: string | null }
+export interface FieldStatus {
+  envManaged: boolean; configured: boolean; last4: string | null;
+  /** When the saved value last changed. Absent on older servers. */
+  updatedAt?: string | null;
+}
 /** `{ provider: { 'test:secretKey': FieldStatus, ... } }`. Sezzle modes are spelled sandbox/production on the wire. */
 export type CredStatus = Record<string, Record<string, FieldStatus>>;
 export interface StoreSettings { payments?: Record<string, unknown>; stripeMode?: KeyMode }
@@ -71,6 +75,35 @@ export function fieldStatus(creds: CredStatus, p: Provider, m: KeyMode, field: s
 
 export function hasKeys(creds: CredStatus, def: ProviderDef, m: KeyMode): boolean {
   return def.required.every((f) => fieldStatus(creds, def.id, m, f)?.configured);
+}
+
+/** Which keys are saved for a mode. It changes with every saved key; the webhooks' signing secrets are not part of it, as
+ *  neither a connection test nor the wallets use them. */
+export function credentialRevision(creds: CredStatus, def: ProviderDef, m: KeyMode): string {
+  return def.keys.map((f) => {
+    const st = fieldStatus(creds, def.id, m, f.key);
+    return `${f.key}=${st?.envManaged ? 'env' : st?.configured ? 'set' : 'none'}:${st?.last4 ?? ''}:${st?.updatedAt ?? ''}`;
+  }).join('&');
+}
+
+/** What a readout from the provider belongs to. It is shown only while all four are still what is on screen. */
+export function readoutKey(store: string | undefined, creds: CredStatus, def: ProviderDef, m: KeyMode): string {
+  return [store ?? '', def.id, wireMode(def.id, m), credentialRevision(creds, def, m)].join('|');
+}
+
+/** The other keys the provider tests together with this one, such as the second half of a Sezzle key pair. */
+export const testedWith = (def: ProviderDef, field: FieldDef): FieldDef[] => (field.tested ? def.keys.filter((k) => k.tested && k.key !== field.key) : []);
+
+/** The last passed connection test of this mode, and whether it was made with the keys saved now. */
+export function verification(creds: CredStatus, def: ProviderDef, m: KeyMode, s: StoreSettings): { at: string; current: boolean } | null {
+  const at = lastVerified(def.id, m, s);
+  if (!at) return null;
+  const tested = Date.parse(at);
+  const changed = def.keys.some((f) => {
+    const saved = Date.parse(fieldStatus(creds, def.id, m, f.key)?.updatedAt ?? '');
+    return !Number.isNaN(saved) && saved > tested;
+  });
+  return { at, current: !changed };
 }
 
 /** ISO time of the last passed connection test for this mode, if any. */

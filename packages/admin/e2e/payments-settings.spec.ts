@@ -12,7 +12,7 @@ test.describe('payments settings', () => {
 	/** One provider card (a section labelled by its h2). */
 	const section = (page: Pg, provider: string) =>
 		page.locator('section.card').filter({ has: page.getByRole('heading', { name: provider, exact: true }) });
-	/** Switch which key set a card DISPLAYS (the "Showing" control; it never changes the mode checkout uses). */
+	/** Switch which key set a card DISPLAYS (the "Viewing" control; it never changes the mode checkout uses). */
 	const showKeys = (page: Pg, provider: string, label: string) => section(page, provider).getByRole('radio', { name: `${label} keys` }).click();
 	const keyRow = (page: Pg, provider: string, label: string) => section(page, provider).locator('.setrow').filter({ has: page.getByText(label, { exact: true }) });
 
@@ -82,6 +82,25 @@ test.describe('payments settings', () => {
 			'/v1/admin/payments/settings/nmi/live/verify',
 		]);
 		expect(external.filter((u) => !u.startsWith('data:'))).toEqual([]);
+	});
+
+	test('a connection result stays with the keys it was for, and the arrow keys only change the view', async ({ page }) => {
+		await page.route('**/v1/admin/payments/settings/*/*/verify', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: false, error: 'stubbed by e2e' }) }));
+		await page.goto('/settings/payments');
+		const card = section(page, 'NMI');
+		const connection = card.locator('.setrow').filter({ hasText: 'Connection' });
+		await showKeys(page, 'NMI', 'Test');
+		await card.getByRole('button', { name: 'Test connection' }).click();
+		await expect(connection).toContainText('Connection failed');
+
+		await card.getByRole('radio', { name: 'Test keys' }).focus();
+		await page.keyboard.press('ArrowRight');
+		await expect(card.getByRole('radio', { name: 'Live keys' })).toBeFocused();
+		await expect(card.getByRole('radio', { name: 'Live keys' })).toBeChecked();
+		await expect(connection).toContainText('Not tested');
+		await expect(card.locator('.setrow').filter({ hasText: 'Checkout uses' })).toContainText('Test keys');
+		await page.keyboard.press('Home');
+		await expect(connection).toContainText('Connection failed');
 	});
 
 	test('the Stripe mode cannot be flipped to live until live credentials exist (no copy from test)', async ({ page, api }) => {

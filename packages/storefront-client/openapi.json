@@ -17832,6 +17832,31 @@
                       },
                       "detail": {
                         "type": "string"
+                      },
+                      "requirement": {
+                        "type": "string",
+                        "enum": [
+                          "required",
+                          "recommended",
+                          "manual",
+                          "not_applicable"
+                        ]
+                      },
+                      "state": {
+                        "type": "string",
+                        "enum": [
+                          "verified",
+                          "configured",
+                          "missing",
+                          "unavailable"
+                        ]
+                      },
+                      "blocksPublish": {
+                        "type": "boolean"
+                      },
+                      "checkedAt": {
+                        "type": "string",
+                        "nullable": true
                       }
                     },
                     "required": [
@@ -29284,7 +29309,8 @@
                       "type": "string"
                     },
                     "previewUrl": {
-                      "type": "string"
+                      "type": "string",
+                      "nullable": true
                     }
                   },
                   "required": [
@@ -32519,6 +32545,10 @@
                         "last4": {
                           "type": "string",
                           "nullable": true
+                        },
+                        "updatedAt": {
+                          "type": "string",
+                          "nullable": true
                         }
                       },
                       "required": [
@@ -32670,6 +32700,24 @@
             "in": "path"
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "fields": {
+                    "type": "object",
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",
@@ -32683,6 +32731,12 @@
                     },
                     "error": {
                       "type": "string"
+                    },
+                    "tested": {
+                      "type": "string",
+                      "enum": [
+                        "candidate"
+                      ]
                     }
                   },
                   "required": [
