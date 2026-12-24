@@ -56,7 +56,7 @@ jobs:
         shard: [1, 2, 3, 4]
     services:
       postgres:
-        image: postgres:17-bookworm
+        image: postgres:19-bookworm
         env:
           POSTGRES_HOST_AUTH_METHOD: trust # disposable and only reachable from this job
         ports: ['5432:5432']
@@ -188,7 +188,7 @@ jobs:
             run: bash e2e/support/run-parity.sh
     services:
       postgres:
-        image: postgres:17-bookworm
+        image: postgres:19-bookworm
         env:
           POSTGRES_HOST_AUTH_METHOD: trust # disposable and only reachable from this job
         ports: ['5432:5432']
