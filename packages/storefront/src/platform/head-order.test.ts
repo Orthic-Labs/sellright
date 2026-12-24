@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { headOrderWriter, reorderHead } from './head-order';
+import { headOrderWriter, reorderHead, holdCorePreload } from './head-order';
 
 // The live damneddesigns.com /shop/ head as Qwik 2.0.0-rc.3 writes it (2026-10-31), middle trimmed. `nonce` adds the per-request
 // nonce the way server.mjs writes it on a non-shell render.
@@ -127,5 +127,12 @@ describe('headOrderWriter (F2)', () => {
 		const w = headOrderWriter({ write: (c) => void out.push(c) });
 		w.write('<div><header>a</header></div><head></head>');
 		expect(out.join('')).toBe('<div><header>a</header></div><head></head>');
+	});
+});
+
+describe('holdCorePreload', () => {
+	it('holds only Qwik’s marked /build/ preloads and keeps every element in place', () => {
+		const head = '<head><link rel="modulepreload" href="/build/q-core.js" :><meta charSet="utf-8"><link rel="modulepreload" href="/brand/own.js"></head>';
+		expect(holdCorePreload(head)).toBe('<head><link rel="sr-held" href="/build/q-core.js" :><meta charSet="utf-8"><link rel="modulepreload" href="/brand/own.js"></head>');
 	});
 });

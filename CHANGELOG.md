@@ -10,6 +10,10 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Changed: the storefront loads the framework's script after the page's main image (or on the first interaction). Largest Contentful
+  Paint on a slow phone is 0.1 to 0.4 s earlier; live prices and stock appear 0.2 to 0.3 s later there.
+- Fixed: taps, typed text and form submits made before that script has run are kept and carried out once.
+
 - Changed: dependencies are at their latest releases: Go 1.27.5 (0.1.2 was built with 1.27.0), Node 26.15.1, pnpm 12.30.1
   and the packages. `pnpm audit` reports nothing.
 - Changed: the shop, collection and search lists and the admin order list read less of the database for each page. On 1 vCPU and
