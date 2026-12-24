@@ -43,7 +43,7 @@ func TestCaddyIsOptIn(t *testing.T) {
 }
 
 // caddyfile runs the caddy service's script as Compose would hand it over, up to starting Caddy.
-func caddyfile(t *testing.T, admin, shops string) (string, error) {
+func caddyfile(t *testing.T, admin, shops string, authority ...string) (string, error) {
 	t.Helper()
 	_, script, found := strings.Cut(service(t, "caddy"), "\n      - |\n")
 	script, _, ends := strings.Cut(script, "\n        exec caddy run --config /tmp/Caddyfile --adapter caddyfile\n")
@@ -54,7 +54,7 @@ func caddyfile(t *testing.T, admin, shops string) (string, error) {
 	script = regexp.MustCompile(`(?m)^        `).ReplaceAllString(script, "")
 	script = strings.NewReplacer("$$", "$", "/tmp/Caddyfile", out).Replace(script)
 	run := exec.CommandContext(t.Context(), "/bin/sh", "-c", script)
-	run.Env = []string{"PATH=/usr/bin:/bin", "ADMIN_HOST=" + admin, "SHOP_HOSTS=" + shops}
+	run.Env = []string{"PATH=/usr/bin:/bin", "ADMIN_HOST=" + admin, "SHOP_HOSTS=" + shops, "ACME_DIRECTORY=" + strings.Join(authority, "")}
 	if said, err := run.CombinedOutput(); err != nil {
 		if _, written := os.Stat(out); written == nil {
 			t.Fatalf("refused, but wrote a file: %s", said)
@@ -97,12 +97,24 @@ func TestCaddyfile(t *testing.T) {
 			t.Fatalf("%s: %v", said, err)
 		}
 	}
+	if strings.Contains(text, "acme_ca") {
+		t.Error("a certificate authority nobody asked for")
+	}
+	const staging = "https://acme-staging-v02.api.letsencrypt.org/directory"
+	if text, err := caddyfile(t, "admin.shop.io", "", staging); err != nil || !strings.Contains(text, "\tacme_ca "+staging+"\n") {
+		t.Error(text, err)
+	}
 	if text, err := caddyfile(t, "admin.shop.io", ""); err != nil || !strings.Contains(text, "\nadmin.shop.io {\n") {
 		t.Fatal(text, err)
 	}
 }
 
 func TestCaddyRefusesBadNames(t *testing.T) {
+	for _, bad := range []string{"http://ca.example/dir", "https://", "https://ca.example/dir }", "https://ca.example/dir\nimport x", "{env.HOME}"} {
+		if text, err := caddyfile(t, "admin.shop.io", "", bad); err == nil {
+			t.Errorf("certificate authority %q accepted:\n%s", bad, text)
+		}
+	}
 	for _, bad := range []string{"", "localhost", "203.0.113.5", "https://shop.io", "shop.io/path", "shop.io:443", "*.shop.io", "-a.shop.io", "shop.io {", "shop.io\nimport x", "{env.HOME}"} {
 		if text, err := caddyfile(t, bad, ""); err == nil {
 			t.Errorf("admin %q accepted:\n%s", bad, text)

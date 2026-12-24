@@ -87,6 +87,7 @@ services:
     environment:
       ADMIN_HOST: ${SELLRIGHT_DOMAIN:-}
       SHOP_HOSTS: ${SELLRIGHT_STOREFRONT_DOMAINS:-}
+      ACME_DIRECTORY: ${SELLRIGHT_ACME_DIRECTORY:-} # another certificate authority; empty is Caddy's own choice
     entrypoint: ['/bin/sh', '-c']
     command:
       - |
@@ -100,9 +101,15 @@ services:
           printf '%s\n' "$$name" | grep -Eqx '[0-9.]+' && fail "'$$name' is an address, not a domain name"
           case " $$sites " in *" $$name "*) ;; *) sites="$${sites:+$$sites }$$name" ;; esac
         done
+        authority=
+        if [ -n "$$ACME_DIRECTORY" ]; then
+          case $$ACME_DIRECTORY in *[!A-Za-z0-9.:/_-]*) fail "'$$ACME_DIRECTORY' is not an https address";; https://?*) ;; *) fail "'$$ACME_DIRECTORY' is not an https address";; esac
+          authority="acme_ca $$ACME_DIRECTORY"
+        fi
         cat > /tmp/Caddyfile <<END
         {
         	admin off
+        	$$authority
         }
         $$(echo "$$sites" | sed 's/ /, /g') {
         	reverse_proxy 127.0.0.1:3300 {

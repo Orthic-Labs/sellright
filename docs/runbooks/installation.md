@@ -241,7 +241,7 @@ docker run --rm --volumes-from "$(docker compose ps -aq sellright)" -v "$dir:/ba
 docker compose up -d --wait
 ```
 
-Stop at the first command that fails. Files added after the backup stay in the volume. CI rehearses the install, the claim and a change of version of this setup without the Caddy profile, but not this backup and restore: try them on a spare machine before you rely on them.
+Stop at the first command that fails. Files added after the backup stay in the volume. CI rehearses the install, the claim and a change of version of this setup, with your own proxy and with the Caddy in the example, but not this backup and restore: try them on a spare machine before you rely on them.
 
 ### Check the images
 
