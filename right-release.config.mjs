@@ -13,13 +13,14 @@ export default {
   // The iOS admin app is Swift only: no Cargo manifest, so the release feature closure has nothing to resolve.
   // Its environment reads are inventoried in switches.json (the iOS source walk covers ios/).
   releaseSwitches: { rust: false },
-  // The hosted workflows are the web and server pipeline, not the iOS app's: the iOS app builds, signs and uploads only
+  // No hosted workflow releases the iOS app (ios.yml only runs its unit tests): it builds, signs and uploads only
   // through right-release on the Mac. right-release refuses any of them that reaches a secret but GITHUB_TOKEN, runs
   // release machinery or names the IPA or archive (@rightkit/release hosted-workflow-policy.mjs).
   hostedWorkflows: {
     policy: "declared-unrelated",
     files: {
       "ci.yml": "Web and server CI on every pull request: lint, types, engine, admin, storefront and browser tests, and a rehearsal of the server installer on clean machines with a signature key made for the run",
+      "ios.yml": "Unit tests of the iOS app on a simulator, without signing: builds no release",
       "release.yml": {
         reason: "Server releases from v* tags: builds, signs, rehearses and publishes the engine and storefront archives on GitHub Releases and the Docker images on ghcr.io with GITHUB_TOKEN; touches nothing under ios/",
         idToken: "cosign keyless signing of SHA256SUMS and of the images",

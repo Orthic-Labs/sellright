@@ -9,6 +9,8 @@ struct RootView: View {
             ProgressView()
         case .loggedOut:
             LoginView(profile: session.profiles.first(where: { $0.id == session.activeProfileID }))
+        case .needsEnrollment:
+            EnrollmentView()
         case .loggedIn:
             // Recreate navigation, tab and order state for each account, server,
             // and store identity so matching slugs never expose stale content.
@@ -22,10 +24,9 @@ private struct AuthenticatedRootView: View {
     @Environment(AppSession.self) private var session
     @Environment(\.scenePhase) private var scenePhase
 
-    /// Selected tab, driven programmatically so a tapped notification can jump
-    /// to Orders regardless of where the operator was.
+    /// Selected tab. Notification taps do not change it: a payload does not say which server and store it is from.
     @State private var tab = Tab.home
-    /// Order pushed onto the Orders stack by a notification tap.
+    /// The Orders stack, so `session.pendingOrderCode` can open an order.
     @State private var ordersPath: [String] = []
 
     enum Tab: Hashable { case home, orders, products, customers, settings }
@@ -50,8 +51,8 @@ private struct AuthenticatedRootView: View {
         }
         .tabViewStyle(.sidebarAdaptable)
         .minimizingTabBarOnScroll()
-        // A tapped notification sets session.pendingOrderCode (buffered
-        // through a cold launch by PushManager); navigate whenever one lands.
+        // Opens an order asked for inside this session. PushManager never sets it, because a notification
+        // does not carry the store it belongs to.
         .onChange(of: session.pendingOrderCode) { _, code in
             if code != nil { openPendingOrder() }
         }
