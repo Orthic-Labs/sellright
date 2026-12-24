@@ -238,13 +238,13 @@ func TestTOTPSecrets(t *testing.T) {
 func TestFunctionalCheck(t *testing.T) {
 	w := newWorld(t)
 	expect(t, w.run(nil, "functional-check"), 0, "[functional-check] PASS database\n"+
-		"[functional-check] PASS catalog — skipped (no BOOTSTRAP_STORE_SLUG/FUNCTIONAL_CHECK_STORE_SLUG configured)\n"+
-		"[functional-check] PASS cart — skipped (no store configured)\n[functional-check] PASS queue — skipped (JOBS_ENABLED != 1)\n"+
-		"[functional-check] all checks passed\n", "")
+		"[functional-check] SKIP catalog — skipped (no BOOTSTRAP_STORE_SLUG/FUNCTIONAL_CHECK_STORE_SLUG configured)\n"+
+		"[functional-check] SKIP cart — skipped (no store configured)\n[functional-check] SKIP queue — skipped (JOBS_ENABLED != 1)\n"+
+		"[functional-check] 1 check(s) passed, 3 skipped\n", "")
 	w.exec("INSERT INTO store (slug, name, currency) VALUES ('acme', 'Acme', 'USD')")
 	env := map[string]string{"BOOTSTRAP_STORE_SLUG": "acme", "JOBS_ENABLED": "1"}
 	r := w.run(env, "functional-check")
-	for _, line := range []string{"PASS catalog — 0 product(s) visible\n", "PASS cart — skipped (test store has no products)\n", "PASS queue\n", "all checks passed\n"} {
+	for _, line := range []string{"PASS catalog — 0 product(s) visible\n", "SKIP cart — skipped (test store has no products)\n", "PASS queue\n", "3 check(s) passed, 1 skipped\n"} {
 		if r.code != 0 || !strings.Contains(r.out, "[functional-check] "+line) {
 			t.Fatalf("missing %q: %+v", line, r)
 		}
@@ -299,7 +299,7 @@ func TestFunctionalCheckBuys(t *testing.T) {
 	}
 	product("a-sold-out", 0, true)
 	product("b-disabled", 5, false)
-	expectLine("PASS cart — skipped (test store has no buyable product)")
+	expectLine("SKIP cart — skipped (test store has no buyable product)")
 	product("c-in-stock", 3, true)
 	expectLine("PASS cart — created, priced and cleaned up; no checkout/payment call made")
 	// An update asks while the shop is closed for it.
@@ -315,7 +315,7 @@ func TestFunctionalCheckBuys(t *testing.T) {
 	}
 	// A shop its owner has not opened yet hides its catalog: nothing to check, and nothing wrong.
 	w.exec(`UPDATE store SET config = '{"published": false}' WHERE slug = 'acme'`)
-	expectLine("PASS catalog — skipped (the store is not published yet)")
+	expectLine("SKIP catalog — skipped (the store is not published yet)")
 }
 
 // A cart that cannot be made still fails the check.

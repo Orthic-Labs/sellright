@@ -22,9 +22,18 @@ const (
 	maxOffset = 10_000 // the list route's own bound
 )
 
+// outcome tells what was proven from what was not looked at: a check with nothing to check is a skip, never a pass.
+type outcome string
+
+const (
+	passed  outcome = "PASS"
+	skipped outcome = "SKIP"
+	failed  outcome = "FAIL"
+)
+
 type check struct {
 	name   string
-	ok     bool
+	result outcome
 	detail string
 }
 
@@ -36,9 +45,9 @@ func functionalCheck(r *run) int {
 	if err != nil {
 		return r.failed(prefix, err)
 	}
-	results := []check{{name: "database", ok: true}}
+	results := []check{{name: "database", result: passed}}
 	if err := db.Ping(r.ctx); err != nil {
-		results[0] = check{"database", false, err.Error()}
+		results[0] = check{"database", failed, err.Error()}
 	}
 	more, err := r.catalogAndCart(c, db)
 	if err != nil {
@@ -51,25 +60,31 @@ func functionalCheck(r *run) int {
 	}
 	results = append(results, queue)
 	if v, _ := c.Lookup("FUNCTIONAL_CHECK_FORCE_FAIL"); v == "true" {
-		results = append(results, check{"forced-failure", false, "FUNCTIONAL_CHECK_FORCE_FAIL=true"})
+		results = append(results, check{"forced-failure", failed, "FUNCTIONAL_CHECK_FORCE_FAIL=true"})
 	}
-	failed := 0
+	return r.report("[functional-check]", results)
+}
+
+// report prints one line per check, and returns the exit code: 1 when any failed.
+func (r *run) report(prefix string, results []check) int {
+	count := map[outcome]int{}
 	for _, x := range results {
-		mark, detail := "PASS", ""
-		if !x.ok {
-			mark = "FAIL"
-			failed++
-		}
+		detail := ""
 		if x.detail != "" {
 			detail = " — " + x.detail
 		}
-		r.out("[functional-check] %s %s%s", mark, x.name, detail)
+		count[x.result]++
+		r.out("%s %s %s%s", prefix, x.result, x.name, detail)
 	}
-	if failed > 0 {
-		r.errf("[functional-check] %d check(s) failed", failed)
+	switch {
+	case count[failed] > 0:
+		r.errf("%s %d check(s) failed", prefix, count[failed])
 		return 1
+	case count[skipped] > 0:
+		r.out("%s %d check(s) passed, %d skipped", prefix, count[passed], count[skipped])
+	default:
+		r.out("%s all checks passed", prefix)
 	}
-	r.out("[functional-check] all checks passed")
 	return 0
 }
 
@@ -77,7 +92,7 @@ func functionalCheck(r *run) int {
 // this check, so it cannot collide with a job.
 func (r *run) queue(c config.Config, db *tenancy.DB) (check, error) {
 	if !c.JobsEnabled {
-		return check{"queue", true, "skipped (JOBS_ENABLED != 1)"}, nil
+		return check{"queue", skipped, "skipped (JOBS_ENABLED != 1)"}, nil
 	}
 	const namespace, key = 0x53525350, 0
 	ok := false
@@ -90,11 +105,11 @@ func (r *run) queue(c config.Config, db *tenancy.DB) (check, error) {
 	})
 	switch {
 	case err != nil:
-		return check{"queue", false, err.Error()}, nil
+		return check{"queue", failed, err.Error()}, nil
 	case !ok:
-		return check{"queue", false, "advisory lock unavailable"}, nil
+		return check{"queue", failed, "advisory lock unavailable"}, nil
 	}
-	return check{"queue", true, ""}, nil
+	return check{"queue", passed, ""}, nil
 }
 
 func (r *run) catalogAndCart(c config.Config, db *tenancy.DB) ([]check, error) {
@@ -103,8 +118,8 @@ func (r *run) catalogAndCart(c config.Config, db *tenancy.DB) ([]check, error) {
 		slug, _ = c.Lookup("BOOTSTRAP_STORE_SLUG")
 	}
 	if strings.TrimSpace(slug) == "" {
-		return []check{{"catalog", true, "skipped (no BOOTSTRAP_STORE_SLUG/FUNCTIONAL_CHECK_STORE_SLUG configured)"},
-			{"cart", true, "skipped (no store configured)"}}, nil
+		return []check{{"catalog", skipped, "skipped (no BOOTSTRAP_STORE_SLUG/FUNCTIONAL_CHECK_STORE_SLUG configured)"},
+			{"cart", skipped, "skipped (no store configured)"}}, nil
 	}
 	if r.Build == nil {
 		return nil, errors.New("this build cannot assemble the engine")
@@ -135,7 +150,7 @@ func (r *run) catalogAndCart(c config.Config, db *tenancy.DB) ([]check, error) {
 	}
 	if open.found && !open.published {
 		const reason = "skipped (the store is not published yet)"
-		return []check{{"catalog", true, reason}, {"cart", true, reason}}, nil
+		return []check{{"catalog", skipped, reason}, {"cart", skipped, reason}}, nil
 	}
 
 	// call answers like app.request: the status, and the body decoded into out when the status is a success.
@@ -156,7 +171,7 @@ func (r *run) catalogAndCart(c config.Config, db *tenancy.DB) ([]check, error) {
 		return w.Code, json.Unmarshal(w.Body.Bytes(), out)
 	}
 
-	skippedAfterCatalog := check{"cart", false, "skipped (catalog check failed)"}
+	skippedAfterCatalog := check{"cart", failed, "skipped (catalog check failed)"}
 	// The list carries no SKU (#521): only product detail does. Walk the listing and ask the detail of each product the
 	// listing shows as available, until one has a variant a cart can take.
 	var catalog check
@@ -174,14 +189,14 @@ func (r *run) catalogAndCart(c config.Config, db *tenancy.DB) ([]check, error) {
 			return nil, err
 		}
 		if !succeeded(status) {
-			return []check{{"catalog", false, fmt.Sprintf("GET catalog/products -> %d", status)}, skippedAfterCatalog}, nil
+			return []check{{"catalog", failed, fmt.Sprintf("GET catalog/products -> %d", status)}, skippedAfterCatalog}, nil
 		}
 		total := len(page.Items)
 		if page.Total != nil {
 			total = *page.Total
 		}
 		if offset == 0 {
-			catalog = check{"catalog", true, fmt.Sprintf("%d product(s) visible", total)}
+			catalog = check{"catalog", passed, fmt.Sprintf("%d product(s) visible", total)}
 		}
 		for _, item := range page.Items {
 			if !item.InStock {
@@ -199,7 +214,7 @@ func (r *run) catalogAndCart(c config.Config, db *tenancy.DB) ([]check, error) {
 				return nil, err
 			}
 			if !succeeded(status) {
-				return []check{{"catalog", false, fmt.Sprintf("GET catalog/products/%s -> %d", item.Slug, status)}, skippedAfterCatalog}, nil
+				return []check{{"catalog", failed, fmt.Sprintf("GET catalog/products/%s -> %d", item.Slug, status)}, skippedAfterCatalog}, nil
 			}
 			// Detail lists enabled variants only. A null quantity is a variant stock does not limit.
 			for _, v := range product.Variants {
@@ -218,11 +233,11 @@ func (r *run) catalogAndCart(c config.Config, db *tenancy.DB) ([]check, error) {
 			if total == 0 {
 				reason = "skipped (test store has no products)"
 			}
-			return []check{catalog, {"cart", true, reason}}, nil
+			return []check{catalog, {"cart", skipped, reason}}, nil
 		}
 	}
 	failedCart := func(format string, a ...any) []check {
-		return []check{catalog, {"cart", false, fmt.Sprintf(format, a...)}}
+		return []check{catalog, {"cart", failed, fmt.Sprintf(format, a...)}}
 	}
 
 	body, err := jsonx.Marshal(map[string]any{"items": []any{map[string]any{"sku": sku, "quantity": 1}}})
@@ -267,9 +282,9 @@ func (r *run) catalogAndCart(c config.Config, db *tenancy.DB) ([]check, error) {
 	case !taken:
 		return failedCart("cart did not take %s", sku), nil
 	case !removed:
-		return []check{catalog, {"cart", true, "created and priced; clean-up failed, the cart expires by itself; no checkout/payment call made"}}, nil
+		return []check{catalog, {"cart", passed, "created and priced; clean-up failed, the cart expires by itself; no checkout/payment call made"}}, nil
 	}
-	return []check{catalog, {"cart", true, "created, priced and cleaned up; no checkout/payment call made"}}, nil
+	return []check{catalog, {"cart", passed, "created, priced and cleaned up; no checkout/payment call made"}}, nil
 }
 
 // removeCart deletes the dry-run cart inside its store: outside a store row-level security hides it from the delete.

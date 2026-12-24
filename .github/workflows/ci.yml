@@ -79,6 +79,10 @@ jobs:
       - name: This database need not survive a power cut
         run: for s in fsync synchronous_commit full_page_writes; do psql -q -d postgres -c "ALTER SYSTEM SET $s = off"; done; psql -q -d postgres -c "SELECT pg_reload_conf()"
       - run: scripts/ci/template.sh "$RUNNER_TEMP/sellright-engine"
+      - name: The PostgreSQL 17 client programs, which the restore tests run
+        run: |
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y >/dev/null
+          sudo apt-get install -y -qq postgresql-client-17 >/dev/null
       - run: scripts/ci/test.sh ${{ matrix.shard }} 4
 
   engine-static:

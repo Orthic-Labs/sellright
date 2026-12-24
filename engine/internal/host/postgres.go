@@ -95,11 +95,20 @@ func parseClusters(out string) (port, name string, online, found bool) {
 	return port, name, online, found
 }
 
+// tool is one of PostgreSQL's own programs, run as the server's administrator over the local socket.
+func (h *Host) tool(name string, args ...string) step {
+	if h.pg != nil {
+		return h.pg(name, args...)
+	}
+	return step{name: pgBin + name, args: args, as: "postgres", env: []string{"HOME=/"}}
+}
+
 // sql runs a script as the server's administrator over the local socket and returns its rows. The script goes in through
 // stdin: a password never shows in the process list.
 func (h *Host) sql(port, db, script string) (string, error) {
-	return h.ask(step{name: pgBin + "psql", args: []string{"-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-p", port, "-d", db}, as: "postgres", env: []string{"HOME=/"},
-		stdin: strings.NewReader("SET log_statement = 'none'; SET log_min_error_statement = 'panic'; SET log_min_duration_statement = -1; SET client_min_messages = 'warning';\n" + script)})
+	psql := h.tool("psql", "-X", "-q", "-At", "-v", "ON_ERROR_STOP=1", "-p", port, "-d", db)
+	psql.stdin = strings.NewReader("SET log_statement = 'none'; SET log_min_error_statement = 'panic'; SET log_min_duration_statement = -1; SET client_min_messages = 'warning';\n" + script)
+	return h.ask(psql)
 }
 
 func (h *Host) databaseExists(port, name string) (bool, error) {
@@ -123,13 +132,15 @@ func (h *Host) runtimeRights(port, name string) error {
 	return err
 }
 
-// dump writes the live database into a new file. The server's administrator reads it: row-level security binds the owner.
-func (h *Host) dump(port, path string) error {
+// dump writes a database into a new file. The server's administrator reads it: row-level security binds the owner.
+func (h *Host) dump(port, name, path string) error {
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
 	if err != nil {
 		return err
 	}
-	err = h.run(step{name: "nice", args: []string{"-n", "10", pgBin + "pg_dump", "-Fc", "-p", port, "-d", database}, as: "postgres", env: []string{"HOME=/"}, stdout: f})
+	pg := h.tool("pg_dump", "-Fc", "-p", port, "-d", name)
+	pg.name, pg.args, pg.stdout = "nice", append([]string{"-n", "10", pg.name}, pg.args...), f
+	err = h.run(pg)
 	return errors.Join(err, f.Sync(), f.Close())
 }
 
@@ -140,34 +151,17 @@ func (h *Host) load(port, name, path string) error {
 		return err
 	}
 	defer f.Close()
-	tool := step{name: pgBin + "pg_restore", as: "postgres", env: []string{"HOME=/"}, stdin: f, args: []string{"--list"}, stdout: io.Discard}
-	if err := h.run(tool); err != nil {
+	list := h.tool("pg_restore", "--list")
+	list.stdin, list.stdout = f, io.Discard
+	if err := h.run(list); err != nil {
 		return fmt.Errorf("the dump cannot be read: %w", err)
 	}
 	if _, err := f.Seek(0, io.SeekStart); err != nil {
 		return err
 	}
-	tool.args = []string{"-p", port, "-d", name, "--exit-on-error", "--single-transaction"}
-	return h.run(tool)
-}
-
-// swapDatabase puts next in the live database's place and keeps the live one as previous.
-func (h *Host) swapDatabase(port, next, previous string) error {
-	_, err := h.sql(port, "postgres", fmt.Sprintf(`
-ALTER DATABASE %[1]s ALLOW_CONNECTIONS false;
-SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname IN ('%[1]s', '%[2]s');
-BEGIN;
-ALTER DATABASE %[1]s RENAME TO %[3]s;
-ALTER DATABASE %[2]s RENAME TO %[1]s;
-COMMIT;
-ALTER DATABASE %[3]s ALLOW_CONNECTIONS true;
-`, database, next, previous))
-	if err != nil {
-		// The renames happen both or not at all. When they did not, the live database opens again.
-		_, open := h.sql(port, "postgres", "ALTER DATABASE "+database+" ALLOW_CONNECTIONS true;")
-		return errors.Join(err, open)
-	}
-	return nil
+	fill := h.tool("pg_restore", "-p", port, "-d", name, "--exit-on-error", "--single-transaction")
+	fill.stdin = f
+	return h.run(fill)
 }
 
 func (h *Host) dropDatabase(port, name string) error {

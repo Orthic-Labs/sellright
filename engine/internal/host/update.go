@@ -12,23 +12,25 @@ import (
 // goes back to the release before. The database is not taken back: a release accepts the schema of the next one, and orders
 // that came in meanwhile stay.
 func (h *Host) update(args []string) error {
-	only := false
+	only, asJSON := false, false
 	words, err := h.flags("update", args, 1, func(f *flag.FlagSet) {
 		f.BoolVar(&only, "check", false, "only say whether there is a newer version")
+		f.BoolVar(&asJSON, "json", false, "with --check: answer in JSON")
 		f.StringVar(&h.files, "files", "", "a folder with files already downloaded")
 	})
 	if err != nil {
 		return err
 	}
+	if asJSON && !only {
+		return errors.New("--json goes with --check")
+	}
 	if err := isInstalled(); err != nil {
 		return err
 	}
 	have := installed()
-	var want string
-	if len(words) > 0 {
-		want, err = parseVersion(words[0])
-	} else {
-		want, err = h.latest()
+	want, err := h.candidate(words)
+	if asJSON {
+		return h.tellUpdate(have, want, err)
 	}
 	if err != nil {
 		return err
@@ -93,6 +95,36 @@ func (h *Host) update(args []string) error {
 		h.say("Warning: old releases could not be removed: %v", err)
 	}
 	h.say("SellRight %s is running.", want)
+	return nil
+}
+
+// candidate is the version named, or else the newest published one.
+func (h *Host) candidate(words []string) (string, error) {
+	if len(words) > 0 {
+		return parseVersion(words[0])
+	}
+	return h.latest()
+}
+
+// updateReport is what `update --check --json` prints.
+type updateReport struct {
+	Installed       string `json:"installed"`
+	Candidate       string `json:"candidate,omitempty"` // the newest published version, or the one that was named
+	UpdateAvailable bool   `json:"updateAvailable"`
+	Problem         string `json:"problem,omitempty"`
+}
+
+func (h *Host) tellUpdate(have, want string, problem error) error {
+	r := updateReport{Installed: have, Candidate: want, UpdateAvailable: problem == nil && compareVersions(want, have) > 0}
+	if problem != nil {
+		r.Problem = problem.Error()
+	}
+	if err := h.printJSON(r); err != nil {
+		return err
+	}
+	if problem != nil {
+		return errReported
+	}
 	return nil
 }
 

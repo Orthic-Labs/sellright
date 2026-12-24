@@ -11,6 +11,7 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -41,12 +42,15 @@ const (
 
 const usage = `usage: sellright <command>
 
-  status                      what runs, and whether it is well
+  status [--json]             what runs, and whether it is well
+  preflight [--json]          what an installation needs from this machine, its ports, DNS and certificates; changes nothing
   setup-link                  a new link to claim this installation in the browser
-  update [VERSION] [--check]  back up, install the newest release, and go back by itself if it does not work
+  update [VERSION] [--check [--json]]
+                              back up, install the newest release, and go back by itself if it does not work
   backup [--offsite]          write a backup set to /var/backups/sellright
-  restore --kit FILE --set DIR [--yes]
+  restore --kit FILE --set DIR [--yes] [--older-set]
                               replace this installation's data with a backup set
+  restore --recover           after a restore that stopped half way: put the old data back, or finish
   recovery-kit                print the kit that opens off-site backups; keep it away from this server
   reset-admin EMAIL           give an administrator a new password, shown once
   maintenance on|off|status   close the shop for a while
@@ -62,6 +66,8 @@ type Host struct {
 	in       *os.File
 	// files is a folder looked in before anything is downloaded.
 	files string
+	// pg makes the step for one of PostgreSQL's programs; nil is this machine's own server. Tests name another.
+	pg func(name string, args ...string) step
 }
 
 // Main runs `sellright <args>` and returns the exit code.
@@ -80,7 +86,7 @@ func Main(ctx context.Context, args []string) int {
 		return 0
 	}
 	run, known := map[string]func([]string) error{
-		"install": h.install, "status": h.status, "setup-link": h.setupLink, "update": h.update, "backup": h.backupCommand,
+		"install": h.install, "status": h.status, "preflight": h.preflight, "setup-link": h.setupLink, "update": h.update, "backup": h.backupCommand,
 		"restore": h.restore, "recovery-kit": h.recoveryKit, "reset-admin": h.resetAdmin, "maintenance": h.maintenance,
 		"restart": h.restart, "logs": h.logs, "version": h.version, "units": h.units,
 	}[name]
@@ -99,10 +105,25 @@ func Main(ctx context.Context, args []string) int {
 		return 0
 	case errors.Is(err, flag.ErrHelp):
 		return 2
+	case errors.Is(err, errReported):
+		return 1
 	default:
 		fmt.Fprintln(h.err, "sellright:", err)
 		return 1
 	}
+}
+
+// errReported is a failure that the command's own output has told already.
+var errReported = errors.New("reported")
+
+// printJSON writes one document for a program to read. What goes in is made of fields chosen for it, never of the settings.
+func (h *Host) printJSON(v any) error {
+	raw, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	_, err = h.out.Write(append(raw, '\n'))
+	return err
 }
 
 func (h *Host) say(format string, a ...any) { fmt.Fprintf(h.err, format+"\n", a...) }
@@ -129,8 +150,19 @@ func (h *Host) flags(name string, args []string, max int, define func(*flag.Flag
 	return words, nil
 }
 
-// lock keeps two commands that change the installation from running at once.
+// lock is for a command that changes the installation. It refuses while a restore is unfinished: what is live may then be a
+// mixture, and must be neither opened nor backed up over good sets.
 func (h *Host) lock() (release func(), err error) {
+	release, err = h.hold()
+	if err == nil && exists(recordFile) {
+		release()
+		return nil, errUnfinished
+	}
+	return release, err
+}
+
+// hold keeps two commands that change the installation from running at once.
+func (h *Host) hold() (release func(), err error) {
 	f, err := os.OpenFile(lockFile, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err

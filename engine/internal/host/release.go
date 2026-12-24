@@ -98,23 +98,24 @@ func (h *Host) latest() (string, error) {
 	return parseVersion(body.String())
 }
 
-func (h *Host) download(url string, into io.Writer, limit int64) error {
-	req, err := http.NewRequestWithContext(h.ctx, http.MethodGet, url, nil)
+func (h *Host) download(address string, into io.Writer, limit int64) error {
+	req, err := http.NewRequestWithContext(h.ctx, http.MethodGet, address, nil)
 	if err != nil {
-		return err
+		return errors.New("the address to download from cannot be read") // it may hold a password
 	}
+	shown := req.URL.Scheme + "://" + req.URL.Host + req.URL.Path
 	client := http.Client{Timeout: 30 * time.Minute}
 	res, err := client.Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("%s: %w", shown, plainTLS(err))
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return fmt.Errorf("%s: %s", url, res.Status)
+		return fmt.Errorf("%s: %s", shown, res.Status)
 	}
 	n, err := io.Copy(into, io.LimitReader(res.Body, limit+1))
 	if err == nil && n > limit {
-		err = fmt.Errorf("%s: larger than expected", url)
+		err = fmt.Errorf("%s: larger than expected", shown)
 	}
 	return err
 }

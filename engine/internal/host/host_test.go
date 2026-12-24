@@ -179,7 +179,11 @@ func TestPackThenRestore(t *testing.T) {
 	set := t.TempDir()
 	must(t, os.WriteFile(filepath.Join(set, dumpPart), []byte("dump"), 0o600))
 	for _, name := range []string{"assets", "downloads"} {
-		must(t, pack(filepath.Join(data, name), name, filepath.Join(set, name+".tar.gz")))
+		p, err := newPacker(filepath.Join(data, name), name, filepath.Join(set, name+".tar.gz"))
+		must(t, err)
+		must(t, p.add())
+		must(t, p.add()) // a second look adds nothing twice
+		must(t, p.close())
 	}
 	for _, part := range parts {
 		sum, err := sumOf(filepath.Join(set, part))
@@ -196,20 +200,24 @@ func TestPackThenRestore(t *testing.T) {
 		must(t, seal(filepath.Join(set, part), filepath.Join(sealed, part+".enc"), k))
 	}
 	files := restore.Dirs{Base: work, Live: data}
-	must(t, receive(files, sealed, k))
+	m, bound, err := receive(files, sealed, k)
+	must(t, err)
+	if !bound {
+		t.Fatal("a set that only its kit opens is not taken as that kit's")
+	}
 	must(t, files.Step("stage", "", nil))
 	if got, err := os.ReadFile(filepath.Join(work, "next/assets/a b/ü.png")); err != nil || string(got) != "picture" {
 		t.Fatal(string(got), err)
 	}
-	must(t, madeBy(filepath.Join(work, manifest), "1.0.0"))
-	if madeBy(filepath.Join(work, manifest), "0.9.0") == nil {
+	must(t, madeBy(m, "1.0.0"))
+	if madeBy(m, "0.9.0") == nil {
 		t.Fatal("a newer version's set went through")
 	}
-	if receive(restore.Dirs{Base: t.TempDir(), Live: data}, sealed, kit{ID: "id", MasterKey: "other"}) == nil {
+	if _, _, err := receive(restore.Dirs{Base: t.TempDir(), Live: data}, sealed, kit{ID: "id", MasterKey: "other"}); err == nil {
 		t.Fatal("another kit opened the set")
 	}
 	must(t, os.Remove(filepath.Join(set, manifest)))
-	if receive(restore.Dirs{Base: t.TempDir(), Live: data}, set, k) == nil {
+	if _, _, err := receive(restore.Dirs{Base: t.TempDir(), Live: data}, set, k); err == nil {
 		t.Fatal("a set without a manifest went through")
 	}
 }
