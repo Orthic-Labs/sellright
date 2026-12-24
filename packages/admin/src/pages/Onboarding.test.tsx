@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MemoryRouter } from 'react-router-dom';
+import { button, click, description, field, json, link, mount, serve, settle, type, type Sent } from '../test/screen';
+
+const store = { storeId: '1', slug: 'main', name: 'My Store', currency: 'EUR', role: 'owner' };
+const refresh = vi.fn(async () => {});
+vi.mock('../auth', () => ({ useAuth: () => ({ store, refresh }) }));
+const { default: Onboarding } = await import('./Onboarding');
+
+let sent: Sent[] = [];
+type Routes = Parameters<typeof serve>[0];
+const saved = { 'PATCH /settings/store': () => json({ ok: true }) };
+async function open(routes: Routes) {
+  sent = serve({ ...saved, ...routes });
+  return mount(<MemoryRouter><Onboarding /></MemoryRouter>);
+}
+const submit = async (c: HTMLElement) => { await act(async () => { c.querySelector('form')!.requestSubmit(); }); await settle(); };
+async function preview(storefront: unknown, token: Routes[string] = () => json({ token: 't', previewUrl: null })) {
+  const s = await open({ 'GET /settings/identity': () => json(storefront === undefined ? {} : { storefront }), 'POST /settings/preview-token': token });
+  await submit(s.container);
+  return s;
+}
+const tokens = () => sent.filter((x) => x.path === '/settings/preview-token').length;
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); });
+afterEach(() => vi.unstubAllGlobals());
+
+describe('the store', () => {
+  it('starts from the saved currency; a country only suggests one', async () => {
+    const { container, done } = await open({});
+    expect(field(container, 'Currency').value).toBe('EUR');
+    expect(description(field(container, 'Suggest a currency for'))).toContain('not saved');
+    await type(field(container, 'Suggest a currency for'), 'GB');
+    expect(field(container, 'Currency').value).toBe('GBP');
+    await submit(container);
+    expect(sent[0]).toMatchObject({ method: 'PATCH', body: { name: 'My Store', currency: 'GBP' } });
+    done();
+  });
+
+  it('a refused currency is shown at the field and the form is kept', async () => {
+    const { container, done } = await open({ 'PATCH /settings/store': () => json({ error: { code: 'BAD_REQUEST', message: 'currency must be a two-decimal ISO 4217 code' } }, 400) });
+    await type(field(container, 'Store name'), 'Blades');
+    await type(field(container, 'Currency'), 'jpy');
+    await submit(container);
+    expect(description(field(container, 'Currency'))).toContain('two-decimal');
+    expect(document.activeElement).toBe(field(container, 'Currency'));
+    expect(field(container, 'Store name').value).toBe('Blades');
+    done();
+  });
+});
+
+describe('the storefront preview', () => {
+  it.each([
+    ['not_configured', 'No storefront is connected'], ['admin_address', 'points at this admin'], ['other_store', 'belongs to another store'],
+  ])('without a shop (%s) it explains and makes no link', async (reason, text) => {
+    const { container, done } = await preview({ kind: 'none', url: null, reason });
+    expect(container.textContent).toContain(text);
+    expect(button(container, 'Create a preview link')).toBeUndefined();
+    expect(tokens()).toBe(0);
+    expect(button(container, 'Go to dashboard')).toBeDefined();
+    done();
+  });
+
+  it('a server that does not say where the shop is gets no preview', async () => {
+    const { container, done } = await preview(undefined);
+    expect(container.textContent).toContain('No storefront to preview');
+    expect(tokens()).toBe(0);
+    done();
+  });
+
+  it.each(['external', 'bundled'])('makes a link to an %s shop only when asked', async (kind) => {
+    const { container, done } = await preview({ kind, url: 'https://shop.example.com', reason: null }, () => json({ token: 't', previewUrl: 'https://shop.example.com/?preview=t' }));
+    expect(tokens()).toBe(0);
+    await click(button(container, 'Create a preview link'));
+    expect(tokens()).toBe(1);
+    expect(link(container, /^Open storefront preview/)!.href).toBe('https://shop.example.com/?preview=t');
+    expect(button(container, 'Copy preview link')).toBeDefined();
+    done();
+  });
+
+  it('never offers a link to another address than the shop', async () => {
+    const { container, done } = await preview({ kind: 'external', url: 'https://shop.example.com', reason: null }, () => json({ token: 't', previewUrl: 'https://admin.example.com/?preview=t' }));
+    await click(button(container, 'Create a preview link'));
+    expect(link(container, /^Open storefront preview/)).toBeUndefined();
+    expect(container.textContent).not.toContain('admin.example.com');
+    done();
+  });
+
+  it('can be tried again after a failure', async () => {
+    let ok = false;
+    const { container, done } = await preview({ kind: 'external', url: 'https://shop.example.com', reason: null },
+      () => (ok ? json({ token: 't', previewUrl: 'https://shop.example.com/?preview=t' }) : json({ error: { code: 'X', message: 'not now' } }, 500)));
+    await click(button(container, 'Create a preview link'));
+    expect(container.querySelector('[role=alert]')!.textContent).toContain('not now');
+    ok = true;
+    await click(button(container, 'Try again'));
+    expect(link(container, /^Open storefront preview/)).toBeDefined();
+    done();
+  });
+});

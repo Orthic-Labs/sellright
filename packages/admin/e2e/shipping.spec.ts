@@ -12,8 +12,7 @@ test.describe('shipping rules', () => {
 	const NAME = `E2E Express ${u}`;
 
 	async function openShipping(page: import('@playwright/test').Page) {
-		await page.goto('/settings');
-		await page.getByRole('button', { name: 'Shipping', exact: true }).click();
+		await page.goto('/settings/shipping');
 		await expect(page.getByRole('heading', { name: 'Shipping methods' })).toBeVisible();
 	}
 	const item = (page: import('@playwright/test').Page) => page.locator('.rule-y > div').filter({ hasText: CODE });

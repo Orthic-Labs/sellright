@@ -12,8 +12,9 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('../../../', import.meta.url));
 const binary = resolve(process.env.SELLRIGHT_ENGINE ?? `${root}engine/bin/sellright-engine`);
 
-/** @param {{ Client: any, database: string, adminUrl: string, ownerUrl: string, appUrl: string, cwd: string, env: Record<string,string>, serve: Record<string,string> }} o
- *  Client is pg's, from the calling package. env is for every step, serve is added for the engine itself. */
+/** @param {{ Client: any, database: string, adminUrl: string, ownerUrl: string, appUrl: string, cwd: string, env: Record<string,string>, serve: Record<string,string>, keep?: boolean }} o
+ *  Client is pg's, from the calling package. env is for every step, serve is added for the engine itself.
+ *  keep: start the engine again on the database an earlier call made, for a suite that stops it midway. */
 export async function startEngine(o) {
   if (!/^[a-z0-9_]+_e2e$/.test(o.database)) throw new Error(`refusing to recreate database "${o.database}": the name must end in _e2e`);
   if (!existsSync(binary)) {
@@ -26,7 +27,7 @@ export async function startEngine(o) {
     await c.connect();
     try { for (const s of statements) await c.query(s); } finally { await c.end(); }
   };
-  await sql(o.adminUrl, `DROP DATABASE IF EXISTS "${o.database}" WITH (FORCE)`, `CREATE DATABASE "${o.database}"`);
+  if (!o.keep) await sql(o.adminUrl, `DROP DATABASE IF EXISTS "${o.database}" WITH (FORCE)`, `CREATE DATABASE "${o.database}"`);
 
   // Nothing from the caller's shell (gateway keys, other database addresses) reaches the engine.
   const base = { PATH: process.env.PATH ?? '', HOME: process.env.HOME ?? '', NODE_ENV: 'test', HOST: '127.0.0.1', RATE_LIMIT_BACKEND: 'memory', ...o.env };

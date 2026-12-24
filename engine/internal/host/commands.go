@@ -19,47 +19,6 @@ func detached(ctx context.Context) context.Context { return context.WithoutCance
 
 func (h *Host) current() string { return programIn(currentLink) }
 
-func (h *Host) status([]string) error {
-	if err := isInstalled(); err != nil {
-		return err
-	}
-	settings, err := read(settingsFile)
-	if err != nil {
-		return err
-	}
-	have := installed()
-	fmt.Fprintf(h.out, "SellRight %s\nAdmin       https://%s/\n", have, settings["SELLRIGHT_DOMAIN"])
-	if shop := firstName(settings["SELLRIGHT_STOREFRONT_DOMAINS"]); shop != "" {
-		fmt.Fprintf(h.out, "Shop        https://%s/\n", shop)
-	}
-	for _, unit := range services() {
-		fmt.Fprintf(h.out, "%-11s %s\n", strings.TrimPrefix(strings.TrimSuffix(unit, ".service"), "sellright-"), h.active(unit))
-	}
-	if exists(flagFile) {
-		fmt.Fprintln(h.out, "Maintenance on: shoppers see a maintenance page (sudo sellright maintenance off)")
-	}
-	fmt.Fprintf(h.out, "Last backup %s\n", lastBackup())
-	if err := answers(h.ctx, have); err != nil {
-		return fmt.Errorf("the service is not well: %w (see: sudo sellright logs)", err)
-	}
-	fmt.Fprintln(h.out, "Health      ok")
-	return nil
-}
-
-func lastBackup() string {
-	entries, err := os.ReadDir(backupsDir)
-	if err != nil {
-		return "unknown"
-	}
-	last := "none"
-	for _, e := range entries { // in the order of their names, which is that of time
-		if e.IsDir() && !strings.HasPrefix(e.Name(), ".") {
-			last = e.Name()
-		}
-	}
-	return last
-}
-
 func (h *Host) setupLink([]string) error {
 	if err := isInstalled(); err != nil {
 		return err

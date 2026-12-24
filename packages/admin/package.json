@@ -17,7 +17,8 @@
     "test": "vitest run",
     "preview": "vite preview --port 4200 --host",
     "e2e:build": "SELLRIGHT_BUILD_SUFFIX=e2e vite build",
-    "test:e2e": "pnpm run e2e:build && playwright test"
+    "test:e2e": "pnpm run e2e:build && playwright test",
+    "test:e2e:first-run": "pnpm run e2e:build && playwright test -c playwright.first-run.config.ts"
   },
   "dependencies": {
     "@simplewebauthn/browser": "14.0.0",

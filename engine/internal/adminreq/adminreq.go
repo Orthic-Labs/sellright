@@ -163,6 +163,7 @@ func (c *Call) Audit(ctx context.Context, tx *tenancy.Tx, entity, id, action str
 type Entry struct {
 	Actor, Entity, EntityID, Action, From, To string
 	Data                                      any
+	At                                        time.Time // zero: the database's clock
 }
 
 func Audit(ctx context.Context, tx *tenancy.Tx, e Entry) error {
@@ -170,8 +171,12 @@ func Audit(ctx context.Context, tx *tenancy.Tx, e Entry) error {
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO audit_log (store_id, actor, entity, entity_id, action, from_state, to_state, data)
-		VALUES ($1, $2, $3, nullif($4, ''), $5, nullif($6, ''), nullif($7, ''), $8::text::jsonb)`, tx.StoreID(), e.Actor, e.Entity, e.EntityID, e.Action, e.From, e.To, data)
+	var at *time.Time
+	if !e.At.IsZero() {
+		at = &e.At
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO audit_log (store_id, actor, entity, entity_id, action, from_state, to_state, data, at)
+		VALUES ($1, $2, $3, nullif($4, ''), $5, nullif($6, ''), nullif($7, ''), $8::text::jsonb, coalesce($9, now()))`, tx.StoreID(), e.Actor, e.Entity, e.EntityID, e.Action, e.From, e.To, data, at)
 	return err
 }
 
