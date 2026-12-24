@@ -143,6 +143,12 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
       (a) => a.preview === imageSrc.replace(/\?preset=modal$/, ''),
     );
     showImageModal.value = true;
+    // Closed by the browser and not yet taken down (see ProductImageModal): the same dialog is still there, so open it.
+    const closed = document.querySelector<HTMLDialogElement>('dialog.sr-modal:not([open])');
+    if (closed) {
+      closed.showModal();
+      closed.querySelector<HTMLElement>('.sr-modal-close')?.focus();
+    }
     isImageLoading.value = true;
     setTimeout(() => { isImageLoading.value = false; }, 150);
     document.body.style.overflow = 'hidden';
@@ -218,7 +224,8 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
     const e = event as KeyboardEvent;
     if (!showImageModal.value) return;
     switch (e.key) {
-      case 'Escape': closeImageModal(); break;
+      // An open dialog closes itself on Escape (ProductImageModal); this handler may run after a second opening.
+      case 'Escape': if (!document.querySelector('dialog.sr-modal[open]')) closeImageModal(); break;
       case 'ArrowLeft': if (orderedAssets.value.length > 1) navigateModal('prev'); break;
       case 'ArrowRight': if (orderedAssets.value.length > 1) navigateModal('next'); break;
     }

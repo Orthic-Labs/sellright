@@ -24,6 +24,20 @@ for (const width of [320, 390, 1280]) {
 			await expect(trigger).toBeFocused();
 		}
 
+		// Opened again before the page has handled the browser's own close: the zoom is there and stays.
+		const button = (await trigger.elementHandle())!;
+		await trigger.click();
+		await expect(dialog).toBeVisible();
+		await button.evaluate((el) => {
+			document.querySelector<HTMLDialogElement>('dialog.sr-modal')!.close();
+			(el as HTMLElement).click();
+		});
+		await expect(dialog).toBeVisible();
+		await page.waitForTimeout(500);
+		await expect(dialog).toBeVisible();
+		await close.click();
+		await expect(dialog).toBeHidden();
+
 		await trigger.click();
 		await close.click();
 		await expect(dialog).toBeHidden();
