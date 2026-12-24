@@ -17,8 +17,8 @@ final class RefundFlowTests: XCTestCase {
         .answer(200, #"{"code":"1001","state":"PartiallyRefunded","refundId":"r-1","refundState":"\#(state)","refunded":\#(amount),"pending":0}"#)
     }
 
-    private func refusal(_ status: Int, _ message: String) -> StubServer.Reply {
-        .answer(status, #"{"error":{"code":"CONFLICT","message":"\#(message)","param":null,"requestId":"req-1"}}"#)
+    private func refusal(_ status: Int, _ message: String, code: String = "CONFLICT") -> StubServer.Reply {
+        .answer(status, #"{"error":{"code":"\#(code)","message":"\#(message)","param":null,"requestId":"req-1"}}"#)
     }
 
     private func order(refunds: [[String: Any]] = []) throws -> StubServer.Reply {
@@ -187,14 +187,13 @@ final class RefundFlowTests: XCTestCase {
         XCTAssertNil(try RefundIntentStore(directory: folder).intent(for: scope))
     }
 
-    /// Two windows on one order: while one waits for its answer the other sends nothing, and an old refusal cannot erase the
-    /// record of a request that was sent since.
+    /// Two windows on one order: while one waits for its answer the other sends nothing, and the open refund is one for both.
     func testTwoWindowsShareOneRefund() async throws {
         let server = StubServer(), folder = folder()
         await server.on(post, .held(.answer(500, "{}")), answer("Settled"))
         await server.on(get, try order())
         let one = try flow(server, folder), two = try flow(server, folder)
-        async let waiting: Void = one.confirm(ten)
+        let waiting = Task { await one.confirm(ten) }
         await server.waitForRequest(post)
         let late = try flow(server, folder)
         XCTAssertEqual(late.phase, .unknown)
@@ -204,7 +203,7 @@ final class RefundFlowTests: XCTestCase {
         XCTAssertEqual(bodies.count, 1, "one request at a time")
         XCTAssertNotNil(two.message)
         await server.release()
-        await waiting
+        await waiting.value
         XCTAssertEqual(one.phase, .unknown)
 
         await two.confirm(twenty)
@@ -216,6 +215,81 @@ final class RefundFlowTests: XCTestCase {
         XCTAssertEqual(one.phase, .editing, "finished elsewhere")
         XCTAssertNil(one.intent)
         bodies = await server.bodies(post)
+        XCTAssertEqual(bodies.count, 2)
+        try assertSameJSON(bodies[0], bodies[1])
+    }
+
+    /// The refusal of a held request: nothing else is sent before it, and it frees the order for the other window's own refund.
+    func testARefusalFreesTheOrderForTheOtherWindow() async throws {
+        let server = StubServer(), folder = folder()
+        await server.on(post, .held(refusal(400, "no")), .lost, answer("Settled", amount: 2000))
+        await server.on(get, try order())
+        let one = try flow(server, folder), two = try flow(server, folder)
+        let waiting = Task { await one.confirm(ten) }
+        await server.waitForRequest(post)
+        await two.confirm(twenty)
+        var bodies = await server.bodies(post)
+        XCTAssertEqual(bodies.count, 1, "one request at a time")
+        await server.release()
+        await waiting.value
+        XCTAssertEqual(one.phase, .editing)
+        XCTAssertNil(try RefundIntentStore(directory: folder).intent(for: scope))
+
+        await two.confirm(twenty)
+        XCTAssertEqual(two.phase, .unknown)
+        await one.confirm(ten)
+        XCTAssertEqual(one.intent?.draft, twenty, "the first window finds the second's refund and sends nothing")
+        await two.sendAgain()
+        XCTAssertEqual(two.phase, .settled(2000))
+        bodies = await server.bodies(post)
+        XCTAssertEqual(bodies.count, 3)
+        XCTAssertNotEqual(try key(bodies[0]), try key(bodies[1]))
+        try assertSameJSON(bodies[1], bodies[2])
+    }
+
+    /// Somebody who is signed out cannot read the order either, and must not be left with a refund that never started.
+    func testBeingTurnedAwayStartsNothing() async throws {
+        for (status, code) in [(401, "NOT_AUTHENTICATED"), (403, "TOTP_ENROLLMENT_REQUIRED"), (403, "PASSKEY_REVIEW_REQUIRED"), (413, "PAYLOAD_TOO_LARGE")] {
+            let server = StubServer(), folder = folder()
+            await server.on(post, refusal(status, "no", code: code), .lost, refusal(status, "no", code: code))
+            await server.on(get, .lost)
+            let flow = try flow(server, folder)
+            await flow.confirm(ten)
+            XCTAssertEqual(flow.phase, .editing, code)
+            XCTAssertNil(try RefundIntentStore(directory: folder).intent(for: scope), code)
+            XCTAssertNotNil(flow.message, code)
+
+            await flow.confirm(ten)
+            await flow.sendAgain()
+            XCTAssertEqual(flow.phase, .unknown, "\(code): the request before it may have arrived")
+        }
+    }
+
+    /// A finished refund that the file still holds is repeated under its own key, never made a second time.
+    func testARecordThatCannotBeRemovedRepeatsTheSameRefund() async throws {
+        let server = StubServer(), folder = folder()
+        await server.on(post, .held(answer("Settled")), answer("Settled"))
+        await server.on(get, try order())
+        let first = try flow(server, folder)
+        let waiting = Task { await first.confirm(ten) }
+        await server.waitForRequest(post)
+        let file = folder.appending(path: "refund-intents.v1.json")
+        let saved = try Data(contentsOf: file)
+        try FileManager.default.removeItem(at: folder)
+        try Data().write(to: folder) // a file where the folder should be: nothing can be changed
+        await server.release()
+        await waiting.value
+        XCTAssertEqual(first.phase, .settled(1000))
+
+        try FileManager.default.removeItem(at: folder)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try saved.write(to: file)
+        let second = try flow(server, folder)
+        XCTAssertEqual(second.phase, .unknown)
+        await second.confirm(twenty)
+        await second.sendAgain()
+        XCTAssertEqual(second.phase, .settled(1000))
+        let bodies = await server.bodies(post)
         XCTAssertEqual(bodies.count, 2)
         try assertSameJSON(bodies[0], bodies[1])
     }

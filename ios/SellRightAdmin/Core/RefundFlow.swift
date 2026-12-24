@@ -237,19 +237,22 @@ final class RefundFlow: Identifiable {
     }
 
     private func lose(_ error: Error, first: Bool) async {
-        // Nothing was started when the store itself refused the only request ever sent, and the order shows no new refund. The
-        // store saves a refund before it asks the provider, so an order read after its answer shows one that was started. The
-        // answer of something in front of the store, without the store's code, says nothing; nor does a refused repeat.
-        if first, let refused = error as? APIError, refused.isRefusal, refused.code != nil {
+        // Nothing was started when the store itself refused the only request ever sent: at the door, which needs no proof (and
+        // somebody who is signed out could not read the order), or later, when the order shows no new refund. The store saves a
+        // refund before it asks the provider, so an order read after its answer shows one that was started. The answer of
+        // something in front of the store, without the store's code, says nothing; nor does a refused repeat.
+        let refused = (error as? APIError).flatMap { first && $0.isRefusal && $0.code != nil ? $0 : nil }
+        var nothingStarted = refused?.isTurnedAway ?? false
+        if !nothingStarted {
             let read = await readBack()
-            if read, newRefunds.isEmpty, phase == .sending {
-                close()
-                phase = .editing
-                message = refused.localizedDescription
-                return
-            }
+            nothingStarted = refused != nil && read && newRefunds.isEmpty
         }
-        if checkedAt == nil { await readBack() }
+        if let refused, nothingStarted, phase == .sending {
+            close()
+            phase = .editing
+            message = refused.localizedDescription
+            return
+        }
         guard phase == .sending else { return } // reading the order back settled it
         phase = intent?.refundID == nil ? .unknown : .waiting
         message = error.localizedDescription

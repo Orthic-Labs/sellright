@@ -101,7 +101,11 @@ final class MoneyInputTests: XCTestCase {
         XCTAssertEqual(Money.inputText(cents: 5, currency: "KWD", locale: us), "0.005")
         XCTAssertFalse(Money.exact(cents: 1000, currency: "JPY").contains("10.00"))
         XCTAssertTrue(Money.format(cents: 1000, currency: "JPY").filter(\.isNumber) == "1000")
-        XCTAssertTrue(Money.exact(cents: 1500, currency: "KWD").filter(\.isNumber) == "1500")
+        for text in [Money.exact(cents: 1505, currency: "KWD"), Money.format(cents: 1505, currency: "KWD")] {
+            XCTAssertTrue(text.contains("1.505") || text.contains("1,505"), text)
+        }
+        let fils = Money.exact(cents: 5, currency: "KWD")
+        XCTAssertTrue(fils.contains("0.005") || fils.contains("0,005"), fils)
         XCTAssertTrue(Money.exact(cents: 1000, currency: "USD").filter(\.isNumber) == "1000")
     }
 
