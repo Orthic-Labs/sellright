@@ -1,0 +1,261 @@
+package host
+
+import (
+	"context"
+	"crypto/x509"
+	"encoding/pem"
+	"errors"
+	"flag"
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+// A finding of the preflight. warn is something that only the owner can judge, or that settles by itself; it does not fail.
+const (
+	pass = "pass"
+	warn = "warn"
+	fail = "fail"
+	skip = "skip"
+)
+
+// probe is one line of the preflight. The areas are kept apart: machine and local are this server's own; dns, certificate and
+// proxy depend on others, and a problem there says nothing about the local ports, nor the other way round.
+type probe struct {
+	Area   string `json:"area"` // machine, local, dns, certificate, proxy
+	Name   string `json:"name"`
+	Result string `json:"result"`
+	Detail string `json:"detail,omitempty"`
+}
+
+type preflightReport struct {
+	OK     bool    `json:"ok"`
+	Probes []probe `json:"probes"`
+}
+
+// surroundings are what the preflight looks at; tests put others there.
+type surroundings struct {
+	machine  func(site) []probe
+	portFree func(address string) error
+	answers  func(ctx context.Context, address, domain string) error // one request to a local port, as the proxy would send it
+	lookup   func(ctx context.Context, name string) ([]string, error)
+	certDir  string
+	now      time.Time
+}
+
+// preflight looks and changes nothing: before an installation at what it would need, afterwards at what is there.
+func (h *Host) preflight(args []string) error {
+	var s site
+	noTLS, asJSON := false, false
+	if _, err := h.flags("preflight", args, 0, func(f *flag.FlagSet) {
+		f.StringVar(&s.domain, "domain", "", "the admin's domain; needed only before the installation")
+		f.StringVar(&s.storefront, "storefront", "", "the storefront's domain")
+		f.BoolVar(&noTLS, "no-tls", false, "a proxy in front does HTTPS")
+		f.BoolVar(&asJSON, "json", false, "answer in JSON")
+	}); err != nil {
+		return err
+	}
+	s.tls = !noTLS
+	there := isInstalled() == nil
+	if there {
+		if s.domain != "" || s.storefront != "" || noTLS {
+			return errors.New("SellRight is installed: the preflight reads its settings; give no options but --json")
+		}
+		var err error
+		if s, err = installedSite(); err != nil {
+			return err
+		}
+	} else if err := h.askSite(&s, true); err != nil {
+		return err
+	}
+	r := look(h.ctx, s, there, surroundings{machine: machine, portFree: portFree, answers: localAnswer, lookup: net.DefaultResolver.LookupHost, certDir: certDir, now: time.Now()})
+	if there && exists(recordFile) {
+		r.OK = false
+		r.Probes = append(r.Probes, probe{"local", "restore", fail, errUnfinished.Error()})
+	}
+	if asJSON {
+		if err := h.printJSON(r); err != nil {
+			return err
+		}
+	} else {
+		for _, p := range r.Probes {
+			fmt.Fprintf(h.out, "%-4s  %-11s  %s", p.Result, p.Area, p.Name)
+			if p.Detail != "" {
+				fmt.Fprintf(h.out, ": %s", p.Detail)
+			}
+			fmt.Fprintln(h.out)
+		}
+	}
+	if r.OK {
+		return nil
+	}
+	if asJSON {
+		return errReported
+	}
+	return errors.New("the preflight found something that must be put right first")
+}
+
+func look(ctx context.Context, s site, there bool, around surroundings) preflightReport {
+	probes := around.machine(s)
+	for i := range probes { // the sizes are what an installation asks for; a shop that runs already is only told
+		if there && probes[i].Result == fail && probes[i].Name != "system" {
+			probes[i].Result = warn
+		}
+	}
+	for _, address := range s.ports() {
+		probes = append(probes, localPort(ctx, s, there, address, around))
+	}
+	names := s.names()
+	for _, name := range names {
+		probes = append(probes, dns(ctx, name, around.lookup))
+	}
+	switch {
+	case !s.tls:
+		probes = append(probes, probe{"certificate", "https", skip, "a proxy in front does HTTPS"},
+			probe{"proxy", "https", warn, "not looked at from here: it must send " + strings.Join(names, " and ") + " to " + apiAddress + " and set Host, X-Real-IP and X-Forwarded-Proto itself"})
+	case !there:
+		probes = append(probes, probe{"certificate", "https", skip, "certificates come after the installation, once the domains lead to ports 80 and 443 here"})
+	default:
+		for _, name := range names {
+			probes = append(probes, certificate(filepath.Join(around.certDir, name), name, around.now))
+		}
+	}
+	r := preflightReport{OK: true, Probes: probes}
+	for _, p := range probes {
+		r.OK = r.OK && p.Result != fail
+	}
+	return r
+}
+
+// names are all the domains of the installation.
+func (s site) names() []string {
+	out := []string{s.domain}
+	for name := range strings.SplitSeq(s.storefront, ",") {
+		if name = strings.TrimSpace(name); name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+func machine(s site) []probe {
+	system := func() error { _, err := supported(); return err }()
+	out := make([]probe, 0, 3)
+	for _, x := range []struct {
+		name string
+		err  error
+	}{{"system", system}, {"memory", memoryFor(s)}, {"disk", diskFree()}} {
+		p := probe{Area: "machine", Name: x.name, Result: pass}
+		if x.err != nil {
+			p.Result, p.Detail = fail, x.err.Error()
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// localPort looks at one port of this server: free before the installation, and answering afterwards.
+func localPort(ctx context.Context, s site, there bool, address string, around surroundings) probe {
+	_, port, _ := net.SplitHostPort(address)
+	p := probe{Area: "local", Name: "port " + port, Result: pass, Detail: "free"}
+	err := error(nil)
+	if there {
+		p.Detail = "answers"
+		if strings.HasPrefix(address, ":") {
+			address = "127.0.0.1" + address
+		}
+		domain := s.domain
+		if address == storefrontAddress {
+			domain = firstName(s.storefront)
+		}
+		err = around.answers(ctx, address, domain)
+	} else {
+		err = around.portFree(address)
+	}
+	if err != nil {
+		p.Result, p.Detail = fail, err.Error()
+	}
+	return p
+}
+
+// localAnswer proves that something listens and, where it speaks plain HTTP, that it answers without a failure. It does not
+// ask port 443 for a certificate: that could make the engine order one.
+func localAnswer(ctx context.Context, address, domain string) error {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	if strings.HasSuffix(address, ":443") {
+		c, err := (&net.Dialer{}).DialContext(ctx, "tcp", address)
+		if err != nil {
+			return err
+		}
+		return c.Close()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+address+"/", nil)
+	if err != nil {
+		return err
+	}
+	req.Host = domain
+	req.Header.Set("X-Forwarded-Host", domain)
+	req.Header.Set("X-Forwarded-Proto", "https")
+	res, err := http.DefaultTransport.RoundTrip(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if !storefrontWorks(res) {
+		return errors.New("answers " + res.Status)
+	}
+	return nil
+}
+
+// dns says what a name leads to. It does not compare that with this server's own addresses: behind a CDN, a proxy or NAT they
+// differ, and rightly so.
+func dns(ctx context.Context, name string, lookup func(context.Context, string) ([]string, error)) probe {
+	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	found, err := lookup(ctx, name)
+	if err != nil || len(found) == 0 {
+		return probe{"dns", name, warn, "has no address yet; visitors and the certificate authority cannot find it"}
+	}
+	return probe{"dns", name, pass, "leads to " + some(found) + "; whether that ends at this server is not judged"}
+}
+
+// certificate reads the one that the engine keeps for a name. The file also holds its key, of which nothing is shown.
+func certificate(path, name string, now time.Time) probe {
+	p := probe{Area: "certificate", Name: name}
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		p.Result, p.Detail = warn, "none yet; it comes by itself once the domain leads to ports 80 and 443 here"
+		return p
+	}
+	if err != nil {
+		p.Result, p.Detail = fail, "cannot be read"
+		return p
+	}
+	for {
+		var block *pem.Block
+		if block, raw = pem.Decode(raw); block == nil {
+			p.Result, p.Detail = fail, "cannot be read"
+			return p
+		}
+		if block.Type != "CERTIFICATE" {
+			continue
+		}
+		c, err := x509.ParseCertificate(block.Bytes)
+		if err != nil {
+			p.Result, p.Detail = fail, "cannot be read"
+			return p
+		}
+		p.Result, p.Detail = pass, "valid until "+c.NotAfter.UTC().Format(time.DateOnly)
+		if now.After(c.NotAfter) {
+			p.Result, p.Detail = fail, "expired on "+c.NotAfter.UTC().Format(time.DateOnly)
+		} else if c.VerifyHostname(name) != nil {
+			p.Result, p.Detail = fail, "is for another name"
+		}
+		return p
+	}
+}

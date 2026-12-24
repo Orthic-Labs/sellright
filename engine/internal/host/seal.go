@@ -22,6 +22,8 @@ import (
 //	key(label) = hex HMAC-SHA256(masterKey, "sellright-backup-<label>:<kitId>")
 //	<part>.enc       openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -pass pass:<key(enc)>
 //	<part>.enc.hmac  hex HMAC-SHA256(key(mac), the .enc file)
+//
+// A set on this server is not encrypted; manifest.json.hmac, made with key(set), says which kit it belongs to.
 const (
 	rounds = 200_000
 	magic  = "Salted__"
@@ -30,6 +32,13 @@ const (
 func (k kit) key(label string) string {
 	m := hmac.New(sha256.New, []byte(k.MasterKey))
 	m.Write([]byte("sellright-backup-" + label + ":" + k.ID))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+// prove is the check code that ties a set's manifest to the kit: hex HMAC-SHA256(key(set), manifest.json).
+func (k kit) prove(manifest []byte) string {
+	m := hmac.New(sha256.New, []byte(k.key("set")))
+	m.Write(manifest)
 	return hex.EncodeToString(m.Sum(nil))
 }
 

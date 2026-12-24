@@ -95,6 +95,8 @@ echo second > /var/lib/sellright/assets/marker.txt; echo extra > /var/lib/sellri
 later=$(sellright reset-admin owner@sellright.test | tail -1 | xargs); sign_in owner@sellright.test "$later"
 cp -R "$offsite" /var/tmp/changed; printf x >> /var/tmp/changed/assets.tar.gz.enc
 refuses sellright restore --kit /root/kit.json --set /var/tmp/changed --yes
+jq --arg k "$other" '.kitId = "other" | .masterKey = $k' /root/kit.json > /root/other.json
+refuses sellright restore --kit /root/other.json --set "$set_dir" --yes
 [ "$(curl -fsS "https://$ADMIN/assets/marker.txt")" = second ] || fail "a refused set changed something"
 sellright restore --kit /root/kit.json --set "$offsite" --yes
 version_is "$NEW"; open_shop
@@ -104,6 +106,27 @@ sign_in owner@sellright.test "$password" || fail "the restored owner cannot sign
 sells
 refuses sign_in owner@sellright.test "$later"
 grep -q "^SELLRIGHT_MASTER_KEY=$(jq -r .masterKey /root/kit.json)$" /etc/sellright/sellright.env || fail "the old server's key was not taken over"
+systemctl is-enabled sellright sellright-storefront; [ ! -e /var/backups/sellright/restore-unfinished.json ] || fail "the restore is not settled"
+
+step "A restore that cannot be settled keeps the shop closed until --recover"
+echo later > /var/lib/sellright/assets/marker.txt
+echo FUNCTIONAL_CHECK_FORCE_FAIL=true >> /etc/sellright/sellright.env
+refuses sellright restore --kit /root/kit.json --set "$set_dir" --yes
+refuses systemctl is-active sellright; refuses systemctl is-enabled sellright
+refuses sellright backup; refuses sellright restart; refuses sellright status
+[ "$(sellright status --json | jq -r '.healthy, .unfinishedRestore' | xargs)" = "false starting" ] || fail "the status does not tell"
+sed -i '/^FUNCTIONAL_CHECK_FORCE_FAIL/d' "$(jq -r .work /var/backups/sellright/restore-unfinished.json)/before/sellright.env"
+sellright restore --recover; version_is "$NEW"; open_shop; systemctl is-enabled sellright sellright-storefront
+[ "$(curl -fsS "https://$ADMIN/assets/marker.txt")" = later ] || fail "the old picture is not back"
+
+step "Answers for programs"
+sellright status --json | jq -e '.healthy and .version == "'"$NEW"'" and .services.sellright == "active"' >/dev/null
+sellright update --check --json | jq -e '.updateAvailable == false and .installed == "'"$NEW"'"' >/dev/null
+sellright preflight --json | tee /tmp/preflight.json | jq -e '.ok' >/dev/null
+cat <(sellright status --json 2>&1) /tmp/preflight.json > /tmp/answers.json
+while IFS='=' read -r _ value; do
+  [ ${#value} -lt 32 ] || ! grep -qF -- "$value" /tmp/answers.json || fail "an answer holds a secret"
+done < <(grep -hE '^[A-Z_]*(SECRET|KEY|URL)=' /etc/sellright/sellright.env /etc/sellright/database.env)
 
 step "Settings that do not work are refused while the shop runs"
 cp /etc/sellright/sellright.env /tmp/good; sed -i 's/^PORT=.*/PORT=none/' /etc/sellright/sellright.env; refuses sellright restart; version_is "$NEW"

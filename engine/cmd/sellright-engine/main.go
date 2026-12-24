@@ -12,7 +12,7 @@
 // and the operator commands of package operator, which alone may change the schema:
 //
 //	sellright-engine migrate | bootstrap | setup-link | seed-admin | agent-token | maintenance | gen-signing-key |
-//	                 totp-secrets | functional-check
+//	                 totp-secrets | functional-check | data-check
 package main
 
 import (

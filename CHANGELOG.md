@@ -10,6 +10,15 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- A restore records each step and asks the database server which database is live. It says the old data is back only when
+  database, files, settings and recovery kit are proven; when that is uncertain the shop stays closed until
+  `sudo sellright restore --recover`.
+- A backup set belongs to its recovery kit, and another kit is refused before anything changes. Sets made by 0.1.0 to 0.1.2
+  restore with `--older-set`.
+- A backup is kept only when it holds the files its database names; files the shop had already lost are listed in the set.
+- `sellright status --json`, `sellright update --check --json`, `sellright preflight [--json]` and `install --no-input`.
+- `functional-check` reports SKIP apart from PASS. New read-only `sellright-engine data-check [sealed|journal]`.
+
 ## 0.1.2 - 2026-12-24
 
 - SellRight is open source under the Apache License 2.0. The `LICENSE` file, and so the 0.1.0 and 0.1.1 archives, still held
