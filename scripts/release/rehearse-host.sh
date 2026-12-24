@@ -126,13 +126,14 @@ cat <(sellright status --json 2>&1) /tmp/preflight.json > /tmp/answers.json
 while IFS='=' read -r _ value; do
   [ ${#value} -lt 32 ] || ! grep -qF -- "$value" /tmp/answers.json || fail "an answer holds a secret"
 done < <(grep -hE '^[A-Z_]*(SECRET|KEY|URL)=' /etc/sellright/sellright.env /etc/sellright/database.env)
-systemctl stop sellright; refuses sellright status --json > /tmp/stopped.json; jq -e '.healthy == false and (.problem | length > 0)' /tmp/stopped.json >/dev/null
+systemctl stop sellright; if sellright status --json > /tmp/stopped.json; then fail "a stopped service counts as healthy"; fi
+jq -e '.healthy == false and (.problem | length > 0)' /tmp/stopped.json >/dev/null || fail "a stopped service: $(cat /tmp/stopped.json)"
 mv /etc/sellright/sellright.env /tmp/away.env; mkdir /etc/sellright/sellright.env # there, and nothing that can be read
-for command in "status" "update --check" "preflight"; do
-  # shellcheck disable=SC2086
-  refuses sellright $command --json > /tmp/unreadable.json 2>/tmp/unreadable.err
-  jq -es 'length == 1 and .[0].schema == 1 and (.[0].problem | length > 0)' /tmp/unreadable.json >/dev/null || fail "$command --json without readable settings: $(cat /tmp/unreadable.json)"
+answer() { sellright "$@" --json > /tmp/answer.json 2>/tmp/answer.err && code=0 || code=$?; jq -es 'length == 1 and .[0].schema == 1' /tmp/answer.json >/dev/null || fail "$* --json: exit $code, $(cat /tmp/answer.json /tmp/answer.err)"; }
+for command in status preflight; do
+  answer $command; [ "$code" = 1 ] && jq -e '.problem | length > 0' /tmp/answer.json >/dev/null || fail "$command without readable settings: exit $code, $(cat /tmp/answer.json)"
 done
+answer update --check; [ "$code" = 0 ] || fail "looking for an update needs no settings: exit $code, $(cat /tmp/answer.json)"
 rmdir /etc/sellright/sellright.env; mv /tmp/away.env /etc/sellright/sellright.env
 systemctl start sellright; for _ in $(seq 60); do sellright status >/dev/null 2>&1 && break; sleep 1; done; sellright status
 
