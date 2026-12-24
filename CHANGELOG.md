@@ -10,6 +10,11 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- The built-in web server answers the app licence routes, the update feed and the Apple associated-domains file on both the
+  admin and storefront domains; before, it answered them with a web page.
+- An unpublished store shows a "Not open yet" page on every address without server errors.
+- Product image zoom works with the keyboard and screen readers.
+
 ## 0.1.2 - 2026-12-24
 
 - SellRight is open source under the Apache License 2.0. The `LICENSE` file, and so the 0.1.0 and 0.1.1 archives, still held

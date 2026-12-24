@@ -1,4 +1,4 @@
-import { $, component$, useComputed$, useContext, useOnDocument, useSignal, useStore, useTask$ } from '@qwik.dev/core';
+import { $, component$, useComputed$, useContext, useOnDocument, useSignal, useStore, useTask$, noSerialize, type NoSerialize } from '@qwik.dev/core';
 import { APP_STATE } from '~/constants';
 import { getProductStock } from '~/providers/shop/products/products';
 import { mergeProductStock, withUncheckedStock } from '~/sellright/types/catalog';
@@ -7,6 +7,7 @@ import { loadCountryOnDemand } from '~/utils/addressStorage';
 import { usePreloadCartDrawer } from '~/platform/controllers/cart-preload';
 import { useImageGalleryTouchHandling } from '~/utils/optimized-touch-handling';
 import { ProductPageView } from './ProductPageView';
+import { closeModalDialog } from '~/utils/modal-dialog';
 import { hasAuthoritativeRestockStock } from '~/platform/controllers/restock-form';
 import { toCartEnrichment } from '~/platform/controllers/product-model';
 import { useBfcacheStockRefresh, usePdpStockTrigger } from '~/platform/stock-triggers';
@@ -133,7 +134,10 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
   const modalImageSrc = useSignal('');
   const isImageLoading = useSignal(false);
   const modalImageIndex = useSignal(0);
-  const openImageModal = $((imageSrc: string, imageIndex?: number) => {
+  // The button that opened the zoom: focus goes back to it.
+  const zoomOpener = useSignal<NoSerialize<HTMLElement>>();
+  const openImageModal = $((imageSrc: string, imageIndex?: number, opener?: HTMLElement | null) => {
+    zoomOpener.value = opener ? noSerialize(opener) : undefined;
     modalImageSrc.value = imageSrc;
     modalImageIndex.value = imageIndex ?? orderedAssets.value.findIndex(
       (a) => a.preview === imageSrc.replace(/\?preset=modal$/, ''),
@@ -144,6 +148,8 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
     document.body.style.overflow = 'hidden';
   });
   const closeImageModal = $(() => {
+    if (!showImageModal.value) return;
+    closeModalDialog(document.querySelector<HTMLDialogElement>('dialog.sr-modal'), zoomOpener.value);
     showImageModal.value = false;
     modalImageSrc.value = '';
     isImageLoading.value = false;
@@ -262,7 +268,7 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
     if (!el) return;
     const idx = Number(el.dataset.idx);
     const src = el.dataset.src || '';
-    openImageModal(src, idx);
+    openImageModal(src, idx, el.querySelector<HTMLElement>('.sr-zoom-btn'));
   });
   const handleDotClick$ = $((e: Event) => {
     const idx = Number((e.target as HTMLElement).closest('[data-idx]')?.getAttribute('data-idx'));
