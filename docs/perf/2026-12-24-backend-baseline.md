@@ -74,7 +74,7 @@ Limits:
 - A shared runner and nested hardware: compare before with after, not with a particular server. The data fitted in memory, so disk latency is not measured.
 - No TLS, proxy or storefront. These are API request times, not page load times.
 - The base shop list p95 on its own did not move (22.8 to 23.0 ms). That load asks for a page up to offset 936 in 3 of 10 requests, which is the likely tail, but the offsets of single samples were not recorded.
-- Scale mix checkout p95 was higher after (133 to 172 ms) with 100 samples a build and runs of 143 and 112 before, 187 and 172 after. The rewrite does not touch checkout; the cause was not investigated.
+- Scale mix checkout p95 looked worse after in that run (133 to 172 ms, 100 samples a build). It was measured again with four times the orders: the scale mix with 1 order a second, six 200 s runs in the order before, after, after, before, before, after, on two machines ([run](https://github.com/Orthic-Labs/sellright/actions/runs/51543254139)). Checkout p95, 600 samples a build on each: 117.9 to 94.4 ms and 112.3 to 84.9 ms, lower in every single run. The first figure was noise.
 - The per-row check runs for every row an `offset` skips. One `EXPLAIN` of a simplified copy of the listing query at scale read more buffers after than before from offset 240 up (offset 4976: 82,213 against 51,846; offset 0: 396 against 1,155). The request times above at offsets 936 and 4968 were not worse.
 - Still `exists` in a select list, and not measured here: the collection page (`collections.go`), the order export, and the shipment and backorder checks of the admin order list.
 
@@ -128,7 +128,7 @@ The VM measurement needs `/dev/kvm`, `qemu-system-x86`, `qemu-utils` and `cloud-
 ```sh
 scripts/perf/vm/boot.sh /tmp/sr-vm <engine before> <engine after> 0,1
 taskset -c 2,3 node scripts/perf/vm/measure.mjs --work /tmp/sr-vm --size base --out /tmp/sr-vm/results
-kill "$(cat /tmp/sr-vm/qemu.pid)"   # before booting again for --size scale or deep
+kill "$(cat /tmp/sr-vm/qemu.pid)"   # before booting again for --size scale, deep or checkout
 ```
 
 ## Journeys, one at a time (base data)

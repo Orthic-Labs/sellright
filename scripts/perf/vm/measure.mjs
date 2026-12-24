@@ -3,7 +3,7 @@
 // load generator and the provider stand-ins run here, outside it. The builds alternate (before after before after), each
 // run on a fresh copy of the same data, at fixed arrival rates.
 //
-//   node scripts/perf/vm/measure.mjs --work <boot.sh work directory> --size base|scale|deep --out <dir> [--smoke 0.1]
+//   node scripts/perf/vm/measure.mjs --work <boot.sh work directory> --size base|scale|deep|checkout --out <dir> [--smoke 0.1]
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -28,6 +28,9 @@ const SIZES = {
     mix: { shop_list: 2, collection: 1, search: 1, admin_list: 0.8, product: 3, stock: 3, cart: 0.5, order: 0.25 } },
   // the scale data, pages far down the shop list: a per-row check runs for every row the offset skips
   deep: { data: [5000, 30000, 100000], alone: { shop_page_40: 2, shop_last_page: 1 }, samples: 160 },
+  // the scale mix with four times the orders, and a balanced sequence of builds: enough checkouts to compare their tail
+  checkout: { data: [5000, 30000, 100000], alone: {}, samples: 0, mixSeconds: 200, arms: ['before', 'after', 'after', 'before', 'before', 'after'],
+    mix: { shop_list: 2, collection: 1, search: 1, admin_list: 0.8, product: 3, stock: 3, cart: 0.5, order: 1 } },
 };
 const size = SIZES[args.size];
 const STEPS = { shop_list: 'shop_list', collection: 'collection_facet', search: 'search', admin_list: 'admin_orders' };
@@ -79,7 +82,7 @@ state.data = { slugs: guest('data slugs').split('\n'), skus: guest('data skus').
 let reference = null, compared = 0;
 const runs = { before: 0, after: 0 };
 try {
-  for (const arm of ['before', 'after', 'before', 'after']) {
+  for (const arm of size.arms ?? ['before', 'after', 'before', 'after']) {
     const run = ++runs[arm];
     guest(`start ${arm}`);
     await signIn(password);
@@ -111,7 +114,7 @@ const stats = (load, step, arm) => {
   return { n: lat.length, p50: quantile(lat, 0.5), p95: quantile(lat, 0.95), max: quantile(lat, 1), errors, runsP95: of.map((w) => quantile([...(w.steps[step]?.lat ?? [])].sort((a, b) => a - b), 0.95)) };
 };
 const rows = [...Object.keys(size.alone).map((j) => [j, STEPS[j] ?? DEEP[j]]), ...(size.mix ? [...Object.values(STEPS), 'product', 'stock', 'checkout'].map((s) => ['mix', s]) : [])];
-const table = [`### ${args.size}: ${size.data[0]} products, ${size.data[2]} orders (ms, both runs of a build together)`, '',
+const table = [`### ${args.size}: ${size.data[0]} products, ${size.data[2]} orders (ms, all runs of a build together)`, '',
   '| Load | Request | n before/after | before p50 / p95 / max | after p50 / p95 / max | errors | p95 per run, before | p95 per run, after |', '|---|---|---|---|---|---|---|---|',
   ...rows.map(([load, step]) => {
     const a = stats(load, step, 'before'), b = stats(load, step, 'after');
