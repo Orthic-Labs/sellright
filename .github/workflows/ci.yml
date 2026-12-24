@@ -15,8 +15,8 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  NODE_VERSION: 26.15.0
-  PNPM_VERSION: 12.29.0
+  NODE_VERSION: 26.15.1
+  PNPM_VERSION: 12.30.1
 
 jobs:
   tested:
@@ -149,7 +149,7 @@ jobs:
           - part: tests
             run: pnpm test
           - part: types, tools and build
-            run: pnpm typecheck && pnpm test:scripts && pnpm check:layers && pnpm check:gateway && pnpm check:shape:base && pnpm lint:brand && pnpm build
+            run: pnpm typecheck && pnpm test:scripts && pnpm --dir tools/compose install --frozen-lockfile --ignore-scripts && pnpm test:tools && pnpm check:layers && pnpm check:gateway && pnpm check:shape:base && pnpm lint:brand && pnpm build
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *pnpm

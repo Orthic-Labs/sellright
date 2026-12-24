@@ -12,7 +12,7 @@ ENTRYPOINT ["sellright-engine"]
 CMD ["worker"]
 
 # Only for the one library that the storefront's Node needs and the base below lacks.
-FROM node:26.15.0-trixie-slim@sha256:d1bc497dd8ceb2b022365a924f667bca16d1cfe64079911ede70f426a8346818 AS node
+FROM node:26.15.1-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS node
 
 FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd AS sellright-storefront
 ARG TARGETARCH

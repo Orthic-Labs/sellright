@@ -10,6 +10,8 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Changed: dependencies are at their latest releases: Go 1.27.5 (0.1.2 was built with 1.27.0), Node 26.15.1, pnpm 12.30.1
+  and the packages. `pnpm audit` reports nothing.
 - Changed: the shop, collection and search lists and the admin order list read less of the database for each page. On 1 vCPU and
   2 GiB with 100,000 orders under mixed load, their p95 fell by a third to four fifths (`docs/perf/`).
 - Added: `productPage.preloadImage` in `routes.json`; `false` skips the preload of the catalog image for a product view that

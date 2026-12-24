@@ -1,5 +1,6 @@
 // node --test tools/compose/journal.test.mjs   (cwd: packages/storefront)
 // Plan A §4.3 step 4a, §4.6a b: journal, --recover, lock, --live, --check-build-env, --mark-built --build-config, exit codes (finding C3, C8, C11).
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -14,7 +15,7 @@ import { acquireOsLock } from './lib/os-lock.mjs';
 import { equalSnapshots, makeWorld, snapshot } from './fixtures/support.mjs';
 import { fsyncHooks } from './lib/durable.mjs';
 
-const child = path.join(path.dirname(new URL(import.meta.url).pathname), 'fixtures/child.mjs');
+const child = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/child.mjs');
 const runChild = (scenario, data) => new Promise((r) => spawn(process.execPath, [child, JSON.stringify({ scenario, ...data })], { stdio: 'ignore' }).on('exit', (c, sig) => r(sig ?? c)));
 
 const readJ = (p) => JSON.parse(readFileSync(p, 'utf8'));
