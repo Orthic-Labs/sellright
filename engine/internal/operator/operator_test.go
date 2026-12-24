@@ -302,10 +302,20 @@ func TestFunctionalCheckBuys(t *testing.T) {
 	expectLine("PASS cart — skipped (test store has no buyable product)")
 	product("c-in-stock", 3, true)
 	expectLine("PASS cart — created, priced and cleaned up; no checkout/payment call made")
+	// An update asks while the shop is closed for it.
+	flag := filepath.Join(t.TempDir(), "maintenance")
+	if err := os.WriteFile(flag, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	env["MAINTENANCE_FLAG_FILE"] = flag
+	expectLine("PASS cart — created, priced and cleaned up; no checkout/payment call made")
 	// The owner bypasses row-level security, so these counts see every store.
 	if got := w.query("SELECT (SELECT count(*) FROM cart) + (SELECT count(*) FROM cart_line)"); got != "0" {
 		t.Fatalf("left behind: %s", got)
 	}
+	// A shop its owner has not opened yet hides its catalog: nothing to check, and nothing wrong.
+	w.exec(`UPDATE store SET config = '{"published": false}' WHERE slug = 'acme'`)
+	expectLine("PASS catalog — skipped (the store is not published yet)")
 }
 
 // A cart that cannot be made still fails the check.

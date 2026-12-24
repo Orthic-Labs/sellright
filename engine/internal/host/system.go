@@ -209,7 +209,7 @@ func (h *Host) storefrontReady(domain string, wait time.Duration) error {
 		res, err := http.DefaultTransport.RoundTrip(req)
 		if err == nil {
 			res.Body.Close()
-			if res.StatusCode < 500 {
+			if storefrontWorks(res) {
 				return nil
 			}
 			err = errors.New(res.Status)
@@ -221,4 +221,10 @@ func (h *Host) storefrontReady(domain string, wait time.Duration) error {
 		case <-time.After(500 * time.Millisecond):
 		}
 	}
+}
+
+// storefrontWorks tells a page from a failure. During an update the shop is closed, and its maintenance page is a 503 that
+// names a time to come back; the storefront only shows it after asking the engine.
+func storefrontWorks(res *http.Response) bool {
+	return res.StatusCode < 500 || res.StatusCode == http.StatusServiceUnavailable && res.Header.Get("Retry-After") != ""
 }

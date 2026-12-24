@@ -42,11 +42,22 @@ ss -Hltn | awk '{print $4}' | grep -E ':(3300|4100|5432)$' | grep -vE '^(127\.0\
 
 step "Claim it in the browser's way"
 token=$(sed -n 's/.*setup?token=//p' /tmp/installed); password=rehearsal-$(openssl rand -hex 8)
-curl -fsS -o /dev/null -H 'content-type: application/json' -d "$(jq -n --arg t "$token" --arg p "$password" '{token: $t, email: "owner@sellright.test", name: "Owner", password: $p}')" "https://$ADMIN/v1/setup/claim"
+session=$(curl -fsS -H 'content-type: application/json' -d "$(jq -n --arg t "$token" --arg p "$password" '{token: $t, email: "owner@sellright.test", name: "Owner", password: $p}')" "https://$ADMIN/v1/setup/claim")
 sign_in owner@sellright.test "$password" || fail "the owner cannot sign in"
 refuses sellright setup-link
 echo first > /var/lib/sellright/assets/marker.txt; chown sellright: /var/lib/sellright/assets/marker.txt
 [ "$(curl -fsS "https://$ADMIN/assets/marker.txt")" = first ] || fail "a picture does not answer"
+
+step "Open the shop with something to sell"
+sh "/releases/download/v$OLD/install.sh" >/dev/null || fail "a claimed shop that is not open yet cannot be installed over"
+create() { curl -fsS -H 'content-type: application/json' -H "authorization: Bearer $(jq -r .token <<<"$session")" -H "x-store-slug: $(jq -r .storeSlug <<<"$session")" -d "$2" "https://$ADMIN/v1/admin/$1"; }
+product=$(create products '{"name": "Mug", "slug": "mug", "status": "active"}' | jq -r .id)
+create "products/$product/variants" '{"sku": "MUG", "name": "Mug", "price": 1200, "onHand": 5}' >/dev/null
+# The admin opens a shop once payments and mail work, and this machine has neither.
+runuser -u postgres -- psql -qX -d sellright -c "UPDATE store SET config = config || '{\"published\": true}'"
+sellright restart
+sells() { [ "$(curl -fsS "https://$SHOP/v1/shop/catalog/products" | jq -r '.items[].slug')" = mug ] || fail "the shop does not show its product"; }
+sells
 
 step "Installing again changes nothing"
 sum=$(sha256sum /etc/sellright/*.env); sh "/releases/download/v$OLD/install.sh" >/dev/null; [ "$sum" = "$(sha256sum /etc/sellright/*.env)" ] || fail "settings changed"
@@ -67,7 +78,7 @@ refuses sellright update "$BROKEN"; version_is "$OLD"; open_shop; sign_in owner@
 
 step "Update to $NEW"
 sellright update --check | grep "$NEW"; sellright update; version_is "$NEW"; open_shop; sellright status
-sign_in owner@sellright.test "$password"; refuses sellright update "$OLD"
+sign_in owner@sellright.test "$password"; sells; refuses sellright update "$OLD"
 [ "$(curl -fsS "https://$ADMIN/assets/marker.txt")" = first ] || fail "a picture is gone"
 
 step "Restore the off-site copy as on another server: other keys, other data"
@@ -82,6 +93,7 @@ version_is "$NEW"; open_shop
 [ "$(curl -fsS "https://$ADMIN/assets/marker.txt")" = first ] || fail "the picture was not restored"
 [ "$(curl -s -o /dev/null -w '%{http_code}' "https://$ADMIN/assets/extra.txt")" = 404 ] || fail "a later picture stayed"
 sign_in owner@sellright.test "$password" || fail "the restored owner cannot sign in"
+sells
 refuses sign_in owner@sellright.test "$later"
 grep -q "^SELLRIGHT_MASTER_KEY=$(jq -r .masterKey /root/kit.json)$" /etc/sellright/sellright.env || fail "the old server's key was not taken over"
 

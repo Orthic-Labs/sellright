@@ -6,6 +6,7 @@ import (
 	"compress/gzip"
 	"encoding/json"
 	"io/fs"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -242,6 +243,23 @@ func TestSeal(t *testing.T) {
 			t.Fatal("a changed file was opened")
 		}
 		must(t, os.Remove(enc))
+	}
+}
+
+// An update starts the storefront while the shop is closed: its maintenance page is an answer, a broken page is not.
+func TestStorefrontWorks(t *testing.T) {
+	for _, c := range []struct {
+		status int
+		retry  string
+		want   bool
+	}{{200, "", true}, {404, "", true}, {503, "300", true}, {503, "", false}, {500, "", false}, {502, "300", false}} {
+		res := &http.Response{StatusCode: c.status, Header: http.Header{}}
+		if c.retry != "" {
+			res.Header.Set("Retry-After", c.retry)
+		}
+		if storefrontWorks(res) != c.want {
+			t.Errorf("%d with Retry-After %q", c.status, c.retry)
+		}
 	}
 }
 
