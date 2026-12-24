@@ -20,6 +20,7 @@ must update the matching changelog in the same push.
 - Changed: orders and inventory show as cards on phones; the menu drawer keeps keyboard focus.
 - Changed: settings sections have their own addresses; the base tax rate is on the Taxes page.
 - Fixed: failed reports no longer look empty.
+- Fixed: licences created at the same moment keep one order in the admin list.
 
 ## 0.1.2 - 2026-12-24
 
