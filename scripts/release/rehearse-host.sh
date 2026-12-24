@@ -9,7 +9,7 @@ OLD=$1 NEW=$2 BROKEN=$3 TAMPERED=$4
 ADMIN=admin.sellright.test SHOP=shop.sellright.test
 export SELLRIGHT_RELEASES_URL=http://127.0.0.1:8099 SELLRIGHT_ACME_DIRECTORY=https://localhost:14000/dir
 step() { printf '\n=== %s\n' "$*"; }
-fail() { echo "FAILED: $*" >&2; sellright status || true; journalctl -u sellright -u sellright-storefront -n 60 --no-pager || true; exit 1; }
+fail() { echo "FAILED: $*" >&2; sellright status || true; journalctl -u sellright -u sellright-storefront -n 60 --no-pager || true; tail -n 20 /var/log/pebble.log || true; exit 1; }
 refuses() { if "$@"; then fail "should have been refused: $*"; fi; }
 version_is() { [ "$(curl -fsS "https://$ADMIN/v1/health" | jq -r .version)" = "$1" ] || fail "version $1 is not what answers"; }
 open_shop() { [ "$(sellright maintenance status | jq -r .maintenance)" = false ] || fail "the shop was left closed"; }

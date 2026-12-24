@@ -9,6 +9,8 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"strings"
+	"sync"
 	"time"
 
 	"golang.org/x/crypto/acme"
@@ -33,6 +35,7 @@ func Listen(cfg Config, h http.Handler, log *slog.Logger) (*Listeners, error) {
 		manager.Client = &acme.Client{DirectoryURL: cfg.Directory}
 	}
 	secure := manager.TLSConfig()
+	secure.GetCertificate = explain(manager.GetCertificate, cfg.hosts(), log)
 	secure.MinVersion = tls.VersionTLS12
 	l := &Listeners{log: log}
 	open := func(addr string, handler http.Handler, wrap func(net.Listener) net.Listener) error {
@@ -54,6 +57,28 @@ func Listen(cfg Config, h http.Handler, log *slog.Logger) (*Listeners, error) {
 	}
 	log.Info("public addresses open", "domain", cfg.Domain, "storefronts", cfg.Storefronts)
 	return l, nil
+}
+
+// explain logs why one of the configured names has no certificate, once a minute for each: the visitor only sees a broken
+// connection, and the owner has nothing else to go by.
+func explain(get func(*tls.ClientHelloInfo) (*tls.Certificate, error), hosts []string, log *slog.Logger) func(*tls.ClientHelloInfo) (*tls.Certificate, error) {
+	var mu sync.Mutex
+	last := map[string]time.Time{}
+	return func(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+		cert, err := get(hello)
+		if name := strings.ToLower(strings.TrimSuffix(hello.ServerName, ".")); err != nil && slices.Contains(hosts, name) {
+			mu.Lock()
+			due := time.Since(last[name]) > time.Minute
+			if due {
+				last[name] = time.Now()
+			}
+			mu.Unlock()
+			if due {
+				log.Error("no certificate", "domain", name, "err", err)
+			}
+		}
+		return cert, err
+	}
 }
 
 // redirect sends a visitor of one of the names to its HTTPS address.

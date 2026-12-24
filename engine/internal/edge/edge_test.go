@@ -11,6 +11,7 @@ import (
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -307,6 +308,20 @@ func TestListen(t *testing.T) {
 	defer cancel()
 	if err := l.Shutdown(ctx); err != nil {
 		t.Error(err)
+	}
+}
+
+// An owner whose certificate does not come finds the reason in the log, once; a scanner's made-up names leave no trace.
+func TestAMissingCertificateIsExplained(t *testing.T) {
+	var out bytes.Buffer
+	get := explain(func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return nil, errors.New("no such host") }, []string{"admin.example.com"}, slog.New(slog.NewTextHandler(&out, nil)))
+	for _, name := range []string{"Admin.example.com", "admin.example.com.", "scan.example.net", ""} {
+		if _, err := get(&tls.ClientHelloInfo{ServerName: name}); err == nil {
+			t.Error("the error is gone")
+		}
+	}
+	if s := out.String(); strings.Count(s, "\n") != 1 || !strings.Contains(s, `domain=admin.example.com err="no such host"`) {
+		t.Error(s)
 	}
 }
 

@@ -44,7 +44,7 @@ func (h *Host) update(args []string) error {
 		return fmt.Errorf("SellRight %s is older than the installed %s; an older version may not understand the database", want, have)
 	}
 	if only {
-		fmt.Fprintf(h.out, "SellRight %s is available; %s is installed. To update: sudo sellright update\n", want, have)
+		fmt.Fprintf(h.out, "SellRight %s is available; %s is installed. Run \"sudo sellright update\" to install it.\n", want, have)
 		return nil
 	}
 	unlock, err := h.lock()
