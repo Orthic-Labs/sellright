@@ -155,7 +155,7 @@ struct RefundSheet: View {
             case .waiting:
                 Text("The store recorded this refund. The payment provider hasn't confirmed it yet, so don't refund it a second time.")
             default:
-                Text("This refund was sent, but the answer never arrived. It may have gone through.")
+                Text("This refund was sent, but the answer never arrived. It may have gone through, or may still go through.")
             }
             LabeledContent("Amount", value: Money.exact(cents: intent.draft.amount, currency: intent.currency))
             StackedDetail(title: "Stock", value: stockText(intent.draft))
@@ -179,13 +179,8 @@ struct RefundSheet: View {
                 Button("Finish this refund") { Task { await sendAgain() } }
                     .disabled(flow.checking || !session.canRefund)
                     .accessibilityIdentifier("refund.finish")
-                Button("Start a different refund", role: .destructive) {
-                    flow.startOver()
-                    reviewing = nil
-                }
-                .disabled(!flow.canStartOver)
             } footer: {
-                Text("Finish sends the same refund again. If the first one went through, the store answers with that one and no more money moves.")
+                Text("Finish sends the same refund again. If the first one went through, the store answers with that one and no more money moves. Another refund on this order can start here once the store has answered. Don't make one elsewhere until then.")
             }
         }
     }

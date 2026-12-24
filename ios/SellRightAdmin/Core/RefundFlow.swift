@@ -30,8 +30,8 @@ struct RefundDraft: Codable, Equatable {
     let reason: String?
 }
 
-/// One confirmed refund and the key that names it. It is saved before the first request and stays until the outcome is
-/// known, so a repeat after a timeout or a restart is the same refund to the server and never a second one.
+/// One confirmed refund and the key that names it. It is saved before the first request and stays until the server has said
+/// what became of it, so a repeat after a timeout or a restart is the same refund to the server and never a second one.
 struct RefundIntent: Codable, Equatable {
     let scope: RefundScope
     let draft: RefundDraft
@@ -149,8 +149,6 @@ final class RefundFlow: Identifiable {
         return (order.refunds ?? []).filter { !intent.knownRefundIDs.contains($0.id) }
     }
 
-    var canStartOver: Bool { !checking && (phase == .waiting || (phase == .unknown && checkedAt != nil)) }
-
     /// Sends a refund that was just confirmed. Every confirmation gets a key of its own.
     func confirm(_ draft: RefundDraft) async {
         guard phase == .editing, intent == nil, !blocked else { return }
@@ -165,21 +163,13 @@ final class RefundFlow: Identifiable {
         await send(intent)
     }
 
-    /// Reads the order again without sending anything.
+    /// Reads the order again without sending anything. An order without the refund proves nothing: the first request may
+    /// still be on its way. So reading ends the refund only when the server has named it and shows it settled or failed.
     func check() async {
         guard !checking, phase == .unknown || phase == .waiting else { return }
         message = nil
         let read = await readBack()
         if !read { message = "The order couldn't be read. Check your connection and try again." }
-    }
-
-    /// Lets go of the open refund so that another can be confirmed. Only after the order has been read back, or once the
-    /// server has a record of the refund, so staff can see what happened before they decide.
-    func startOver() {
-        guard canStartOver else { return }
-        close()
-        phase = .editing
-        message = nil
     }
 
     private func send(_ confirmed: RefundIntent) async {
@@ -219,8 +209,9 @@ final class RefundFlow: Identifiable {
     }
 
     private func lose(_ error: Error, first: Bool) async {
-        // A refusal of the first request means nothing was started. A conflict can also come from recording a refund the
-        // provider already made, so it counts as a refusal only when the order shows no new one.
+        // A refusal of the only request sent means nothing was started: the server has finished with it. A conflict can also
+        // come from recording a refund the provider already made, but the server saves a refund before it asks the provider,
+        // so an order read after that answer shows it. A refused repeat says nothing about the request before it.
         if first, let refused = error as? APIError, refused.isRefusal {
             var nothing = true
             if refused.status == 409 {

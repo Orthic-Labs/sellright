@@ -87,7 +87,6 @@ final class RefundFlowTests: XCTestCase {
         await first.confirm(ten)
         XCTAssertEqual(first.phase, .unknown)
         XCTAssertNotNil(first.message)
-        XCTAssertFalse(first.canStartOver, "the order was not read back yet")
 
         let second = try flow(server, folder)
         XCTAssertEqual(second.phase, .unknown)
@@ -135,19 +134,54 @@ final class RefundFlowTests: XCTestCase {
         XCTAssertNotNil(try RefundIntentStore(directory: folder).intent(for: scope))
     }
 
-    func testAnotherRefundNeedsAReadOrderAndANewConfirmation() async throws {
+    /// The first request reaches the store after the app has given up on it and after an order read that did not show it.
+    func testLateSuccessNeverLeadsToASecondRefund() async throws {
         let server = StubServer(), folder = folder()
-        await server.on(post, .lost, answer("Settled", amount: 2000))
-        await server.on(get, try order(refunds: [Fixture.refund(id: "r-1", amount: 1000)]))
+        await server.on(post, .lost, answer("Settled"))
+        await server.on(get, try order(), try order(), try order(refunds: [Fixture.refund(id: "r-1", amount: 1000)]))
+        let first = try flow(server, folder)
+        await first.confirm(ten)
+        XCTAssertEqual(first.phase, .unknown)
+        let key = try XCTUnwrap(first.intent?.idempotencyKey)
+
+        await first.check()
+        XCTAssertTrue(first.newRefunds.isEmpty)
+        XCTAssertNotNil(first.checkedAt)
+        await first.confirm(twenty)
+        XCTAssertEqual(first.phase, .unknown, "an order without the refund does not prove that it failed")
+        XCTAssertEqual(first.intent?.idempotencyKey, key)
+
+        let second = try flow(server, folder)
+        await second.confirm(twenty)
+        XCTAssertEqual(second.intent?.idempotencyKey, key, "a restart keeps it too")
+
+        await second.check()
+        XCTAssertEqual(second.newRefunds.map(\.id), ["r-1"])
+        XCTAssertEqual(second.phase, .unknown, "somebody else may have made that one")
+        await second.confirm(twenty)
+        var bodies = await server.bodies(post)
+        XCTAssertEqual(bodies.count, 1)
+
+        await second.sendAgain()
+        XCTAssertEqual(second.phase, .settled(1000))
+        bodies = await server.bodies(post)
+        XCTAssertEqual(bodies.count, 2)
+        try assertSameJSON(bodies[0], bodies[1])
+    }
+
+    func testAnotherRefundStartsOnceTheFirstIsKnown() async throws {
+        let server = StubServer(), folder = folder()
+        await server.on(post, answer("Pending", amount: 0), answer("Settled", amount: 2000))
+        await server.on(get, try order(refunds: [Fixture.refund(id: "r-1", state: "Pending", amount: 1000)]),
+                        try order(refunds: [Fixture.refund(id: "r-1", state: "Failed", amount: 1000)]))
         let flow = try flow(server, folder)
         await flow.confirm(ten)
-        XCTAssertEqual(flow.newRefunds.map(\.id), ["r-1"])
+        XCTAssertEqual(flow.phase, .waiting)
         await flow.confirm(twenty)
         var bodies = await server.bodies(post)
-        XCTAssertEqual(bodies.count, 1, "an open refund is not replaced by another")
+        XCTAssertEqual(bodies.count, 1, "the provider has not answered yet")
 
-        XCTAssertTrue(flow.canStartOver)
-        flow.startOver()
+        await flow.check()
         XCTAssertEqual(flow.phase, .editing)
         await flow.confirm(twenty)
         XCTAssertEqual(flow.phase, .settled(2000))
@@ -196,7 +230,11 @@ final class RefundFlowTests: XCTestCase {
         let key = flow.intent?.idempotencyKey
         await flow.sendAgain()
         XCTAssertEqual(flow.phase, .unknown)
+        await flow.check()
+        await flow.confirm(twenty)
         XCTAssertEqual(flow.intent?.idempotencyKey, key)
+        let bodies = await server.bodies(post)
+        XCTAssertEqual(bodies.count, 2)
     }
 
     func testPendingRefundIsFollowedUntilItSettles() async throws {

@@ -121,9 +121,9 @@ currency, where the money goes and what happens to the stock. Confirming makes o
 `idempotencyKey` and saves it with the refund before anything is sent. A timeout,
 a lost answer or a restart of the app sends that same refund again, which the
 server answers without moving money twice. Until the outcome is known the order
-shows "Check refund", and a different refund can be started only after the order
-has been read back. A refund on an order with more than one payment is made in the
-web admin.
+shows "Check refund", and no different refund can be started from the app: an order
+that does not show the refund yet does not prove that it failed. A refund on an
+order with more than one payment is made in the web admin.
 
 ## Prices and stock
 
