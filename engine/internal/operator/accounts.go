@@ -125,10 +125,12 @@ func bootstrap(r *run) int {
 	if jsnum.Trim(password) == "" {
 		password = ""
 	}
-	if rawEmail == "" || password == "" {
-		return r.failed(prefix, errors.New("BOOTSTRAP_STORE_SLUG requires ADMIN_EMAIL and ADMIN_PASSWORD"))
+	// Neither is the installer's way: the store alone, and its owner claims it in the browser through a setup link.
+	claimed := rawEmail == "" && password == ""
+	if !claimed && (rawEmail == "" || password == "") {
+		return r.failed(prefix, errors.New("ADMIN_EMAIL and ADMIN_PASSWORD go together: set both, or neither to claim the store with a setup link"))
 	}
-	if jsnum.Len(password) < 12 {
+	if !claimed && jsnum.Len(password) < 12 {
 		return r.failed(prefix, errors.New("ADMIN_PASSWORD must be at least 12 characters for first-run bootstrap"))
 	}
 	email := auth.NormalizeEmail(rawEmail)
@@ -156,9 +158,11 @@ func bootstrap(r *run) int {
 	if err != nil {
 		return r.failed(prefix, err)
 	}
-	found, err := r.findAdmin(db, email)
-	if err != nil {
-		return r.failed(prefix, err)
+	var found *admin
+	if !claimed {
+		if found, err = r.findAdmin(db, email); err != nil {
+			return r.failed(prefix, err)
+		}
 	}
 	// An agent identity never gets a password or an owner grant: refuse before any write, the store included.
 	if found != nil && found.kind == "agent" {
@@ -183,6 +187,9 @@ func bootstrap(r *run) int {
 		r.out("[bootstrap] created store %s (%s)", slug, store)
 	} else {
 		r.out("[bootstrap] store %s already exists; leaving settings unchanged", slug)
+	}
+	if claimed {
+		return 0
 	}
 
 	var id string
@@ -226,7 +233,7 @@ func seedAdmin(r *run) int {
 		password, _ = r.arg(1)
 	}
 	if email == "" || password == "" {
-		r.errf("usage: ADMIN_PASSWORD=<pw> tsx src/scripts/seed-admin.ts <email>")
+		r.errf("usage: ADMIN_PASSWORD=<pw> sellright-engine seed-admin <email>")
 		return 1
 	}
 	hash := auth.HashPassword(password)

@@ -2,46 +2,25 @@
 
 ## Account deletion (`DELETE /v1/shop/account`)
 
-On self-service erasure the handler (`packages/api/src/routes/account.ts`):
+The handler is `engine/internal/account/erase.go`. It needs a verified email and no running subscription.
 
-- hard-deletes: addresses, sessions, customer_token rows, payment methods, the
-  customer row itself.
-- anonymizes: orders (customerId, shipping/billing address snapshot nulled —
-  financial records are kept for accounting but scrubbed of PII), gift cards /
-  promotion usage / subscriptions / licenses (customerId nulled, record kept),
-  `email_outbox` rows addressed to the customer's email (recipient + payload
-  scrubbed, row kept for delivery/ops history).
-- deletes: `subscriber` rows (newsletter/waitlist/restock opt-ins) matching the
-  customer's email — these are independent, email-keyed marketing consent
-  records, not derived from the customer row, so they don't get cleaned up for
-  free by cascading deletes and must be erased explicitly.
+- Deletes: addresses and address drafts, sessions, customer tokens, payment methods, loyalty ledger rows, SheerID verifications, product reviews, `subscriber`, `restock_request` and `contact_submission` rows for the email, and the customer row.
+- Anonymizes: the customer's own orders (customer link, addresses and contact metadata removed; financial records stay), order edit and imported modification addresses, gift cards, promotion usage, subscriptions, licences, StoreKit purchases and carts.
+- Orders linked only by an old, unproven address lose just the customer link.
+- Revokes active device activations on the person's licences.
+- Scrubs `email_outbox` rows addressed to, or replying to, the customer (row kept).
 
-## `audit_log` — retained, not erased
+## `audit_log`: retained, with addresses removed
 
-`audit_log` rows (admin actions: refunds, cancellations, settings changes,
-staff/permission edits, etc.) are **not** scrubbed or deleted by account
-erasure, and this is intentional, not an oversight:
+Erasure does not delete `audit_log` rows. It replaces the customer's email as `actor` with `customer:<id>`, removes the email fields of the email-change entries, and removes `before`, `after` and `reason` from address edits.
 
-- The data subject of an audit_log entry is typically the **admin/staff actor**
-  performing the action, not the shopper. Where a shopper's email appears
-  (e.g. inside an action's `data` payload), it is incidental context for a
-  security/accounting record, not the record's subject.
-- Retention is justified under **legitimate interest** (GDPR Art. 6(1)(f)):
-  fraud investigation, dispute/chargeback defense, financial audit trail, and
-  abuse of admin privileges all require an audit trail that admins themselves
-  cannot cause to disappear (including indirectly, by having a customer
-  request erasure).
-- If a specific jurisdiction's DPA guidance requires redacting shopper PII from
-  historical audit_log payloads on request, do that as a targeted, logged
-  redaction of the affected `data` field(s) — never a blanket delete of the
-  audit trail.
-
-No code change accompanies this note; it documents the existing, deliberate
-scope of `DELETE /v1/shop/account`.
+- The subject of an entry is usually the staff actor, not the shopper.
+- Retention rests on **legitimate interest** (GDPR Art. 6(1)(f)): fraud investigation, dispute defense, financial audit and abuse of admin privileges.
+- If a data protection authority requires more redaction, redact the affected `data` fields in a logged way. Never delete the trail.
 
 ## Retention periods by table (2026-11-09 audit, DB-M1 / DB-M2 / DB-M6)
 
-Deleted by a scheduled job (batched, oldest first, hourly; each job can be switched to a dry run with its `*_APPLY=0`):
+Deleted by a scheduled job (batched, hourly; each job can be switched to a dry run with its `*_APPLY=0`):
 
 | Table | What is kept | Deleted after | Job |
 |---|---|---|---|
@@ -56,14 +35,13 @@ Account erasure still scrubs `email_outbox` rows addressed to the customer immed
 
 Kept indefinitely **on purpose** (no delete job, and none should be added without a separate decision):
 
-| Table | Why it is kept | Growth today (2026-11-09) |
-|---|---|---|
-| `audit_log` | Admin action trail for fraud, dispute and financial audit (see the section above) | Largest: Damned, 870 rows, 384 kB |
-| `payment_attempt` | Gateway attempt ledger behind every payment, refund and dispute: financial record | Small |
-| `gateway_event` | Verified provider webhook events, the evidence for payment state changes and disputes | Small |
-| `stock_movement` | Append-only inventory ledger; stock counts are reconcilable only with the full history | Small |
-| `storekit_event` | Licensing/entitlement event log; the evidence for entitlement grants and reversals | Small |
+| Table | Why it is kept |
+|---|---|
+| `audit_log` | Admin action trail for fraud, dispute and financial audit (see the section above) |
+| `payment_attempt` | Gateway attempt ledger behind every payment, refund and dispute: financial record |
+| `gateway_event` | Verified provider webhook events, the evidence for payment state changes and disputes |
+| `stock_movement` | Append-only inventory ledger; stock counts are reconcilable only with the full history |
+| `storekit_event` | Licensing/entitlement event log; the evidence for entitlement grants and reversals |
 
 Financial records (orders, payments, refunds) follow the merchant's accounting retention duty and are anonymised, not
-deleted, on erasure. Revisit an archive job for any of the five tables above only when its size warrants it (growth
-review: the database report's table sizes, re-read each audit); an archive must move rows to cold storage, never drop them.
+deleted, on erasure. Revisit an archive job for any of the five tables above only when its size warrants it; an archive must move rows to cold storage, never drop them.

@@ -1,0 +1,173 @@
+# A version tag makes a release: v1.2.3, on a commit of main whose CI passed. The files are built once, signed with this
+# workflow's own GitHub identity (there is no key and no secret), installed on clean machines by the script people will run, and
+# only then published. SELLRIGHT_TEST_TRUST, the rehearsal's own signature, is never set here.
+name: Release
+
+on:
+  push:
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  NODE_VERSION: 26.15.0
+  PNPM_VERSION: 12.29.0
+
+jobs:
+  check:
+    name: Version and CI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      published: ${{ steps.version.outputs.published }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          [[ $version =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?$ ]] || { echo "::error::$GITHUB_REF_NAME is not v<major>.<minor>.<patch>"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::the tag is not on main"; exit 1; }
+          grep -qF "## $version" CHANGELOG.md || { echo "::error::CHANGELOG.md has no section '## $version'"; exit 1; }
+          published=$(gh release list --exclude-drafts --exclude-pre-releases --limit 1 --json tagName --jq '.[0].tagName // "" | ltrimstr("v")')
+          printf 'version=%s\npublished=%s\n' "$version" "$published" >> "$GITHUB_OUTPUT"
+      - name: CI passed on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in $(seq 80); do
+            state=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --event push --limit 1 --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
+            case $state in 'completed success') exit 0 ;; completed*) echo "::error::CI: $state"; exit 1 ;; esac
+            sleep 30
+          done
+          echo "::error::CI did not finish"; exit 1
+
+  build:
+    name: Build and sign
+    needs: check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      id-token: write # the signature
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: engine/go.mod
+          cache: false # a release is built from nothing but its commit
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          version: ${{ env.PNPM_VERSION }}
+          install: false
+          node-version-file: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
+      - run: pnpm install --frozen-lockfile && pnpm --dir packages/admin install --frozen-lockfile
+      - run: scripts/release/build.sh web
+      - run: scripts/release/build.sh pack "${{ needs.check.outputs.version }}" out
+      - run: cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+        working-directory: out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: out
+          compression-level: 0
+          retention-days: 7
+
+  rehearse:
+    name: ${{ matrix.system }} on ${{ matrix.runner }}
+    needs: [check, build]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        system: ['ubuntu:22.04', 'ubuntu:24.04', 'ubuntu:26.04', 'debian:12', 'debian:13']
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: releases/download/v${{ needs.check.outputs.version }}
+      - run: touch releases/disposable && scripts/release/rehearse-machine.sh "${{ matrix.system }}" releases rehearse-release.sh "${{ needs.check.outputs.version }}" ${{ needs.check.outputs.published }}
+
+  publish:
+    name: Publish
+    needs: [check, build, rehearse]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # the GitHub release
+      packages: write # the Docker images
+      id-token: write # their signatures
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: out
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: The Docker images, from the same files
+        run: |
+          (cd out && sha256sum -c --quiet SHA256SUMS)
+          for arch in amd64 arm64; do
+            mkdir -p context/$arch/engine context/$arch/web
+            tar -xzf "out/sellright_${VERSION}_linux_$arch.tar.gz" -C context/$arch/engine
+            tar -xzf "out/sellright-storefront_${VERSION}_linux_$arch.tar.gz" -C context/$arch/web
+          done
+          mkdir -p context/data/{assets,downloads,state,catalog}
+          for image in sellright sellright-storefront; do
+            name=ghcr.io/orthic-labs/$image tags=(-t "ghcr.io/orthic-labs/$image:$VERSION")
+            case $VERSION in *-*) ;; *) tags+=(-t "$name:latest") ;; esac
+            docker buildx build -f deploy/docker/Dockerfile --target $image --platform linux/amd64,linux/arm64 "${tags[@]}" \
+              --label org.opencontainers.image.source=https://github.com/Orthic-Labs/sellright --label org.opencontainers.image.version="$VERSION" \
+              --push --metadata-file $image.json context
+            cosign sign --yes "$name@$(jq -r '."containerimage.digest"' $image.json)"
+          done
+      - name: The GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          awk -v want="## $VERSION" 'index($0, "## ") == 1 { on = index($0, want) == 1; next } on' CHANGELOG.md > notes.md
+          case $VERSION in *-*) kind=--prerelease ;; *) kind=--latest ;; esac
+          gh release create "v$VERSION" --verify-tag --title "SellRight $VERSION" --notes-file notes.md $kind out/*
+
+  prove:
+    name: One line on ${{ matrix.runner }}
+    needs: [check, publish]
+    if: ${{ !contains(needs.check.outputs.version, '-') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - run: curl -fsSL https://github.com/Orthic-Labs/sellright/releases/latest/download/install.sh | sudo sh -s -- --domain admin.sellright.test --storefront shop.sellright.test --no-tls
+      - run: sudo sellright status && sudo sellright update --check && [ "$(sudo sellright version)" = "${{ needs.check.outputs.version }}" ]

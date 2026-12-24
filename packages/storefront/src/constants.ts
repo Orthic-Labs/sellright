@@ -67,7 +67,7 @@ export const LOCAL_API = localApi;
  * now-primary way to configure the API endpoint: the runtime env var
  * `SELLRIGHT_API_URL`, read fresh per-request by utils/sellright.ts's
  * `apiBase()` — this is what lets one generic built image (no store/API URL
- * baked in) serve any store. `packages/storefront/Dockerfile`'s runtime image
+ * baked in) serve any store. `deploy/docker/Dockerfile`'s runtime image
  * is built with NO `VITE_SELLRIGHT_PROD_URL` build arg BY DESIGN (see that
  * file's header comment), so `PROD_API` is always the dev-port default for
  * that image — this assertion checking `PROD_API` alone would refuse to

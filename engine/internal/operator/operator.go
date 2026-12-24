@@ -1,6 +1,5 @@
-// Package operator holds the command-line tasks of the engine, ported from packages/api/src/scripts. Arguments,
-// environment names, output, exit codes and database effects are those of the TypeScript commands; deploy tooling reads
-// them.
+// Package operator holds the command-line tasks of the engine. Deploy tooling, package host among it, reads their output and
+// exit codes.
 package operator
 
 import (
@@ -16,7 +15,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"os"
 	"strconv"
 	"strings"
 	"time"
@@ -28,7 +26,6 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/maintenance"
 	"github.com/Orthic-Labs/sellright/engine/internal/migrations"
 	"github.com/Orthic-Labs/sellright/engine/internal/migrator"
-	"github.com/Orthic-Labs/sellright/engine/internal/restore"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
@@ -42,8 +39,6 @@ type App struct {
 type Host struct {
 	Env            func(string) (string, bool)
 	Stdout, Stderr io.Writer
-	// Stdin is what `restore receive` reads; nil is the process's own.
-	Stdin io.Reader
 	// Build puts the engine together on an open database. Only functional-check calls it.
 	Build func(context.Context, config.Config, *tenancy.DB, *slog.Logger) (App, error)
 }
@@ -55,7 +50,6 @@ func commands() map[string]command {
 	return map[string]command{
 		"migrate": migrate, "bootstrap": bootstrap, "setup-link": setupLink, "seed-admin": seedAdmin, "agent-token": agentToken,
 		"maintenance": maintenanceCommand, "gen-signing-key": genSigningKey, "totp-secrets": totpSecrets, "functional-check": functionalCheck,
-		"restore": restoreFiles,
 	}
 }
 
@@ -172,7 +166,7 @@ func setupLink(r *run) int {
 	if err != nil {
 		return r.failed("[setup-link] failed", err)
 	}
-	// stdout carries the token and nothing else: deploy/sellright.sh captures it.
+	// stdout carries the token and nothing else: `sellright setup-link` captures it.
 	r.errf("[setup-link] token issued, expires %s (single use, invalidates any prior unused token)", expires.Format("2006-01-02T15:04:05.000Z"))
 	r.out("%s", token)
 	return 0
@@ -271,12 +265,3 @@ func (r *run) purge(c config.Config, on bool) cache.Outcome {
 
 // lower is String.prototype.toLowerCase after trim.
 func lower(s string) string { return jsnum.Lower(jsnum.Trim(s)) }
-
-// restoreFiles is one step of package restore. It needs neither configuration nor a database.
-func restoreFiles(r *run) int {
-	in := r.Stdin
-	if in == nil {
-		in = os.Stdin
-	}
-	return restore.Main(r.args, in, r.Stderr)
-}

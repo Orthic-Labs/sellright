@@ -32,14 +32,5 @@ between that check and establishing the reference. This does not upload an image
 the existing authenticated multipart `/v1/admin/assets` endpoint owns upload and
 conversion. Asset dimensions/alt and public rendering still need verification.
 
-Run the disposable database suite with the existing `db` Vitest project:
-
-```sh
-pnpm --filter @sellright/api test:db src/routes/admin-blog-protocol.db.test.ts
-```
-
-It exercises real PostgreSQL concurrent requests, stale publish rejection,
-create retries, key/payload conflicts, deleted receipts, tenant asset scope and
-existing authorization gates. Its mocked session lookup is not authentication
-or machine-token lifecycle qualification. No schema migration or new dependency
-is needed; the existing blog, asset and audit-log tables are used.
+The handlers are in `engine/internal/admincatalog/blog.go`. Run that package's tests as described in
+[engine/README.md](../engine/README.md).

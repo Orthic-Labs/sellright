@@ -15,7 +15,7 @@ import baseConfig from "../../vite.config.ts"; // Adjusted path
 // variable is still accepted so existing build commands keep working.
 //
 // WS-C (runtime storefront configuration): the SAME reasoning now applies to
-// the generic one-image build (packages/storefront/Dockerfile,
+// the generic one-image build (deploy/docker/Dockerfile,
 // `pnpm run build:runtime`) — every route's root layout resolves store
 // identity/theme per request Host (see routes/layout.tsx
 // useStoreIdentityLoader), so a page baked at build time would freeze

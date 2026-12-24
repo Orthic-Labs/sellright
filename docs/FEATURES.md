@@ -9,7 +9,7 @@ SellRight is a commerce backend for operators who want ownership, multi-store co
 | Capability | Status | Notes |
 |---|---|---|
 | Multi-store backend | Built | One schema, multiple stores, RLS isolation. |
-| REST + OpenAPI | Built | `/v1/openapi.json` is generated from zod route schemas. |
+| REST + OpenAPI | Built | The contract at `/v1/openapi.json` is built into the engine. |
 | React admin | Built | Dashboard, catalog, orders, customers, settings, reports, staff, marketing, content, assets. |
 | Catalog management | Built | Products, variants, collections, options, images, inventory, locations. |
 | Static catalog manifest | Built | Fast storefront browse path with generated JSON. |
@@ -26,16 +26,15 @@ SellRight is a commerce backend for operators who want ownership, multi-store co
 | Affiliates | Built | Affiliate tracking and admin surfaces. |
 | Blog/content | Built | Blog CMS routes and admin surface. |
 | App/software licensing | Built | License issuance, device activation, update manifests, licensed downloads. |
-| Reconciliation export | Built | SellRight-to-Vendure export retained as migration/rollback tooling; it does not define SellRight core architecture. |
 | Subscriptions / recurring billing | Built | Stripe Billing; backing order → first invoice issues the license, renewals extend the entitlement; admin list + per-customer view + hosted Customer Portal. |
-| Order bulk ops | Built | Bulk cancel / trash (soft-delete) / restore / gated purge (cascade + FK-coverage guard test). |
+| Order bulk ops | Built | Bulk cancel / trash (soft-delete) / restore / gated purge (cascade). |
 | Server cart lifecycle | Built | Server-authoritative cart, TTL + extend-on-activity, abandonment/cleanup jobs, checkout-reads-from-cart (fail-closed). |
 | Order editing | Built | Preview/commit edits to a paid order (lines, adjustments, coupon, shipping, address) with live stock deltas; settle by refund, manual payment, or emailed balance pay link. |
 | Balance payments | Built | Paid orders with an amount due accept `/pay`, NMI, Sezzle and Stripe payments for the balance only; `balance_due` payment status. |
 | Points and rewards | Built | Earn/redeem ledger, bonus rules (review, sign-up, first order, birthday), product multipliers, admin settings and liability dashboard, `/account/rewards`. |
 | Product reviews | Built | Moderated reviews with verified-buyer flag, admin reply, review bonus, rating aggregate. |
 | Customer returns | Built | Customer return requests in the storefront account; admin approves with optional restock. |
-| Browser e2e suites | Built | Playwright admin (54 tests) and storefront (51 tests) suites in CI. |
+| Browser e2e suites | Built | Playwright admin and storefront suites in CI. |
 | Storefront migration | In progress | Catalog, collections, cart, auth, account and checkout use the SellRight REST path; real Stripe test-key E2E remains a release receipt. |
 | Carrier labels/rates | Not built | Manual/flat-rate fulfillment exists; carrier integrations are later. |
 | Additional shopper payment providers | Deferred | Add PayPal/COD/other providers only when a concrete deployment requires them. |

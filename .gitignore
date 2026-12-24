@@ -48,3 +48,10 @@ migration-private/
 # iOS release (RightKit iOS recipe): receipts/markers, archive + export (ios/.gitignore covers the XcodeGen output)
 .right-release/
 build/ios/
+
+# the built admin, copied in before a release build
+engine/internal/edge/adminui/files/*
+!engine/internal/edge/adminui/files/.keep
+
+# release files (scripts/release)
+/out/

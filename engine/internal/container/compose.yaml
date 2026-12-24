@@ -1,0 +1,75 @@
+# SellRight with Docker Compose. `sellright-engine container init` wrote this file with .env, database.env and sellright.env.
+#
+#   start or update   docker compose up -d      (the version is in .env)
+#   back up           docker compose exec -T postgres pg_dump -U postgres -Fc sellright > sellright.dump
+#                     and a copy of the volume "data" and of sellright.env
+#   logs              docker compose logs -f sellright
+#
+# HTTPS is your proxy's: send your domains to 127.0.0.1:3300 with the Host header, X-Real-IP and X-Forwarded-Proto set.
+
+services:
+  postgres:
+    image: postgres:17-bookworm
+    env_file: database.env
+    volumes: ['database:/var/lib/postgresql/data']
+    shm_size: 256m
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-h', '127.0.0.1', '-U', 'postgres']
+      interval: 2s
+      timeout: 5s
+      retries: 60
+    restart: unless-stopped
+
+  # Makes the database when it is missing and migrates it, then ends.
+  prepare:
+    image: ghcr.io/orthic-labs/sellright:${SELLRIGHT_VERSION}
+    command: ['container', 'prepare']
+    env_file: [sellright.env, database.env]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: 'no'
+
+  sellright:
+    image: ghcr.io/orthic-labs/sellright:${SELLRIGHT_VERSION}
+    env_file: sellright.env
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+    ports: ['127.0.0.1:3300:3300']
+    volumes: ['data:/var/lib/sellright']
+    read_only: true
+    tmpfs: ['/tmp']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    healthcheck:
+      test: ['CMD', 'sellright-engine', 'container', 'healthy']
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    stop_grace_period: 30s
+    restart: unless-stopped
+
+  # Runs when .env says COMPOSE_PROFILES=storefront. Only the sellright service reaches it.
+  storefront:
+    image: ghcr.io/orthic-labs/sellright-storefront:${SELLRIGHT_VERSION}
+    profiles: [storefront]
+    environment:
+      SELLRIGHT_API_URL: http://sellright:3300
+      SELLRIGHT_TRUST_FORWARDED_HOST: '1'
+    depends_on:
+      sellright: { condition: service_healthy }
+    read_only: true
+    tmpfs: ['/tmp']
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    healthcheck:
+      test: ['CMD', '/app/node', '-e', "require('net').connect(4100, '127.0.0.1').on('connect', () => process.exit(0)).on('error', () => process.exit(1))"]
+      interval: 5s
+      timeout: 5s
+      start_period: 30s
+      retries: 3
+    restart: unless-stopped
+
+volumes:
+  database:
+  data:

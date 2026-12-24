@@ -10,9 +10,25 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.1.0 - 2026-12-24
+
+The first release. SellRight is a complete shop on a server of your own: catalog, cart, checkout with Stripe, NMI and Sezzle, orders, refunds and returns, customers, discounts, gift cards, points, e-mail, reports, an admin, a REST API with an OpenAPI contract, and a storefront. See [installation](https://github.com/Orthic-Labs/sellright/blob/main/docs/runbooks/installation.md).
+
+### Added
+
+- **Installer, updates and backups (#525).** One command installs SellRight on Ubuntu 22.04, 24.04, 26.04 or Debian 12, 13 (x86-64 and ARM64) without Docker: PostgreSQL 17, HTTPS certificates, a confined service, nightly backups, and the storefront when wanted. `sellright update` installs a signed release and goes back by itself when it does not work; `sellright backup`, `restore`, `status`, `restart`, `reset-admin`, `setup-link` and `recovery-kit` look after the rest. See `docs/runbooks/installation.md`.
+- **Docker images (#525).** `ghcr.io/orthic-labs/sellright` and `sellright-storefront`, made of the same files, with an example Compose file that `container init` writes.
+- **Releases (#525).** A version tag builds, signs, rehearses and publishes a release (`.github/workflows/release.yml`).
+- `sellright-engine bootstrap` creates the store alone when neither `ADMIN_EMAIL` nor `ADMIN_PASSWORD` is set; its owner claims it with the setup link.
+
 ### Changed
 
 - **The Go engine is the only engine (#486, #525).** `packages/api`, its plugin kit (`packages/sample-plugin`, `deploy/sdk`), the one-off Vendure importer and the Docker Compose appliance built on it are gone from the repository; git history up to `6c1d116f` has them. Migrations, the API contract and image handling are part of the `sellright-engine` binary.
+
+## Before 0.1.0
+
+### Changed
+
 - **Order lines name the product (#346).** Order lines kept only the variant snapshot (`variant_name`, e.g. "Medium - Midnight black"), so confirmation e-mails, invoices, packing slips, the admin order view, fulfilment lists, returns, the order-updated e-mail, exports and the Sezzle checkout session didn't say which product was bought. New nullable snapshot `order_line.product_name` (migration `0111_order_line_product_name`), filled by a BEFORE INSERT / UPDATE OF `variant_id` trigger from the line's variant, so every writer records it, and a later product rename never rewrites history; existing lines are backfilled. Imported lines (product already inside `variant_name`) stay NULL. Every surface renders "Product · Variant" (`orders/line-label.ts`, e.g. "Short Sleeve Button-Up Shirt · Medium · Midnight black"). The shop order read, account order detail and guest tracking add `lines[].productName`; the confirmation page, receipt, account order page and checkout resume panel show it.
 - **PDP express buttons in one row (#347).** Buy-now on the product page lays every express method side by side in ONE row (`layout.maxRows: 1`; extra methods go to the overflow menu), so Link is never a lone full-width bar under ADD TO CART. While visible, the express root carries `data-express-methods` (e.g. `link`), so a brand can put a lone Link button beside its ADD TO CART with CSS (`:has()`). Stripe offers no theme for the Link button. The phone sticky bar (`walletsOnly`) is unchanged.
 - **Sequential, store-configurable order numbers (#309).** New orders get `prefix + zero-padded number + suffix` from a per-store counter (`order_number_sequence`, migration `0109_order_number_sequence`) taken in the order-insert transaction, instead of a random `SR…` code. Default: no prefix, starting at 1001 (existing stores continue after their highest digits-only code). Shop checkout (incl. express), admin-created orders and subscription sign-ups share `orders/order-number.ts`; existing and imported orders keep their codes, a taken code moves the counter past the highest matching one, and the order import moves it past the highest imported code of the store's format. `GET/PATCH /v1/admin/settings/order-numbering` (owner/manager; agents allowed) returns a preview of the next code and refuses a format/next number that would reuse an existing code (409 `ORDER_NUMBER_COLLISION`, naming the highest existing code). Admin Settings > Order numbers. Guest order tracking accepts a code with or without a leading `#`; storefront and admin links encode codes, so `#1001` and digits-only codes work in every route.

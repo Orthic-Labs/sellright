@@ -1,5 +1,7 @@
 # SellRight web-admin saved accounts & permitted-store switching
 
+> Historical record. It describes the TypeScript API, which was removed; the engine is now Go (`engine/`). File paths below refer to the last commit that has it, `6c1d116f`.
+
 ## Frame
 
 - **Request:** issue #355 — save multiple separately authenticated admin accounts, switch from a web-admin dropdown without sign-out/sign-in or extra tabs, while retaining permitted-store switching. This is distinct from RightSites' five public app sites.

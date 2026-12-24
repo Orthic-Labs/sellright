@@ -1,0 +1,78 @@
+#!/usr/bin/env bash
+# Builds the files of a release.
+#
+#   build.sh web                        the admin and the storefront, once, into .cache/release/
+#   build.sh pack VERSION OUT [ARCH]... the archives, install.sh, VERSION and SHA256SUMS into OUT, and the Docker build
+#                                       context into OUT.docker (ARCH: amd64 arm64)
+#
+# SELLRIGHT_TEST_TRUST is for the rehearsal alone: the cosign arguments the program checks releases with, in place of this
+# repository's release identity. release.yml refuses to run with it.
+set -euo pipefail
+ROOT=$(cd "$(dirname "$0")/../.." && pwd); CACHE=$ROOT/.cache/release
+cd "$ROOT"
+
+NODE=26.15.0
+declare -A NODE_ARCH=([amd64]=x64 [arm64]=arm64)
+declare -A NODE_SUM=([amd64]=8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687dd1522b7c3fc6 [arm64]=9e5b85bcf94d014fa1790a3215f9d72974ad5832fa9f9b9459fa01d415fd30af)
+
+web() {
+  rm -rf "$CACHE/admin" "$CACHE/storefront"; mkdir -p "$CACHE/storefront"
+  pnpm --dir packages/admin build
+  cp -R packages/admin/dist "$CACHE/admin"
+  pnpm --filter @sellright/shared --filter @sellright/storefront-client build
+  pnpm --filter @sellright/storefront build:runtime
+  pnpm --filter @sellright/storefront deploy --legacy --prod "$CACHE/deploy"
+  # What the server runs, and nothing of the sources.
+  cp -R "$CACHE"/deploy/{package.json,node_modules} packages/storefront/{dist,server} "$CACHE/storefront/"
+  rm -rf "$CACHE/deploy"
+  if find "$CACHE/storefront" -name '*.node' | grep .; then echo "a native module: the storefront archive is no longer the same for every processor" >&2; exit 1; fi
+}
+
+node_for() { # ARCH: the folder of that processor's Node, downloaded once and checked
+  local name=node-v$NODE-linux-${NODE_ARCH[$1]}
+  if [ ! -x "$CACHE/$name/bin/node" ]; then
+    curl -fsSL --retry 3 -o "$CACHE/$name.tar.xz" "https://nodejs.org/dist/v$NODE/$name.tar.xz"
+    echo "${NODE_SUM[$1]}  $CACHE/$name.tar.xz" | sha256sum -c --quiet - >&2
+    tar -xJf "$CACHE/$name.tar.xz" -C "$CACHE" "$name/bin/node" "$name/LICENSE"
+  fi
+  echo "$CACHE/$name"
+}
+
+archive() { # DIR FILE: the same bytes for the same contents
+  tar -C "$1" --sort=name --mtime="@$(git log -1 --format=%ct)" --owner=0 --group=0 --numeric-owner -cf - . | gzip -n > "$2"
+}
+
+pack() {
+  local version=$1 out=$2; shift 2
+  [ $# -gt 0 ] || set -- amd64 arm64
+  [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "not a version: $version" >&2; exit 2; }
+  [ -f "$CACHE/admin/index.html" ] && [ -f "$CACHE/storefront/server/entry.express.js" ] || { echo "run build.sh web first" >&2; exit 2; }
+  mkdir -p "$out"; out=$(cd "$out" && pwd)
+  local pages=engine/internal/edge/adminui/files module=github.com/Orthic-Labs/sellright/engine/internal arch tree node
+  find "$pages" -mindepth 1 ! -name .keep -delete
+  cp -R "$CACHE/admin/." "$pages/"
+  local flags="-s -w -X $module/version.Engine=${ENGINE_VERSION:-$version}"
+  [ -z "${SELLRIGHT_TEST_TRUST:-}" ] || flags="$flags -X '$module/host.trust=$SELLRIGHT_TEST_TRUST'"
+  for arch; do
+    tree=$out.docker/$arch; mkdir -p "$tree/engine" "$tree/web/storefront"
+    (cd engine && CGO_ENABLED=0 GOARCH=$arch go build -trimpath -ldflags "$flags" -o "$tree/engine/sellright-engine" ./cmd/sellright-engine)
+    cp LICENSE NOTICE "$tree/engine/"
+    archive "$tree/engine" "$out/sellright_${version}_linux_$arch.tar.gz"
+    node=$(node_for "$arch")
+    cp -R "$CACHE/storefront/." "$tree/web/storefront/"
+    cp "$node/bin/node" "$tree/web/storefront/node"; cp "$node/LICENSE" "$tree/web/storefront/NODE-LICENSE"
+    archive "$tree/web" "$out/sellright-storefront_${version}_linux_$arch.tar.gz"
+  done
+  find "$pages" -mindepth 1 ! -name .keep -delete
+  mkdir -p "$out.docker"/data/{assets,downloads,state,catalog}
+  sed "s/^VERSION=@VERSION@.*/VERSION=$version/" deploy/install.sh > "$out/install.sh"
+  grep -q "^VERSION=$version$" "$out/install.sh"
+  echo "$version" > "$out/VERSION"
+  (cd "$out" && sha256sum -- *.tar.gz install.sh > SHA256SUMS)
+}
+
+case "${1:-}" in
+  web) web ;;
+  pack) shift; pack "$@" ;;
+  *) sed -n '2,10p' "$0" >&2; exit 2 ;;
+esac

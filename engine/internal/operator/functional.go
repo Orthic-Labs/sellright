@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/config"
+	"github.com/Orthic-Labs/sellright/engine/internal/content"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
@@ -110,11 +111,32 @@ func (r *run) catalogAndCart(c config.Config, db *tenancy.DB) ([]check, error) {
 	}
 	serving := c
 	serving.JobsEnabled = false                    // the check starts no jobs, whatever the environment says
+	serving.MaintenanceFlagFile = ""               // an update asks while the shop is closed, about the shop it is about to open
 	app, err := r.Build(r.ctx, serving, db, r.log) // request lines go to stdout, as there
 	if err != nil {
 		return nil, fmt.Errorf("configuration: %w", err)
 	}
 	defer app.Close()
+
+	var open struct {
+		found     bool
+		published bool
+	}
+	if err := r.one(db, func(ctx context.Context, tx *tenancy.Tx) error {
+		var settings json.RawMessage
+		err := tx.QueryRow(ctx, "SELECT coalesce(config, '{}'::jsonb) FROM store WHERE slug = $1", slug).Scan(&settings)
+		if tenancy.NoRows(err) {
+			return nil
+		}
+		open.found, open.published = err == nil, content.Published(settings)
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	if open.found && !open.published {
+		const reason = "skipped (the store is not published yet)"
+		return []check{{"catalog", true, reason}, {"cart", true, reason}}, nil
+	}
 
 	// call answers like app.request: the status, and the body decoded into out when the status is a success.
 	call := func(method, path, body string, out any) (int, error) {

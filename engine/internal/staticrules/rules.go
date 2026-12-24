@@ -15,8 +15,9 @@ import (
 type Violation struct{ File, Rule, Detail string }
 
 // poolOwners are the only packages allowed to import a Postgres driver package.
-// migrator holds its own owner connections for DDL; only the operator commands may import it (see migratorUsers).
-var poolOwners = map[string]bool{"internal/tenancy": true, "internal/testdb": true, "internal/migrator": true}
+// migrator holds its own owner connections for DDL; only the operator commands may import it (see migratorUsers). container
+// makes the roles and the database, with the administrator's connection, before anything serves.
+var poolOwners = map[string]bool{"internal/tenancy": true, "internal/testdb": true, "internal/migrator": true, "internal/container": true}
 
 // migratorUsers may reach the migrator. Nothing that serves requests or runs jobs applies a migration.
 var migratorUsers = map[string]bool{"internal/operator": true}
