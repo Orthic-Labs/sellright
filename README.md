@@ -18,14 +18,28 @@ SellRight keeps catalog, carts, checkout, payments and order operations in one P
 
 | Area | Included |
 |---|---|
-| Catalog | Products, variants, collections, inventory, promotions, shipping, tax |
-| Checkout | Persistent carts separate from orders; server-authoritative prices |
-| Payments | Stripe, NMI and Sezzle adapters; reconciliation; refunds. Implemented adapters are not a claim that every merchant deployment has passed acceptance |
-| Operations | Customer accounts, orders, returns, fulfillment, transactional email |
-| Multi-store | Staff permissions; PostgreSQL row-level security |
-| Integration | REST/OpenAPI, static catalog exports, software licensing |
-| Storefront | Generic Qwik storefront, store resolved per request host; typed REST client generated from the OpenAPI contract |
+| Catalog | Products, variants, options, collections, images, inventory across locations, incoming stock and backorders, restock requests |
+| Selling | Coupons and automatic discounts, gift cards, account credit, points and rewards, tax zones, shipping methods, currency rates, SheerID verification |
+| Checkout | Persistent carts separate from orders; server-authoritative prices; stock reserved in the database |
+| Payments | Stripe, NMI and Sezzle; reconciliation, refunds and dispute records. An implemented adapter is not a claim that every merchant deployment has passed acceptance |
+| Orders | Draft orders, order editing with balance payments, partial fulfillment, tracking import, customer returns, abandoned carts, warehouse sync (VeraCore) |
+| Customers and content | Accounts, Google sign-in, product reviews, affiliates, newsletter, blog, SEO and sitemaps, transactional email |
+| Software sales | Licences with device activation, protected updates and downloads, Stripe subscriptions, App Store purchases |
+| Admin | Multiple stores, staff roles and permissions, two-factor and passkeys, reports, API tokens for [AI agents and scripts](docs/ADMIN-AGENTS.md) |
+| Integration | REST with an OpenAPI contract, webhooks, static catalog exports, typed storefront client |
+| Storefront | Generic Qwik storefront that resolves the store from the request host |
 | Mobile | [SellRight Admin for iOS](ios/README.md) covers store operations; push and Live Activities require APNs setup ([guide](docs/IOS-PUSH-SETUP.md)). Android is planned. |
+
+## Stack
+
+| Part | Built with |
+|---|---|
+| Server | One Go program: API, scheduled jobs, migrations, HTTPS, installer and updater |
+| Database | PostgreSQL 17, row-level security between stores, money as integer cents |
+| Admin | React 19, Vite, Tailwind CSS |
+| Storefront (optional) | Qwik 2 (release candidate) on Node.js 26 |
+| iOS app | Native Swift |
+| Releases | Signed with Sigstore; native install on Ubuntu and Debian (x86-64, ARM64), or Docker images |
 
 See [architecture](docs/ARCHITECTURE.md) for boundaries and [features](docs/FEATURES.md) for detail.
 
@@ -70,7 +84,7 @@ pnpm engine:test    # the engine, against a disposable PostgreSQL
 pnpm deps:audit
 ```
 
-Every pull request runs all of this and the browser suites on GitHub.
+Every pull request runs the tests and the browser suites on GitHub.
 
 ## Documentation
 
