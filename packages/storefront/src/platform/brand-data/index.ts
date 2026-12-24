@@ -29,7 +29,7 @@ export interface BrandRoutes {
 	/** The brand home view's spotlight: one product sold in place (the configurator's options, live stock and add). */
 	home?: { spotlight?: { key: string; slug: string } };
 	/** The base product page: a related-products row (catalog snapshot, same category) and per-product editorial content. */
-	productPage?: { related?: boolean; content?: Record<string, ProductPageContent> };
+	productPage?: { related?: boolean; preloadImage?: boolean; content?: Record<string, ProductPageContent> };
 	/** Plain-text copy for base components a brand does not replace with a view (no markup: rendered as text). */
 	copy?: { cart?: { emptyTitle?: string; emptyBody?: string; /** The drawer's trust strip (1-3 items); default: the identity's shipping, returns and payment policies. */ trust?: string[] } };
 	/** The configurator's cart drawer opens this long after a successful add (0, the default, opens it at once). */
@@ -67,6 +67,9 @@ export const listingRank = (slug: string): number => LISTING_RANK.get(slug) ?? N
 export const SHOP_PRICE_RANGE: boolean = BRAND_ROUTES?.shop?.priceDisplay === 'range';
 /** routes.json productPage.related: the base product page shows related products. */
 export const PDP_RELATED: boolean = BRAND_ROUTES?.productPage?.related === true;
+/** routes.json productPage.preloadImage: the product head preloads the product's first catalog image (default). A brand whose
+ *  product view shows its own photo first sets false, or the browser fetches a picture the page never paints. */
+export const PDP_PRELOAD_IMAGE: boolean = BRAND_ROUTES?.productPage?.preloadImage !== false;
 /** routes.json productPage.content for a slug, or null. */
 export const productPageContent = (slug: string): ProductPageContent | null => BRAND_ROUTES?.productPage?.content?.[slug] ?? null;
 

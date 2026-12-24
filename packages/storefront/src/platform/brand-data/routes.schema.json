@@ -220,6 +220,7 @@
       "additionalProperties": false,
       "properties": {
         "related": { "type": "boolean" },
+        "preloadImage": { "type": "boolean" },
         "content": {
           "type": "object",
           "propertyNames": { "pattern": "^[a-z0-9][a-z0-9_-]{0,119}$" },

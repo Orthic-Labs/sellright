@@ -1,19 +1,21 @@
-import { Suspense, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, ShoppingBag, Package, Layers, Boxes, Users, Settings, ChevronDown,
   LogOut, Percent, Mail, BarChart3, Activity, Search, HandCoins, FileText, FileUp, ListChecks, Download,
-  RotateCcw, Gift, Award, Webhook, Warehouse, Receipt, Coins, Shield, CreditCard, Star, BellRing, Globe, MoreHorizontal, Check, Menu,
+  RotateCcw, Gift, Award, Webhook, Warehouse, Receipt, Coins, Shield, CreditCard, Star, BellRing, Globe, MoreHorizontal, Check, Menu, X,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../auth';
 import { api, hub } from '../api';
+import { pageKey } from '../lib/base-path';
 import { initials } from '../lib/format';
 import { ThemeMenu } from '../theme';
 import { AppErrorBoundary } from './ErrorBoundary';
 import { Loading } from './ui';
 import { confirmLeave, useLeaveGuardRoot } from '../redesign/leave-guard';
 import { OPEN_PALETTE_EVENT } from './palette-event';
+import { useDialogFocus } from './useDialogFocus';
 
 type IconType = ComponentType<{ size?: number | string; className?: string }>;
 interface NavItem { to: string; label: string; icon: IconType; end?: boolean; count?: 'tofulfil'; manage?: boolean }
@@ -125,16 +127,16 @@ function sectionLabelFor(path: string): string {
 }
 
 /**
- * Wraps <Outlet /> in a per-section error boundary keyed by pathname. A render
+ * Wraps <Outlet /> in a per-section error boundary keyed by page. A render
  * error in /admin/orders shows a fallback there while /admin/products still
- * loads normally. Keying by pathname means React unmounts/remounts the child
+ * loads normally. Keying by page means React unmounts/remounts the child
  * on navigation, which gives each section its own boundary instance.
  */
 function SectionedOutlet({ children }: { children?: ReactNode }) {
   const loc = useLocation();
   const label = sectionLabelFor(loc.pathname);
   return (
-    <AppErrorBoundary key={loc.pathname} sectionLabel={label || undefined}>
+    <AppErrorBoundary key={pageKey(loc.pathname)} sectionLabel={label || undefined}>
       {/* Route pages are lazy chunks (main.tsx): the shell stays up while one loads. */}
       <Suspense fallback={<div className="py-16 grid place-items-center"><Loading label="Loading" /></div>}>
         {children ?? <Outlet />}
@@ -247,7 +249,7 @@ function NavItems() {
     refetchInterval: 60_000,
   });
   // One highlighted entry: the longest item path that the current path sits under (/settings/payments is
-  // Payments, not Settings too; /orders/1002 is Orders, /orders/import-tracking is CSV upload).
+  // Payments, not Settings too; /orders/1002 is Orders).
   const activeTo = ALL_ITEMS.filter((i) => (i.end ? loc.pathname === i.to : loc.pathname === i.to || loc.pathname.startsWith(i.to + '/')))
     .sort((a, b) => b.to.length - a.to.length)[0]?.to;
   const navRef = useRef<HTMLElement>(null);
@@ -287,34 +289,39 @@ export default function Layout() {
   const loc = useLocation();
   const navigate = useNavigate();
   useLeaveGuardRoot(navigate);
-  // AD-H7: below 760px the sidebar is an off-canvas drawer (CSS); this state only drives it there.
+  // AD-H7: below 760px the sidebar is an off-canvas drawer (CSS); this state only drives it there. Open, it is a modal
+  // dialog: focus stays in it, the page behind is inert, and closing returns focus to the menu button.
   const [navOpen, setNavOpen] = useState(false);
   const menuBtn = useRef<HTMLButtonElement>(null);
   const drawer = useRef<HTMLElement>(null);
   const wasOpen = useRef(false);
+  const closeNav = useCallback(() => setNavOpen(false), []);
+  useDialogFocus(navOpen, drawer, closeNav);
   useEffect(() => { setNavOpen(false); }, [loc.pathname]);
   useEffect(() => {
-    if (navOpen) {
-      wasOpen.current = true;
-      drawer.current?.querySelector<HTMLElement>('button, a[href]')?.focus();
-      const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setNavOpen(false); };
-      document.addEventListener('keydown', onKey);
-      return () => document.removeEventListener('keydown', onKey);
+    if (!navOpen) {
+      if (wasOpen.current) { wasOpen.current = false; menuBtn.current?.focus(); }
+      return;
     }
-    if (wasOpen.current) { wasOpen.current = false; menuBtn.current?.focus(); }
-  }, [navOpen]);
+    wasOpen.current = true;
+    // Turned or widened past the drawer's limit, the sidebar is a plain column again and must not hold focus.
+    const wide = window.matchMedia?.('(min-width: 760px)');
+    wide?.addEventListener('change', closeNav);
+    return () => wide?.removeEventListener('change', closeNav);
+  }, [navOpen, closeNav]);
   return (
     <div className="app">
       <a href="#main-content" className="skip-link" onClick={(e) => { e.preventDefault(); const m = document.getElementById('main-content'); m?.focus(); m?.scrollIntoView?.(); }}>Skip to content</a>
       <div className="rd contents">
-        <aside ref={drawer} id="app-sidebar" className="side" aria-label="Main navigation" data-open={navOpen}>
+        <aside ref={drawer} id="app-sidebar" className="side" aria-label="Main navigation" data-open={navOpen} {...(navOpen ? { role: 'dialog', 'aria-modal': true } : {})}>
+          <button type="button" className="iconbtn navclose" data-dialog-close aria-label="Close navigation" onClick={closeNav}><X size={16} aria-hidden="true" /></button>
           <StoreSwitcher />
           <NavItems />
           <AccountMenu />
         </aside>
-        <div className="navbackdrop" data-open={navOpen} onClick={() => setNavOpen(false)} aria-hidden="true" />
+        <div className="navbackdrop" data-open={navOpen} onClick={closeNav} aria-hidden="true" />
       </div>
-      <section className="main">
+      <section className="main" inert={navOpen}>
         <div className="rd contents">
           <header className="top">
             <button ref={menuBtn} type="button" className="iconbtn menubtn" aria-label="Open navigation" aria-expanded={navOpen} aria-controls="app-sidebar" onClick={() => setNavOpen((o) => !o)}>
@@ -327,7 +334,7 @@ export default function Layout() {
             <ThemeMenu />
           </header>
         </div>
-        <main id="main-content" tabIndex={-1} key={loc.pathname} className="flex-1 overflow-auto min-h-0 flex flex-col focus:outline-none">
+        <main id="main-content" tabIndex={-1} key={pageKey(loc.pathname)} className="flex-1 overflow-auto min-h-0 flex flex-col focus:outline-none">
           <SectionedOutlet>
             <LegacyFrame />
           </SectionedOutlet>
@@ -343,5 +350,5 @@ const FULL_BLEED = [/^\/orders\/?$/, /^\/orders\/(?!new$|import-tracking$|tracki
 function LegacyFrame() {
   const loc = useLocation();
   if (FULL_BLEED.some((r) => r.test(loc.pathname))) return <Outlet />;
-  return <div className="mx-auto w-full max-w-7xl px-6 py-7"><Outlet /></div>;
+  return <div className="mx-auto w-full max-w-7xl px-4 sm:px-6 py-7"><Outlet /></div>;
 }

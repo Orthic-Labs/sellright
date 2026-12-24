@@ -2,8 +2,13 @@ package adminsettings
 
 import (
 	"context"
+	"io"
 	"log/slog"
+	"maps"
 	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -80,6 +85,52 @@ func open(t *testing.T, db *tenancy.DB, w *replay.World) (*Service, http.Handler
 	return s, h, edge.Wait
 }
 
+var (
+	storefrontPart = regexp.MustCompile(`,"storefront":\{[^}]*\}`)
+	updatedPart    = regexp.MustCompile(`,"updatedAt":(?:null|"[^"]*")`)
+	previewPart    = regexp.MustCompile(`"token":"([^"]*)","previewUrl":(?:null|"[^"]*")`)
+)
+
+// asRecorded takes away what this engine tells beyond the TypeScript one: where a store's shop is, and when a key changed. Its
+// preview link leads to the store's own shop, not always to the installation's. safety_test.go and readiness_test.go check these.
+func asRecorded(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		rec := httptest.NewRecorder()
+		next.ServeHTTP(rec, r)
+		body := rec.Body.String()
+		switch r.URL.Path {
+		case "/v1/admin/settings/identity":
+			body = storefrontPart.ReplaceAllString(body, "")
+		case "/v1/admin/payments/settings":
+			body = updatedPart.ReplaceAllString(body, "")
+		case publishPath:
+			body = withoutStrict(r.Method, publishPath, body)
+		case "/v1/admin/settings/preview-token":
+			body = previewPart.ReplaceAllString(body, `"token":"$1","previewUrl":"https://store.example.com/?preview_token=$1"`)
+		}
+		maps.Copy(w.Header(), rec.Header())
+		w.WriteHeader(rec.Code)
+		_, _ = io.WriteString(w, body)
+	})
+}
+
+const publishPath = "/v1/admin/settings/publish"
+
+var strict = regexp.MustCompile(`"(?:payments|email)",?`)
+
+// withoutStrict leaves payments and email out of what a refused publish names: the TypeScript engine let a store open whose
+// checkout ran on test keys, or whose keys or mail settings changed after their test. This one does not (readiness_test.go).
+func withoutStrict(_, path, body string) string {
+	if path != publishPath {
+		return body
+	}
+	named, rest, refused := strings.Cut(body, "]")
+	if !refused || !strings.HasPrefix(named, `{"failing":[`) {
+		return body
+	}
+	return strings.TrimSuffix(strict.ReplaceAllString(named, ""), ",") + "]" + rest
+}
+
 // Every request was answered by the TypeScript engine over the same rows (testdata/README.md).
 func TestMatchesTypeScript(t *testing.T) {
 	db := testdb.Open(t, "4")
@@ -88,9 +139,10 @@ func TestMatchesTypeScript(t *testing.T) {
 	if err := rows.Exec("UPDATE store SET config = config - 'hostnames' WHERE config ? 'hostnames'"); err != nil {
 		t.Fatal(err)
 	}
+	replay.Reduce(t, "adminsettings.jsonl.gz", "ENGINE_ADMINSETTINGS_CORPUS", withoutStrict)
 	replay.Run(t, "adminsettings.jsonl.gz", "ENGINE_ADMINSETTINGS_CORPUS", rows, func(w *replay.World) (http.Handler, func()) {
 		_, h, wait := open(t, db, w)
-		return h, wait
+		return asRecorded(h), wait
 	})
 }
 
@@ -100,8 +152,9 @@ func TestMatchesTypeScriptOnAManagedServer(t *testing.T) {
 	if err := rows.Exec("UPDATE store SET config = config - 'hostnames' WHERE config ? 'hostnames'"); err != nil {
 		t.Fatal(err)
 	}
+	replay.Reduce(t, "adminsettings-managed.jsonl.gz", "ENGINE_ADMINSETTINGS_MANAGED_CORPUS", withoutStrict)
 	replay.Run(t, "adminsettings-managed.jsonl.gz", "ENGINE_ADMINSETTINGS_MANAGED_CORPUS", rows, func(w *replay.World) (http.Handler, func()) {
 		_, h, wait := open(t, db, w)
-		return h, wait
+		return asRecorded(h), wait
 	})
 }

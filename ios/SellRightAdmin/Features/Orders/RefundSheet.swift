@@ -97,7 +97,7 @@ struct RefundSheet: View {
             }
         case .amount:
             Section {
-                TextField("Amount", text: $amountText, prompt: Text(Money.inputText(cents: balance)))
+                TextField("Amount", text: $amountText, prompt: Text(Money.inputText(cents: balance, currency: currency)))
                     .keyboardType(.decimalPad)
                     .accessibilityLabel("Refund amount in \(currency)")
                     .accessibilityIdentifier("refund.amount")
@@ -247,7 +247,7 @@ struct RefundSheet: View {
     private var amountHint: String {
         let left = "\(money(balance)) is left to refund."
         do {
-            let cents = try Money.parse(amountText)
+            let cents = try Money.parse(amountText, currency: currency)
             return cents > balance ? "\(money(cents)) is more than the \(money(balance)) left to refund." : "Refunds \(money(cents)). \(left)"
         } catch MoneyInputError.empty {
             return left
@@ -268,7 +268,7 @@ struct RefundSheet: View {
             amount = linesTotal
             lines = selected
         case .amount:
-            guard let cents = try? Money.parse(amountText) else { return nil }
+            guard let cents = try? Money.parse(amountText, currency: currency) else { return nil }
             amount = cents
             // The server closes the order for the whole balance, so it is confirmed as what it is.
             if cents == balance { kind = .full }

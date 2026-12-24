@@ -174,7 +174,8 @@ jobs:
         include:
           - part: admin
             package: admin
-            run: pnpm exec playwright test
+            # The second run takes an installation from unclaimed to published, on a database of its own.
+            run: pnpm exec playwright test && pnpm exec playwright test -c playwright.first-run.config.ts
           - part: storefront
             package: storefront
             run: pnpm exec playwright test
@@ -267,6 +268,7 @@ jobs:
           name: releases
           path: out
       - run: scripts/release/rehearse-docker.sh out 0.0.1 0.0.2
+      - run: scripts/release/rehearse-caddy.sh out 0.0.1 0.0.2
 
   installer:
     name: Installer on ${{ matrix.system }}

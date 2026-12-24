@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account/reqin"
 	"github.com/Orthic-Labs/sellright/engine/internal/adminreq"
@@ -204,8 +203,7 @@ func hostsFree(ctx context.Context, tx *tenancy.Tx, hosts []string) error {
 	if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock(hashtext('store-hostnames'))"); err != nil {
 		return err
 	}
-	taken, err := adminreq.Scan(ctx, tx, func(v *string) []any { return []any{v} }, `select n #>> '{}' from store, jsonb_array_elements(case when jsonb_typeof(config->'hostnames') = 'array'
-		then config->'hostnames' else '[]' end) n where id <> $1 and jsonb_typeof(n) = 'string'`, tx.StoreID())
+	taken, err := hostsOfOthers(ctx, tx)
 	if err != nil {
 		return err
 	}
@@ -217,6 +215,11 @@ func hostsFree(ctx context.Context, tx *tenancy.Tx, hosts []string) error {
 		}
 	}
 	return nil
+}
+
+func hostsOfOthers(ctx context.Context, tx *tenancy.Tx) ([]string, error) {
+	return adminreq.Scan(ctx, tx, func(v *string) []any { return []any{v} }, `select n #>> '{}' from store, jsonb_array_elements(case when jsonb_typeof(config->'hostnames') = 'array'
+		then config->'hostnames' else '[]' end) n where id <> $1 and jsonb_typeof(n) = 'string'`, tx.StoreID())
 }
 
 // offlineMethods are the ones a store has until it first edits its payment methods.
@@ -460,8 +463,12 @@ func (s *Service) Identity() adminreq.Handler {
 		if err != nil {
 			return err
 		}
+		shop, err := s.storefrontOf(c, cfg)
+		if err != nil {
+			return err
+		}
 		return c.OK(obj{kv("identity", or(adminreq.Value(cfg, "identity"), obj{})), kv("published", adminreq.Value(cfg, "published") != false),
-			kv("hasPreviewToken", adminreq.TextOrNil(cfg, "previewTokenHash") != nil)})
+			kv("hasPreviewToken", adminreq.TextOrNil(cfg, "previewTokenHash") != nil), kv("storefront", shop.view())})
 	})
 }
 
@@ -498,39 +505,9 @@ func (s *Service) EditIdentity() adminreq.Handler {
 	})
 }
 
-// ready names what still stops a store from going live: a live payment method that was tested, mail that was tested, and the
-// recovery kit in the hands of the person who runs the installation.
-func (s *Service) ready(c *call) (failing []string, err error) {
-	raw, cfg, err := s.configOf(c)
-	if err != nil {
-		return nil, err
-	}
-	paid := s.Stripe.Live.SecretKey != ""
-	for _, p := range [][2]string{{"stripe", "live"}, {"nmi", "live"}, {"sezzle", "production"}} {
-		paid = paid || jsval.Truthy(adminreq.At(cfg, "payments", p[0], p[1], "verifiedAt"))
-		if p[0] != "stripe" {
-			_, err := s.Accounts.Selected(c.Store.StoreID, gateway.Method(p[0]), raw)
-			paid = paid || err == nil
-		}
-	}
-	var kit *time.Time
-	if c.Admin.IsInstallationAdmin {
-		if err := s.DB.WithoutStore(c.Context(), func(ctx context.Context, tx *tenancy.Tx) error {
-			return tx.QueryRow(ctx, "select recovery_kit_downloaded_at from admin_user where id = $1", c.Admin.ID).Scan(&kit)
-		}); err != nil {
-			return nil, err
-		}
-	}
-	if !paid {
-		failing = append(failing, "payments")
-	}
-	if s.SMTPHost == "" && !jsval.Truthy(adminreq.At(cfg, "email", "verifiedAt")) {
-		failing = append(failing, "email")
-	}
-	if kit == nil {
-		failing = append(failing, "recoveryKit")
-	}
-	return failing, nil
+// readiness is the check that the setup checklist also shows.
+func (s *Service) readiness() Readiness {
+	return Readiness{DB: s.DB, Key: s.Key, Stripe: s.Stripe, Accounts: s.Accounts, SMTPHost: s.SMTPHost}
 }
 
 // Publish is PATCH /v1/admin/settings/publish.
@@ -539,11 +516,11 @@ func (s *Service) Publish() adminreq.Handler {
 		published, action := c.Body.Flag("published"), "unpublish-store"
 		if published {
 			action = "publish-store"
-			failing, err := s.ready(c)
+			checks, err := s.readiness().Checks(c)
 			if err != nil {
 				return err
 			}
-			if len(failing) > 0 {
+			if failing := Failing(checks); len(failing) > 0 {
 				return &adminreq.Detailed{Err: httpx.NewError(http.StatusConflict, "READINESS_NOT_MET", "readiness checks not met"), Extra: obj{kv("failing", failing)}}
 			}
 		}
@@ -554,9 +531,18 @@ func (s *Service) Publish() adminreq.Handler {
 	})
 }
 
-// IssuePreviewToken is POST /v1/admin/settings/preview-token. Only the hash is stored, and the previous token ends.
+// IssuePreviewToken is POST /v1/admin/settings/preview-token. Only the hash is stored, and the previous token ends. The link is
+// null for a store without a shop of its own: the token still works in one that is being built.
 func (s *Service) IssuePreviewToken() adminreq.Handler {
 	return s.desk.Route(managing("", nil), func(c *call) error {
+		_, cfg, err := s.configOf(c)
+		if err != nil {
+			return err
+		}
+		shop, err := s.storefrontOf(c, cfg)
+		if err != nil {
+			return err
+		}
 		b := make([]byte, 32)
 		_, _ = rand.Read(b)
 		token := base64.RawURLEncoding.EncodeToString(b)
@@ -564,7 +550,11 @@ func (s *Service) IssuePreviewToken() adminreq.Handler {
 		if err := s.edited(c, "issue-preview-token", func(cfg obj) obj { return adminreq.Set(cfg, "previewTokenHash", hex.EncodeToString(hash[:])) }, nil); err != nil {
 			return err
 		}
-		return c.OK(obj{kv("token", token), kv("previewUrl", s.StorefrontURL+"/?preview_token="+token)})
+		var link any
+		if shop.URL != "" {
+			link = shop.URL + "/?preview_token=" + token
+		}
+		return c.OK(obj{kv("token", token), kv("previewUrl", link)})
 	})
 }
 

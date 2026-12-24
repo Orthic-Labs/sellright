@@ -2,14 +2,32 @@
 
 SellRight is a Go server that also serves the React admin, the uploaded pictures and, if you want, HTTPS. The storefront (Qwik on Node.js) is a second, optional program. The database is PostgreSQL 17.
 
-There are two ways to run it:
+## Which way is yours
 
-| | [On a server of its own](#on-a-server-of-its-own) | [With Docker Compose](#with-docker-compose) |
+| You want to | Go to |
+|---|---|
+| Look before installing | [demo.sellright.cc](https://demo.sellright.cc): a synthetic shop, nothing to set up |
+| Run a shop on a new server of its own (start here) | [On a server of its own](#on-a-server-of-its-own) |
+| Keep an HTTPS proxy you already have (advanced) | [Another web server in front](#another-web-server-in-front), or [Compose with your proxy](#https-with-your-own-proxy) |
+| Run it with Docker Compose | [With Docker Compose](#with-docker-compose), with your proxy or with [the Caddy in the example](#https-with-the-caddy-in-the-example) |
+
+For a shop on a new server you need:
+
+- a supported Linux server (listed below) and a terminal on it, or an agent you allow to use one;
+- a domain and access to its DNS;
+- for order e-mails, an e-mail provider that gives you SMTP access;
+- to take payments, an account with a payment provider (Stripe, NMI or Sezzle): test keys first, live keys when you open.
+
+That way needs no Redis, Node.js, Docker or separate web server. The storefront brings its own Node.js.
+
+| | On a server of its own | With Docker Compose |
 |---|---|---|
 | Download | Public | The images are private: you need read access and `docker login` |
 | PostgreSQL | Installed for you | A container in the example |
-| HTTPS | Built in, or your web server | Your web server |
+| HTTPS | Built in, or your web server | Your web server, or the Caddy in the example |
 | Updates and backups | `sudo sellright update`, nightly backups | Yours, with the recipes below |
+
+To build your own storefront with a coding agent, see the [agent guide](../guides/agent-storefront.md).
 
 ## On a server of its own
 
@@ -96,7 +114,7 @@ A release is signed by the release workflow of this repository. The signature na
 
 ### Another web server in front
 
-Install with `--no-tls`. SellRight then listens on `127.0.0.1:3300` for all its domains. The web server does HTTPS and must set these headers itself, whatever the visitor sent: `Host`, `X-Real-IP` (the visitor's address) and `X-Forwarded-Proto: https`. An nginx example is [below](#https-in-front).
+Install with `--no-tls`. SellRight then listens on `127.0.0.1:3300` for all its domains. The web server does HTTPS and must set these headers itself, whatever the visitor sent: `Host`, `X-Real-IP` (the visitor's address) and `X-Forwarded-Proto: https`. An nginx example is [below](#https-with-your-own-proxy).
 
 ### Mail
 
@@ -118,13 +136,14 @@ Log in as the same user that runs `docker compose` (with `sudo` if you use it th
 
 ### Install
 
-What you need: Docker Engine with the Compose plugin, on x86-64 or ARM64; your own web server for HTTPS, holding ports 80 and 443; a domain for the admin, and another for the shop if you want the storefront, pointing at it. SellRight listens on `127.0.0.1:3300` only.
+What you need: Docker Engine with the Compose plugin, on x86-64 or ARM64; a domain for the admin, and another for the shop if you want the storefront, pointing at the server; and for HTTPS either your own web server holding ports 80 and 443, or those two ports free for the Caddy in the example. SellRight itself listens on `127.0.0.1:3300` only, and PostgreSQL publishes no port.
 
-Use a new, empty folder, and name the version:
+Use a new, empty folder, and name the version. The [Caddy in the example](#https-with-the-caddy-in-the-example) needs a release newer than 0.1.2, so choose one here if you want it.
 
 ```bash
+v=0.1.2   # the version you want, from the releases page; for the Caddy in the example, one newer than 0.1.2
 mkdir sellright && cd sellright
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" ghcr.io/orthic-labs/sellright:0.1.2 container init --domain admin.example.com --storefront shop.example.com
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" ghcr.io/orthic-labs/sellright:$v container init --domain admin.example.com --storefront shop.example.com
 docker compose up -d --wait
 docker compose exec -T sellright sellright-engine setup-link
 ```
@@ -135,7 +154,7 @@ The last command prints a private token. After HTTPS works, open `https://admin.
 
 The `sellright` service runs `worker`, so it answers requests and runs the scheduled jobs. The `prepare` service runs before it, makes the database when it is missing and migrates it. For mail, fill in the `SMTP_` lines of `sellright.env` and run `docker compose up -d --wait`.
 
-### HTTPS in front
+### HTTPS with your own proxy
 
 The web server must pass the `Host` header on and set `X-Real-IP` and `X-Forwarded-Proto` itself. With nginx, and certificates you already have:
 
@@ -157,6 +176,38 @@ server {
 ```
 
 Sign-in and claiming need HTTPS: the cookies are not sent over plain HTTP. Check the way through with `curl -fsS https://admin.example.com/v1/health`, which answers with the running version.
+
+### HTTPS with the Caddy in the example
+
+For a Linux server whose ports 80 and 443 are free and open, with the domains pointing straight at it. It needs a release newer than 0.1.2: the `compose.yaml` written by releases up to 0.1.2 does not have it.
+
+An existing folder keeps its old `compose.yaml`, so replace that first. [Update](#update) to the newer release, then, in the Compose folder, let `container init` of that release write its files into an empty folder and copy only its `compose.yaml` over yours (the domain given here goes into files that you do not copy):
+
+```bash
+v=X.Y.Z   # the release you updated to
+new=$(mktemp -d)
+docker run --rm --user "$(id -u):$(id -g)" -v "$new:/out" ghcr.io/orthic-labs/sellright:$v container init --domain admin.example.com &&
+  cp "$new/compose.yaml" compose.yaml
+```
+
+Then, in the Compose folder, copy your two domain lines to `.env`, add `caddy` to the profiles there, and start:
+
+```bash
+grep -E '^SELLRIGHT_(DOMAIN|STOREFRONT_DOMAINS)=' sellright.env >> .env
+if grep -q '^COMPOSE_PROFILES=' .env; then sed -i 's/^COMPOSE_PROFILES=storefront$/COMPOSE_PROFILES=storefront,caddy/' .env; else echo 'COMPOSE_PROFILES=caddy' >> .env; fi
+if docker compose config --services | grep -qx caddy; then
+  docker compose up -d --wait
+else
+  echo 'Caddy is not switched on: compose.yaml must have the caddy service, and COMPOSE_PROFILES in .env must name caddy' >&2
+  false
+fi
+```
+
+- Caddy gets and renews the certificates and sends HTTP to HTTPS. It answers 421 to any other name. It refuses to start when a name in `.env` is not a domain name; `docker compose logs caddy` says why, and why a certificate did not come.
+- It uses the host's network, so that visitors' addresses are real ones. It passes on the public host name, `https` and that address, and replaces whatever a visitor claimed. It keeps no page cache.
+- Certificates are in the volume `caddy_data`. It stays through restarts and updates; `docker compose down -v` deletes it with everything else.
+- Behind a CDN or another proxy, Caddy would see that proxy's address as the visitor's: use [your own proxy](#https-with-your-own-proxy) setup there.
+- When you change a domain, change it in `sellright.env` and in `.env`, then run `docker compose up -d --wait`.
 
 ### Back up
 
@@ -203,7 +254,7 @@ docker run --rm --volumes-from "$(docker compose ps -aq sellright)" -v "$dir:/ba
 docker compose up -d --wait
 ```
 
-Stop at the first command that fails. Files added after the backup stay in the volume. CI rehearses the install, the claim and a change of version of this setup, but not this backup and restore: try them on a spare machine before you rely on them.
+Stop at the first command that fails. Files added after the backup stay in the volume. CI rehearses the install, the claim and a change of version of this setup, with your own proxy and with the Caddy in the example, but not this backup and restore: try them on a spare machine before you rely on them.
 
 ### Check the images
 

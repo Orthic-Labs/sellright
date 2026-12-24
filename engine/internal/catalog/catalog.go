@@ -74,9 +74,15 @@ const (
 		order by ` + effectivePrice + `, pv.sku limit 1)::text`
 
 	// A missing stock row makes the comparison null, so the variant does not count.
-	inStock = `exists (select 1 from product_variant pv left join stock stk on stk.variant_id = pv.id
+	sellableVariant = `from product_variant pv left join stock stk on stk.variant_id = pv.id
 		where pv.product_id = product.id and pv.deleted_at is null and pv.enabled = true
-		and (pv.fulfillment_type <> 'physical' or pv.is_pre_order or (stk.on_hand + stk.incoming - stk.allocated) > 0))`
+		and (pv.fulfillment_type <> 'physical' or pv.is_pre_order or (stk.on_hand + stk.incoming - stk.allocated) > 0)`
+
+	inStock = `exists (select 1 ` + sellableVariant + `)` // for a WHERE clause
+
+	// For a select list. There PostgreSQL may plan an exists as a hash of every variant and stock row in the store; a
+	// scalar subquery runs once for each row returned.
+	inStockColumn = `coalesce((select true ` + sellableVariant + ` limit 1), false)`
 
 	active       = `product.status = 'active' and product.deleted_at is null`
 	inCollection = `exists (select 1 from collection_product cp join collection c2 on c2.id = cp.collection_id
@@ -105,9 +111,10 @@ func (s *Service) list(ctx context.Context, st *Store, where string, limit, offs
 	all := append([]any{string(money.VariantPriceRuleFromConfig(st.Config))}, args...)
 	err := s.DB.WithStore(ctx, st.ID, func(ctx context.Context, tx *tenancy.Tx) error {
 		n := len(all)
-		rows, err := tx.Query(ctx, `select product.slug, product.name, product.status::text, `+inStock+`, product.tags, `+minimumPrice+`, `+listingVariant+`, asset.path
-			from product left join asset on asset.id = product.featured_asset_id where `+where+`
-			order by product.name, product.id limit $`+jsval.Number(float64(n+1))+` offset $`+jsval.Number(float64(n+2)), append(all, limit, offset)...)
+		// The page is chosen first: the stock and price of a product that is only skipped over are not worked out.
+		rows, err := tx.Query(ctx, `select product.slug, product.name, product.status::text, `+inStockColumn+`, product.tags, `+minimumPrice+`, `+listingVariant+`, asset.path
+			from (select * from product where `+where+` order by product.name, product.id limit $`+jsval.Number(float64(n+1))+` offset $`+jsval.Number(float64(n+2))+`) product
+			left join asset on asset.id = product.featured_asset_id order by product.name, product.id`, append(all, limit, offset)...)
 		if err != nil {
 			return err
 		}
