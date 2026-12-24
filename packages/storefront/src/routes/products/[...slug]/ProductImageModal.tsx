@@ -19,8 +19,10 @@ export const ProductImageModal = component$((props: Record<string, any>) => {
     if (dialogRef.value) cleanup(openModalDialog(dialogRef.value, closeRef.value));
   }, { strategy: 'document-ready' });
   return (
-    // onClose$: the browser closes a modal dialog itself on Escape or a back gesture.
-    <dialog class="sr-modal" ref={dialogRef} aria-label={`${product.name} images, enlarged`} onClose$={closeImageModal}
+    // onClose$: the browser closes a modal dialog itself on Escape or a back gesture. The handler can run after the zoom
+    // has been opened again; a dialog that is open by then stays.
+    <dialog class="sr-modal" ref={dialogRef} aria-label={`${product.name} images, enlarged`}
+      onClose$={(_, dialog: HTMLDialogElement) => { if (!dialog.open) closeImageModal(); }}
       onClick$={e => { if (e.target === e.currentTarget) closeImageModal(); }}
     >
       <button ref={closeRef} type="button" class="sr-modal-close" onClick$={closeImageModal} aria-label="Close">x</button>
