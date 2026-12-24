@@ -7,7 +7,7 @@
 - **Request:** issue #355 — save multiple separately authenticated admin accounts, switch from a web-admin dropdown without sign-out/sign-in or extra tabs, while retaining permitted-store switching. This is distinct from RightSites' five public app sites.
 - **Significance:** D2 / `best_shape`, standard rigor. Auth/data authority, cross-origin deployment, tenant isolation, durable browser contract, and security quality are material.
 - **Scope:** current SellRight web admin/API, native account-switching precedent, deployed SellRight & RightSites topology, generic architecture, migration, security, cache/UX, and acceptance scenarios. Read-only; no product edits.
-- **Shared capability decision:** reuse existing API admin session + CSRF + `resolveAdmin`/`requireStore`, React `AuthProvider`/`QueryClient`, and browser storage already used by admin. `rightkit owns --compact` names native credential/settings owners (`rightkit-credentials`, `rightkit-app-settings`); no new dependency is justified for browser account slots.
+- **Shared capability decision:** reuse existing API admin session + CSRF + `resolveAdmin`/`requireStore`, React `AuthProvider`/`QueryClient`, and browser storage already used by admin. `rustright owns --compact` names native credential/settings owners (`rightkit-credentials`, `rightkit-app-settings`); no new dependency is justified for browser account slots.
 
 ## Current reality
 

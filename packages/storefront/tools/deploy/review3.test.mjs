@@ -2,6 +2,7 @@
 // Review round 3 regression tests for the deploy tools: the artifact gate of an SSR build (3.1), the smoke child's ownership
 // (3.2), the retained retention markers (3.3), rollback retries and unfinished swaps (3.4), the shared deployment lock (3.5).
 // Real processes only where the defect needs one (a killed parent, a real HTTP server, a real lock descriptor).
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -81,7 +82,7 @@ test('review 3.1: a real composed build, activation and restore run against tree
 
 // ------------------------------------------------------------------ 3.2 smoke child
 
-const LAUNCHER = path.join(path.dirname(new URL(import.meta.url).pathname), 'fixtures/launcher.mjs');
+const LAUNCHER = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures/launcher.mjs');
 async function startLauncher(w, t, pollMs) {
 	const cwd = path.join(w.base, 'smoke-tree');
 	mkdirSync(path.join(cwd, 'server'), { recursive: true });
@@ -333,7 +334,7 @@ test('review 3.5: while a deployment operation holds the lock, standalone compos
 	await release();
 	assert.equal((await run(['ignore', 'pipe', 'pipe'])).code, 0, 'free again once the operation is over');
 });
-const fileUrl = (rel) => new URL(rel, import.meta.url).pathname;
+const fileUrl = (rel) => fileURLToPath(new URL(rel, import.meta.url));
 
 test('review 3.5: while a compose holds its lock, a deployment operation is refused (exit 5)', async (t) => {
 	const w = world(t);

@@ -2,6 +2,7 @@
 // Review round 7: a rollback records its target and direction durably before it acts, and every retry after a post-swap
 // failure (restart, smoke, purge, a kill before or after the purge) resumes that recorded operation: no new target is
 // selected, nothing is rebuilt, nothing is swapped a second time. Also: a torn deploy-log tail is repaired before an append.
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { appendFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -223,7 +224,7 @@ test('review 7.2: an operation takes the lock after a kill left a torn tail on t
 
 test('review 7.2: the only append-only logs are temps.log and the deploy log, and each is repaired before it is appended to', async () => {
 	const { readdirSync } = await import('node:fs');
-	const here = path.dirname(new URL(import.meta.url).pathname);
+	const here = path.dirname(fileURLToPath(import.meta.url));
 	const sources = [...readdirSync(here).map((n) => path.join(here, n)), ...readdirSync(path.join(here, '../compose')).map((n) => path.join(here, '../compose', n)), ...readdirSync(path.join(here, '../compose/lib')).map((n) => path.join(here, '../compose/lib', n))].filter((f) => f.endsWith('.mjs') && !f.endsWith('.test.mjs') && !f.endsWith('durable.mjs'));
 	const users = sources.filter((f) => /\bappendFile\(/.test(readFileSync(f, 'utf8'))).map((f) => path.basename(f)).sort();
 	assert.deepEqual(users, ['journal.mjs', 'lib.mjs'], 'a new append-only writer must repair its torn tail first (durable.repairTornTail) and be listed here');

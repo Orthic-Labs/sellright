@@ -10,6 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Changed: dependencies are at their latest releases: Go 1.27.5 (0.1.2 was built with 1.27.0), Node 26.15.1, pnpm 12.30.1
+  and the packages. `pnpm audit` reports nothing.
+
 ## 0.1.2 - 2026-12-24
 
 - SellRight is open source under the Apache License 2.0. The `LICENSE` file, and so the 0.1.0 and 0.1.1 archives, still held

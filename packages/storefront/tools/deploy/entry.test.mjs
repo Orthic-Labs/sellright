@@ -1,6 +1,7 @@
 // node --test tools/deploy/entry.test.mjs   (cwd: packages/storefront)
 // Plan A §4.6a a (entry) and §4.5: staged build, swap, purge, restore-previous, recover. Findings C1, C2, C5, C6, C7, C8, C11.
 // Every external command is a fake: no test here can reach pm2, a CDN, a network or the production tree.
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import net from 'node:net';
@@ -594,7 +595,7 @@ test('CLI: usage, config errors and exit codes; a crash is 137', async (t) => {
 });
 
 test('the tools carry no brand name, brand path or URL (generic product code)', () => {
-	const here = path.dirname(new URL(import.meta.url).pathname);
+	const here = path.dirname(fileURLToPath(import.meta.url));
 	for (const f of ['lib.mjs', 'entry.mjs', 'rollback.mjs', 'stage.mjs', 'origin-smoke.mjs', 'preflight-env.mjs', 'build-guard.mjs']) {
 		const src = readFileSync(path.join(here, f), 'utf8');
 		assert.ok(!/\b(rotten|rottenhand|damned|stunning|toxic|hetzner)\b/i.test(src), `${f}: no brand name`);
