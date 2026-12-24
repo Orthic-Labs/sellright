@@ -122,7 +122,7 @@ func TestRulesMatchTypeScript(t *testing.T) {
 			switch o, id, detail := c.send(t.Context(), ""); o {
 			case accepted:
 				sent := map[string]any{"kind": "accepted", "orderId": nil}
-				if _, found := tagText(q.Body, "OrderID"); found {
+				if readAnswer(q.Body).orderID != nil {
 					sent["orderId"] = id
 				}
 				out["sent"] = sent
