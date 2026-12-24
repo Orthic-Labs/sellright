@@ -132,7 +132,7 @@ func run(ctx context.Context, args []string, log *slog.Logger) error {
 	var ext compose.Extensions
 	var app *compose.App
 	var worker *compose.Worker
-	if mode == "worker" {
+	if mode == "worker" || mode == "verify" && cfg.JobsEnabled { // verify judges the process these settings are for
 		if worker, err = compose.NewWorker(ctx, cfg, db, log, ext); err == nil {
 			app = worker.App
 		}
@@ -149,6 +149,9 @@ func run(ctx context.Context, args []string, log *slog.Logger) error {
 	}()
 	switch mode {
 	case "verify":
+		if _, _, err := edge.ConfigFrom(cfg.Lookup); err != nil {
+			return fmt.Errorf("configuration: %w", err)
+		}
 		return nil
 	case "routes":
 		return json.NewEncoder(os.Stdout).Encode(app.Server.Routes())
