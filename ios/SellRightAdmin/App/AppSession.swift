@@ -4,7 +4,8 @@ import Observation
 @MainActor
 @Observable
 final class AppSession {
-    enum Phase: Equatable { case loading, loggedOut, loggedIn }
+    /// `needsEnrollment`: signed in, but the server serves nothing until the account has a second factor.
+    enum Phase: Equatable { case loading, loggedOut, needsEnrollment, loggedIn }
     enum LoginStep: Equatable {
         case signedIn
         case needsCode(challenge: String, methods: [String])
@@ -33,6 +34,16 @@ final class AppSession {
         }
     }
     var canWrite: Bool { StoreAccess.canWrite(role: activeStore?.role) }
+    var canRefund: Bool { canWrite && activeStore?.allows(StorePermissions.refunds) == true }
+
+    /// The origin of the store's admin, for the browser. It never carries a token, a query or an account name.
+    var webAdminURL: URL? { Self.normalizedServerURL(serverURLString) }
+
+    /// nil until the server, the account and the store of a refund are all known.
+    func refundScope(orderCode: String) -> RefundScope? {
+        guard let admin, let activeStore, !serverURLString.isEmpty else { return nil }
+        return RefundScope(server: serverURLString, account: admin.email.lowercased(), storeID: activeStore.storeId, orderCode: orderCode)
+    }
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let credentials: any SessionCredentialStore
@@ -74,6 +85,9 @@ final class AppSession {
             client.onUnauthorized = { [weak self] in
                 await self?.invalidateProfile(id: id, token: token, revision: revision)
             }
+            client.onEnrollmentRequired = { [weak self] in
+                await self?.requireEnrollment(id: id, revision: revision)
+            }
         }
         return client
     }
@@ -91,7 +105,7 @@ final class AppSession {
             token = Demo.token
             let identity = activation
             if let me: MeResponse = try? await api.get("/v1/admin/me"), identity == activation {
-                apply(admin: me.admin, stores: me.stores)
+                apply(admin: me.admin, stores: me.stores, enrollmentRequired: false)
             }
             return
         }
@@ -126,7 +140,7 @@ final class AppSession {
 
     func completeLogin(challenge: String, code: String) async throws {
         guard let draft = pendingLogin, draft.challenge == challenge, draft.attempt == loginAttempt else {
-            throw APIError.http(status: 401, message: "Sign-in expired. Start again.")
+            throw APIError.http(status: 401, error: ServerError(code: ServerError.challengeExpired, message: "Sign-in expired. Enter your password again."))
         }
         let client = makeClient(server: draft.server.absoluteString, token: nil)
         let response: LoginResponse = try await client.post("/v1/admin/login/2fa", body: LoginSecondStepRequest(challengeToken: challenge, code: code))
@@ -141,7 +155,7 @@ final class AppSession {
 
     private func finishLogin(_ response: LoginResponse, server: URL) throws {
         guard let newToken = response.token, !newToken.isEmpty, let admin = response.admin else {
-            throw APIError.http(status: 401, message: "Sign-in did not complete. Try again.")
+            throw APIError.http(status: 401, error: ServerError(message: "Sign-in did not complete. Try again."))
         }
         let email = admin.email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         var profile = profiles.first { $0.serverURLString == server.absoluteString && $0.email == email }
@@ -157,7 +171,7 @@ final class AppSession {
         serverURLString = profile.serverURLString
         token = newToken
         defaults.set(profile.id.uuidString, forKey: Self.activeProfileKey)
-        apply(admin: admin, stores: response.stores ?? [])
+        apply(admin: admin, stores: response.stores ?? [], enrollmentRequired: response.totpEnrollmentRequired == true)
         Diagnostics.record("login", ["server": serverURLString])
     }
 
@@ -187,7 +201,7 @@ final class AppSession {
                 invalidateProfile(id: id, token: stored, revision: revisions[id])
                 return
             }
-            apply(admin: me.admin, stores: me.stores)
+            apply(admin: me.admin, stores: me.stores, enrollmentRequired: me.totpEnrollmentRequired == true)
         } catch {
             guard activation == identity, activeProfileID == id else { return }
             token = nil
@@ -236,6 +250,39 @@ final class AppSession {
         profileError = "Session expired. Sign in again."
     }
 
+    private func requireEnrollment(id: UUID, revision: UUID) {
+        guard revisions[id] == revision, activeProfileID == id, phase == .loggedIn else { return }
+        identityGeneration = UUID()
+        pendingOrderCode = nil
+        phase = .needsEnrollment
+        configurePush()
+    }
+
+    /// Asks the server again after the second factor was set up in the browser.
+    func recheckEnrollment() async {
+        guard phase == .needsEnrollment, let id = activeProfileID else { return }
+        let identity = activation
+        profileError = nil
+        do {
+            let me: MeResponse = try await api.get("/v1/admin/me")
+            guard activation == identity, activeProfileID == id, phase == .needsEnrollment else { return }
+            if me.totpEnrollmentRequired == true {
+                profileError = "This account has no second step yet. Finish the setup in the web admin first."
+            } else {
+                apply(admin: me.admin, stores: me.stores, enrollmentRequired: false)
+            }
+        } catch {
+            if (error as? APIError)?.isUnauthorized == true {
+                // Setting up a second factor ends the account's other sessions, this one included.
+                if phase == .loggedOut, activeProfileID == id {
+                    profileError = "Sign in again with your new second step."
+                }
+            } else if activation == identity {
+                profileError = error.localizedDescription
+            }
+        }
+    }
+
     private func resetActiveState() {
         activation = UUID()
         identityGeneration = UUID()
@@ -253,14 +300,14 @@ final class AppSession {
         phase = .loading
     }
 
-    private func apply(admin: AdminIdentity, stores: [StoreAccess]) {
+    private func apply(admin: AdminIdentity, stores: [StoreAccess], enrollmentRequired: Bool) {
         self.admin = admin
         self.stores = stores
         let last = profiles.first(where: { $0.id == activeProfileID })?.storeSlug
         applyingStore = true
         activeStore = stores.first(where: { $0.slug == last }) ?? stores.first
         applyingStore = false
-        phase = .loggedIn
+        phase = enrollmentRequired ? .needsEnrollment : .loggedIn
         saveSelectedStore()
         configurePush()
     }
