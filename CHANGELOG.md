@@ -12,6 +12,11 @@ must update the matching changelog in the same push.
 
 - Changed: dependencies are at their latest releases: Go 1.27.5 (0.1.2 was built with 1.27.0), Node 26.15.1, pnpm 12.30.1
   and the packages. `pnpm audit` reports nothing.
+- VeraCore replies are read as XML. An answer that is cut off, too long or not XML stays unknown: an order is not marked
+  accepted or refused from it, and stock is not counted from half a list. Stock levels and packages with namespace
+  prefixes or attributes are read, and CDATA and character references are decoded.
+- Install docs: the Docker images are private and need a login; a verify-before-running installer path, Compose HTTPS,
+  backup, update and restore steps, and complete local development steps. The outdated `deploy/.env.example` is gone.
 - A new installation's shop is closed to the public from its first start, not only once its owner has claimed it.
 
 - The built-in web server answers the app licence routes, the update feed and the Apple associated-domains file on both the

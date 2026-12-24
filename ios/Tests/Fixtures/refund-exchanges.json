@@ -1,0 +1,86 @@
+{
+  "about": "The refund bodies the iOS app sends and the answers it reads. ios/Tests encodes and decodes them; engine/internal/refunds/ios_contract_test.go sends them to the engine. The order: 2 x 25.00 and 1 x 10.00 plus 5.00 shipping, paid 65.00.",
+  "refundId": "00000070-0000-4000-8000-000000000001",
+  "exchanges": [
+    {
+      "name": "full",
+      "request": {
+        "idempotencyKey": "6f0c1d1e-2b1a-4a53-9a63-0d7f3a1c5e01",
+        "amount": 6500,
+        "restock": false
+      },
+      "answer": {
+        "code": "PAY-1",
+        "state": "Refunded",
+        "refundId": "00000070-0000-4000-8000-000000000001",
+        "refundState": "Settled",
+        "refunded": 6500,
+        "pending": 0,
+        "creditRestoration": {
+          "state": "not_applicable",
+          "amount": 0
+        },
+        "stockEffects": {
+          "state": "applied"
+        },
+        "merchandiseCompletion": null
+      }
+    },
+    {
+      "name": "lines",
+      "request": {
+        "idempotencyKey": "6f0c1d1e-2b1a-4a53-9a63-0d7f3a1c5e02",
+        "amount": 2500,
+        "lines": [
+          {
+            "orderLineId": "0000001e-0000-4000-8000-000000000001",
+            "quantity": 1
+          }
+        ],
+        "restock": true,
+        "reason": "Changed her mind"
+      },
+      "answer": {
+        "code": "PAY-1",
+        "state": "PartiallyRefunded",
+        "refundId": "00000070-0000-4000-8000-000000000001",
+        "refundState": "Settled",
+        "refunded": 2500,
+        "pending": 0,
+        "creditRestoration": {
+          "state": "not_applicable",
+          "amount": 0
+        },
+        "stockEffects": {
+          "state": "applied"
+        },
+        "merchandiseCompletion": null
+      }
+    },
+    {
+      "name": "amount",
+      "request": {
+        "idempotencyKey": "6f0c1d1e-2b1a-4a53-9a63-0d7f3a1c5e03",
+        "amount": 1250,
+        "restock": false,
+        "reason": "Late delivery"
+      },
+      "answer": {
+        "code": "PAY-1",
+        "state": "PartiallyRefunded",
+        "refundId": "00000070-0000-4000-8000-000000000001",
+        "refundState": "Settled",
+        "refunded": 1250,
+        "pending": 0,
+        "creditRestoration": {
+          "state": "not_applicable",
+          "amount": 0
+        },
+        "stockEffects": {
+          "state": "applied"
+        },
+        "merchandiseCompletion": null
+      }
+    }
+  ]
+}
