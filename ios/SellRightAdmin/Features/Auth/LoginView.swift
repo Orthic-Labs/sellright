@@ -91,6 +91,7 @@ struct LoginView: View {
                     }
                 }
             }
+            .onChange(of: errorMessage) { _, message in if let message { announce(message) } }
             .animation(.default, value: challenge).interactiveDismissDisabled(busy)
             .onDisappear { if !loginSucceeded && switchingProfile == nil { session.cancelLogin() } }
             .onChange(of: session.activeProfileID) { _, id in
@@ -128,14 +129,14 @@ struct LoginView: View {
             VStack(alignment: .leading, spacing: 7) {
                 Text("Email").font(.subheadline.weight(.semibold)).foregroundStyle(palette.text)
                 TextField("name@example.com", text: $email).keyboardType(.emailAddress).textContentType(.username)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("login.email")
+                    .textInputAutocapitalization(.never).autocorrectionDisabled().accessibilityIdentifier("login.email").accessibilityLabel("Email")
                     .focused($focus, equals: .email).submitLabel(.next).onSubmit { focus = .password }
                     .padding(14).background(palette.bg, in: RoundedRectangle(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(focus == .email ? brandGreen : palette.borderStrong, lineWidth: focus == .email ? 2 : 1))
             }
             VStack(alignment: .leading, spacing: 7) {
                 Text("Password").font(.subheadline.weight(.semibold)).foregroundStyle(palette.text)
-                SecureField("Password", text: $password).textContentType(.password).accessibilityIdentifier("login.password")
+                SecureField("Password", text: $password).textContentType(.password).accessibilityIdentifier("login.password").accessibilityLabel("Password")
                     .focused($focus, equals: .password).submitLabel(.go).onSubmit { Task { await submitPassword() } }
                     .padding(14).background(palette.bg, in: RoundedRectangle(cornerRadius: 12))
                     .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(focus == .password ? brandGreen : palette.borderStrong, lineWidth: focus == .password ? 2 : 1))
@@ -177,7 +178,7 @@ struct LoginView: View {
             TextField(usesRecovery ? "Enter recovery code" : "6-digit code", text: $code)
                 .keyboardType(usesRecovery ? .asciiCapable : .numberPad).textContentType(.oneTimeCode)
                 .textInputAutocapitalization(.never).autocorrectionDisabled().font(.title3.monospacedDigit())
-                .accessibilityIdentifier("login.code").focused($focus, equals: .code)
+                .accessibilityIdentifier("login.code").accessibilityLabel(usesRecovery ? "Recovery code" : "Authenticator code").focused($focus, equals: .code)
                 .onAppear { focus = .code }
                 .onChange(of: code) { _, new in if !usesRecovery, new.count == 6, new.allSatisfy(\.isNumber) { Task { await submitCode() } } }
                 .padding(14).background(palette.bg, in: RoundedRectangle(cornerRadius: 12))
@@ -264,7 +265,8 @@ struct LoginView: View {
         } catch {
             errorMessage = Self.message(for: error)
             code = ""
-            if case let APIError.http(401, message) = error, message.contains("password again") { resetCredentials(keepError: true) }
+            // A spent challenge cannot be tried again; the server says so by code.
+            if (error as? APIError)?.endsLoginChallenge == true { resetCredentials(keepError: true) }
         }
     }
 
@@ -277,7 +279,7 @@ struct LoginView: View {
         errorMessage = nil
         defer { switchingProfile = nil }
         await session.switchProfile(id: profile.id)
-        if session.phase == .loggedIn { loginSucceeded = true }
+        if session.phase == .loggedIn || session.phase == .needsEnrollment { loginSucceeded = true }
     }
 
     private func returnToAddress() {
@@ -309,7 +311,6 @@ struct LoginView: View {
 
     static func message(for error: Error) -> String {
         switch error {
-        case let APIError.http(_, message): return message.prefix(1).uppercased() + message.dropFirst()
         case APIError.invalidURL: return "Enter a valid store address, for example yourstore.com."
         default: return error.localizedDescription
         }

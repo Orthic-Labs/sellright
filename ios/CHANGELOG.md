@@ -9,7 +9,25 @@ push.
 
 ## [Unreleased]
 
+### Fixed
+
+- Refunds work with current servers. Each is confirmed on its own screen, and repeating it after a timeout or restart never
+  refunds twice (#550).
+- Amounts such as `12..50` or `49.99abc` are refused, and `1,299.00` is read by the device's number format.
+- Price and stock are saved separately and each reports its own result. A stock save no longer overwrites a count somebody
+  else changed.
+- Cancel is offered only for unpaid orders, and Refund only to accounts allowed to refund.
+- Server errors are shown correctly, and an expired sign-in code returns to the password step whatever the server's wording.
+
+### Changed
+
+- Diagnostics record the kind of failure, not the server's message.
+
 ### Added
+
+- The order page shows the shipping address with a copy button, the next step, and the refunds made.
+- Guided two-factor setup in the browser when a store requires it and the account has none.
+- Unit tests run on every pull request that touches the app or the engine's refund code.
 
 - Saved server/account profiles with separate Keychain sessions & account switching (#352).
 - Added an opt-in live visual UI journey against `demo.sellright.cc`, enabled
