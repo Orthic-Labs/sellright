@@ -16,6 +16,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 MARKER=.sellright-perf-cluster
 ADMIN=perfadmin
 unset PGDATABASE PGPASSWORD PGSERVICE PGSERVICEFILE PGOPTIONS PGHOSTADDR PGHOST PGPORT PGUSER PGDATA
+export PSQLRC=/dev/null # a psqlrc can \connect elsewhere
 refuse() { echo "db.sh: refusing: $*" >&2; exit 3; }
 P() { psql -X -q -v ON_ERROR_STOP=1 "$@"; }
 
@@ -55,15 +56,37 @@ dir=$(cd "$dir" && pwd -P)
 [ -f "$dir/$MARKER" ] && [ ! -L "$dir/$MARKER" ] || refuse "$dir has no marker of these scripts"
 [ "$(cat "$dir/$MARKER")" = "sellright-perf $dir" ] || refuse "the marker in $dir was written for another directory"
 
+# neither may lead outside the directory
+for sub in data sock; do [ -d "$dir/$sub" ] && [ ! -L "$dir/$sub" ] || refuse "$dir/$sub is not a directory of this cluster"; done
+
+export PGHOST=$dir/sock PGPORT=5432 PGUSER=$ADMIN
+check_served() {
+  served=$(P -d postgres -At -c 'SHOW data_directory') || refuse "no server answers on the socket in $dir"
+  [ "$served" = "$dir/data" ] || refuse "the server on the socket has data_directory $served, not $dir/data"
+}
+
+# A running server is stopped only if postmaster.pid names a process working in this data directory, with its socket here,
+# and the server behind that socket keeps its data here. A dead one is told by postmaster.pid alone.
 if [ "${1:-}" = stop ]; then
-  if "$PG_BIN/pg_ctl" -D "$dir/data" status > /dev/null 2>&1; then "$PG_BIN/pg_ctl" -D "$dir/data" -m fast -w stop > /dev/null; fi
+  pidfile=$dir/data/postmaster.pid
+  [ ! -L "$pidfile" ] || refuse "$pidfile is a symbolic link"
+  if [ -e "$pidfile" ]; then
+    mapfile -t pm < "$pidfile"
+    [[ ${pm[0]:-} =~ ^[1-9][0-9]*$ ]] && [ "${pm[1]:-}" = "$dir/data" ] || refuse "$pidfile was not written for $dir/data"
+    if kill -0 "${pm[0]}" 2> /dev/null || [ -e "/proc/${pm[0]}" ]; then
+      [ "$(readlink "/proc/${pm[0]}/cwd")" = "$dir/data" ] || refuse "process ${pm[0]} of postmaster.pid does not work in $dir/data"
+      [ "${pm[4]:-}" = "$dir/sock" ] || refuse "the server's socket directory is '${pm[4]:-}', not $dir/sock"
+      check_served
+      "$PG_BIN/pg_ctl" -D "$dir/data" -m fast -w stop > /dev/null
+    fi
+  elif [ -e "$dir/sock/.s.PGSQL.5432" ] || [ -L "$dir/sock/.s.PGSQL.5432" ]; then
+    refuse "there is a socket in $dir/sock but no postmaster.pid"
+  fi
   rm -rf -- "$dir"
   exit 0
 fi
 
-export PGHOST=$dir/sock PGPORT=5432 PGUSER=$ADMIN
-served=$(P -d postgres -At -c 'SHOW data_directory') || refuse "no server answers on the socket in $dir"
-[ "$served" = "$dir/data" ] || refuse "the server on the socket has data_directory $served, not $dir/data"
+check_served
 
 cmd=${1:-}
 case $cmd in
@@ -99,7 +122,7 @@ case $cmd in
     P -d postgres -c "CREATE DATABASE $DB TEMPLATE $from OWNER sellright"
     P -d "$DB" -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" ;;
   drop) P -d postgres -c "DROP DATABASE IF EXISTS $DB" ;; # never forced: a database in use stays
-  seed) P -d "$DB" -v products="$3" -v per="$4" -v customers="$5" -v orders="$6" -At -F ' ' -f "$HERE/seed.sql" ;;
+  seed) P -d "$DB" -v products="$3" -v per="$4" -v customers="$5" -v orders="$6" -v worst="${7:-0}" -At -F ' ' -f "$HERE/seed.sql" ;;
   reset) P -d "$DB" -At -c "SELECT pg_stat_statements_reset(0, (SELECT oid FROM pg_database WHERE datname = current_database()), 0)" >/dev/null ;;
   dump) # statements of the runtime role in this database since the last reset
     P -d "$DB" -At <<'SQL'

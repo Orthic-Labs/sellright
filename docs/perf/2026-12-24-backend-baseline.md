@@ -6,7 +6,9 @@ Revision `4ff45df9`, synthetic data, loopback only. That run changed no product 
 
 - At 20,000 orders and the rates below, every journey finished without errors. The requests pool filled (10 of 10) only in the two mixed windows.
 - In the quiet mix, admin order views took most SQL time (15.1 s of 27.5 s, from 72 of 1,266 requests). Catalog listing and its count took 10.0 s.
-- One query shape, `exists (...)` in a select list, makes PostgreSQL hash a whole child table to return one page. **The figures of 7 to 240 times are execution times of one SQL statement on its own. They are not storefront or page speedups, and not request speedups.** What a whole request gains is far smaller: on 1 vCPU and 2 GiB, request p95 improved by at most 4.9 times, and in one case (the base shop list on its own) not at all.
+- One query shape, `exists (...)` in a select list, makes PostgreSQL hash a whole child table to return one page. Rewriting it made single statements **2.1 to 240 times** faster on the base and scale data, first page only: catalog search 2.1 to 3.8 times, the listing and admin order list statements 7 to 240 times. These are execution times of one SQL statement on its own, not page or request speedups. On 1 vCPU and 2 GiB, request p95 improved by at most 4.9 times.
+- **The rewrite also makes some requests slower.** A 100-product store: shop list p95 5.8 to 17.0 ms on its own and 24.8 to 41.1 ms in the mix, in every run. A mostly sold-out 5,000-product catalogue: the shop list at offset 4968, p95 136.8 to 166.4 ms. Both come from working out stock for products that the offset skips. #567 has since been changed to choose the page first; in a local timing of 60 reads each, the last page of 100 products took 2.7 ms (main 2.5, before the change 7.0) and of 5,000 products 7.3 ms (98.5 and 101.9). The VM runs below predate that change.
+- With 100,000 orders, admin order list pages 100 and 4000 fail under 1 request a second or less, before and after the rewrite alike.
 - The tracking-import order lookup scans every order in the store. It was 85 % of the SQL time of a 1,000-row import.
 - At 100,000 orders the admin order views take 0.2 to 2.2 s.
 
@@ -66,16 +68,85 @@ Milliseconds, p50 / p95 / max, both runs of a build together. No request failed.
 | Engine RSS | 47-62 MiB | 56-61 MiB | 59-84 MiB |
 | Out-of-memory kills | 0 | 0 | 0 |
 
+Outside the p95 column, the largest single sample of the shop list on its own was worse after on both data sizes (base 29 to 35 ms, scale 74 to 126 ms).
+
 Runs: [base and scale](https://github.com/Orthic-Labs/sellright/actions/runs/51530993464), [deep pages](https://github.com/Orthic-Labs/sellright/actions/runs/51536265836).
+
+### Small store and worst case
+
+Same VM and method ([run](https://github.com/Orthic-Labs/sellright/actions/runs/51555200217)). "Small" is 100 products and 300 orders, three runs a build. "Worst" is the scale data with 19 products in 20 sold out and two unsettled payments on every cancelled order, two runs a build. Each cell of the last four columns lists one figure per run. The fixed reads (24 small, 30 worst) were identical between builds.
+
+Worse after, in every run:
+
+| Data | Request | p95 before to after, ms | max before to after, ms |
+|---|---|---|---|
+| small, alone | shop list | 5.8 to 17.0 (p50 3.7 to 5.6) | 26.1 to 19.5 |
+| small, mix | shop list | 24.8 to 41.1 (p50 4.2 to 6.8) | 37.1 to 65.2 |
+| worst, alone | shop list, offset 4968 | 136.8 to 166.4 (p50 123.1 to 155.5) | 171 to 216.4 |
+
+Smaller or less certain:
+
+- Small, p95 0.5 to 2.7 ms higher after: collection (alone and mix), and in the mix search (35.6 to 38.3, the largest, same listing code), admin order list, product and stock. Close to the spread between runs.
+- Worst, single samples: shop list on its own 113.7 to 230.4 ms (one run; its other after run peaked at 35.2); product in the mix 80.8 to 125 ms (both after runs above both before runs); admin order list in the mix 2,163 to 2,783 ms and cancelled tab in the mix 2,135 to 2,752 ms (one run each; per-run p95 of these two varies from 280 to 1,816 ms in both builds, so their pooled figures show no reliable difference).
+
+Better after, in every run: worst collection (p95 23.7 to 7.6 ms), search, admin order list, cancelled tab (211 to 114 ms), shop list at offset 936, and the shop list, collection and search in the mix.
+
+Cause of the shop list regressions, from plans on the small data (diagnosis on a shared host, so compare the figures only with each other):
+
+- With few rows the per-product subquery reads the whole `stock` table once per product (a hash join over a sequential scan) instead of using its primary key. The select list is also computed for every row an `offset` skips. One statement at offset 72: 0.6 ms before, 7.6 ms after.
+- On a sold-out catalogue each skipped product also reads all of its variants before the answer is "no".
+
+Proposed, not applied: in the column form only, look stock up with `left join lateral (select s.on_hand, s.incoming, s.allocated from stock s where s.variant_id = pv.id offset 0) stk on true` (same statement: 0.44 ms), and pick the page's product ids with `limit` and `offset` in a subquery before computing the columns (both together: 0.26 ms, 179 buffers against 529). The second is what addresses offset 4968; neither is measured at that size or through the engine.
+
+Admin order list at pages 100 and 4000 (25 orders a page): arrivals exceeded what the server could serve, so these times are mostly queueing, not the time of one request. Page 100 at 1 a second: 56 of 200 requests refused (`503 SERVICE_BUSY`) before, 25 after. Page 4000 at 0.5 a second: 185 of 200 failed before, 181 after (503 and 500). CPU was at 100 % in both. Present without the rewrite; cause not diagnosed. Page 400 of the cancelled tab takes 1.4 to 1.6 s in both.
+
+Small store:
+
+| Load | Request | n before/after | before p50 / p95 / max | after p50 / p95 / max | errors | p95 per run, before | p95 per run, after | max per run, before | max per run, after |
+|---|---|---|---|---|---|---|---|---|---|
+| alone | shop_list | 900/900 | 3.7 / 5.8 / 26.1 | 5.6 / 17 / 19.5 | 0/0 | 5.7, 6.1, 5.5 | 17.5, 16.9, 16.6 | 26.1, 7.7, 7.9 | 19.5, 18.6, 18.9 |
+| alone | collection_facet | 900/900 | 3 / 4.1 / 6.8 | 3.4 / 4.6 / 8.2 | 0/0 | 4.2, 3.8, 4.1 | 4.5, 4.9, 4.1 | 5.6, 6, 6.8 | 6.9, 8.2, 5.5 |
+| alone | search | 900/900 | 6.4 / 7.7 / 24.1 | 6.6 / 8 / 12.6 | 0/0 | 7.9, 7.7, 7.2 | 8, 8, 8 | 10.5, 24.1, 10.7 | 9.5, 12.6, 10.8 |
+| alone | admin_orders | 900/900 | 5.5 / 7.5 / 11.3 | 4.7 / 6.2 / 12.9 | 0/0 | 6.7, 8, 6.4 | 6.2, 6.3, 6 | 10.3, 11.1, 11.3 | 9, 8.8, 12.9 |
+| mix | shop_list | 1620/1620 | 4.2 / 24.8 / 37.1 | 6.8 / 41.1 / 65.2 | 0/0 | 24.3, 24.8, 24.8 | 38.3, 42.3, 41.6 | 34.3, 37.1, 35 | 54.2, 65.2, 56.1 |
+| mix | collection_facet | 540/540 | 17.3 / 26.6 / 60.2 | 19.2 / 27.8 / 60.7 | 0/0 | 26, 27.9, 25.7 | 27.7, 27.8, 27.3 | 60.2, 57.2, 56.8 | 59.4, 60.7, 60.1 |
+| mix | search | 540/540 | 26.3 / 35.6 / 78.1 | 28.9 / 38.3 / 80.1 | 0/0 | 34.2, 36.9, 35.5 | 37.7, 38.5, 36.7 | 68, 70.6, 78.1 | 80.1, 72.2, 69.9 |
+| mix | admin_orders | 540/540 | 26 / 38.6 / 84.3 | 27.1 / 39.5 / 78.7 | 0/0 | 37, 39.5, 39.1 | 38.5, 40.2, 39 | 74.6, 73.6, 84.3 | 78.7, 76.5, 75 |
+| mix | product | 2160/2160 | 3.4 / 21.5 / 71.9 | 3.5 / 22.5 / 74.4 | 0/0 | 21.1, 21.2, 22 | 22.6, 22.9, 22.4 | 62.3, 58.7, 71.9 | 74.4, 65.4, 66 |
+| mix | stock | 2700/2700 | 1.7 / 13.5 / 54.7 | 1.9 / 14.2 / 50.7 | 0/0 | 13, 13.5, 13.7 | 14.7, 14.1, 13.7 | 40.8, 37.3, 54.7 | 46.3, 37.9, 50.7 |
+| mix | checkout | 270/270 | 35.7 / 53.5 / 102.6 | 39 / 53.2 / 96 | 0/0 | 52.9, 57.4, 53.2 | 50.6, 53.5, 54 | 92.1, 91.6, 102.6 | 96, 94.6, 94.3 |
+
+Worst case:
+
+| Load | Request | n before/after | before p50 / p95 / max | after p50 / p95 / max | errors | p95 per run, before | p95 per run, after | max per run, before | max per run, after |
+|---|---|---|---|---|---|---|---|---|---|
+| alone | shop_list | 200/200 | 20.9 / 39 / 113.7 | 6.2 / 32.6 / 230.4 | 0/0 | 41.9, 34.9 | 32.9, 30.5 | 113.7, 66.8 | 230.4, 35.2 |
+| alone | shop_list_offset_936 | 200/200 | 40.3 / 45.4 / 96.2 | 34 / 36.7 / 75.1 | 0/0 | 47.1, 41.4 | 37.6, 35.8 | 96.2, 55.2 | 75.1, 41 |
+| alone | shop_list_offset_4968 | 200/200 | 123.1 / 136.8 / 171 | 155.5 / 166.4 / 216.4 | 0/0 | 141.4, 134.2 | 163.8, 169.6 | 171, 163.1 | 216.4, 183.4 |
+| alone | collection_facet | 200/200 | 21.8 / 23.7 / 41.5 | 6 / 7.6 / 10.8 | 0/0 | 23.7, 23.5 | 6.3, 7.7 | 32, 41.5 | 10.8, 9.3 |
+| alone | search | 200/200 | 74.5 / 82.2 / 193.7 | 59 / 62.8 / 122.9 | 0/0 | 84.1, 77.1 | 62.8, 62.5 | 193.7, 97.5 | 122.9, 89.5 |
+| alone | admin_orders | 200/200 | 194 / 208 / 240.3 | 97.2 / 106.4 / 144.1 | 0/0 | 208.8, 200.7 | 106.4, 105.3 | 240.3, 225.2 | 144.1, 135.8 |
+| alone | admin_orders_page_100 | 144/175 | 20595.5 / 23721.3 / 25177.8 | 15998.4 / 18918.6 / 19441.3 | 56/25 | 23930.9, 23063.2 | 18794.2, 19029.7 | 25177.8, 23878.6 | 19069.3, 19441.3 |
+| alone | admin_orders_page_4000 | 15/19 | 28944.3 / 33709.8 / 33709.8 | 25855.7 / 34238.5 / 34238.5 | 185/181 | 33395.7, 33709.8 | 33384.8, 34238.5 | 33395.7, 33709.8 | 33384.8, 34238.5 |
+| alone | admin_orders_tab_cancelled | 200/200 | 199 / 211.2 / 258.2 | 104.4 / 113.9 / 148.9 | 0/0 | 213.4, 200 | 114.4, 113.5 | 258.2, 221.4 | 148.9, 120 |
+| alone | admin_orders_tab_cancelled_page_400 | 200/200 | 1442.3 / 1646 / 1797.7 | 1321.8 / 1421.7 / 1527.1 | 0/0 | 1670.9, 1507.4 | 1368.4, 1444.6 | 1797.7, 1547.9 | 1409.7, 1527.1 |
+| mix | shop_list | 600/600 | 69.2 / 162.8 / 346.2 | 20 / 67.1 / 137 | 0/0 | 150.4, 176.2 | 70.9, 63.6 | 226, 346.2 | 137, 106.4 |
+| mix | collection_facet | 300/300 | 79 / 182.1 / 311.1 | 23.8 / 53.5 / 140.4 | 0/0 | 180.5, 191.1 | 52.2, 56.1 | 311.1, 268.6 | 140.4, 118.2 |
+| mix | search | 300/300 | 132.9 / 362.5 / 550.1 | 91.1 / 304 / 392.1 | 0/0 | 358.1, 377.9 | 304, 304.4 | 479, 550.1 | 383.1, 392.1 |
+| mix | admin_orders | 240/240 | 207.8 / 1696.7 / 2163 | 109 / 302.2 / 2782.5 | 0/0 | 1345.8, 1816.2 | 1189.6, 280.7 | 2012.4, 2163 | 2782.5, 329.1 |
+| mix | admin_orders_tab_cancelled | 90/90 | 230.6 / 1634 / 2134.8 | 113.2 / 1401.8 / 2751.5 | 0/0 | 593.8, 1796.4 | 1487.1, 361.3 | 778.8, 2134.8 | 2751.5, 1468.7 |
+| mix | product | 900/900 | 4.9 / 24.1 / 80.8 | 4.1 / 21.4 / 125 | 0/0 | 23.8, 24.7 | 20.1, 23.4 | 73.1, 80.8 | 123.2, 125 |
+| mix | stock | 900/900 | 2.6 / 15.4 / 67.3 | 2.6 / 14.7 / 71.1 | 0/0 | 14.7, 16.5 | 14.2, 15 | 39.4, 67.3 | 62.5, 71.1 |
+| mix | checkout | 76/76 | 59.1 / 194.7 / 316.7 | 46.2 / 166.9 / 253.5 | 0/0 | 136.2, 227.9 | 167.9, 166.9 | 200.9, 316.7 | 246.5, 253.5 |
 
 Limits:
 
-- The CPU was never near full (45 % at most), so this is latency under light to moderate load, not capacity.
+- The CPU was never near full (45 % at most), so this is latency under light to moderate load, not capacity. The worst-case admin pages above are the exception.
 - A shared runner and nested hardware: compare before with after, not with a particular server. The data fitted in memory, so disk latency is not measured.
 - No TLS, proxy or storefront. These are API request times, not page load times.
 - The base shop list p95 on its own did not move (22.8 to 23.0 ms). That load asks for a page up to offset 936 in 3 of 10 requests, which is the likely tail, but the offsets of single samples were not recorded.
 - Scale mix checkout p95 looked worse after in that run (133 to 172 ms, 100 samples a build). It was measured again with four times the orders: the scale mix with 1 order a second, six 200 s runs in the order before, after, after, before, before, after, on two machines ([run](https://github.com/Orthic-Labs/sellright/actions/runs/51543254139)). Checkout p95, 600 samples a build on each: 117.9 to 94.4 ms and 112.3 to 84.9 ms, lower in every single run. The first figure was noise.
-- The per-row check runs for every row an `offset` skips. One `EXPLAIN` of a simplified copy of the listing query at scale read more buffers after than before from offset 240 up (offset 4976: 82,213 against 51,846; offset 0: 396 against 1,155). The request times above at offsets 936 and 4968 were not worse.
+- The per-row check runs for every row an `offset` skips. One `EXPLAIN` of a simplified copy of the listing query at scale read more buffers after than before from offset 240 up (offset 4976: 82,213 against 51,846; offset 0: 396 against 1,155). The request times above at offsets 936 and 4968 were not worse; on a mostly sold-out catalogue offset 4968 is (below).
 - Still `exists` in a select list, and not measured here: the collection page (`collections.go`), the order export, and the shipment and backorder checks of the admin order list.
 
 ## Method and limits
@@ -127,8 +198,8 @@ The VM measurement needs `/dev/kvm`, `qemu-system-x86`, `qemu-utils` and `cloud-
 
 ```sh
 scripts/perf/vm/boot.sh /tmp/sr-vm <engine before> <engine after> 0,1
-taskset -c 2,3 node scripts/perf/vm/measure.mjs --work /tmp/sr-vm --size base --out /tmp/sr-vm/results
-kill "$(cat /tmp/sr-vm/qemu.pid)"   # before booting again for --size scale, deep or checkout
+taskset -c 2,3 node scripts/perf/vm/measure.mjs --work /tmp/sr-vm --size base --out /tmp/sr-vm/results   # or small, scale, deep, checkout, worst
+kill "$(cat /tmp/sr-vm/qemu.pid)"   # before booting again for another size
 ```
 
 ## Journeys, one at a time (base data)

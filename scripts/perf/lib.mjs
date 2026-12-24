@@ -130,7 +130,7 @@ const get = (rec, step, url, due, headers = shopper()) => call('GET', url, { hea
 const NOUNS = ['jacket', 'shirt', 'hoodie', 'trouser', 'cap', 'beanie', 'glove', 'scarf', 'vest', 'parka', 'sock', 'belt'];
 const address = (i) => ({ fullName: `Perf Buyer ${i}`, line1: `${i} Synthetic Way`, city: 'Testville', province: 'CA', postalCode: '90000', country: 'US', phone: '5550100' });
 export const J = {
-  shop_list: (rec, i, due) => get(rec, 'shop_list', `/v1/shop/catalog/products?limit=24&offset=${i % 10 < 7 ? 0 : 24 * rnd(40)}`, due),
+  shop_list: (rec, i, due) => get(rec, 'shop_list', `/v1/shop/catalog/products?limit=24&offset=${i % 10 < 7 ? 0 : 24 * rnd(Math.min(40, Math.ceil((state.data?.slugs.length ?? 960) / 24)))}`, due),
   shop_page_40: (rec, i, due) => get(rec, 'shop_list_offset_936', '/v1/shop/catalog/products?limit=24&offset=936', due), // vm/measure.mjs, size deep
   shop_last_page: (rec, i, due) => get(rec, 'shop_list_offset_4968', '/v1/shop/catalog/products?limit=24&offset=4968', due),
   collection: (rec, i, due) => get(rec, 'collection_facet', `/v1/shop/catalog/products?limit=24&collectionSlug=perf-c${1 + rnd(12)}`, due),
@@ -160,6 +160,11 @@ export const J = {
     await call('POST', `/v1/shop/orders/${code}/pay`, { headers: own, body: { method: 'stripe', token: intent.json.intentId } }).then(timed(rec, 'pay_verify(fake)'));
   },
   admin_list: (rec, i, due) => get(rec, 'admin_orders', `/v1/admin/orders?page=${1 + (i % 3)}`, due, state.admin),
+  // vm/measure.mjs, size worst: 100,000 orders at 25 a page, 10,000 of them cancelled
+  admin_page_100: (rec, i, due) => get(rec, 'admin_orders_page_100', '/v1/admin/orders?page=100', due, state.admin),
+  admin_last_page: (rec, i, due) => get(rec, 'admin_orders_page_4000', '/v1/admin/orders?page=4000', due, state.admin),
+  admin_cancelled: (rec, i, due) => get(rec, 'admin_orders_tab_cancelled', '/v1/admin/orders?tab=cancelled', due, state.admin),
+  admin_cancelled_deep: (rec, i, due) => get(rec, 'admin_orders_tab_cancelled_page_400', '/v1/admin/orders?tab=cancelled&page=400', due, state.admin),
   admin_tab: (rec, i, due) => get(rec, 'admin_orders_tab_tofulfil', '/v1/admin/orders?tab=tofulfil', due, state.admin),
   admin_counts: (rec, i, due) => get(rec, 'admin_tab_counts', '/v1/admin/orders/tab-counts', due, state.admin),
   admin_search: (rec, i, due) => get(rec, 'admin_orders_search', `/v1/admin/orders?q=shopper${1 + rnd(8000)}%40`, due, state.admin),

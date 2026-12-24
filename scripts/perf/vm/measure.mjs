@@ -3,7 +3,7 @@
 // load generator and the provider stand-ins run here, outside it. The builds alternate (before after before after), each
 // run on a fresh copy of the same data, at fixed arrival rates.
 //
-//   node scripts/perf/vm/measure.mjs --work <boot.sh work directory> --size base|scale|deep|checkout --out <dir> [--smoke 0.1]
+//   node scripts/perf/vm/measure.mjs --work <boot.sh work directory> --size small|base|scale|deep|checkout|worst --out <dir> [--smoke 0.1]
 import { execFileSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
@@ -20,8 +20,16 @@ const ssh = (command) => execFileSync('ssh', ['-i', path.join(WORK, 'key'), '-p'
 { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'inherit'] }).trim();
 const guest = (command, env = '') => ssh(`${env} perf/repo/scripts/perf/vm/guest.sh ${command}`);
 
-// size: products, customers, orders; arrivals per second of each journey alone; samples of each per run; the mix
+// size: products, customers, orders (and 1 for the worst-case data of seed.sql); arrivals per second of each journey alone; samples of each per run; the mix
 const SIZES = {
+  // a small store; three runs a build, as differences of a millisecond need more than two to tell from noise
+  small: { data: [100, 200, 300], alone: { shop_list: 8, collection: 6, search: 4, admin_list: 2 }, samples: 300, mixSeconds: 180,
+    arms: ['before', 'after', 'after', 'before', 'before', 'after'],
+    mix: { shop_list: 3, collection: 1, search: 1, admin_list: 1, product: 4, stock: 5, cart: 1, order: 0.5 } },
+  // the scale data, mostly sold out and with payments on cancelled orders; deep pages of both lists
+  worst: { data: [5000, 30000, 100000, 1], samples: 100, mixSeconds: 150,
+    alone: { shop_list: 4, shop_page_40: 2, shop_last_page: 1, collection: 4, search: 2, admin_list: 1, admin_page_100: 1, admin_last_page: 0.5, admin_cancelled: 1, admin_cancelled_deep: 0.5 },
+    mix: { shop_list: 2, collection: 1, search: 1, admin_list: 0.8, admin_cancelled: 0.3, product: 3, stock: 3, cart: 0.5, order: 0.25 } },
   base: { data: [1000, 8000, 20000], alone: { shop_list: 8, collection: 6, search: 4, admin_list: 2 }, samples: 200, mixSeconds: 180,
     mix: { shop_list: 3, collection: 1, search: 1, admin_list: 1, product: 4, stock: 5, cart: 1, order: 0.5 } },
   scale: { data: [5000, 30000, 100000], alone: { shop_list: 5, collection: 4, search: 2.5, admin_list: 1 }, samples: 160, mixSeconds: 200,
@@ -34,7 +42,8 @@ const SIZES = {
 };
 const size = SIZES[args.size];
 const STEPS = { shop_list: 'shop_list', collection: 'collection_facet', search: 'search', admin_list: 'admin_orders' };
-const DEEP = { shop_page_40: 'shop_list_offset_936', shop_last_page: 'shop_list_offset_4968' };
+const DEEP = { shop_page_40: 'shop_list_offset_936', shop_last_page: 'shop_list_offset_4968', admin_page_100: 'admin_orders_page_100',
+  admin_last_page: 'admin_orders_page_4000', admin_cancelled: 'admin_orders_tab_cancelled', admin_cancelled_deep: 'admin_orders_tab_cancelled_page_400' };
 
 const cpu = (line) => line.trim().split(/\s+/).map(Number).slice(0, 8); // user nice system idle iowait irq softirq steal
 const share = (a, b) => { const d = b.map((x, i) => x - a[i]), all = d.reduce((x, y) => x + y, 0); return { busyPct: +(100 * (1 - (d[3] + d[4]) / all)).toFixed(1), stealPct: +(100 * d[7] / all).toFixed(2) }; };
@@ -56,10 +65,13 @@ async function measure(arm, run, load, work) {
 // The answers of a fixed set of reads, to hold one build's against the other's on the same data.
 async function answers() {
   const urls = [];
-  for (const offset of [0, 24, 960]) urls.push(`/v1/shop/catalog/products?limit=24&offset=${offset}`);
+  const offsets = { small: [0, 24, 72], worst: [0, 24, 960, 936, 4968] }[args.size] ?? [0, 24, 960];
+  for (const offset of offsets) urls.push(`/v1/shop/catalog/products?limit=24&offset=${offset}`);
   for (let c = 1; c <= 12; c++) urls.push(`/v1/shop/catalog/products?limit=100&collectionSlug=perf-c${c}`);
   for (const term of ['jacket', 'shirt', 'belt']) urls.push(`/v1/shop/catalog/search?term=${term}&take=100`);
-  const admin = [1, 2, 3, 50].map((p) => `/v1/admin/orders?page=${p}&pageSize=100`).concat(['tofulfil', 'refunded', 'cancelled'].map((t) => `/v1/admin/orders?tab=${t}`));
+  const admin = (args.size === 'small' ? [1, 2, 3] : [1, 2, 3, 50]).map((p) => `/v1/admin/orders?page=${p}&pageSize=100`)
+    .concat(['tofulfil', 'refunded', 'cancelled'].map((t) => `/v1/admin/orders?tab=${t}`))
+    .concat(args.size === 'worst' ? ['page=100', 'page=4000', 'tab=cancelled&page=400'].map((q) => `/v1/admin/orders?${q}`) : []);
   const out = [];
   for (const [list, headers] of [[urls, shopper()], [admin, state.admin]]) {
     for (const u of list) {
@@ -111,14 +123,15 @@ const stats = (load, step, arm) => {
   const of = windows.filter((w) => w.load === load && w.arm === arm);
   const lat = of.flatMap((w) => w.steps[step]?.lat ?? []).sort((a, b) => a - b);
   const errors = of.reduce((n, w) => n + Object.values(w.steps[step]?.errors ?? {}).reduce((a, b) => a + b, 0), 0);
-  return { n: lat.length, p50: quantile(lat, 0.5), p95: quantile(lat, 0.95), max: quantile(lat, 1), errors, runsP95: of.map((w) => quantile([...(w.steps[step]?.lat ?? [])].sort((a, b) => a - b), 0.95)) };
+  const perRun = (p) => of.map((w) => quantile([...(w.steps[step]?.lat ?? [])].sort((a, b) => a - b), p));
+  return { n: lat.length, p50: quantile(lat, 0.5), p95: quantile(lat, 0.95), max: quantile(lat, 1), errors, runsP95: perRun(0.95), runsMax: perRun(1) };
 };
-const rows = [...Object.keys(size.alone).map((j) => [j, STEPS[j] ?? DEEP[j]]), ...(size.mix ? [...Object.values(STEPS), 'product', 'stock', 'checkout'].map((s) => ['mix', s]) : [])];
+const rows = [...Object.keys(size.alone).map((j) => [j, STEPS[j] ?? DEEP[j]]), ...(size.mix ? [...Object.values(STEPS), ...(size.mix.admin_cancelled ? [DEEP.admin_cancelled] : []), 'product', 'stock', 'checkout'].map((s) => ['mix', s]) : [])];
 const table = [`### ${args.size}: ${size.data[0]} products, ${size.data[2]} orders (ms, all runs of a build together)`, '',
-  '| Load | Request | n before/after | before p50 / p95 / max | after p50 / p95 / max | errors | p95 per run, before | p95 per run, after |', '|---|---|---|---|---|---|---|---|',
+  '| Load | Request | n before/after | before p50 / p95 / max | after p50 / p95 / max | errors | p95 per run, before | p95 per run, after | max per run, before | max per run, after |', '|---|---|---|---|---|---|---|---|---|---|',
   ...rows.map(([load, step]) => {
     const a = stats(load, step, 'before'), b = stats(load, step, 'after');
-    return `| ${load === 'mix' ? 'mix' : 'alone'} | ${step} | ${a.n}/${b.n} | ${a.p50} / ${a.p95} / ${a.max} | ${b.p50} / ${b.p95} / ${b.max} | ${a.errors}/${b.errors} | ${a.runsP95.join(', ')} | ${b.runsP95.join(', ')} |`;
+    return `| ${load === 'mix' ? 'mix' : 'alone'} | ${step} | ${a.n}/${b.n} | ${a.p50} / ${a.p95} / ${a.max} | ${b.p50} / ${b.p95} / ${b.max} | ${a.errors}/${b.errors} | ${a.runsP95.join(', ')} | ${b.runsP95.join(', ')} | ${a.runsMax.join(', ')} | ${b.runsMax.join(', ')} |`;
   }), '', '| Run | Load | guest busy % | guest steal % | host steal % | min MemAvailable MiB | swap total / used MiB | engine RSS MiB |', '|---|---|---|---|---|---|---|---|',
   ...windows.map((w) => `| ${w.arm} ${w.run} | ${w.load} | ${w.guest.busyPct} | ${w.guest.stealPct} | ${w.host.stealPct} | ${w.memMiB.minAvailable} | ${w.memMiB.swapTotal} / ${w.memMiB.swapUsed} | ${w.memMiB.engineRss} |`),
   '', `${compared} fixed reads answered identically by both builds.`].join('\n');

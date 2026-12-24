@@ -21,6 +21,10 @@ users:
     sudo: 'ALL=(ALL) NOPASSWD:ALL'
     shell: /bin/bash
     ssh_authorized_keys: ['$(cat "$work/key.pub")']
+write_files: # guest.sh runs only where this is
+  - path: /etc/sellright-perf-vm
+    content: "sellright-perf-vm\\n"
+    permissions: '0644'
 CLOUD
 printf 'instance-id: perf\nlocal-hostname: perfvm\n' > "$work/meta-data"
 cloud-localds "$work/seed.img" "$work/user-data" "$work/meta-data"

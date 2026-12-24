@@ -1,6 +1,8 @@
 -- Synthetic catalogue, customers and order history for scripts/perf. No real data: names are built from word lists, e-mail
 -- addresses end in .invalid. Run by db.sh seed as the sandbox superuser, in one disposable database.
--- psql variables: products, per (variants per product, even number), customers, orders.
+-- psql variables: products, per (variants per product, even number), customers, orders, worst (0 or 1). worst: 19 products
+-- in 20 are sold out, so the in-stock check reads every variant, and every cancelled order has two unsettled payments, so
+-- its payment status takes every lookup.
 \set ON_ERROR_STOP on
 SELECT set_config('app.current_store', id::text, false), id AS shop FROM store WHERE slug = 'phase0-shop' \gset
 SELECT setseed(0.42);
@@ -47,7 +49,7 @@ SELECT id, :'shop', product_id, sku, name, price, CASE WHEN i % 10 = 0 THEN pric
 INSERT INTO variant_option (store_id, variant_id, option_id) SELECT :'shop'::uuid, id, size_id FROM v UNION ALL SELECT :'shop'::uuid, id, colour_id FROM v;
 INSERT INTO variant_asset (store_id, variant_id, asset_id, position) SELECT :'shop', v.id, a.id, 1 FROM v JOIN a ON a.product_id = v.product_id AND a.n = 1 + v.c;
 -- about one variant in twelve is sold out; the rest hold enough for every test order
-INSERT INTO stock (store_id, variant_id, on_hand, allocated) SELECT :'shop', id, CASE WHEN (i + s + c) % 12 = 0 THEN 0 ELSE 100000 END, 0 FROM v;
+INSERT INTO stock (store_id, variant_id, on_hand, allocated) SELECT :'shop', id, CASE WHEN (i + s + c) % 12 = 0 OR (:worst = 1 AND i % 20 <> 0) THEN 0 ELSE 100000 END, 0 FROM v;
 
 CREATE TEMP TABLE col AS SELECT n, gen_random_uuid() AS id FROM generate_series(1, 12) n;
 INSERT INTO collection (id, store_id, slug, name, published, published_at) SELECT id, :'shop', 'perf-c' || n, 'Collection ' || n, true, now() FROM col;
@@ -87,6 +89,10 @@ WHERE s.variant_id = x.variant_id AND s.on_hand > 0;
 INSERT INTO payment (store_id, order_id, amount, method, provider_ref, state, created_at, currency, gateway_mode)
 SELECT :'shop', o.id, o.grand_total, 'stripe', 'pi_seed_' || od.i, (CASE WHEN od.state = 'PendingPayment' THEN 'Pending' ELSE 'Settled' END)::payment_state, od.at, 'USD', 'test'
 FROM od JOIN "order" o ON o.id = od.id WHERE od.state <> 'Cancelled';
+INSERT INTO payment (store_id, order_id, amount, method, provider_ref, state, created_at, currency, gateway_mode)
+SELECT :'shop', o.id, o.grand_total, 'stripe', 'pi_seed_' || od.i || '_' || k, (CASE WHEN od.i % 20 = 1 THEN 'Pending' ELSE 'Declined' END)::payment_state,
+  od.at + k * interval '1 second', 'USD', 'test'
+FROM od JOIN "order" o ON o.id = od.id CROSS JOIN generate_series(1, 2) k WHERE od.state = 'Cancelled' AND :worst = 1;
 INSERT INTO fulfillment (store_id, order_id, state, tracking_code, carrier, created_at)
 SELECT :'shop', id, 'Delivered', 'SEED' || i, 'USPS', at FROM od WHERE state = 'Paid' AND NOT open;
 

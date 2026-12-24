@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # What measure.mjs runs inside the VM: the cluster (../db.sh), the data, and the engine under test.
-#   guest.sh setup <products> <customers> <orders>    ADMIN_PASSWORD in the environment
+#   guest.sh setup <products> <customers> <orders> [worst: 0|1]    ADMIN_PASSWORD in the environment
 #   guest.sh start before|after                       a fresh copy of the same data, then that engine
 #   guest.sh stop | data <what> | mark | memory <since> | settings | end
 set -euo pipefail
+# Every command runs sudo, a database server or kill: only inside the VM boot.sh made, which its cloud-init marks.
+VM=/etc/sellright-perf-vm
+[ -f "$VM" ] && [ ! -L "$VM" ] && [ "$(stat -c %u "$VM")" = 0 ] && [ "$(cat "$VM")" = sellright-perf-vm ] ||
+  { echo "guest.sh: refusing: this is not the VM boot.sh made ($VM)" >&2; exit 3; }
 HERE=$(cd "$(dirname "$0")/.." && pwd) # scripts/perf
 S=$HOME/perf/state
 BIN=$HOME/perf/bin
@@ -15,7 +19,7 @@ case $1 in
     TMPDIR=$S "$HERE/db.sh" init > "$S/cluster" # on disk: Debian keeps /tmp in memory
     db template "$BIN/engine-after" # both builds hold the same migrations
     db create perf_seed_test
-    db seed perf_seed_test "$2" 6 "$3" "$4"
+    db seed perf_seed_test "$2" 6 "$3" "$4" "${5:-0}"
     env NODE_ENV=test DATABASE_URL="$(db url sellright perf_seed_test)" BOOTSTRAP_STORE_SLUG=phase0-shop ADMIN_EMAIL=perf@phase0.invalid \
       ADMIN_PASSWORD="$ADMIN_PASSWORD" STOREFRONT_URL=http://localhost:4300 "$BIN/engine-after" bootstrap > /dev/null
     # stand-ins run beside the load generator; the engine takes a fake provider on loopback only
