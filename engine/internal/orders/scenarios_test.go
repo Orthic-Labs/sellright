@@ -56,7 +56,7 @@ type listed struct {
 func every(t *testing.T, db *tenancy.DB, store string) (any, error) {
 	out := []listed{}
 	err := db.WithStore(t.Context(), store, func(ctx context.Context, tx *tenancy.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT "order".id::text, "order".state::text, "order".status, `+orders.PaymentStatusSQL()+", "+orders.PaymentStatusWithBalanceSQL()+", "+orders.BalanceDueSQL()+"::text, "+
+		rows, err := tx.Query(ctx, `SELECT "order".id::text, "order".state::text, "order".status, `+orders.PaymentStatusSQL()+", "+orders.PaymentStatusWithBalanceSQL()+", "+orders.PaymentStatusWithBalanceColumnSQL()+", "+orders.BalanceDueSQL()+"::text, "+
 			orders.FulfillmentStatusSQL()+` FROM "order" WHERE "order".store_id = $1 ORDER BY "order".id`, store)
 		if err != nil {
 			return err
@@ -66,10 +66,13 @@ func every(t *testing.T, db *tenancy.DB, store string) (any, error) {
 		var ids []string
 		for rows.Next() {
 			var r orders.Ref
-			var state string
+			var state, column string
 			var q sqlFacts
-			if err := rows.Scan(&r.ID, &state, &r.Status, &q.Payment, &q.Balance, &q.Due, &q.Fulfillment); err != nil {
+			if err := rows.Scan(&r.ID, &state, &r.Status, &q.Payment, &q.Balance, &column, &q.Due, &q.Fulfillment); err != nil {
 				return err
+			}
+			if column != q.Balance {
+				t.Errorf("order %s: the column says %s, the filter %s", r.ID, column, q.Balance)
 			}
 			r.State = orderstate.State(state)
 			refs, ids, out = append(refs, r), append(ids, r.ID), append(out, listed{ID: r.ID, SQL: q})

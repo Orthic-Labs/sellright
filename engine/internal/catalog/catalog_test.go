@@ -2,8 +2,11 @@ package catalog_test
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -71,5 +74,113 @@ func TestRuleBasedCollectionShowsLivePriceAndStock(t *testing.T) {
 	}
 	if got := page(); !strings.Contains(got, `"inStock":false`) {
 		t.Fatal(got)
+	}
+}
+
+// A listing's inStock column answers like the in-stock filter, for every way a product can be sellable or not, and each
+// read sees the stock of that moment.
+func TestListingInStock(t *testing.T) {
+	owner := testdb.Owner(t)
+	store := testdb.Store(t, owner, "stock-column", "{}")
+	type v struct {
+		kind                        string // physical, license or preorder
+		onHand, incoming, allocated int    // onHand -1: no stock row
+		disabled, archived          bool
+	}
+	products := []struct { // in the order of their names
+		slug     string
+		variants []v
+		want     bool
+	}{
+		{"a-available", []v{{kind: "physical", onHand: 2}}, true},
+		{"b-sold-out", []v{{kind: "physical", onHand: 2, allocated: 2}}, false},
+		{"c-oversold", []v{{kind: "physical", allocated: 1}}, false},
+		{"d-no-stock-row", []v{{kind: "physical", onHand: -1}}, false},
+		{"e-license", []v{{kind: "license", onHand: -1}}, true},
+		{"f-preorder", []v{{kind: "preorder", onHand: -1}}, true},
+		{"g-incoming", []v{{kind: "physical", incoming: 3}}, true},
+		{"h-incoming-taken", []v{{kind: "physical", incoming: 3, allocated: 3}}, false},
+		{"i-archived", []v{{kind: "physical", onHand: 5, archived: true}}, false},
+		{"j-disabled", []v{{kind: "license", onHand: -1, disabled: true}}, false},
+		{"k-several", []v{{kind: "physical"}, {kind: "physical", onHand: 9, archived: true}, {kind: "physical", onHand: 1}, {kind: "physical", onHand: 4}}, true},
+		{"l-several-sold-out", []v{{kind: "physical"}, {kind: "physical", onHand: -1}, {kind: "physical", onHand: 9, disabled: true}}, false},
+		{"m-no-variant", nil, false},
+	}
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := owner.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, p := range products {
+		var id string
+		if err := owner.QueryRow(t.Context(), "INSERT INTO product (store_id, slug, name, status) VALUES ($1, $2, $2, 'active') RETURNING id::text", store, p.slug).Scan(&id); err != nil {
+			t.Fatal(err)
+		}
+		for n, x := range p.variants {
+			var variant string
+			fulfillment := x.kind
+			if x.kind == "preorder" {
+				fulfillment = "physical"
+			}
+			sku := p.slug + string(rune('0'+n))
+			if err := owner.QueryRow(t.Context(), `INSERT INTO product_variant (store_id, product_id, sku, name, price, fulfillment_type, is_pre_order, enabled, deleted_at)
+				VALUES ($1, $2, $3, $3, 100, $4::text::fulfillment_type, $5, $6, CASE WHEN $7 THEN now() END) RETURNING id::text`,
+				store, id, sku, fulfillment, x.kind == "preorder", !x.disabled, x.archived).Scan(&variant); err != nil {
+				t.Fatal(err)
+			}
+			if x.onHand >= 0 {
+				exec("INSERT INTO stock (store_id, variant_id, on_hand, incoming, allocated) VALUES ($1, $2, $3, $4, $5)", store, variant, x.onHand, x.incoming, x.allocated)
+			}
+		}
+	}
+	h := handler(t)
+	read := func(path string) (out []string) {
+		t.Helper()
+		r := httptest.NewRequest("GET", path, nil)
+		r.Header.Set("X-Store-Slug", "stock-column")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		var page struct {
+			Items []struct {
+				Slug    string
+				InStock bool
+			}
+		}
+		if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil || w.Code != http.StatusOK {
+			t.Fatal(w.Code, w.Body.String(), err)
+		}
+		for _, i := range page.Items {
+			out = append(out, fmt.Sprint(i.Slug, " ", i.InStock))
+		}
+		return out
+	}
+	var all, sellable, paged []string
+	for _, p := range products {
+		all = append(all, fmt.Sprint(p.slug, " ", p.want))
+		if p.want {
+			sellable = append(sellable, fmt.Sprint(p.slug, " ", p.want))
+		}
+	}
+	if got := read("/v1/shop/catalog/products?limit=100"); !slices.Equal(got, all) {
+		t.Errorf("listing:\n got %v\nwant %v", got, all)
+	}
+	for offset := 0; offset < len(products); offset += 5 {
+		paged = append(paged, read(fmt.Sprint("/v1/shop/catalog/products?limit=5&offset=", offset))...)
+	}
+	if !slices.Equal(paged, all) {
+		t.Errorf("pages:\n got %v\nwant %v", paged, all)
+	}
+	// the filter keeps the exists form, so it is a second opinion on the column; search takes at most 60 terms a minute
+	var found []string
+	for _, p := range products {
+		found = append(found, read("/v1/shop/catalog/search?inStock=true&term="+p.slug)...)
+	}
+	if !slices.Equal(found, sellable) {
+		t.Errorf("in-stock search:\n got %v\nwant %v", found, sellable)
+	}
+	exec("UPDATE stock SET allocated = on_hand + incoming WHERE store_id = $1", store)
+	if got := read("/v1/shop/catalog/products?limit=1"); !slices.Equal(got, []string{"a-available false"}) {
+		t.Error("the next read does not see the new stock:", got)
 	}
 }

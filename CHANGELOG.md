@@ -10,6 +10,8 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Changed: the shop, collection and search lists and the admin order list read less of the database for each page. On 1 vCPU and
+  2 GiB with 100,000 orders under mixed load, their p95 fell by a third to four fifths (`docs/perf/`).
 - Added: `productPage.preloadImage` in `routes.json`; `false` skips the preload of the catalog image for a product view that
   leads with its own photo.
 - Fixed: order tracking shows "Order number" in the empty field, not one store's number format.
