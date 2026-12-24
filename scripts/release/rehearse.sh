@@ -22,9 +22,8 @@ P
 make 0.0.1; make 0.0.2
 ENGINE_VERSION=0.0.0 make 0.0.3
 make 0.0.4; printf x >> "$out/download/v0.0.4/sellright_0.0.4_linux_$arch.tar.gz"
-mkdir -p "$out/latest/download" "$out/docker"; echo 0.0.2 > "$out/latest/download/VERSION"
-for v in 0.0.1 0.0.2; do mv "$out/download/v$v.docker" "$out/docker/v$v.docker"; done
-rm -rf "$out"/download/*.docker "$out/cosign.key"
+mkdir -p "$out/latest/download"; echo 0.0.2 > "$out/latest/download/VERSION"
+rm "$out/cosign.key"
 declare -A pebble=([amd64]=7e33cf3e426b67e9e647c44e8cc91683caa8ab331f7a99e5e27fcee291c4c7e2 [arm64]=1dc8fa9b1dd68529eb62fe685d3a40d5929cea8a17fefbff0940aed0901a1a47)
 curl -fsSL --retry 3 -o "$out/pebble.tar.gz" "https://github.com/letsencrypt/pebble/releases/download/v2.10.3/pebble-linux-$arch.tar.gz"
 echo "${pebble[$arch]}  $out/pebble.tar.gz" | sha256sum -c --quiet -

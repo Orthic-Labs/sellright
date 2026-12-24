@@ -1,6 +1,6 @@
-# The images of a release. The context is what `scripts/release/build.sh pack` puts in OUT.docker: the very files of the
+# The images of a release. The context is what `scripts/release/docker-context.sh` puts in OUT: the very files of the
 # release's archives, so both images hold the same program as an installation on a server of its own.
-#   docker build -f deploy/docker/Dockerfile --target sellright OUT.docker
+#   docker build -f deploy/docker/Dockerfile --target sellright OUT
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:8ce6dd87e9823c5b48dcfb2c8604714ccb351ce59607327bcc4957448da279b5 AS sellright
 ARG TARGETARCH
 COPY --chown=65532:65532 data/ /var/lib/sellright/

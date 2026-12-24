@@ -30,6 +30,13 @@ PEBBLE_VA_NOSLEEP=1 ./pebble -config config.json >/var/log/pebble.log 2>&1 &
 for _ in $(seq 50); do curl -fsk https://localhost:15000/roots/0 -o /usr/local/share/ca-certificates/pebble-root.crt && break; sleep 0.2; done
 update-ca-certificates >/dev/null 2>&1
 
+if [ "$(. /etc/os-release; echo "$ID$VERSION_ID")" = ubuntu24.04 ]; then
+  step "This server has another PostgreSQL already, and makes no clusters by itself"
+  export DEBIAN_FRONTEND=noninteractive; apt-get -qq install -y postgresql >/dev/null
+  sed -i 's/^#\?create_main_cluster.*/create_main_cluster = false/' /etc/postgresql-common/createcluster.conf
+  grep -qx 'create_main_cluster = false' /etc/postgresql-common/createcluster.conf; pg_lsclusters
+fi
+
 step "Install $OLD"
 sh "/releases/download/v$OLD/install.sh" --domain $ADMIN --storefront $SHOP | tee /tmp/installed
 version_is "$OLD"; sellright status

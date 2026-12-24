@@ -10,6 +10,11 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.1.1 - 2026-12-24
+
+- The installer also works on a server that has another PostgreSQL and is set up not to make database clusters by itself. It
+  stopped there with "it has no database cluster"; it now makes the cluster it needs.
+
 ## 0.1.0 - 2026-12-24
 
 The first release. SellRight is a complete shop on a server of your own: catalog, cart, checkout with Stripe, NMI and Sezzle, orders, refunds and returns, customers, discounts, gift cards, points, e-mail, reports, an admin, a REST API with an OpenAPI contract, and a storefront. See [installation](https://github.com/Orthic-Labs/sellright/blob/main/docs/runbooks/installation.md).

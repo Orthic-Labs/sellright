@@ -25,11 +25,26 @@ const (
 //go:embed pgdg.asc
 var signingKey []byte
 
-// installPostgres adds the PostgreSQL project's package source for this system and installs the server.
+// installPostgres makes sure of a PostgreSQL 17 server with a cluster. The package makes the cluster itself, unless this machine
+// was told not to (create_main_cluster in /etc/postgresql-common/createcluster.conf).
 func (h *Host) installPostgres(codename string) error {
-	if exists(pgBin + "postgres") {
+	if !exists(pgBin + "postgres") {
+		if err := h.addPostgres(codename); err != nil {
+			return err
+		}
+	}
+	out, err := h.ask(step{name: "pg_lsclusters", args: []string{"-h"}})
+	if err != nil {
+		return err
+	}
+	if _, _, _, found := parseClusters(out); found {
 		return nil
 	}
+	return h.run(step{name: "pg_createcluster", args: []string{"--encoding", "UTF8", "--locale", "C.UTF-8", pgMajor, "main"}})
+}
+
+// addPostgres adds the PostgreSQL project's package source for this system and installs the server from it.
+func (h *Host) addPostgres(codename string) error {
 	h.say("Installing PostgreSQL %s...", pgMajor)
 	if err := h.packages("ca-certificates"); err != nil {
 		return err
