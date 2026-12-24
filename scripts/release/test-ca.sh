@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck disable=SC2034
 # A certificate authority for tests (pebble) on this machine, trusted by it. Sourced by the rehearsals; needs root or sudo.
 #   test_ca RELEASES [sudo]      RELEASES holds pebble, from rehearse.sh. The directory is then $TEST_CA.
 TEST_CA=https://localhost:14000/dir
