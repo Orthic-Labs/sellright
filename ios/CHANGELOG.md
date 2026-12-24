@@ -12,7 +12,8 @@ push.
 ### Fixed
 
 - Refunds work with current servers. Each is confirmed on its own screen, and repeating it after a timeout or restart never
-  refunds twice. No other refund can start on the order from the app until the store has answered (#550).
+  refunds twice. No other refund can start on the order from this device, by any account or window, until the store has answered (#550).
+- Amounts follow the currency: a yen has no cents and a dinar three places. They were shown and read with two.
 - Amounts such as `12..50` or `49.99abc` are refused, and `1,299.00` is read by the device's number format.
 - Price and stock are saved separately and each reports its own result. A stock save no longer overwrites a count somebody
   else changed.
