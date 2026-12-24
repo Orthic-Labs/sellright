@@ -105,6 +105,17 @@ sells
 refuses sign_in owner@sellright.test "$later"
 grep -q "^SELLRIGHT_MASTER_KEY=$(jq -r .masterKey /root/kit.json)$" /etc/sellright/sellright.env || fail "the old server's key was not taken over"
 
+step "Answers for programs"
+sellright status --json | jq -e '.healthy and .version == "'"$NEW"'" and .services.sellright == "active"' >/dev/null
+sellright update --check --json | jq -e '.updateAvailable == false and .installed == "'"$NEW"'"' >/dev/null
+sellright preflight --json | tee /tmp/preflight.json | jq -e '.ok' >/dev/null
+cat <(sellright status --json 2>&1) /tmp/preflight.json > /tmp/answers.json
+while IFS='=' read -r _ value; do
+  [ ${#value} -lt 32 ] || ! grep -qF -- "$value" /tmp/answers.json || fail "an answer holds a secret"
+done < <(grep -hE '^[A-Z_]*(SECRET|KEY|URL)=' /etc/sellright/sellright.env /etc/sellright/database.env)
+systemctl stop sellright; refuses sellright status --json > /tmp/stopped.json; jq -e '.healthy == false and (.problem | length > 0)' /tmp/stopped.json >/dev/null
+systemctl start sellright; for _ in $(seq 60); do sellright status >/dev/null 2>&1 && break; sleep 1; done; sellright status
+
 step "Settings that do not work are refused while the shop runs"
 cp /etc/sellright/sellright.env /tmp/good; sed -i 's/^PORT=.*/PORT=none/' /etc/sellright/sellright.env; refuses sellright restart; version_is "$NEW"
 cat /tmp/good > /etc/sellright/sellright.env; sellright restart; version_is "$NEW"

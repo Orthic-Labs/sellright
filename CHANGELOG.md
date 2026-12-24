@@ -10,6 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Added: `sellright status --json`, `sellright update --check --json`, `sellright preflight [--json]` and `install --no-input`, for
+  scripts and agents. They change nothing and print no secret (`docs/runbooks/installer-answers.md`).
+
 - Fixed: licences created at the same moment keep one order in the admin list.
 
 ## 0.1.2 - 2026-12-24
