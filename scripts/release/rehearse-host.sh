@@ -30,6 +30,13 @@ PEBBLE_VA_NOSLEEP=1 ./pebble -config config.json >/var/log/pebble.log 2>&1 &
 for _ in $(seq 50); do curl -fsk https://localhost:15000/roots/0 -o /usr/local/share/ca-certificates/pebble-root.crt && break; sleep 0.2; done
 update-ca-certificates >/dev/null 2>&1
 
+if [ "$(. /etc/os-release; echo "$ID$VERSION_ID")" = ubuntu24.04 ]; then
+  step "This server has another PostgreSQL already, and makes no clusters by itself"
+  export DEBIAN_FRONTEND=noninteractive; apt-get -qq install -y postgresql >/dev/null
+  sed -i 's/^#\?create_main_cluster.*/create_main_cluster = false/' /etc/postgresql-common/createcluster.conf
+  grep -qx 'create_main_cluster = false' /etc/postgresql-common/createcluster.conf; pg_lsclusters
+fi
+
 step "Install $OLD"
 sh "/releases/download/v$OLD/install.sh" --domain $ADMIN --storefront $SHOP | tee /tmp/installed
 version_is "$OLD"; sellright status
@@ -55,7 +62,7 @@ create() { curl -fsS -H 'content-type: application/json' -H "authorization: Bear
 product=$(create products '{"name": "Mug", "slug": "mug", "status": "active"}' | jq -r .id)
 create "products/$product/variants" '{"sku": "MUG", "name": "Mug", "price": 1200, "onHand": 5}' >/dev/null
 # The admin opens a shop once payments and mail work, and this machine has neither.
-runuser -u postgres -- psql -qX -d sellright -c "UPDATE store SET config = config || '{\"published\": true}'"
+runuser -u postgres -- psql -p "$(pg_lsclusters -h | awk '$1 == 17 { print $3 }')" -qX -d sellright -c "UPDATE store SET config = config || '{\"published\": true}'"
 sellright restart
 sells() { [ "$(curl -fsS "https://$SHOP/v1/shop/catalog/products" | jq -r '.items[].slug')" = mug ] || fail "the shop does not show its product"; }
 sells

@@ -47,10 +47,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for _ in $(seq 80); do
+          for _ in $(seq 240); do
             state=$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --event push --limit 1 --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
             case $state in 'completed success') exit 0 ;; completed*) echo "::error::CI: $state"; exit 1 ;; esac
-            sleep 30
+            sleep 10
           done
           echo "::error::CI did not finish"; exit 1
 
@@ -138,12 +138,7 @@ jobs:
       - name: The Docker images, from the same files
         run: |
           (cd out && sha256sum -c --quiet SHA256SUMS)
-          for arch in amd64 arm64; do
-            mkdir -p context/$arch/engine context/$arch/web
-            tar -xzf "out/sellright_${VERSION}_linux_$arch.tar.gz" -C context/$arch/engine
-            tar -xzf "out/sellright-storefront_${VERSION}_linux_$arch.tar.gz" -C context/$arch/web
-          done
-          mkdir -p context/data/{assets,downloads,state,catalog}
+          scripts/release/docker-context.sh out "$VERSION" context amd64 arm64
           for image in sellright sellright-storefront; do
             name=ghcr.io/orthic-labs/$image tags=(-t "ghcr.io/orthic-labs/$image:$VERSION")
             case $VERSION in *-*) ;; *) tags+=(-t "$name:latest") ;; esac

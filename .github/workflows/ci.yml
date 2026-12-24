@@ -1,4 +1,5 @@
-# Every pull request and every commit on main. "CI passed" is the one check the branch rule requires.
+# Every pull request and every commit on main. "CI passed" is the one check the branch rule requires. A commit on main with
+# exactly the files its pull request was tested with is not tested again (job "tested").
 name: CI
 
 on:
@@ -18,8 +19,35 @@ env:
   PNPM_VERSION: 12.29.0
 
 jobs:
+  tested:
+    name: Tested before
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      done: ${{ steps.compare.outputs.done }}
+    steps:
+      - id: compare
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tree() { gh api "repos/$GH_REPO/git/commits/$1" --jq .tree.sha; }
+          head=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA/pulls" --jq "[.[] | select(.merge_commit_sha == \"$GITHUB_SHA\")][0].head.sha // empty")
+          [ -n "$head" ] || { echo "no pull request"; exit 0; }
+          [ "$(tree "$GITHUB_SHA")" = "$(tree "$head")" ] || { echo "main has other files than $head"; exit 0; }
+          state=$(gh run list --workflow ci.yml --commit "$head" --event pull_request --limit 1 --json status,conclusion --jq '.[0] | "\(.status) \(.conclusion)"')
+          echo "$head has the same files; its CI: $state"
+          [ "$state" != "completed success" ] || echo done=true >> "$GITHUB_OUTPUT"
+
   engine:
     name: Engine tests ${{ matrix.shard }}/4
+    needs: tested
+    if: needs.tested.outputs.done != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -34,6 +62,7 @@ jobs:
         ports: ['5432:5432']
         options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-timeout 5s --health-retries 30
     env:
+      PACKAGES_AT_ONCE: 3
       PGHOST: 127.0.0.1
       PGPORT: 5432
       PGUSER: postgres
@@ -47,11 +76,15 @@ jobs:
           go-version-file: engine/go.mod
           cache-dependency-path: engine/go.sum
       - run: go build -o "$RUNNER_TEMP/sellright-engine" ./cmd/sellright-engine
+      - name: This database need not survive a power cut
+        run: for s in fsync synchronous_commit full_page_writes; do psql -q -d postgres -c "ALTER SYSTEM SET $s = off"; done; psql -q -d postgres -c "SELECT pg_reload_conf()"
       - run: scripts/ci/template.sh "$RUNNER_TEMP/sellright-engine"
       - run: scripts/ci/test.sh ${{ matrix.shard }} 4
 
   engine-static:
     name: Engine format, vet and builds
+    needs: tested
+    if: needs.tested.outputs.done != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -71,6 +104,8 @@ jobs:
 
   web:
     name: Lint, types, admin and client
+    needs: tested
+    if: needs.tested.outputs.done != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -103,6 +138,8 @@ jobs:
 
   storefront:
     name: Storefront ${{ matrix.part }}
+    needs: tested
+    if: needs.tested.outputs.done != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     strategy:
@@ -127,6 +164,8 @@ jobs:
   # The admin and the storefront in a real browser, against the engine built from this commit and made-up payment providers.
   browser:
     name: Browser ${{ matrix.part }}
+    needs: tested
+    if: needs.tested.outputs.done != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -187,9 +226,11 @@ jobs:
           retention-days: 7
 
   # The release files of this commit, signed with a key made for the run, and everything they are used for: a server's whole life
-  # on each supported system (installer), and Docker Compose.
+  # on each supported system (installer), and Docker Compose (docker).
   release-files:
-    name: Release files and Docker
+    name: Release files
+    needs: tested
+    if: needs.tested.outputs.done != 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -210,12 +251,22 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: releases
-          path: |
-            out
-            !out/docker
+          path: out
           compression-level: 0
           retention-days: 1
-      - run: scripts/release/rehearse-docker.sh out/docker 0.0.1 0.0.2
+
+  docker:
+    name: Docker
+    needs: release-files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: releases
+          path: out
+      - run: scripts/release/rehearse-docker.sh out 0.0.1 0.0.2
 
   installer:
     name: Installer on ${{ matrix.system }}
@@ -237,8 +288,17 @@ jobs:
   passed:
     name: CI passed
     if: always()
-    needs: [engine, engine-static, web, storefront, browser, release-files, installer]
+    needs: [tested, engine, engine-static, web, storefront, browser, release-files, docker, installer]
     runs-on: ubuntu-24.04
     timeout-minutes: 2
+    env:
+      RESULTS: ${{ join(needs.*.result, ' ') }}
+      DONE: ${{ needs.tested.outputs.done }}
     steps:
-      - run: '[ "${{ join(needs.*.result, '' '') }}" = "success success success success success success success" ]'
+      - run: |
+          echo "$RESULTS"
+          case "$DONE $RESULTS" in
+            ' success success success success success success success success success') ;;
+            'true success skipped skipped skipped skipped skipped skipped skipped skipped') ;;
+            *) exit 1 ;;
+          esac

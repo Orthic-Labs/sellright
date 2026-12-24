@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Rehearses the Docker way: the example compose file, a claim, a change of version. The images are built from the releases.
-#   rehearse-docker.sh RELEASES OLD NEW     RELEASES/v<version>.docker are build contexts
+#   rehearse-docker.sh RELEASES OLD NEW     RELEASES as rehearse.sh makes them
 set -euo pipefail
 releases=$1 old=$2 new=$3; root=$(cd "$(dirname "$0")/../.." && pwd); work=$(mktemp -d)
+arch=$(uname -m); arch=${arch/x86_64/amd64}; arch=${arch/aarch64/arm64}
 for version in "$old" "$new"; do
+  "$root/scripts/release/docker-context.sh" "$releases/download/v$version" "$version" "$work/context-$version" "$arch"
   for image in sellright sellright-storefront; do
-    docker build -q -f "$root/deploy/docker/Dockerfile" --target $image -t "ghcr.io/orthic-labs/$image:$version" "$releases/v$version.docker"
+    docker build -q -f "$root/deploy/docker/Dockerfile" --target $image -t "ghcr.io/orthic-labs/$image:$version" "$work/context-$version"
   done
 done
 docker images --format '{{.Repository}}:{{.Tag}} {{.Size}}' | grep orthic-labs

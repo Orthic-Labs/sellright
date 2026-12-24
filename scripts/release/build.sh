@@ -2,8 +2,7 @@
 # Builds the files of a release.
 #
 #   build.sh web                        the admin and the storefront, once, into .cache/release/
-#   build.sh pack VERSION OUT [ARCH]... the archives, install.sh, VERSION and SHA256SUMS into OUT, and the Docker build
-#                                       context into OUT.docker (ARCH: amd64 arm64)
+#   build.sh pack VERSION OUT [ARCH]... the archives, install.sh, VERSION and SHA256SUMS into OUT (ARCH: amd64 arm64)
 #
 # SELLRIGHT_TEST_TRUST is for the rehearsal alone: the cosign arguments the program checks releases with, in place of this
 # repository's release identity. release.yml refuses to run with it.
@@ -17,14 +16,14 @@ declare -A NODE_SUM=([amd64]=8cca2e7a67e8e7d21ba7929638b18c5ad1c77a3229c1105b687
 
 web() {
   rm -rf "$CACHE/admin" "$CACHE/storefront"; mkdir -p "$CACHE/storefront"
-  pnpm --dir packages/admin build
-  cp -R packages/admin/dist "$CACHE/admin"
   pnpm --filter @sellright/shared --filter @sellright/storefront-client build
+  pnpm --dir packages/admin build & local admin=$!
   pnpm --filter @sellright/storefront build:runtime
   pnpm --filter @sellright/storefront deploy --legacy --prod "$CACHE/deploy"
   # What the server runs, and nothing of the sources.
   cp -R "$CACHE"/deploy/{package.json,node_modules} packages/storefront/{dist,server} "$CACHE/storefront/"
   rm -rf "$CACHE/deploy"
+  wait $admin; cp -R packages/admin/dist "$CACHE/admin"
   if find "$CACHE/storefront" -name '*.node' | grep .; then echo "a native module: the storefront archive is no longer the same for every processor" >&2; exit 1; fi
 }
 
@@ -48,13 +47,14 @@ pack() {
   [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]] || { echo "not a version: $version" >&2; exit 2; }
   [ -f "$CACHE/admin/index.html" ] && [ -f "$CACHE/storefront/server/entry.express.js" ] || { echo "run build.sh web first" >&2; exit 2; }
   mkdir -p "$out"; out=$(cd "$out" && pwd)
-  local pages=engine/internal/edge/adminui/files module=github.com/Orthic-Labs/sellright/engine/internal arch tree node
+  local pages=engine/internal/edge/adminui/files module=github.com/Orthic-Labs/sellright/engine/internal arch work tree node
   find "$pages" -mindepth 1 ! -name .keep -delete
   cp -R "$CACHE/admin/." "$pages/"
   local flags="-s -w -X $module/version.Engine=${ENGINE_VERSION:-$version}"
   [ -z "${SELLRIGHT_TEST_TRUST:-}" ] || flags="$flags -X '$module/host.trust=$SELLRIGHT_TEST_TRUST'"
+  work=$(mktemp -d)
   for arch; do
-    tree=$out.docker/$arch; mkdir -p "$tree/engine" "$tree/web/storefront"
+    tree=$work/$arch; mkdir -p "$tree/engine" "$tree/web/storefront"
     (cd engine && CGO_ENABLED=0 GOARCH=$arch go build -trimpath -ldflags "$flags" -o "$tree/engine/sellright-engine" ./cmd/sellright-engine)
     cp LICENSE NOTICE "$tree/engine/"
     archive "$tree/engine" "$out/sellright_${version}_linux_$arch.tar.gz"
@@ -64,7 +64,7 @@ pack() {
     archive "$tree/web" "$out/sellright-storefront_${version}_linux_$arch.tar.gz"
   done
   find "$pages" -mindepth 1 ! -name .keep -delete
-  mkdir -p "$out.docker"/data/{assets,downloads,state,catalog}
+  rm -rf "$work"
   sed "s/^VERSION=@VERSION@.*/VERSION=$version/" deploy/install.sh > "$out/install.sh"
   grep -q "^VERSION=$version$" "$out/install.sh"
   echo "$version" > "$out/VERSION"
@@ -74,5 +74,5 @@ pack() {
 case "${1:-}" in
   web) web ;;
   pack) shift; pack "$@" ;;
-  *) sed -n '2,10p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,9p' "$0" >&2; exit 2 ;;
 esac
