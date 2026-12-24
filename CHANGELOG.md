@@ -23,6 +23,11 @@ must update the matching changelog in the same push.
 - Changed: orders and inventory show as cards on phones; the menu drawer keeps keyboard focus.
 - Changed: settings sections have their own addresses; the base tax rate is on the Taxes page.
 - Fixed: failed reports no longer look empty.
+- VeraCore replies are read as XML. An answer that is cut off, too long or not XML stays unknown: an order is not marked
+  accepted or refused from it, and stock is not counted from half a list. Stock levels and packages with namespace
+  prefixes or attributes are read, and CDATA and character references are decoded.
+- Install docs: the Docker images are private and need a login; a verify-before-running installer path, Compose HTTPS,
+  backup, update and restore steps, and complete local development steps. The outdated `deploy/.env.example` is gone.
 - A new installation's shop is closed to the public from its first start, not only once its owner has claimed it.
 
 - The built-in web server answers the app licence routes, the update feed and the Apple associated-domains file on both the

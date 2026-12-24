@@ -26,7 +26,17 @@ engine/scripts/ci/test.sh 1 1 ./internal/<pkg>      # each package gets its own 
 ```
 
 Settings are environment variables (`internal/config`), or a file named by `DOTENV_CONFIG_PATH`: a variable already set wins, and
-a file that cannot be read stops the start. `serve` answers requests; `worker` also runs the jobs and wants `JOBS_ENABLED=1`.
+a file that cannot be read stops the start.
+
+## Processes
+
+| Command | What it does |
+|---|---|
+| `serve` | Answers requests. Runs no jobs, and refuses `JOBS_ENABLED=1`. |
+| `worker` | Answers requests and runs the scheduled jobs. Needs `JOBS_ENABLED=1`. Installations and Docker Compose run this. |
+| `verify` | Checks settings, database role and schema, then exits. |
+| `routes` | Prints every API route as JSON. |
+
 The migrations and the API contract (`internal/server/openapi.json`) are built into the binary.
 
 ## Recorded answers
@@ -42,6 +52,12 @@ hand, say so in the commit, and add an ordinary Go test for the new behaviour; d
 `sellright-engine migrate | bootstrap | setup-link | seed-admin | agent-token | maintenance | gen-signing-key | totp-secrets |
 functional-check` (`internal/operator`). `migrate` is the only thing that changes the schema (`internal/migrator`, owner
 credential in `DATABASE_URL`). Serving and the worker only check it.
+
+## Server and container commands
+
+- `sellright-engine host <command>` looks after a server of its own: install, update, backup, restore (`internal/host`). An
+  installation calls it as `sellright`.
+- `sellright-engine container init | prepare | healthy` is for Docker Compose (`internal/container`).
 
 ## Hosted demo
 
