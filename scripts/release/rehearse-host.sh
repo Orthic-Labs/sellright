@@ -37,7 +37,7 @@ code=$(curl -sS -o /dev/null -w '%{http_code}' "https://$SHOP/"); [ "$code" -lt 
 [ "$(curl -sS -o /dev/null -w '%{redirect_url}' "http://$ADMIN/x")" = "https://$ADMIN/x" ] || fail "no redirect to https"
 [ "$(stat -c %a /etc/sellright/sellright.env /etc/sellright/database.env /etc/sellright/recovery-kit.json | xargs)" = "640 600 600" ] || fail "file permissions"
 systemctl is-enabled sellright sellright-storefront sellright-backup.timer
-[ "$(ps -o user= -C sellright-engine | sort -u)" = sellright ] || fail "the service does not run as its own user"
+[ "$(stat -c %U "/proc/$(systemctl show -p MainPID --value sellright)")" = sellright ] || fail "the service does not run as its own user"
 ss -Hltn | awk '{print $4}' | grep -E ':(3300|4100|5432)$' | grep -vE '^(127\.0\.0\.1|\[::1\]):' && fail "an inner port is public"
 
 step "Claim it in the browser's way"
