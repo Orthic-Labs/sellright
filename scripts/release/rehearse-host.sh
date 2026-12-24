@@ -13,6 +13,9 @@ fail() { echo "FAILED: $*" >&2; sellright status || true; journalctl -u sellrigh
 refuses() { if "$@"; then fail "should have been refused: $*"; fi; }
 version_is() { [ "$(curl -fsS "https://$ADMIN/v1/health" | jq -r .version)" = "$1" ] || fail "version $1 is not what answers"; }
 open_shop() { [ "$(sellright maintenance status | jq -r .maintenance)" = false ] || fail "the shop was left closed"; }
+ask() { curl -sS "https://$1$2" "${@:3}"; }
+db() { runuser -u postgres -- psql -p "$(pg_lsclusters -h | awk '$1 == 17 { print $3 }')" -qXAt -d sellright -c "$1"; }
+. /scripts/public-routes.sh
 sign_in() { curl -fsS -o /dev/null -H 'content-type: application/json' -d "$(jq -n --arg e "$1" --arg p "$2" '{email: $e, password: $p}')" "https://$ADMIN/v1/admin/login"; }
 
 step "Releases on a local web server, and a certificate authority for tests"
@@ -48,6 +51,8 @@ systemctl is-enabled sellright sellright-storefront sellright-backup.timer
 [ "$(stat -c %U "/proc/$(systemctl show -p MainPID --value sellright)")" = sellright ] || fail "the service does not run as its own user"
 ss -Hltn | awk '{print $4}' | grep -E ':(3300|4100|5432)$' | grep -vE '^(127\.0\.0\.1|\[::1\]):' && fail "an inner port is public"
 
+shell_is 404 "Not open yet" # nobody has claimed it, let alone opened it
+
 step "Claim it in the browser's way"
 token=$(sed -n 's/.*setup?token=//p' /tmp/installed); password=rehearsal-$(openssl rand -hex 8)
 session=$(curl -fsS -H 'content-type: application/json' -d "$(jq -n --arg t "$token" --arg p "$password" '{token: $t, email: "owner@sellright.test", name: "Owner", password: $p}')" "https://$ADMIN/v1/setup/claim")
@@ -56,16 +61,24 @@ refuses sellright setup-link
 echo first > /var/lib/sellright/assets/marker.txt; chown sellright: /var/lib/sellright/assets/marker.txt
 [ "$(curl -fsS "https://$ADMIN/assets/marker.txt")" = first ] || fail "a picture does not answer"
 
+step "The public addresses of the installed server, before the shop is open"
+echo "AASA_APP_IDS=$APPLE_APP" >> /etc/sellright/sellright.env; sellright restart
+public_routes; shell_is 404 "Not open yet"
+[ "$(curl -sS -o /dev/null -w '%{http_code}' -H 'Host: elsewhere.example' "https://$ADMIN/")" = 421 ] || fail "another name is served"
+refuses curl -sSk -o /dev/null --resolve elsewhere.example:443:127.0.0.1 https://elsewhere.example/
+forged_sign_in; [ "$(db "$COUNTED")" = 127.0.0.1 ] || fail "the engine believed a visitor about its address: $(db "$COUNTED")"
+
 step "Open the shop with something to sell"
 sh "/releases/download/v$OLD/install.sh" >/dev/null || fail "a claimed shop that is not open yet cannot be installed over"
 create() { curl -fsS -H 'content-type: application/json' -H "authorization: Bearer $(jq -r .token <<<"$session")" -H "x-store-slug: $(jq -r .storeSlug <<<"$session")" -d "$2" "https://$ADMIN/v1/admin/$1"; }
 product=$(create products '{"name": "Mug", "slug": "mug", "status": "active"}' | jq -r .id)
 create "products/$product/variants" '{"sku": "MUG", "name": "Mug", "price": 1200, "onHand": 5}' >/dev/null
 # The admin opens a shop once payments and mail work, and this machine has neither.
-runuser -u postgres -- psql -p "$(pg_lsclusters -h | awk '$1 == 17 { print $3 }')" -qX -d sellright -c "UPDATE store SET config = config || '{\"published\": true}'"
+db "UPDATE store SET config = config || '{\"published\": true}'"
 sellright restart
 sells() { [ "$(curl -fsS "https://$SHOP/v1/shop/catalog/products" | jq -r '.items[].slug')" = mug ] || fail "the shop does not show its product"; }
-sells
+sells; shop_is_open; public_routes
+sellright maintenance on; shell_is 503 "Back soon"; sellright maintenance off; shop_is_open
 
 step "Installing again changes nothing"
 sum=$(sha256sum /etc/sellright/*.env); sh "/releases/download/v$OLD/install.sh" >/dev/null; [ "$sum" = "$(sha256sum /etc/sellright/*.env)" ] || fail "settings changed"
@@ -85,7 +98,7 @@ refuses sellright update "$BROKEN"; version_is "$OLD"; open_shop; sign_in owner@
 [ "$(readlink /opt/sellright/current)" = "releases/$OLD" ] || fail "the link"
 
 step "Update to $NEW"
-sellright update --check | grep "$NEW"; sellright update; version_is "$NEW"; open_shop; sellright status
+sellright update --check | grep "$NEW"; sellright update; version_is "$NEW"; open_shop; sellright status; public_routes; shop_is_open
 sign_in owner@sellright.test "$password"; sells; refuses sellright update "$OLD"
 [ "$(curl -fsS "https://$ADMIN/assets/marker.txt")" = first ] || fail "a picture is gone"
 
