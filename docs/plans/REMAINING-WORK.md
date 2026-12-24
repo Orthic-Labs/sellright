@@ -1,5 +1,8 @@
 # Remaining work — SellRight
 
+> Licence note (2026-12-24): SellRight is open source under the Apache License 2.0 (see `LICENSE`). Mentions of BSL,
+> source-available or a proprietary licence below are history.
+
 Last reconciled: 2026-09-06 · evidence head `7e3ed35` · CI `34031428018` · CodeQL `34031427999`
 
 This is the canonical current backlog. Historical audit/dispatch documents remain evidence, not execution truth. When they disagree, current code + current CI + this file win.

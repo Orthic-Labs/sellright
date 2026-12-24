@@ -1,5 +1,8 @@
 # Production + Open-Source Readiness — 2026-08-02
 
+> Licence note (2026-12-24): SellRight is open source under the Apache License 2.0 (see `LICENSE`). Mentions of BSL,
+> source-available or a proprietary licence below are history.
+
 Scope: deep analysis of the 2026-08-01 MiniMax audit (`.audit/2026-08-01T07-19-52-627Z/` + the `.agent/` cortex refresh), fresh verification at HEAD `fda6fc9`, basic-flow completeness check, and an ad-hoc platform comparison. Fixes ranked Critical → Low at the end.
 
 ---

@@ -1,5 +1,8 @@
 # Open-Source Readiness Audit — 2026-07-17
 
+> Licence note (2026-12-24): SellRight is open source under the Apache License 2.0 (see `LICENSE`). Mentions of BSL,
+> source-available or a proprietary licence below are history.
+
 Scope: lifecycle, performance, security, scalability of `adrdsouza/sellright` at
 commit `74b6eae`, assessed against the question "what must be fixed before this
 repo is published publicly?"
