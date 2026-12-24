@@ -6,6 +6,7 @@ set -euo pipefail
 new=$1 before=${2:-}
 [ -e /releases/disposable ] && [ ! -e /etc/sellright ] || { echo "this is not a disposable machine" >&2; exit 2; }
 (cd /releases && exec python3 -m http.server 8099 --bind 127.0.0.1 >/dev/null 2>&1) &
+curl -fsS --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8099/
 answers() { [ "$(curl -fsS -H 'Host: admin.sellright.test' http://127.0.0.1:3300/v1/health | jq -r .version)" = "$1" ]; }
 options=(--domain admin.sellright.test --storefront shop.sellright.test --no-tls)
 if [ -n "$before" ]; then

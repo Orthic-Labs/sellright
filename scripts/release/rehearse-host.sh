@@ -18,6 +18,7 @@ sign_in() { curl -fsS -o /dev/null -H 'content-type: application/json' -d "$(jq 
 step "Releases on a local web server, and a certificate authority for tests"
 grep -v sellright.test /etc/hosts > /tmp/hosts; echo "127.0.0.1 $ADMIN $SHOP" >> /tmp/hosts; cat /tmp/hosts > /etc/hosts
 (cd /releases && exec python3 -m http.server 8099 --bind 127.0.0.1 >/dev/null 2>&1) &
+curl -fsS --retry 30 --retry-delay 1 --retry-connrefused -o /dev/null http://127.0.0.1:8099/
 mkdir -p /opt/pebble && cd /opt/pebble
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout key.pem -out /usr/local/share/ca-certificates/pebble-api.crt -subj /CN=localhost -addext subjectAltName=DNS:localhost 2>/dev/null
 cat > config.json <<'J'
