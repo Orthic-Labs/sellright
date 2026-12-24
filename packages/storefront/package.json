@@ -71,9 +71,9 @@
 		"eslint-plugin-qwik": "2.0.0-rc.3",
 		"globals": "^17.15.1",
 		"pg": "^8.23.1",
-		"postcss": "^8.5.32",
+		"postcss": "^8.5.35",
 		"prettier": "^3.10.3",
-		"sharp": "^0.35.5",
+		"sharp": "^0.35.6",
 		"tailwindcss": "^4.3.5",
 		"terser": "^5.51.4",
 		"typescript": "npm:@typescript/typescript6@^6.0.2",
@@ -81,7 +81,7 @@
 		"vite-imagetools": "^12.0.2",
 		"vite-plugin-compression": "^0.5.1",
 		"vite-tsconfig-paths": "^6.1.1",
-		"vitest": "4.1.12"
+		"vitest": "5.1.2"
 	},
 	"dependencies": {
 		"@sellright/storefront-client": "workspace:*",

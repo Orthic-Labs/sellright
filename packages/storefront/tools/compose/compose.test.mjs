@@ -12,6 +12,7 @@ import { layerOf, parseLayers } from './lib/layers.mjs';
 import { buildInventory } from './lib/inventory.mjs';
 import { openBase } from './lib/base.mjs';
 import { listEntries, markBuilt } from './lib/history.mjs';
+import { lockSpecifiers } from '../bump/platform-api.mjs';
 import { Problems, safeRemoveFile, safeWrite, sha256 } from './lib/util.mjs';
 import { BASE_FIXTURE, PIN, PIN2, allFiles, editBase, equalSnapshots, makeWorld, snapshot } from './fixtures/support.mjs';
 
@@ -1005,6 +1006,34 @@ test('a base layers.json from before the brand-views rules cannot run the checke
 test('renderWorkspace keeps hardening settings and replaces the packages block', () => {
 	const out = renderWorkspace('packages:\n  - "packages/*"\n  # c\n  - "!packages/admin"\n\n# H\nblockExoticSubdeps: true\nallowBuilds:\n  esbuild: true\n');
 	assert.equal(out, 'packages:\n  - "."\n  - "vendor/storefront-client"\n\n# H\nblockExoticSubdeps: true\nallowBuilds:\n  esbuild: true\n');
+});
+
+// pnpm writes a leading document for its own version; the project lock is the last one.
+const projectLock = (dir) => readFileSync(path.join(dir, 'pnpm-lock.yaml'), 'utf8').split('\n---\n').at(-1);
+const resolvedPackages = (lock) => lock.split('\npackages:\n')[1].split('\nsnapshots:\n')[0].split('\n').filter((l) => /^  \S.*:$/.test(l));
+
+test('the cold runtime lock equals what the workspace resolves (lock-equivalence)', () => {
+	const tool = readJ(path.join(HERE, 'package.json'));
+	assert.equal(tool.packageManager, readJ(path.join(REPO_ROOT, 'package.json')).packageManager);
+	const toolLock = projectLock(HERE);
+	const rootLock = projectLock(REPO_ROOT);
+	assert.deepEqual(Object.fromEntries(lockSpecifiers(toolLock)), tool.dependencies);
+	const versions = (lock, importer) => {
+		const block = lock.split(`\n  ${importer}:\n`)[1].split(/\n {0,2}\S/)[0];
+		return new Map([...block.matchAll(/^      '?([^\s']+?)'?:\n        specifier: .*\n        version: '?([^('\n]+)/gm)].map((m) => [m[1], m[2]]));
+	};
+	const want = versions(rootLock, 'packages/storefront');
+	for (const [name, version] of versions(toolLock, '.')) assert.equal(version, want.get(name), name);
+	const inRoot = new Set(resolvedPackages(rootLock));
+	assert.deepEqual(resolvedPackages(toolLock).filter((p) => !inRoot.has(p)), []);
+});
+
+test('package.json specifiers equal the lock importers, so overrides cannot leave them stale', () => {
+	for (const [dir, importer] of [['.', 'packages/storefront'], ['.', 'packages/storefront-client'], ['packages/admin', '.']]) {
+		const pkg = readJ(path.join(REPO_ROOT, importer === '.' ? dir : importer, 'package.json'));
+		const declared = { ...pkg.dependencies, ...pkg.devDependencies, ...pkg.optionalDependencies };
+		assert.deepEqual(Object.fromEntries(lockSpecifiers(projectLock(path.join(REPO_ROOT, dir)), importer)), declared, path.join(dir, importer));
+	}
 });
 
 test('self-check passes only when typescript and vite resolve inside the tool home', () => {
