@@ -1,12 +1,25 @@
 # @sellright/storefront
 
-A generic, themeable e-commerce storefront built with [Qwik](https://qwik.dev/) and Qwik City, wired to the SellRight REST commerce API (`engine`). No brand identity is hardcoded in this package — store name, logo, colors, fonts, contact details, social links, payment providers, and JSON-LD organization data are all supplied per-deployment through `src/theme/theme.config.ts` and its environment variables.
+A generic, themeable e-commerce storefront built with [Qwik](https://qwik.dev/) and Qwik City, wired to the SellRight REST commerce API (`engine`). No brand identity is hardcoded in this package — store name, logo, colors, fonts, contact details, social links, payment providers, and JSON-LD organization data come from configuration (see [Configuring a store](#configuring-a-store)).
 
 Pages: home, shop (with client-side category/search filters), collection/category pages, product detail (with variant selection), cart drawer, checkout, account, order tracking, search, and blog.
 
 ## Configuring a store
 
-Two ways to configure a deployment:
+What can change without a rebuild, and what cannot:
+
+- **Per host, at runtime:** store identity, theme, contact details, social
+  links and SEO origin, the payment gateways the store has enabled, and the
+  Google and Apple sign-in ids saved in the store's admin Settings.
+- **Fallback for one pinned store (development and existing builds):** the
+  `VITE_*` variables. Sign-in ids from `VITE_GOOGLE_CLIENT_ID` and
+  `VITE_APPLE_CLIENT_ID` are used only with `VITE_SELLRIGHT_STORE_SLUG` set and
+  the request's host listed in `SELLRIGHT_GOOGLE_SIGNIN_HOSTS` /
+  `SELLRIGHT_APPLE_SIGNIN_HOSTS`.
+- **Rebuild only:** brand slots, extra routes, head customisations and the
+  commerce flow (`VITE_SR_COMMERCE_FLOW`).
+
+The two configuration sources:
 
 1. **Runtime, per-host (WS-C — one generic image serving any store).** The root
    layout (`src/routes/layout.tsx`, `useStoreIdentityLoader`) fetches store
@@ -27,11 +40,12 @@ Two ways to configure a deployment:
    takes precedence over runtime host-resolution when set).
 
 An unpublished store (`config.published === false`, set via
-`PATCH /v1/admin/settings/publish`) renders a private "coming soon" page
-(404) instead of the real storefront, unless the request carries a valid
+`PATCH /v1/admin/settings/publish`) answers every page with a "Not open yet"
+page (status 404, `no-store`, `noindex`), unless the request carries a valid
 preview token — either `?preview_token=<token>` (persisted to a cookie for
 the rest of the visit) or an `x-preview-token` header. Issue a token via
-`POST /v1/admin/settings/preview-token`.
+`POST /v1/admin/settings/preview-token`. A store in maintenance answers with a
+"Back soon" page (status 503).
 
 | Variable | Purpose | Default |
 |---|---|---|
@@ -80,6 +94,50 @@ pnpm preview
 
 ## Production
 
+There are three ways to run the storefront. The full installation guide is
+[docs/runbooks/installation.md](../../docs/runbooks/installation.md).
+
+### Installer (Ubuntu or Debian server)
+
+```shell
+curl -fsSL https://github.com/Orthic-Labs/sellright/releases/latest/download/install.sh | sudo sh -s -- --domain admin.example.com --storefront shop.example.com
+```
+
+The storefront comes built, with its own Node.js, and runs as
+`sellright-storefront.service`. No build step and no pnpm.
+
+### Container images
+
+`ghcr.io/orthic-labs/sellright-storefront` is private: pulling it needs read
+access to the package. `sellright-engine container init --domain
+admin.example.com --storefront shop.example.com` writes a Compose setup with
+PostgreSQL, the engine and the storefront; the HTTPS proxy is yours. A
+storefront container needs `SELLRIGHT_API_URL` (the engine's address, port
+3300), listens on port 4100, and takes `SELLRIGHT_TRUST_FORWARDED_HOST=1` only
+when a proxy that sets `X-Forwarded-Host` is the only way in.
+
+### From source (developers)
+
+Needs Node.js 26.15.1 or later and pnpm 12.30.1 or later. From the repository
+root:
+
+```shell
+pnpm install --frozen-lockfile
+pnpm --filter @sellright/shared --filter @sellright/storefront-client build
+pnpm --filter @sellright/storefront build:runtime
+NODE_ENV=production HOST=127.0.0.1 PORT=4100 SELLRIGHT_API_URL=http://127.0.0.1:3300 \
+  pnpm --filter @sellright/storefront serve
+```
+
+### IP country lookup
+
+To preselect an address country, the browser first asks the storefront
+(`/api/country/`), which answers from the CDN header only when
+`BEHIND_CLOUDFLARE=1`. Without an answer it asks the third-party service
+ipapi.co, which then sees the visitor's IP address. **This fallback is on by
+default.** Turn it off with `VITE_IP_COUNTRY_FALLBACK=0` (set it at build time
+and at run time), and mention it in the store's privacy policy while it is on.
+
 ### SellRight Catalog Notifications
 
 Automatic IndexNow submission uses `POST /indexnow/`, not the manual GET key.
@@ -90,12 +148,3 @@ Serve the key file on that host as required by the
 Register a SellRight webhook endpoint for this storefront's HTTPS `/indexnow/`
 URL, with the same signing secret and topic `catalog.product_changed`.
 Use a distinct endpoint/secret for each store.
-
-```shell
-pnpm build
-```
-
-## Known gaps
-
-- `/v1/shop/collections/{slug}` returns `slug`/`name`/`minPrice` only — no image or in-stock flag, unlike `/v1/shop/catalog/search`. The collection page therefore renders a text/price grid, not full product cards. Adding `image`/`inStock` to that endpoint would allow reusing `ProductCard`.
-- `searchQueryWithCollectionSlug` (`src/providers/shop/products/products.ts`) silently drops `collectionSlug` when `term` is empty, because `/v1/shop/catalog/products` has no collection filter — only `/v1/shop/catalog/search` does, and that requires a non-empty term. The collection page works around this by calling `/v1/shop/collections/{slug}` directly instead.
