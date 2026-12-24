@@ -10,6 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Added: taps and form submits made before the storefront's script has loaded run afterwards, in the order they were made. If the script
+  never loads, the page says so and offers a reload.
+
 - Fixed: a storefront form that is sent while no script runs no longer puts its fields in the page's address.
 
 - Changed: the storefront loads the framework's script after the page's main image (or on the first interaction). Largest Contentful
