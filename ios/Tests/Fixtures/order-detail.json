@@ -1,0 +1,201 @@
+{
+  "amountDue": 0,
+  "shippingOverride": false,
+  "shippingMethodCode": "ground",
+  "shippingMethodName": "Ground",
+  "adjustments": [],
+  "code": "1001",
+  "state": "Paid",
+  "status": "completed",
+  "paymentStatus": "paid",
+  "fulfillmentStatus": "fulfilled",
+  "isPreOrder": false,
+  "currency": "USD",
+  "subtotal": 14000,
+  "discountTotal": 0,
+  "shippingTotal": 700,
+  "taxTotal": 0,
+  "grandTotal": 14700,
+  "placedAt": "2026-07-16T09:12:33.123Z",
+  "createdAt": "2026-07-16T09:12:33.123Z",
+  "attribution": null,
+  "shippingAddress": {
+    "city": "Town",
+    "line1": "1 Road",
+    "line2": "Flat 2",
+    "phone": "+1 555 0100",
+    "company": "A & B",
+    "country": "US",
+    "fullName": "Ann <b> Buyer",
+    "province": "CA",
+    "postalCode": "90001"
+  },
+  "billingAddress": null,
+  "customer": null,
+  "contact": {
+    "name": "Ann <b> Buyer",
+    "email": "Guest.1001@Example.com",
+    "phone": "+1 555 0100"
+  },
+  "hasPostedCredit": false,
+  "hasBackorder": false,
+  "lines": [
+    {
+      "backorder": false,
+      "shipLabel": null,
+      "refundQuantity": 2,
+      "refundUnitPrice": 4900,
+      "refundCashAmounts": [
+        4900,
+        9800
+      ],
+      "refundAvailableQuantity": 2,
+      "id": "00000052-0000-4000-8000-00003fffe0bd",
+      "sku": "APP",
+      "name": "App",
+      "quantity": 2,
+      "orderedQty": 2,
+      "editRemovedQty": 0,
+      "unitPrice": 4900,
+      "lineTotal": 9800,
+      "fulfilledQty": 2,
+      "cancelledQty": 0,
+      "refundedQty": 0,
+      "isPreOrder": false,
+      "shipDateLabel": null
+    },
+    {
+      "backorder": false,
+      "shipLabel": null,
+      "refundQuantity": 1,
+      "refundUnitPrice": 1200,
+      "refundCashAmounts": [
+        1200
+      ],
+      "refundAvailableQuantity": 1,
+      "id": "00000052-0000-4000-8000-00003fffe0be",
+      "sku": "KNIFE2",
+      "name": "Knife - Red",
+      "quantity": 1,
+      "orderedQty": 1,
+      "editRemovedQty": 0,
+      "unitPrice": 1200,
+      "lineTotal": 1200,
+      "fulfilledQty": 1,
+      "cancelledQty": 0,
+      "refundedQty": 0,
+      "isPreOrder": false,
+      "shipDateLabel": null
+    },
+    {
+      "backorder": false,
+      "shipLabel": null,
+      "refundQuantity": 3,
+      "refundUnitPrice": 1000,
+      "refundCashAmounts": [
+        1000,
+        2000,
+        3000
+      ],
+      "refundAvailableQuantity": 3,
+      "id": "00000052-0000-4000-8000-00003fffe0bf",
+      "sku": "KNIFE",
+      "name": "Knife - Black",
+      "quantity": 3,
+      "orderedQty": 3,
+      "editRemovedQty": 0,
+      "unitPrice": 1000,
+      "lineTotal": 3000,
+      "fulfilledQty": 3,
+      "cancelledQty": 0,
+      "refundedQty": 0,
+      "isPreOrder": false,
+      "shipDateLabel": null
+    }
+  ],
+  "payments": [
+    {
+      "id": "00000060-0000-4000-8000-000000000002",
+      "method": "manual",
+      "amount": 14700,
+      "state": "captured",
+      "providerRef": "admin-1001",
+      "createdAt": "2026-07-16T09:12:33.123Z"
+    }
+  ],
+  "fulfillments": [
+    {
+      "id": "00000060-0000-4000-8000-000000000003",
+      "state": "Shipped",
+      "trackingCode": "A2",
+      "carrier": "UPS",
+      "locationId": null,
+      "notifyCustomer": true,
+      "createdAt": "2026-07-16T09:12:33.123Z",
+      "lines": [
+        {
+          "orderLineId": "00000052-0000-4000-8000-00003fffe0bd",
+          "quantity": 2
+        },
+        {
+          "orderLineId": "00000052-0000-4000-8000-00003fffe0be",
+          "quantity": 1
+        },
+        {
+          "orderLineId": "00000052-0000-4000-8000-00003fffe0bf",
+          "quantity": 2
+        }
+      ]
+    },
+    {
+      "id": "00000060-0000-4000-8000-000000000001",
+      "state": "Shipped",
+      "trackingCode": "A1",
+      "carrier": null,
+      "locationId": null,
+      "notifyCustomer": true,
+      "createdAt": "2026-07-16T09:12:33.123Z",
+      "lines": [
+        {
+          "orderLineId": "00000052-0000-4000-8000-00003fffe0bf",
+          "quantity": 1
+        }
+      ]
+    }
+  ],
+  "refunds": [],
+  "locations": [],
+  "events": [
+    {
+      "id": "00000060-0000-4000-8000-000000000004",
+      "action": "fulfill",
+      "fromState": null,
+      "toState": "Shipped",
+      "actor": "owner0.8@example.com",
+      "at": "2026-07-16T09:12:33.123Z",
+      "data": null
+    },
+    {
+      "id": "00000060-0000-4000-8000-000000000005",
+      "action": "fulfill",
+      "fromState": null,
+      "toState": "Shipped",
+      "actor": "owner0.8@example.com",
+      "at": "2026-07-16T09:12:33.123Z",
+      "data": {
+        "lines": 1,
+        "partial": true,
+        "locationId": null,
+        "fulfillmentId": "00000060-0000-4000-8000-000000000001"
+      }
+    },
+    {
+      "id": "00000060-0000-4000-8000-000000000006",
+      "action": "draft_create",
+      "fromState": null,
+      "toState": "Paid",
+      "actor": "owner0.8@example.com",
+      "at": "2026-07-16T09:12:33.123Z"
+    }
+  ]
+}

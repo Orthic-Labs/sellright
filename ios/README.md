@@ -1,7 +1,7 @@
 # SellRight Admin — iOS
 
 Run your SellRight store from your phone: dashboard KPIs, orders (search,
-filter, detail, fulfill with tracking), products, multi-store switching.
+filter, detail, fulfill with tracking, refund), products, multi-store switching.
 Shopify-mobile-style companion to the web admin, speaking the same
 `/v1/admin/*` REST API with a bearer token (CSRF-exempt API-client path).
 
@@ -12,14 +12,18 @@ ios/
   project.yml                XcodeGen spec (app + unit tests, RightKitSwift pinned)
   SellRightAdmin/
     App/                     entry point, session/auth state, theme tokens
-    Core/                    API client, Codable models, Keychain, money, diagnostics
+    Core/                    API client, Codable models, order actions, refund flow, push, Keychain, diagnostics
     Features/
-      Auth/                  server URL + email/password/TOTP login
+      Auth/                  server URL + email/password/2FA login, second-factor setup
       Dashboard/             KPI grid + recent orders
-      Orders/                list (search/filter/paginate), detail, fulfill sheet
-      Products/              list with stock + min price
-      Settings/              store switcher, account, sign out
-  Tests/                     model decoding + money formatting checks
+      Orders/                list (search/filter/paginate), detail, fulfill and refund sheets
+      Products/              list with stock + min price, variant price and stock editor
+      Customers/             list and detail
+      Settings/              store switcher, accounts, theme, sign out
+  SellRightWidgets/          the order Live Activity
+  Shared/                    money format and input, used by the app and the widget
+  Tests/                     unit tests; Fixtures/ holds JSON the engine's tests read too
+  UITests/                   rendered and live-demo journeys
 ```
 
 ## Build
@@ -33,9 +37,22 @@ xcodebuild -project SellRightAdmin.xcodeproj -scheme SellRightAdmin \
 ```
 
 Or open the generated `SellRightAdmin.xcodeproj` (gitignored) in Xcode and run. The
-`RightKitSwift` package (`github.com/bogusyogi/rightkit`, pinned exactly at
-`0.8.1`) resolves over your git credentials — `-scmProvider system`
-makes xcodebuild use system git instead of Xcode's own SCM store.
+`RightKitSwift` package (`github.com/bogusyogi/rightkit`, pinned exactly in
+`project.yml`, now `0.9.7`) is public; `-scmProvider system` makes xcodebuild use
+system git instead of Xcode's own SCM store. The app needs iOS 18 and is written
+in Swift 6 mode.
+
+Unit tests, which need no server and no signing, also run on every pull request
+that touches this folder (`.github/workflows/ios.yml`):
+
+```sh
+xcodebuild test -project SellRightAdmin.xcodeproj -scheme SellRightAdmin -scmProvider system \
+  -destination 'platform=iOS Simulator,name=iPhone 17' -only-testing:SellRightAdminTests CODE_SIGNING_ALLOWED=NO
+```
+
+`Tests/Fixtures/refund-exchanges.json` is the contract with the engine: the app's
+tests encode exactly these bodies, and `engine/internal/refunds/ios_contract_test.go`
+sends them to a running engine with a synthetic payment provider.
 
 Deterministic presentation checks without a server: launch a Debug build with
 `-SellRightDemo` (synthetic Example Store, no network, compiled out of Release).
@@ -84,14 +101,44 @@ right-release upload --platform ios --release <sealed-id> --apply
   then `POST /v1/admin/login/2fa` `{challengeToken, code, returnToken: true}` → `{token, admin, stores}`.
   The token goes in `Authorization: Bearer` and is stored in the Keychain (RightKit `SecretsStore`).
 - Store selection is the `x-store-slug` header (same as the web admin).
-- All money values are integer cents; `Money.format` divides only at display.
+- All money values are integer cents; `Money.format` divides only at display. `Money.parse` reads
+  typed amounts by the device's number format, refuses anything that is not one whole amount, and
+  never rounds. The server's limit is 21,474,836.47.
+- Errors are `{"error": {code, message, param, requestId}}`. The app acts on `code` and shows
+  `message`; a plain `{"error": "text"}` from an older server is shown too.
 - Point the login screen at any SellRight store (`yourstore.com`; https is
-  added). Plain http works only for a local dev server (`http://localhost:3300`),
-  which the Info.plist ATS exception allows.
+  added). Plain http is accepted only for a dev server: `localhost`, `*.local` and private IPv4
+  addresses, with the Info.plist ATS exception for local networking.
 
 The app connects to any merchant's SellRight server. It has no built-in store
 domains or associated-domain entitlements. Choose saved credentials through your
 password manager; no AASA setup is required for this flow.
+
+## Refunds
+
+A refund is chosen, then confirmed on a screen that states the amount and
+currency, where the money goes and what happens to the stock. Confirming makes one
+`idempotencyKey` and saves it with the refund before anything is sent. A timeout,
+a lost answer or a restart of the app sends that same refund again, which the
+server answers without moving money twice. Until the outcome is known the order
+shows "Check refund", and no different refund can be started from the app: an order
+that does not show the refund yet does not prove that it failed. A refund on an
+order with more than one payment is made in the web admin.
+
+## Prices and stock
+
+A variant's price and availability are one save, its on-hand stock is another, and
+each says for itself whether it worked. A stock save names the count it replaces
+(`expectedOnHand`). When somebody else changed the count, the server refuses, the
+typed number stays and the current count is shown.
+
+## Two-factor setup
+
+A store can require a second factor. An account without one is led to the web admin
+to set it up: the app opens the store's address in the browser and passes no token,
+so the browser asks for the password itself. Use an authenticator app; this app
+cannot sign in with a passkey. Finishing the setup ends the account's other
+sessions, so the app asks for a new sign-in.
 
 ## Saved accounts
 
@@ -112,12 +159,14 @@ payload does not identify its originating server/account.
 
 ## Push + Live Activity
 
-Order lands → banner + sound → the Dynamic Island tracks it Paid → Shipped →
-Delivered → tap to open the order. The server side is a transactional outbox
+Order lands → banner + sound when the app is not in front → the Dynamic Island
+tracks it Paid → Shipped → Delivered. While the app is open no banner is shown, and
+a tap opens the app but not the order, because the payload does not say which server
+and account it is from. The server side is a transactional outbox
 (`engine/internal/delivery/push.go`) enqueued in the same txn as the paid transition, so a
 rolled-back order never dings anyone.
 
-**Requires an APNs key that only Adrian can mint** — see
+**Requires an APNs key from the Apple Developer account** — see
 [docs/IOS-PUSH-SETUP.md](../docs/IOS-PUSH-SETUP.md). Without it everything runs;
 it just never dings (the outbox fills and drains once the key lands).
 
@@ -139,7 +188,7 @@ Don't hand-tune colors here — fix the web generator and re-transcribe.
 Wired: auth + session restore (Keychain), standard username/password fields
 for manual password-manager selection, dashboard KPIs, orders (search,
 state filter, pagination, detail, fulfill with tracking, refunds, restock,
-cancel), products (list, detail, variant price/sale-price/enabled editing,
+cancel of unpaid orders, shipping address), products (list, detail, variant price/sale-price/enabled editing,
 on-hand stock for physical variants), customers (list, detail with lifetime
 stats/addresses/orders), saved account profiles & multi-store switching.
 

@@ -166,7 +166,7 @@ final class LiveDemoVisualJourney: XCTestCase {
         wait(app.staticTexts["Items"], timeout: 20)
         shot("\(theme)-07-order-detail")
 
-        let actions = app.buttons["More"]
+        let actions = app.buttons["Order actions"]
         wait(actions).tap()
         let fulfill = app.buttons["Fulfill…"]
         wait(fulfill).tap()
@@ -210,10 +210,10 @@ final class LiveDemoVisualJourney: XCTestCase {
         shot("\(theme)-11-product-detail")
         let variant = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "available")).firstMatch
         wait(variant, timeout: 20).tap()
-        wait(app.buttons["Save"], timeout: 10)
-        XCTAssertTrue(app.buttons["Cancel"].exists)
+        wait(app.buttons["variant.saveDetails"], timeout: 10)
+        XCTAssertTrue(app.buttons["Close"].exists)
         shot("\(theme)-12-variant-edit-sheet")
-        app.buttons["Cancel"].tap()
+        app.buttons["Close"].tap()
         wait(app.navigationBars[productTitle], timeout: 10)
         navigateBack(to: "Products")
 
