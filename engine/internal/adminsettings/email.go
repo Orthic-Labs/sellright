@@ -140,9 +140,10 @@ func (s *Service) SetEmailSettings() adminreq.Handler {
 			Change: func(cfg obj) obj {
 				return adminreq.Set(cfg, "email", adminreq.Set(adminreq.Object(adminreq.Value(cfg, "email")), "smtp", saved))
 			},
-			Record: record(c, "settings_update", func(_, _ obj) obj {
-				return obj{kv("section", "email_smtp"), kv("preset", preset), kv("host", r.host), kv("port", r.port)}
-			}),
+			Record: func(ctx context.Context, tx *tenancy.Tx, _, _ obj) error { // the readiness check compares its time with that of the test email, so both are this program's
+				return adminreq.Audit(ctx, tx, adminreq.Entry{Actor: c.Admin.Email, Entity: "store", EntityID: tx.StoreID(), Action: "settings_update", At: s.now(),
+					Data: obj{kv("section", "email_smtp"), kv("preset", preset), kv("host", r.host), kv("port", r.port)}})
+			},
 			After: func(ctx context.Context, tx *tenancy.Tx) error {
 				if credential == "" {
 					return nil

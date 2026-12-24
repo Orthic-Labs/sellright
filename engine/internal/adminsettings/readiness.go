@@ -293,10 +293,11 @@ func (r Readiness) email(f facts, cfg obj) Check {
 	x := Check{Key: "email", Requirement: Required, State: Missing, Detail: "Send a test email to verify delivery"}
 	at := adminreq.At(cfg, "email", "verifiedAt")
 	managed := r.SMTPHost != ""
+	if !managed && savedRelay(cfg) == nil {
+		return x // a test that passed through the server's relay says nothing once that is gone
+	}
 	if !managed && !jsval.Truthy(at) {
-		if savedRelay(cfg) != nil {
-			x.State, x.Detail = Configured, "Mail settings are saved. Send a test email to verify delivery"
-		}
+		x.State, x.Detail = Configured, "Mail settings are saved. Send a test email to verify delivery"
 		return x
 	}
 	x.State, x.Done = Configured, managed

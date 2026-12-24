@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -101,6 +102,11 @@ func masked(next http.Handler) http.Handler {
 		}
 		w.WriteHeader(rec.Code)
 		body := hide(rec.Body.String())
+		if r.Method == http.MethodGet && r.URL.Path == checklistPath && rec.Code == http.StatusOK {
+			if wrong := flaw(body); wrong != "" {
+				body = "this engine's checklist: " + wrong
+			}
+		}
 		_, _ = io.WriteString(w, reduced(r.Method, r.URL.Path, body))
 	})
 }
@@ -190,24 +196,54 @@ func openWorld(t *testing.T, db *tenancy.DB, w *replay.World, hub bool) *world {
 	return &world{s, sessions, masked(routes), routes, edge.Wait}
 }
 
-// gates reduces a checklist to what both engines mean alike: whether each of the three facts holds. This engine's checklist says
-// more about them, and decides the other lines by its own rules (readiness_test.go has those). Payments are among those: the
-// TypeScript engine let a store open whose checkout ran on test keys.
+// gates reduces a checklist to what both engines mean alike: whether each of these facts holds. This engine's checklist says more
+// about them, tells shipping and tax apart, and decides products, domain, payments and email by its own rules (readiness_test.go
+// has those): the TypeScript engine counted products that nobody can buy, took test keys for live ones, and trusted a test email
+// after its relay was gone.
 func gates(body string) string {
-	var lines map[string]struct {
-		OK     bool
-		Detail string
-	}
+	var lines map[string]struct{ OK bool }
 	if !strings.Contains(body, `"payments"`) || json.Unmarshal([]byte(body), &lines) != nil {
 		return body // a refusal
 	}
+	var out []bool
+	for _, key := range []string{"shippingAndTax", "recoveryKit", "offSiteBackup"} {
+		out = append(out, lines[key].OK)
+	}
+	b, _ := json.Marshal(out)
+	return string(b)
+}
+
+// flaw names what is wrong with a checklist of this engine, whatever the TypeScript engine had recorded.
+func flaw(body string) string {
+	var lines map[string]struct {
+		OK, BlocksPublish          *bool
+		Detail, Requirement, State string
+		CheckedAt                  *string
+	}
+	if err := json.Unmarshal([]byte(body), &lines); err != nil {
+		return err.Error()
+	}
 	for _, key := range []string{"products", "domain", "payments", "email", "shipping", "tax", "shippingAndTax", "recoveryKit", "offSiteBackup"} {
-		if line, there := lines[key]; !there && strings.Contains(body, `"requirement"`) || there && line.Detail == "" {
-			return body // this engine's own checklist has lost a line or its words: show it as a difference
+		x := lines[key]
+		if x.OK == nil || x.Detail == "" {
+			return key + " is missing or says nothing"
+		}
+		if key == "shippingAndTax" { // the older form of the two lines before it
+			continue
+		}
+		switch {
+		case !slices.Contains([]string{"required", "recommended", "manual", "not_applicable"}, x.Requirement), !slices.Contains([]string{"verified", "configured", "missing", "unavailable"}, x.State):
+			return key + " has an unknown requirement or state"
+		case x.BlocksPublish == nil || *x.BlocksPublish != (x.Requirement == "required" && !*x.OK):
+			return key + " is wrong about publishing"
+		case x.State == "verified" && !*x.OK, x.State == "missing" && *x.OK && x.Requirement == "required", x.CheckedAt != nil && x.State != "verified":
+			return key + " contradicts itself"
 		}
 	}
-	out, _ := json.Marshal([]bool{lines["email"].OK, lines["recoveryKit"].OK, lines["offSiteBackup"].OK})
-	return string(out)
+	if len(lines) != 9 {
+		return "there is a line that this test does not know"
+	}
+	return ""
 }
 
 const checklistPath = "/v1/admin/system/checklist"

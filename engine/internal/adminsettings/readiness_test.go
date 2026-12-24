@@ -142,7 +142,7 @@ func TestPublishingObeysTheChecklist(t *testing.T) {
 	x.w.Answer(http.StatusOK, `{"id":"acct_1","livemode":false}`, 1)
 	x.ask("POST", "/v1/admin/payments/settings/stripe/test/verify", "")
 	agree("email", "payments") // a test account takes no money
-	x.texts(`update store set config = config || '{"email":{"verifiedAt":"2099-01-01T00:00:00.000Z"},"payments":{"nmi":{"live":{"verifiedAt":"2099-01-01T00:00:00.000Z"}}}}' where id = $store returning id::text`)
+	x.texts(`update store set config = config || '{"email":{"smtp":{"preset":"custom","host":"smtp.example.com","port":587,"secure":false},"verifiedAt":"2099-01-01T00:00:00.000Z"},"payments":{"nmi":{"live":{"verifiedAt":"2099-01-01T00:00:00.000Z"}}}}' where id = $store returning id::text`)
 	agree("payments") // tested once, and no shopper can pay with it
 	x.sellsWithNMI()
 	agree() // no product, shipping, tax, domain or backup, and still its owner may open it
@@ -157,7 +157,7 @@ func (x *shop) sellsWithNMI() {
 
 // Live keys that passed their test do not open a store while checkout runs on test keys or does not offer the method.
 func TestAStoreOpensOnlyWithALiveMethodAtCheckout(t *testing.T) {
-	x := newShop(t, "ready-live-checkout", `{"email":{"verifiedAt":"2099-01-01T00:00:00.000Z"},"stripe":{"mode":"test"}}`)
+	x := newShop(t, "ready-live-checkout", `{"email":{"smtp":{"preset":"custom","host":"smtp.example.com","port":587,"secure":false},"verifiedAt":"2099-01-01T00:00:00.000Z"},"stripe":{"mode":"test"}}`)
 	x.administrator()
 	refused := func(why string) {
 		t.Helper()
@@ -266,7 +266,6 @@ func TestEmailIsVerifiedByADeliveryWithTheCurrentSettings(t *testing.T) {
 	x.is("email", "required", "missing", false)
 	x.want(200, "", "PUT", "/v1/admin/email/settings", `{"preset":"custom","host":"smtp.example.com","user":"u","credential":"synthetic"}`)
 	x.is("email", "required", "configured", false)
-	x.s.now = func() time.Time { return time.Now().Add(time.Second) }
 	x.want(200, `"delivered":true`, "POST", "/v1/admin/email/settings/test-send", `{"to":"owner@example.com"}`)
 	x.is("email", "required", "verified", true)
 	x.texts("update audit_log set at = now() + interval '1 hour' where store_id = $store and data->>'section' = 'email_smtp' returning id::text") // a later change of the relay
@@ -274,6 +273,29 @@ func TestEmailIsVerifiedByADeliveryWithTheCurrentSettings(t *testing.T) {
 	x.s.SMTPHost = "relay.example.com"
 	x.texts("update store set config = config - 'email' where id = $store returning id::text")
 	x.is("email", "required", "configured", true) // the server's own relay counts, and nothing says it was tested
+	x.want(200, `"delivered":true`, "POST", "/v1/admin/email/settings/test-send", `{"to":"owner@example.com"}`)
+	x.is("email", "required", "verified", true)
+	x.s.SMTPHost = "" // the server's relay is gone, and the store has none
+	x.is("email", "required", "missing", false)
+}
+
+// The time of a change and that of a test are both this program's: the database's clock may be ahead or behind.
+func TestMailSettingsAndTheirTestUseOneClock(t *testing.T) {
+	for name, skew := range map[string]time.Duration{"behind": -time.Hour, "ahead": time.Hour} {
+		x := newShop(t, "ready-mail-clock-"+name, "{}")
+		now := time.Now().Add(skew)
+		x.s.now = func() time.Time { return now }
+		save := func(host string) { // without the credential, which has a time of its own
+			x.want(200, "", "PUT", "/v1/admin/email/settings", `{"preset":"custom","host":"`+host+`","user":"u"}`)
+		}
+		x.want(200, "", "PUT", "/v1/admin/email/settings", `{"preset":"custom","host":"smtp.example.com","user":"u","credential":"synthetic"}`)
+		now = now.Add(time.Second)
+		x.want(200, `"delivered":true`, "POST", "/v1/admin/email/settings/test-send", `{"to":"owner@example.com"}`)
+		x.is("email", "required", "verified", true)
+		now = now.Add(time.Second)
+		save("smtp2.example.com")
+		x.is("email", "required", "configured", false)
+	}
 }
 
 // Keys can be tried before they are saved: nothing is stored, and the pass of the saved ones stays.
