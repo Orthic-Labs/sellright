@@ -58,7 +58,7 @@ struct DashboardView: View {
             dashboard = try await session.api.get("/v1/admin/dashboard")
         } catch {
             errorMessage = error.localizedDescription
-            Diagnostics.record("dashboard_error", ["message": error.localizedDescription])
+            Diagnostics.record("dashboard_error", ["message": Diagnostics.label(error)])
         }
     }
 }
