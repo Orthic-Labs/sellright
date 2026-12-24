@@ -49,7 +49,9 @@ code=$(curl -sS -o /dev/null -w '%{http_code}' "https://$SHOP/"); [ "$code" -lt 
 [ "$(stat -c %a /etc/sellright/sellright.env /etc/sellright/database.env /etc/sellright/recovery-kit.json | xargs)" = "640 600 600" ] || fail "file permissions"
 systemctl is-enabled sellright sellright-storefront sellright-backup.timer
 [ "$(stat -c %U "/proc/$(systemctl show -p MainPID --value sellright)")" = sellright ] || fail "the service does not run as its own user"
-ss -Hltn | awk '{print $4}' | grep -E ':(3300|4100|5432)$' | grep -vE '^(127\.0\.0\.1|\[::1\]):' && fail "an inner port is public"
+listening=$(ss -Hltn | awk '{print $4}')
+grep -qE ':3300$' <<<"$listening" || fail "nothing to look at: port 3300 is not among the listening ones"
+if grep -E ':(3300|4100|5432)$' <<<"$listening" | grep -vE '^(127\.0\.0\.1|\[::1\]):'; then fail "an inner port is public"; fi
 
 shell_is 404 "Not open yet" # nobody has claimed it, let alone opened it
 
@@ -119,15 +121,29 @@ refuses sign_in owner@sellright.test "$later"
 grep -q "^SELLRIGHT_MASTER_KEY=$(jq -r .masterKey /root/kit.json)$" /etc/sellright/sellright.env || fail "the old server's key was not taken over"
 
 step "Answers for programs"
-sellright status --json | jq -e '.healthy and .version == "'"$NEW"'" and .services.sellright == "active"' >/dev/null
-sellright update --check --json | jq -e '.updateAvailable == false and .installed == "'"$NEW"'"' >/dev/null
-sellright preflight --json | tee /tmp/preflight.json | jq -e '.ok' >/dev/null
-cat <(sellright status --json 2>&1) /tmp/preflight.json > /tmp/answers.json
+# one FILE CONDITION: the file holds exactly one document of schema 1, and it meets the condition.
+one() { jq -es "length == 1 and .[0].schema == 1 and (.[0] | $2)" "$1" >/dev/null || fail "$1: $(cat "$1")"; }
+sellright status --json > /tmp/status.json 2> /tmp/status.err || fail "status --json: $(cat /tmp/status.json /tmp/status.err)"
+one /tmp/status.json '.healthy and .version == "'"$NEW"'" and .services.sellright == "active"'
+sellright update --check --json > /tmp/check.json 2> /tmp/check.err || fail "update --check --json: $(cat /tmp/check.json /tmp/check.err)"
+one /tmp/check.json '.updateAvailable == false and .installed == "'"$NEW"'"'
+sellright preflight --json > /tmp/preflight.json 2> /tmp/preflight.err || fail "preflight --json: $(cat /tmp/preflight.json /tmp/preflight.err)"
+one /tmp/preflight.json '.ok'
+cat /tmp/{status,check,preflight}.{json,err} > /tmp/answers.json
+settings=$(grep -hE '^[A-Z_]*(SECRET|KEY|URL)=' /etc/sellright/sellright.env /etc/sellright/database.env) || fail "no secrets to compare the answers with"
+compared=0 passwords=0
 while IFS='=' read -r _ value; do
-  [ ${#value} -lt 32 ] || ! grep -qF -- "$value" /tmp/answers.json || fail "an answer holds a secret"
-done < <(grep -hE '^[A-Z_]*(SECRET|KEY|URL)=' /etc/sellright/sellright.env /etc/sellright/database.env)
+  password=$(sed -n 's|^postgres://[^:/@]*:\([^@]*\)@.*|\1|p' <<<"$value")
+  [ -z "$password" ] || passwords=$((passwords + 1))
+  for secret in "$value" "$password"; do
+    [ ${#secret} -ge 32 ] || continue
+    compared=$((compared + 1))
+    ! grep -qF -- "$secret" /tmp/answers.json || fail "an answer holds a secret"
+  done
+done <<<"$settings"
+[ "$compared" -gt 0 ] && [ "$passwords" = 2 ] || fail "compared $compared secrets and found $passwords database passwords"
 systemctl stop sellright; if sellright status --json > /tmp/stopped.json; then fail "a stopped service counts as healthy"; fi
-jq -e '.healthy == false and (.problem | length > 0)' /tmp/stopped.json >/dev/null || fail "a stopped service: $(cat /tmp/stopped.json)"
+one /tmp/stopped.json '.healthy == false and (.problem | length > 0)'
 mv /etc/sellright/sellright.env /tmp/away.env; mkdir /etc/sellright/sellright.env # there, and nothing that can be read
 answer() { sellright "$@" --json > /tmp/answer.json 2>/tmp/answer.err && code=0 || code=$?; jq -es 'length == 1 and .[0].schema == 1' /tmp/answer.json >/dev/null || fail "$* --json: exit $code, $(cat /tmp/answer.json /tmp/answer.err)"; }
 for command in status preflight; do

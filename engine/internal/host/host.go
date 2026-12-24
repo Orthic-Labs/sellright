@@ -18,7 +18,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
-	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 )
@@ -125,11 +125,34 @@ func (h *Host) exit(name string, args []string, err error) int {
 	return 1
 }
 
+// answersJSON reports whether a command line asked for a JSON answer, reading it as flags does: the last value wins. update
+// has one only together with --check.
 func (h *Host) answersJSON(name string, args []string) bool {
-	return failed(name, errReported) != nil && slices.ContainsFunc(args, func(a string) bool {
-		a = strings.TrimPrefix(a, "-")
-		return a == "-json" || a == "json" || a == "-json=true" || a == "json=true"
-	})
+	if failed(name, errReported) == nil {
+		return false
+	}
+	on := map[string]bool{}
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--" {
+			i++ // what follows is a word, whatever it looks like
+			continue
+		}
+		option, is := strings.CutPrefix(args[i], "-")
+		if !is {
+			continue
+		}
+		key, value, given := strings.Cut(strings.TrimPrefix(option, "-"), "=")
+		switch key {
+		case "json", "check":
+			set, err := strconv.ParseBool(value)
+			on[key] = !given || err == nil && set
+		case "domain", "storefront", "files":
+			if !given {
+				i++ // its value
+			}
+		}
+	}
+	return on["json"] && (name != "update" || on["check"])
 }
 
 // failed is a command's answer when it could not look at all: its usual form with the problem in words and nothing else known.

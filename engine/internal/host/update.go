@@ -22,7 +22,8 @@ func (h *Host) update(args []string) error {
 		return err
 	}
 	if asJSON && !only {
-		return errors.New("--json goes with --check")
+		h.say("sellright update: --json goes with --check")
+		return flag.ErrHelp
 	}
 	if err := isInstalled(); err != nil {
 		return err

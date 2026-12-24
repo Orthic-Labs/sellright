@@ -11,8 +11,11 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
+
+	"github.com/Orthic-Labs/sellright/engine/internal/edge"
 )
 
 // A finding of the preflight. warn is something that only the owner can judge, or that settles by itself; it does not fail.
@@ -62,19 +65,23 @@ func (h *Host) preflight(args []string) error {
 		return err
 	}
 	s.tls = !noTLS
+	certs := certDir
 	there := isInstalled() == nil
 	if there {
 		if s.domain != "" || s.storefront != "" || noTLS {
 			return errors.New("SellRight is installed: the preflight reads its settings; give no options but --json")
 		}
-		var err error
-		if s, err = installedSite(); err != nil {
+		settings, err := read(settingsFile)
+		if err != nil {
+			return err
+		}
+		if s, certs, err = configured(settings); err != nil {
 			return err
 		}
 	} else if err := h.askSite(&s, true); err != nil {
 		return err
 	}
-	r := look(h.ctx, s, there, surroundings{machine: machine, portFree: portFree, answers: localAnswer, lookup: net.DefaultResolver.LookupHost, certDir: certDir, now: time.Now()})
+	r := look(h.ctx, s, there, surroundings{machine: machine, portFree: portFree, answers: localAnswer, lookup: net.DefaultResolver.LookupHost, certDir: certs, now: time.Now()})
 	if asJSON {
 		if err := h.printJSON(r); err != nil {
 			return err
@@ -95,6 +102,25 @@ func (h *Host) preflight(args []string) error {
 		return errReported
 	}
 	return errors.New("the preflight found something that must be put right first")
+}
+
+// quoted is a value that an error of the settings' reader repeats.
+var quoted = regexp.MustCompile(`"(\\.|[^"\\])*"`)
+
+// configured reads an installation's settings as the engine does when it starts: what it would refuse is refused here, and the
+// names are in the engine's own form, under which it keeps the certificates. certs is the folder of those.
+func configured(settings map[string]string) (s site, certs string, err error) {
+	cfg, on, err := edge.ConfigFrom(func(name string) (string, bool) {
+		v, set := settings[name]
+		return v, set
+	})
+	if err != nil { // what the file holds is not repeated
+		return site{}, "", fmt.Errorf("the settings in %s do not work: %s", settingsFile, quoted.ReplaceAllString(err.Error(), "its value"))
+	}
+	if !on {
+		return site{}, "", errors.New("the settings in " + settingsFile + " name no SELLRIGHT_DOMAIN")
+	}
+	return site{domain: cfg.Domain, storefront: strings.Join(cfg.Storefronts, ","), tls: cfg.TLS}, cfg.CertDir, nil
 }
 
 func look(ctx context.Context, s site, there bool, around surroundings) preflightReport {
@@ -180,34 +206,67 @@ func localPort(ctx context.Context, s site, there bool, address string, around s
 	return p
 }
 
-// localAnswer proves that something listens and, where it speaks plain HTTP, that it answers without a failure. It does not
-// ask port 443 for a certificate: that could make the engine order one.
+// localAnswer proves that what listens on a port of an installed server is SellRight and is well, each port by what it is for.
+// It does not ask port 443 for a certificate: that could make the engine order one.
 func localAnswer(ctx context.Context, address, domain string) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
-	if strings.HasSuffix(address, ":443") {
+	switch {
+	case strings.HasSuffix(address, ":443"):
 		c, err := (&net.Dialer{}).DialContext(ctx, "tcp", address)
 		if err != nil {
 			return err
 		}
 		return c.Close()
+	case strings.HasSuffix(address, ":80"):
+		return redirects(ctx, address, domain)
+	case address == storefrontAddress:
+		res, err := get(ctx, address, "/", domain)
+		if err == nil && !storefrontWorks(res) {
+			err = errors.New("answers " + res.Status)
+		}
+		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+address+"/", nil)
+	// The engine: it and its database answer, and it accepts the domain. Both of these answer in maintenance too.
+	for _, path := range []string{"/v1/health", "/v1/readyz"} {
+		res, err := get(ctx, address, path, domain)
+		if err != nil {
+			return err
+		}
+		if res.StatusCode != http.StatusOK {
+			return errors.New("GET " + path + " answers " + res.Status)
+		}
+	}
+	return nil
+}
+
+// redirects proves that plain HTTP sends a visitor of the domain to its HTTPS address, as the engine does.
+func redirects(ctx context.Context, address, domain string) error {
+	res, err := get(ctx, address, "/", domain)
 	if err != nil {
 		return err
+	}
+	if res.StatusCode != http.StatusPermanentRedirect || res.Header.Get("Location") != "https://"+domain+"/" {
+		return errors.New("answers " + res.Status + " and not the redirect to https://" + domain + "/")
+	}
+	return nil
+}
+
+// get is one request to a local port as the proxy would send it; nothing is followed and no body is read.
+func get(ctx context.Context, address, path, domain string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+address+path, nil)
+	if err != nil {
+		return nil, err
 	}
 	req.Host = domain
 	req.Header.Set("X-Forwarded-Host", domain)
 	req.Header.Set("X-Forwarded-Proto", "https")
 	res, err := http.DefaultTransport.RoundTrip(req)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	defer res.Body.Close()
-	if !storefrontWorks(res) {
-		return errors.New("answers " + res.Status)
-	}
-	return nil
+	res.Body.Close()
+	return res, nil
 }
 
 // dns says what a name leads to. It does not compare that with this server's own addresses: behind a CDN, a proxy or NAT they

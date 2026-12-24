@@ -110,9 +110,104 @@ func TestUpdateCheckJSON(t *testing.T) {
 			t.Fatalf("%+v %v", r, err)
 		}
 	}
-	h, out, _ := listening(t)
-	if err := h.update([]string{"--json"}); err == nil || !strings.Contains(err.Error(), "--check") || out.Len() > 0 {
-		t.Fatal(err)
+	// Without --check it is a wrong option: words, and no document.
+	for _, args := range [][]string{{"--json"}, {"--json", "--check=false"}} {
+		h, out, errOut := listening(t)
+		if code := h.exit("update", args, h.update(args)); code != 2 || out.Len() > 0 || !strings.Contains(errOut.String(), "--check") {
+			t.Errorf("%v: exit %d, %q, %q", args, code, out, errOut)
+		}
+	}
+}
+
+// Whether JSON was asked for is read as the flags are.
+func TestAnswersJSON(t *testing.T) {
+	h, _, _ := listening(t)
+	for _, c := range []struct {
+		name, args string
+		want       bool
+	}{
+		{"status", "--json", true}, {"status", "--json=1", true}, {"status", "-json=t", true}, {"status", "--json=TRUE", true},
+		{"status", "--json --json=false", false}, {"status", "--json=false --json", true}, {"status", "--json=0", false},
+		{"status", "json", false}, {"status", "-- --json", false},
+		{"preflight", "--domain --json", false}, {"preflight", "--domain=a.shop.io --json", true},
+		{"update", "--json", false}, {"update", "--json --check", true}, {"update", "1.2.3 --check=T --json", true},
+		{"update", "--check --json --check=false", false}, {"update", "--files --check --json", false},
+		{"backup", "--json", false},
+	} {
+		if got := h.answersJSON(c.name, strings.Fields(c.args)); got != c.want {
+			t.Errorf("%s %s: %t", c.name, c.args, got)
+		}
+	}
+}
+
+// A port of an installed server is well only when what answers there is SellRight, and is well itself.
+func TestLocalAnswer(t *testing.T) {
+	status := map[string]int{}
+	location := ""
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Host != "admin.shop.io" {
+			w.WriteHeader(http.StatusMisdirectedRequest)
+			return
+		}
+		if location != "" {
+			w.Header().Set("Location", location)
+		}
+		if code := status[r.URL.Path]; code != 0 {
+			w.WriteHeader(code)
+		}
+	}))
+	defer server.Close()
+	address := strings.TrimPrefix(server.URL, "http://")
+	engine := func() error { return localAnswer(t.Context(), address, "admin.shop.io") }
+	must(t, engine())
+	status["/"] = http.StatusServiceUnavailable // closed for maintenance
+	must(t, engine())
+	if err := localAnswer(t.Context(), address, "new.shop.io"); err == nil {
+		t.Error("a domain that the service does not accept")
+	}
+	status["/"], status["/v1/readyz"] = 0, http.StatusServiceUnavailable
+	if engine() == nil {
+		t.Error("no database, and the admin's page answers")
+	}
+	status["/v1/readyz"], status["/v1/health"] = 0, http.StatusNotFound
+	if engine() == nil {
+		t.Error("another program on the engine's port")
+	}
+
+	for _, c := range []struct {
+		code     int
+		location string
+		ok       bool
+	}{
+		{308, "https://admin.shop.io/", true}, {200, "", false}, {404, "", false}, {301, "https://admin.shop.io/", false}, {308, "https://other.shop.io/", false},
+	} {
+		status["/"], location = c.code, c.location
+		if err := redirects(t.Context(), address, "admin.shop.io"); (err == nil) != c.ok {
+			t.Errorf("%d %q: %v", c.code, c.location, err)
+		}
+	}
+}
+
+// The settings of an installed server are read as the engine reads them.
+func TestConfigured(t *testing.T) {
+	good := func() map[string]string {
+		return config.ParseEnvFile(site{domain: "admin.shop.io", storefront: "shop.io", tls: true, port: "5432"}.settings(dbroles.Secret(32)))
+	}
+	mixed := good()
+	mixed["SELLRIGHT_DOMAIN"], mixed["SELLRIGHT_STOREFRONT_DOMAINS"] = "Admin.Shop.io", " Shop.io, WWW.shop.io"
+	s, certs, err := configured(mixed)
+	must(t, err)
+	if s.domain != "admin.shop.io" || s.storefront != "shop.io,www.shop.io" || !s.tls || certs != certDir {
+		t.Fatalf("%+v %q", s, certs)
+	}
+	for name, value := range map[string]string{
+		"SELLRIGHT_TLS": "yes", "SELLRIGHT_DOMAIN": "", "SELLRIGHT_STOREFRONT_DOMAINS": "https://synthetic-value", "SELLRIGHT_CERT_DIR": "certs",
+	} {
+		bad := good()
+		bad[name] = value
+		if _, _, err := configured(bad); err == nil || !strings.Contains(err.Error(), name) || strings.Contains(err.Error(), "synthetic-value") {
+			t.Errorf("%s=%q: %v", name, value, err)
+		}
 	}
 }
 
