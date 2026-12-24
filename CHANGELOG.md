@@ -10,6 +10,12 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- VeraCore replies are read as XML. An answer that is cut off, too long or not XML stays unknown: an order is not marked
+  accepted or refused from it, and stock is not counted from half a list. Stock levels and packages with namespace
+  prefixes or attributes are read, and CDATA and character references are decoded.
+- Install docs: the Docker images are private and need a login; a verify-before-running installer path, Compose HTTPS,
+  backup, update and restore steps, and complete local development steps. The outdated `deploy/.env.example` is gone.
+
 ## 0.1.2 - 2026-12-24
 
 - SellRight is open source under the Apache License 2.0. The `LICENSE` file, and so the 0.1.0 and 0.1.1 archives, still held
