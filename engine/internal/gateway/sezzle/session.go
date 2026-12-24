@@ -89,6 +89,18 @@ func validEmail(s string) bool {
 	return len(domain) > 2 && strings.Contains(domain[1:len(domain)-1], ".")
 }
 
+// Serves reports why a store with this address and currency cannot take a payment through Sezzle, whatever the order: Sezzle
+// sends the shopper back to the store and settles in US dollars. Prepare refuses each order for the same reasons.
+func Serves(storefrontURL, currency string, mode gateway.Mode) error {
+	if _, err := storefrontOrigin(storefrontURL, mode == gateway.Test); storefrontURL == "" || err != nil {
+		return errors.New("Sezzle needs the store's https address: set it in the store's settings")
+	}
+	if currency != "USD" {
+		return errors.New("Sezzle takes US dollars only, and this store sells in " + currency)
+	}
+	return nil
+}
+
 // Prepare checks everything that can be checked here before an attempt that can move money is written down. Its errors
 // are shown to the shopper.
 func Prepare(in Snapshot) (SessionInput, error) {

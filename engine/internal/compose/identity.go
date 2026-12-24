@@ -57,7 +57,7 @@ func (b *build) identity() error {
 	if apns == "" {
 		apns = "production"
 	}
-	system, err := adminsystem.New(adminsystem.Deps{DB: b.db, Auth: b.sessions, Limiter: b.limiter, ClientIP: b.clientIP, Stripe: stripe.CredsFromEnv(b.cfg.Lookup), Accounts: b.accounts,
+	system, err := adminsystem.New(adminsystem.Deps{DB: b.db, Auth: b.sessions, Limiter: b.limiter, ClientIP: b.clientIP, Key: b.key, Stripe: stripe.CredsFromEnv(b.cfg.Lookup), Accounts: b.accounts,
 		SMTPHost: b.text("SMTP_HOST"), MasterKey: b.cfg.MasterKey, RecoveryKitID: kit, Hub: hub, PushEnabled: b.text("JOBS_PUSH_ENABLED") == "1", APNSDefault: apns,
 		Reports: adminsystem.Running{Composition: b.ext.Reports, Build: adminsystem.Build{EngineVersion: version.Engine, Node: runtime.Version(), Plugins: b.ext.Reports.Names()},
 			DB: b.db, Config: b.cfg, StartedAt: &started, Port: &b.cfg.Port, Verified: true, JobNames: b.jobNames},

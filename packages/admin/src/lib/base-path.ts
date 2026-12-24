@@ -22,8 +22,14 @@ export function currentAdminPath(): string {
   return base && (p === base || p.startsWith(`${base}/`)) ? p.slice(base.length) || '/' : p;
 }
 
+/** The settings screen's own sections share one page: moving between them keeps focus, scroll and unsaved fields. */
+const SETTINGS_SECTION = /^\/settings(\/(shipping|orders|sign-in|security|account))?\/?$/;
+export function pageKey(path: string): string {
+  return SETTINGS_SECTION.test(path) ? '/settings' : path;
+}
+
 /** Screens that render without a session: the 401 from the initial /me probe must not bounce the visitor to /login. */
 export function isPublicAdminPath(): boolean {
   const p = currentAdminPath();
-  return p === '/login' || p === '/accept-invite' || p === '/forgot-password' || p === '/reset-password' || p === '/handoff';
+  return p === '/login' || p === '/setup' || p === '/accept-invite' || p === '/forgot-password' || p === '/reset-password' || p === '/handoff';
 }

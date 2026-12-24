@@ -320,7 +320,7 @@ const alignCls = (a?: 'left' | 'center' | 'right') => (a === 'right' ? 'text-rig
 
 export function ResourceTable<T>({
   columns, rows, rowKey, onRowClick, loading, isFetching, error, onRetry, empty, skeletonRows = 8,
-  selection, toolbar, minWidth = '36rem', rowLabel,
+  selection, toolbar, minWidth = '36rem', rowLabel, stackOnPhone = false,
 }: {
   columns: Column<T>[];
   rows: T[] | undefined;
@@ -354,6 +354,8 @@ export function ResourceTable<T>({
   toolbar?: (selectedCount: number) => ReactNode;
   /** Accessible name for a row's selection checkbox, e.g. `(o) => \`Select order ${o.code}\``. Default: "Select row". */
   rowLabel?: (row: T) => string;
+  /** Below 760px each row becomes a card: the first column is its title, the others are labelled values. Text headers are the labels. */
+  stackOnPhone?: boolean;
 }) {
   const allChecked = !!selection && !!rows && rows.length > 0 && rows.every((r) => selection.selectedKeys.has(rowKey(r)));
   const someChecked = !!selection && !!rows && rows.some((r) => selection.selectedKeys.has(rowKey(r)));
@@ -368,12 +370,15 @@ export function ResourceTable<T>({
     />
   ) : null;
 
+  // The roles are written out because a table laid out as cards loses the built-in ones in some browsers.
+  const tableCls = `w-full table-fixed${stackOnPhone ? ' stacktable' : ''}`;
+  const label = (c: Column<T>, i: number) => (stackOnPhone && i > 0 && typeof c.header === 'string' ? c.header : undefined);
   const head = (
-    <thead>
-      <tr>
-        {headCheckbox !== null && <th className="th" style={{ width: '2.25rem' }}>{headCheckbox}</th>}
+    <thead role="rowgroup">
+      <tr role="row">
+        {headCheckbox !== null && <th role="columnheader" className="th" data-select style={{ width: '2.25rem' }}>{headCheckbox}</th>}
         {columns.map((c) => (
-          <th key={c.key} className={`th ${alignCls(c.align)} ${c.className ?? ''}`} style={c.width ? { width: c.width } : undefined}>{c.header}</th>
+          <th key={c.key} role="columnheader" className={`th ${alignCls(c.align)} ${c.className ?? ''}`} style={c.width ? { width: c.width } : undefined}>{c.header}</th>
         ))}
       </tr>
     </thead>
@@ -387,14 +392,14 @@ export function ResourceTable<T>({
     return (
       <div className="card overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full table-fixed" style={{ minWidth }}>
+          <table role="table" className={tableCls} style={{ minWidth }}>
             {head}
-            <tbody>
+            <tbody role="rowgroup">
               {Array.from({ length: skeletonRows }).map((_, i) => (
-                <tr key={i}>
-                  {headCheckbox !== null && <td className="td"><SkeletonBlock className="h-4 w-4" /></td>}
-                  {columns.map((c) => (
-                    <td key={c.key} className={`td ${alignCls(c.align)}`}>
+                <tr key={i} role="row">
+                  {headCheckbox !== null && <td role="cell" className="td" data-select><SkeletonBlock className="h-4 w-4" /></td>}
+                  {columns.map((c, n) => (
+                    <td key={c.key} role="cell" data-label={label(c, n)} className={`td ${alignCls(c.align)}`}>
                       <SkeletonBlock className={`h-4 ${c.align === 'right' ? 'ml-auto w-12' : c.align === 'center' ? 'mx-auto w-10' : 'w-3/4'}`} />
                     </td>
                   ))}
@@ -415,21 +420,22 @@ export function ResourceTable<T>({
   return (
     <div className="card overflow-hidden">
       {toolbar && selectedCount > 0 && (
-        <div className="flex items-center gap-2 border-b border-gray-100 px-3 py-2 bg-brand-light/40">
+        <div className="flex flex-wrap items-center gap-2 border-b border-gray-100 px-3 py-2 bg-brand-light/40">
           <span className="text-xs font-medium text-brand">{selectedCount} selected</span>
-          <div className="ml-auto flex items-center gap-2">{toolbar(selectedCount)}</div>
+          <div className="ml-auto flex flex-wrap items-center gap-2">{toolbar(selectedCount)}</div>
         </div>
       )}
       <div className="overflow-x-auto">
-        <table className="w-full table-fixed" style={{ minWidth }}>
+        <table role="table" className={tableCls} style={{ minWidth }}>
           {head}
-          <tbody className={isFetching ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
+          <tbody role="rowgroup" className={isFetching ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
             {rows.map((row) => {
               const key = rowKey(row);
               const isSelected = !!selection?.selectedKeys.has(key);
               return (
                 <tr
                   key={key}
+                  role="row"
                   className={`${onRowClick ? 'row-link hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand' : ''} ${isSelected ? 'bg-brand-light/40' : ''}`}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
                   tabIndex={onRowClick ? 0 : undefined}
@@ -440,7 +446,7 @@ export function ResourceTable<T>({
                   } : undefined}
                 >
                   {selection && (
-                    <td className="td" onClick={(e) => e.stopPropagation()}>
+                    <td role="cell" className="td" data-select onClick={(e) => e.stopPropagation()}>
                       <input
                         type="checkbox"
                         aria-label={rowLabel ? rowLabel(row) : 'Select row'}
@@ -450,8 +456,8 @@ export function ResourceTable<T>({
                       />
                     </td>
                   )}
-                  {columns.map((c) => (
-                    <td key={c.key} className={`td ${alignCls(c.align)} ${c.className ?? ''}`}>{c.render(row)}</td>
+                  {columns.map((c, n) => (
+                    <td key={c.key} role="cell" data-label={label(c, n)} className={`td ${alignCls(c.align)} ${c.className ?? ''}`}>{c.render(row)}</td>
                   ))}
                 </tr>
               );

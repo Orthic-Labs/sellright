@@ -27,7 +27,7 @@ export default function AgentAccess() {
     <div className="card overflow-hidden mb-5">
       <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
         <h2 className="text-sm font-semibold flex items-center gap-2"><Bot size={15} /> Agent access</h2>
-        <span className="text-xs text-gray-400">API tokens for automation. Same roles and grants as staff; never delete, cancel, refund or manage staff. Edit role and grants in the staff list above.</span>
+        <span className="text-xs text-gray-400">API tokens for automation. Same roles and grants as staff; never delete, cancel or manage staff, and refund only orders paid in test mode. Edit role and grants in the staff list above.</span>
       </div>
       {issued && (
         <div className="m-4 p-3 rounded-lg border border-amber-200 bg-amber-50 text-sm" role="status">

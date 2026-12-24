@@ -9513,6 +9513,7 @@ export interface paths {
                                     configured: boolean;
                                     envManaged: boolean;
                                     last4: string | null;
+                                    updatedAt?: string | null;
                                 };
                             };
                         };
@@ -9642,7 +9643,15 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        fields?: {
+                            [key: string]: string;
+                        };
+                    };
+                };
+            };
             responses: {
                 /** @description OK */
                 200: {
@@ -9653,6 +9662,8 @@ export interface paths {
                         "application/json": {
                             error?: string;
                             ok: boolean;
+                            /** @enum {string} */
+                            tested?: "candidate";
                         };
                     };
                 };
@@ -12806,7 +12817,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
-                            previewUrl: string;
+                            previewUrl: string | null;
                             token: string;
                         };
                     };
@@ -14744,8 +14755,14 @@ export interface paths {
                     content: {
                         "application/json": {
                             [key: string]: {
+                                blocksPublish?: boolean;
+                                checkedAt?: string | null;
                                 detail: string;
                                 ok: boolean;
+                                /** @enum {string} */
+                                requirement?: "required" | "recommended" | "manual" | "not_applicable";
+                                /** @enum {string} */
+                                state?: "verified" | "configured" | "missing" | "unavailable";
                             };
                         };
                     };

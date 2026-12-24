@@ -2,12 +2,14 @@ package adminsystem
 
 import (
 	"context"
+	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -99,7 +101,13 @@ func masked(next http.Handler) http.Handler {
 			w.Header().Set("Retry-After", "<n>")
 		}
 		w.WriteHeader(rec.Code)
-		_, _ = io.WriteString(w, hide(rec.Body.String()))
+		body := hide(rec.Body.String())
+		if r.Method == http.MethodGet && r.URL.Path == checklistPath && rec.Code == http.StatusOK {
+			if wrong := flaw(body); wrong != "" {
+				body = "this engine's checklist: " + wrong
+			}
+		}
+		_, _ = io.WriteString(w, reduced(r.Method, r.URL.Path, body))
 	})
 }
 
@@ -168,7 +176,7 @@ func openWorld(t *testing.T, db *tenancy.DB, w *replay.World, hub bool) *world {
 		smtp = "relay.example.com"
 	}
 	s, err := New(Deps{DB: db, Auth: sessions, Limiter: ratelimit.NewWithBackend(limits, ratelimit.NewMemory()), ClientIP: limits.ClientIP, Stripe: stripe.CredsFromEnv(lookup(env)),
-		Accounts: gateway.NewAccounts(db, key, w.Managed), SMTPHost: smtp, MasterKey: masterKey, RecoveryKitID: &kit,
+		Key: key, Accounts: gateway.NewAccounts(db, key, w.Managed), SMTPHost: smtp, MasterKey: masterKey, RecoveryKitID: &kit,
 		Reports: stubReports{Build{Root: "testdata/build", EngineVersion: "0.1.0", Node: "v26.15.0"}}, Hub: h, PushEnabled: !managed, APNSDefault: "production",
 		Canary: Canary{Outbound: out, Email: canaryMails(t, env)}, Log: quiet},
 		adminreq.Configs{DB: db, Cache: edge, Changed: w.StoreChanged, Log: quiet})
@@ -188,8 +196,68 @@ func openWorld(t *testing.T, db *tenancy.DB, w *replay.World, hub bool) *world {
 	return &world{s, sessions, masked(routes), routes, edge.Wait}
 }
 
+// gates reduces a checklist to what both engines mean alike: whether each of these facts holds. This engine's checklist says more
+// about them, tells shipping and tax apart, and decides products, domain, payments and email by its own rules (readiness_test.go
+// has those): the TypeScript engine counted products that nobody can buy, took test keys for live ones, and trusted a test email
+// after its relay was gone.
+func gates(body string) string {
+	var lines map[string]struct{ OK bool }
+	if !strings.Contains(body, `"payments"`) || json.Unmarshal([]byte(body), &lines) != nil {
+		return body // a refusal
+	}
+	var out []bool
+	for _, key := range []string{"shippingAndTax", "recoveryKit", "offSiteBackup"} {
+		out = append(out, lines[key].OK)
+	}
+	b, _ := json.Marshal(out)
+	return string(b)
+}
+
+// flaw names what is wrong with a checklist of this engine, whatever the TypeScript engine had recorded.
+func flaw(body string) string {
+	var lines map[string]struct {
+		OK, BlocksPublish          *bool
+		Detail, Requirement, State string
+		CheckedAt                  *string
+	}
+	if err := json.Unmarshal([]byte(body), &lines); err != nil {
+		return err.Error()
+	}
+	for _, key := range []string{"products", "domain", "payments", "email", "shipping", "tax", "shippingAndTax", "recoveryKit", "offSiteBackup"} {
+		x := lines[key]
+		if x.OK == nil || x.Detail == "" {
+			return key + " is missing or says nothing"
+		}
+		if key == "shippingAndTax" { // the older form of the two lines before it
+			continue
+		}
+		switch {
+		case !slices.Contains([]string{"required", "recommended", "manual", "not_applicable"}, x.Requirement), !slices.Contains([]string{"verified", "configured", "missing", "unavailable"}, x.State):
+			return key + " has an unknown requirement or state"
+		case x.BlocksPublish == nil || *x.BlocksPublish != (x.Requirement == "required" && !*x.OK):
+			return key + " is wrong about publishing"
+		case x.State == "verified" && !*x.OK, x.State == "missing" && *x.OK && x.Requirement == "required", x.CheckedAt != nil && x.State != "verified":
+			return key + " contradicts itself"
+		}
+	}
+	if len(lines) != 9 {
+		return "there is a line that this test does not know"
+	}
+	return ""
+}
+
+const checklistPath = "/v1/admin/system/checklist"
+
+func reduced(method, path, body string) string {
+	if method == http.MethodGet && path == checklistPath {
+		return gates(body)
+	}
+	return body
+}
+
 func TestMatchesTypeScript(t *testing.T) {
 	db := testdb.Open(t, "4")
+	replay.Reduce(t, "adminsystem.jsonl.gz", "ENGINE_ADMINSYSTEM_CORPUS", reduced)
 	replay.Run(t, "adminsystem.jsonl.gz", "ENGINE_ADMINSYSTEM_CORPUS", owner(t), func(w *replay.World) (http.Handler, func()) {
 		o := openWorld(t, db, w, true)
 		return o.handler, o.wait
@@ -198,6 +266,7 @@ func TestMatchesTypeScript(t *testing.T) {
 
 func TestMatchesTypeScriptWithTheHubOff(t *testing.T) {
 	db := testdb.Open(t, "4")
+	replay.Reduce(t, "adminsystem-off.jsonl.gz", "ENGINE_ADMINSYSTEM_OFF_CORPUS", reduced)
 	replay.Run(t, "adminsystem-off.jsonl.gz", "ENGINE_ADMINSYSTEM_OFF_CORPUS", owner(t), func(w *replay.World) (http.Handler, func()) {
 		o := openWorld(t, db, w, false)
 		return o.handler, o.wait

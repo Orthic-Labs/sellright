@@ -54,6 +54,7 @@ export default function Orders() {
   const [fulfilCode, setFulfilCode] = useState<string | null>(null);
   const [bulkResult, setBulkResult] = useState<BulkResult | null>(null);
   const tablistRef = useRef<HTMLDivElement>(null);
+  const splitRef = useRef<HTMLDivElement>(null);
   const rowRefs = useRef(new Map<string, HTMLTableRowElement>());
 
   /** Patch URL params; filter/tab changes reset paging and selection. */
@@ -119,6 +120,15 @@ export default function Orders() {
   function clearFilters() { setQInput(''); patch({ q: null, paymentStatus: null, shippingMethod: null, from: null, to: null }); }
 
   // ---- selection / keyboard ----
+  const closeView = () => {
+    const code = selCode;
+    setSelCode(null);
+    if (code) requestAnimationFrame(() => rowRefs.current.get(code)?.focus());
+  };
+  // On a phone the quick view covers the list, so focus goes with it.
+  useEffect(() => {
+    if (selCode && window.matchMedia?.('(max-width: 759.98px)').matches) splitRef.current?.querySelector<HTMLElement>('.insp')?.focus();
+  }, [selCode]);
   function select(code: string, focus = false) {
     setSelCode(code);
     if (focus) requestAnimationFrame(() => { const r = rowRefs.current.get(code); r?.focus(); r?.scrollIntoView({ block: 'nearest' }); });
@@ -137,9 +147,7 @@ export default function Orders() {
   function onRootKey(e: KeyboardEvent<HTMLDivElement>) {
     if (e.key !== 'Escape' || !selCode || e.defaultPrevented) return;
     if (!e.currentTarget.contains(e.target as Node)) return; // dialogs render in portals
-    const code = selCode;
-    setSelCode(null);
-    requestAnimationFrame(() => rowRefs.current.get(code)?.focus());
+    closeView();
   }
   function onTabsKey(e: KeyboardEvent<HTMLDivElement>) {
     const btns = [...(tablistRef.current?.querySelectorAll<HTMLButtonElement>('[role=tab]') ?? [])];
@@ -285,7 +293,7 @@ export default function Orders() {
           onDone={() => { setFulfilCode(null); setChecked(new Set()); invalidate(); }} />
       )}
 
-      <div className={`split${selRow ? ' open' : ''}`}>
+      <div ref={splitRef} className={`split${selRow ? ' open' : ''}`}>
         <div className="listcol">
           <div className="ph">
             <h1>Orders</h1>
@@ -296,8 +304,8 @@ export default function Orders() {
             )}>
               {(close) => (
                 <>
-                  <Link to="/orders/import-tracking" className="btn ghost" style={{ display: 'flex', width: '100%', justifyContent: 'flex-start' }} onClick={close}>Import tracking (CSV)</Link>
-                  <Link to="/orders/tracking-grid" className="btn ghost" style={{ display: 'flex', width: '100%', justifyContent: 'flex-start' }} onClick={close}>Add tracking to open orders</Link>
+                  <Link to="/fulfilment/upload" className="btn ghost" style={{ display: 'flex', width: '100%', justifyContent: 'flex-start' }} onClick={close}>Import tracking (CSV)</Link>
+                  <Link to="/fulfilment/manual" className="btn ghost" style={{ display: 'flex', width: '100%', justifyContent: 'flex-start' }} onClick={close}>Add tracking to open orders</Link>
                   <button onClick={() => { close(); setDeliverOpen(true); }}>Mark old shipments delivered…</button>
                   <Link to="/abandoned-carts" className="btn ghost" style={{ display: 'flex', width: '100%', justifyContent: 'flex-start' }} onClick={close}>Abandoned carts</Link>
                 </>
@@ -425,42 +433,42 @@ export default function Orders() {
                     action={tab === 'all' ? undefined : <button className="btn" onClick={() => patch({ tab: 'all' })}>Show all orders</button>} />
                 )
             ) : (
-              <table className={`rows ${colClass}`}>
-                <thead>
-                  <tr>
-                    <th style={{ width: 38 }}>
+              <table className={`rows orders-list ${colClass}`} role="table">
+                <thead role="rowgroup">
+                  <tr role="row">
+                    <th role="columnheader" style={{ width: 38 }}>
                       <input type="checkbox" className="cb" aria-label="Select all orders in view" checked={allChecked}
                         onChange={() => setChecked(allChecked ? new Set() : new Set(items.map((o) => o.code)))} />
                     </th>
-                    <th>Order</th>
-                    <th data-col="placed">Placed</th>
-                    <th>Customer</th>
-                    <th className="hide-open" data-col="items">Items</th>
-                    <th data-col="payment">Payment</th>
-                    <th>Fulfilment</th>
-                    <th data-col="shipping">Shipping</th>
-                    <th className="num">Total</th>
+                    <th role="columnheader">Order</th>
+                    <th role="columnheader" data-col="placed">Placed</th>
+                    <th role="columnheader">Customer</th>
+                    <th role="columnheader" className="hide-open" data-col="items">Items</th>
+                    <th role="columnheader" data-col="payment">Payment</th>
+                    <th role="columnheader">Fulfilment</th>
+                    <th role="columnheader" data-col="shipping">Shipping</th>
+                    <th role="columnheader" className="num">Total</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody role="rowgroup">
                   {items.map((o, i) => {
                     const c = customerLabel(o);
                     return (
-                      <tr key={o.code} data-id={o.code} tabIndex={0} aria-selected={o.code === selCode}
+                      <tr key={o.code} role="row" data-id={o.code} tabIndex={0} aria-selected={o.code === selCode}
                         ref={(el) => { if (el) rowRefs.current.set(o.code, el); else rowRefs.current.delete(o.code); }}
                         onClick={() => select(o.code)} onKeyDown={(e) => onRowKey(e, o, i)}>
-                        <td onClick={(e) => e.stopPropagation()}>
+                        <td role="cell" data-col="select" onClick={(e) => e.stopPropagation()}>
                           <input type="checkbox" className="cb" aria-label={`Select ${o.code}`} checked={checked.has(o.code)}
                             onChange={() => setChecked((cur) => { const s = new Set(cur); if (s.has(o.code)) s.delete(o.code); else s.add(o.code); return s; })} />
                         </td>
-                        <td><Link to={`/orders/${encodeURIComponent(o.code)}`} className="lnk mono" tabIndex={-1} onClick={(e) => e.stopPropagation()}>{o.code}</Link></td>
-                        <td className="muted" data-col="placed">{dateTime(o.placedAt ?? o.createdAt)}</td>
-                        <td>{c.name ?? c.email ?? '—'}</td>
-                        <td className="muted hide-open" data-col="items">{itemsCopy(o)}</td>
-                        <td data-col="payment"><PillView pill={paymentPill(o.paymentStatus)} /></td>
-                        <td><PillView pill={fulfilmentPill(o)} />{shipsLaterPill(o) && <> <PillView pill={shipsLaterPill(o)!} /></>}</td>
-                        <td className="muted" data-col="shipping">{o.shippingMethodName ?? '—'}</td>
-                        <td className="num">{money(o.grandTotal, o.currency)}</td>
+                        <td role="cell" data-col="code"><Link to={`/orders/${encodeURIComponent(o.code)}`} className="lnk mono" tabIndex={-1} onClick={(e) => e.stopPropagation()}>{o.code}</Link></td>
+                        <td role="cell" className="muted" data-col="placed">{dateTime(o.placedAt ?? o.createdAt)}</td>
+                        <td role="cell" data-col="customer">{c.name ?? c.email ?? '—'}</td>
+                        <td role="cell" className="muted hide-open" data-col="items">{itemsCopy(o)}</td>
+                        <td role="cell" data-col="payment"><PillView pill={paymentPill(o.paymentStatus)} /></td>
+                        <td role="cell" data-col="fulfilment"><PillView pill={fulfilmentPill(o)} />{shipsLaterPill(o) && <> <PillView pill={shipsLaterPill(o)!} /></>}</td>
+                        <td role="cell" className="muted" data-col="shipping">{o.shippingMethodName ?? '—'}</td>
+                        <td role="cell" className="num" data-col="total">{money(o.grandTotal, o.currency)}</td>
                       </tr>
                     );
                   })}
@@ -472,13 +480,13 @@ export default function Orders() {
           <div className="foot">
             <span>{total ? `${first}–${last} of ${total.toLocaleString()}` : '0 orders'}</span>
             <span className="sp" />
-            <span className="muted">↑ ↓ to move · Enter to open · Shift+Enter for the full page</span>
+            <span className="muted keyhint">↑ ↓ to move · Enter to open · Shift+Enter for the full page</span>
             <button className="btn sm" aria-label="Previous page" disabled={page <= 1} onClick={() => { setPage(page - 1); setChecked(new Set()); setSelCode(null); }}><ChevronLeft size={14} aria-hidden="true" /></button>
             <button className="btn sm" aria-label="Next page" disabled={last >= total} onClick={() => { setPage(page + 1); setChecked(new Set()); setSelCode(null); }}><ChevronRight size={14} aria-hidden="true" /></button>
           </div>
         </div>
 
-        {selRow && <OrderInspector row={selRow} onClose={() => setSelCode(null)} onFulfil={setFulfilCode} />}
+        {selRow && <OrderInspector row={selRow} onClose={closeView} onFulfil={setFulfilCode} />}
       </div>
     </div>
   );

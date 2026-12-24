@@ -1,11 +1,10 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
-import { Store, CreditCard, Truck, Receipt, Hash, LogIn, ShieldCheck, UsersRound, UserCircle } from 'lucide-react';
+import { Link, Navigate, useParams } from 'react-router-dom';
+import { Store, Truck, Hash, LogIn, ShieldCheck, UserCircle } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { PageHeader, Loading, ErrorState, Spinner, FormSection, Field, InlineAlert } from '../components/ui';
-import { parsePercentBps } from './page-parsers';
 import ShippingMethods from '../components/ShippingMethods';
 import { useToast } from '../components/Toast';
 import { TwoFactorEnroll } from '../components/TwoFactorEnroll';
@@ -14,28 +13,34 @@ import { StepUpDialog } from '../components/StepUpDialog';
 import { isStepUpRequired } from '../lib/passkeys';
 import { OrderNumbering } from '../components/OrderNumbering';
 
-type SectionId = 'store' | 'payments' | 'shipping' | 'taxes' | 'orders' | 'signin' | 'security' | 'team' | 'account';
+type SectionId = 'store' | 'shipping' | 'orders' | 'sign-in' | 'security' | 'account';
+// One entry per setting: payments, taxes and staff have their own pages and their own entries in the main navigation.
 const NAV: { group: string; items: { id: SectionId; label: string; icon: typeof Store }[] }[] = [
   { group: 'Store', items: [
     { id: 'store', label: 'Store profile', icon: Store },
-    { id: 'payments', label: 'Payments', icon: CreditCard },
     { id: 'shipping', label: 'Shipping', icon: Truck },
-    { id: 'taxes', label: 'Taxes', icon: Receipt },
     { id: 'orders', label: 'Order numbers', icon: Hash },
-    { id: 'signin', label: 'Customer sign-in', icon: LogIn },
+    { id: 'sign-in', label: 'Customer sign-in', icon: LogIn },
   ]},
   { group: 'Account & access', items: [
     { id: 'security', label: 'Security', icon: ShieldCheck },
-    { id: 'team', label: 'Team', icon: UsersRound },
     { id: 'account', label: 'Account', icon: UserCircle },
   ]},
 ];
+const SECTIONS = NAV.flatMap((g) => g.items);
+const sectionPath = (id: SectionId) => (id === 'store' ? '/settings' : `/settings/${id}`);
 
+/** /settings is the store profile; every other section has its own address, so it can be linked, reloaded and gone back to. */
 export default function SettingsPage() {
+  const { section: named } = useParams();
+  const section = SECTIONS.find((x) => x.id === (named ?? 'store'))?.id;
+  return section ? <SettingsSection section={section} /> : <Navigate to="/settings" replace />;
+}
+
+function SettingsSection({ section }: { section: SectionId }) {
   const { me, store, logout, refresh } = useAuth();
   const qc = useQueryClient();
   const toast = useToast();
-  const [section, setSection] = useState<SectionId>('store');
   const sk = ['settings-store', store?.slug];
   const { data: cfg, isLoading, error: cfgError, refetch: refetchCfg } = useQuery({ queryKey: sk, queryFn: () => api.get<any>('/settings/store') });
 
@@ -44,17 +49,6 @@ export default function SettingsPage() {
     mutationFn: () => api.patch('/settings/store', { name: store2!.name, storefrontUrl: store2!.storefrontUrl.trim() }),
     onSuccess: () => { setStore2(null); qc.invalidateQueries({ queryKey: sk }); },
     onError: (e) => toast.error('Could not save store profile', (e as Error).message),
-  });
-  const [tax, setTax] = useState<string | null>(null);
-  const taxBps = tax === null ? null : parsePercentBps(tax);
-  const saveTax = useMutation({
-    mutationFn: () => {
-      const bps = parsePercentBps(tax ?? '');
-      if (bps === null) return Promise.reject(new Error('Enter the rate as a plain percent such as 8 or 8.25 (no commas or symbols).'));
-      return api.patch('/settings/store', { taxRate: bps });
-    },
-    onSuccess: () => { setTax(null); qc.invalidateQueries({ queryKey: sk }); toast.success('Tax rate saved'); },
-    onError: (e) => toast.error('Could not save tax rate', (e as Error).message),
   });
   const [gid, setGid] = useState<string | null>(null);
   const saveGoogle = useMutation({ mutationFn: () => api.patch('/settings/google', { clientId: gid }), onSuccess: () => { setGid(null); qc.invalidateQueries({ queryKey: sk }); toast.success('Google sign-in saved'); }, onError: (e) => toast.error('Could not save the Google client ID', (e as Error).message) });
@@ -114,10 +108,10 @@ export default function SettingsPage() {
               <div key={g.group} className="lg:mb-2 flex lg:flex-col gap-1">
                 <div className="hidden lg:block px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-gray-400">{g.group}</div>
                 {g.items.map(({ id, label, icon: Icon }) => (
-                  <button key={id} onClick={() => setSection(id)} aria-current={section === id ? 'page' : undefined}
+                  <Link key={id} to={sectionPath(id)} aria-current={section === id ? 'page' : undefined}
                     className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm whitespace-nowrap transition-colors ${section === id ? 'bg-brand-light text-brand font-medium' : 'text-gray-600 hover:bg-gray-100'}`}>
-                    <Icon size={16} /> {label}
-                  </button>
+                    <Icon size={16} aria-hidden="true" /> {label}
+                  </Link>
                 ))}
               </div>
             ))}
@@ -149,34 +143,11 @@ export default function SettingsPage() {
             </FormSection>
           )}
 
-          {section === 'payments' && (
-            <FormSection title="Payments" description="Payment methods and Stripe test or live mode have their own page, which asks for confirmation before each change.">
-              <Link to="/settings/payments" className="btn-ghost btn-sm">Open payment settings</Link>
-            </FormSection>
-          )}
-
           {section === 'shipping' && <ShippingMethods canManage={canManage} />}
 
           {section === 'orders' && <OrderNumbering canManage={canManage} />}
 
-          {section === 'taxes' && (
-            <FormSection title="Taxes" description="A single base tax rate applied to orders."
-              actions={tax !== null && <>
-                <button className="btn-ghost" onClick={() => setTax(null)}>Cancel</button>
-                <button className="btn-primary" disabled={saveTax.isPending || taxBps === null} onClick={() => saveTax.mutate()}>{saveTax.isPending ? <Spinner className="text-white" /> : 'Save'}</button>
-              </>}>
-              {tax !== null ? (
-                <Field label="Tax rate %" htmlFor="s-tax" hint="Percentage applied to taxable order subtotals."><input id="s-tax" className="input max-w-[10rem] tnum" inputMode="decimal" value={tax} aria-invalid={taxBps === null} onChange={(e) => setTax(e.target.value)} /></Field>
-              ) : (
-                <>
-                  <dl className="stack-y-2.5 text-sm"><div className="flex justify-between max-w-md"><dt className="text-gray-500">Base tax rate</dt><dd className="font-medium tnum">{(cfg.taxRate / 100).toFixed(2)}%</dd></div></dl>
-                  {canManage && <button className="btn-ghost btn-sm" onClick={() => setTax((cfg.taxRate / 100).toFixed(2))}>Edit rate</button>}
-                </>
-              )}
-            </FormSection>
-          )}
-
-          {section === 'signin' && (
+          {section === 'sign-in' && (
             <FormSection title="Customer sign-in (Google)" description="Let customers sign in to the storefront with Google."
               actions={gid !== null && <>
                 <button className="btn-ghost" onClick={() => setGid(null)}>Cancel</button>
@@ -194,7 +165,7 @@ export default function SettingsPage() {
             </FormSection>
           )}
 
-          {section === 'signin' && (
+          {section === 'sign-in' && (
             <FormSection title="Customer sign-in (Apple)" description="Let customers sign in to the storefront with Apple."
               actions={aid !== null && <>
                 <button className="btn-ghost" onClick={() => setAid(null)}>Cancel</button>
@@ -282,12 +253,6 @@ export default function SettingsPage() {
               </FormSection>
             )}
             </>
-          )}
-
-          {section === 'team' && (
-            <FormSection title="Team & permissions" description="People who can access this store's admin are managed on the Staff page, which asks for confirmation before removing anyone or changing a role.">
-              {!canManage ? <InlineAlert tone="neutral">Only owners and managers can manage staff.</InlineAlert> : <Link to="/staff" className="btn-ghost btn-sm">Open staff</Link>}
-            </FormSection>
           )}
 
           {section === 'account' && (

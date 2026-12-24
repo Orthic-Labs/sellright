@@ -1,13 +1,16 @@
 package adminsettings
 
 import (
+	"bytes"
 	"context"
+	"io"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account/reqin"
 	"github.com/Orthic-Labs/sellright/engine/internal/adminreq"
@@ -73,6 +76,7 @@ func (s *Service) PaymentSettings() adminreq.Handler {
 	type stored struct {
 		provider, mode, field string
 		last4                 *string
+		updated               time.Time
 	}
 	return s.desk.Route(adminreq.Input{}, func(c *call) error {
 		var raw []byte
@@ -81,8 +85,8 @@ func (s *Service) PaymentSettings() adminreq.Handler {
 			if raw, err = config(ctx, tx); err != nil {
 				return err
 			}
-			rows, err = adminreq.Scan(ctx, tx, func(r *stored) []any { return []any{&r.provider, &r.mode, &r.field, &r.last4} },
-				"select provider, mode, field, last4 from store_secret where store_id = $1 and provider in ('stripe', 'nmi', 'sezzle')", tx.StoreID())
+			rows, err = adminreq.Scan(ctx, tx, func(r *stored) []any { return []any{&r.provider, &r.mode, &r.field, &r.last4, &r.updated} },
+				"select provider, mode, field, last4, updated_at from store_secret where store_id = $1 and provider in ('stripe', 'nmi', 'sezzle')", tx.StoreID())
 			return err
 		}); err != nil {
 			return err
@@ -105,11 +109,11 @@ func (s *Service) PaymentSettings() adminreq.Handler {
 			for _, mode := range k.modes {
 				for _, name := range k.fields {
 					managed := s.managed(c.Store.StoreID, k.provider, mode, name, raw)
-					configured, last4 := managed, (*string)(nil)
+					configured, last4, updated := managed, (*string)(nil), (*time.Time)(nil)
 					if row := find(k, mode, name); !managed && row != nil {
-						configured, last4 = true, row.last4
+						configured, last4, updated = true, row.last4, &row.updated
 					}
-					fields.Add(mode+":"+name, obj{kv("envManaged", managed), kv("configured", configured), kv("last4", last4)})
+					fields.Add(mode+":"+name, obj{kv("envManaged", managed), kv("configured", configured), kv("last4", last4), kv("updatedAt", jsval.ISOOrNil(updated))})
 				}
 			}
 			out.Add(string(k.provider), fields)
@@ -129,8 +133,8 @@ func (s *Service) seal(ctx context.Context, tx *tenancy.Tx, c *call, p secrets.P
 	if err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `insert into store_secret (store_id, provider, mode, field, key_version, iv, ciphertext, auth_tag, last4, updated_by, metadata)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::text::jsonb) on conflict (store_id, provider, mode, field) do update set key_version = excluded.key_version, iv = excluded.iv,
+	_, err = tx.Exec(ctx, `insert into store_secret (store_id, provider, mode, field, key_version, iv, ciphertext, auth_tag, last4, updated_by, metadata, updated_at)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::text::jsonb, $12) on conflict (store_id, provider, mode, field) do update set key_version = excluded.key_version, iv = excluded.iv,
 		ciphertext = excluded.ciphertext, auth_tag = excluded.auth_tag, last4 = excluded.last4, updated_by = excluded.updated_by, updated_at = $12, metadata = excluded.metadata`,
 		tx.StoreID(), string(p), mode, name, e.V, e.IV, e.CT, e.Tag, secrets.Last4(value), c.Admin.Email, about, s.nowMS())
 	return err
@@ -187,7 +191,8 @@ func (s *Service) SetPaymentKeys() adminreq.Handler {
 }
 
 // VerifyPaymentKeys is POST /v1/admin/payments/settings/{provider}/{mode}/verify. A store may go live only with a method that
-// passed here, so a failed check takes the earlier pass away.
+// passed here, so a failed check takes the earlier pass away. Keys sent in the body are only tried: nothing about them is stored,
+// and what the saved keys passed stays.
 func (s *Service) VerifyPaymentKeys() adminreq.Handler {
 	return s.desk.Route(editing("provider", nil, nil), func(c *call) error {
 		mode, err := reqin.Param(c.Request, "mode", reqin.String())
@@ -198,20 +203,35 @@ func (s *Service) VerifyPaymentKeys() adminreq.Handler {
 		if err != nil {
 			return err
 		}
-		wrong, err := s.check(c, k.provider, mode)
+		tried, err := s.candidate(c, k, mode)
+		if err != nil {
+			return err
+		}
+		started := s.now() // keys that are replaced while the provider answers must count as newer than this test
+		wrong, err := s.check(c, k.provider, mode, tried)
 		if err != nil {
 			return err
 		}
 		if err := c.Tx(func(ctx context.Context, tx *tenancy.Tx) error {
-			return c.Audit(ctx, tx, "store_secret", c.ID+":"+mode, "secret_verify", obj{kv("provider", c.ID), kv("mode", mode), kv("ok", wrong == nil)})
+			about := obj{kv("provider", c.ID), kv("mode", mode), kv("ok", wrong == nil)}
+			if tried != nil {
+				about.Add("tested", "candidate")
+			}
+			return c.Audit(ctx, tx, "store_secret", c.ID+":"+mode, "secret_verify", about)
 		}); err != nil {
 			return err
+		}
+		if tried != nil {
+			if wrong != nil {
+				return c.OK(obj{kv("ok", false), kv("error", wrong.Error()), kv("tested", "candidate")})
+			}
+			return c.OK(obj{kv("ok", true), kv("tested", "candidate")})
 		}
 		if _, err := s.configs.Edit(c.Context(), c.Store.StoreID, adminreq.Edit{Change: func(cfg obj) obj {
 			methods := adminreq.Object(adminreq.Value(cfg, "payments"))
 			setting := providerSetting(adminreq.Value(methods, c.ID))
 			if wrong == nil {
-				setting = adminreq.Set(setting, mode, adminreq.Set(adminreq.Object(adminreq.Value(setting, mode)), "verifiedAt", jsval.ISO(s.now())))
+				setting = adminreq.Set(setting, mode, adminreq.Set(adminreq.Object(adminreq.Value(setting, mode)), "verifiedAt", jsval.ISO(started)))
 			} else {
 				setting = adminreq.Drop(setting, mode)
 			}
@@ -226,10 +246,43 @@ func (s *Service) VerifyPaymentKeys() adminreq.Handler {
 	})
 }
 
+// candidate reads the keys that a request wants tried before they are saved, or nil when it sends none.
+func (s *Service) candidate(c *call, k keySet, mode string) (*reqin.Object, error) {
+	raw, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		return nil, err
+	}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return nil, nil
+	}
+	c.Request.Body = io.NopCloser(bytes.NewReader(raw))
+	body, err := reqin.Body(c.Request, reqin.Shape(field("fields", reqin.Optional(reqin.Record(reqin.String(), reqin.String(reqin.Min(1)))))))
+	if err != nil {
+		return nil, reqin.AdminError(err)
+	}
+	if !body.Has("fields") || len(body.Object("fields").Keys()) == 0 {
+		return nil, nil
+	}
+	config, _, err := s.configOf(c)
+	if err != nil {
+		return nil, err
+	}
+	tried := body.Object("fields")
+	for _, name := range tried.Keys() {
+		if !slices.Contains(k.fields, name) {
+			return nil, refuse(http.StatusBadRequest, "unknown field '"+name+"' for "+c.ID)
+		}
+		if s.managed(c.Store.StoreID, k.provider, mode, name, config) {
+			return nil, refuse(http.StatusConflict, c.ID+"."+mode+"."+name+" is managed by server configuration")
+		}
+	}
+	return tried, nil
+}
+
 func missing(what string) error { return refuse(http.StatusBadRequest, what) }
 
-// check reads the credentials and asks the provider. wrong is what the owner should hear; err is our own failure.
-func (s *Service) check(c *call, p secrets.Provider, mode string) (wrong, err error) {
+// check reads the credentials, taking those in tried instead of the saved ones, and asks the provider. wrong is what the owner should hear; err is our own failure.
+func (s *Service) check(c *call, p secrets.Provider, mode string, tried *reqin.Object) (wrong, err error) {
 	read := func(ctx context.Context, tx *tenancy.Tx, mode, name string) (secrets.Secret, error) {
 		env := ""
 		if p == secrets.Stripe {
@@ -246,6 +299,9 @@ func (s *Service) check(c *call, p secrets.Provider, mode string) (wrong, err er
 	keys := make([]secrets.Secret, len(names))
 	if err := c.Tx(func(ctx context.Context, tx *tenancy.Tx) (err error) {
 		for i, name := range names {
+			if tried != nil && tried.Has(name) {
+				keys[i] = secrets.Secret(tried.Text(name))
+			}
 			for _, m := range modes {
 				if keys[i] == "" {
 					if keys[i], err = read(ctx, tx, m, name); err != nil {

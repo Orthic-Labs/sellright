@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { TrendingUp, Package, Users } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
@@ -10,7 +10,6 @@ import { halfPeriodDelta, sparkHeights, type TrendSeries } from '../lib/report-d
 
 export default function Reports() {
   const { store } = useAuth();
-  const nav = useNavigate();
   const cur = store?.currency ?? 'USD';
   const [days, setDays] = useState(30);
 
@@ -58,7 +57,7 @@ export default function Reports() {
         <section>
           <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-gray-700"><Package size={15} className="text-gray-400" /> Top products</h2>
           <div className="panel overflow-hidden">
-            {products.isLoading ? <Loading /> : !products.data || products.data.items.length === 0 ? <EmptyState title="No product sales yet" /> : (
+            {products.isLoading ? <Loading /> : products.error ? <ErrorState title="Could not load top products" message={(products.error as Error).message} onRetry={() => void products.refetch()} /> : !products.data || products.data.items.length === 0 ? <EmptyState title="No product sales yet" /> : (
               <table className="w-full table-fixed"><tbody>
                 {products.data.items.map((p, i) => (
                   <tr key={i} className="border-t border-gray-100 first:border-0"><td className="td"><div className="font-medium truncate">{p.name}</div><div className="text-xs text-gray-400">{p.sku} · {p.qty} sold</div></td><td className="td text-right font-medium tnum" style={{ width: '30%' }}>{money(Number(p.revenue), cur)}</td></tr>
@@ -70,10 +69,10 @@ export default function Reports() {
         <section>
           <h2 className="mb-2 flex items-center gap-2 text-sm font-semibold text-gray-700"><Users size={15} className="text-gray-400" /> Top customers</h2>
           <div className="panel overflow-hidden">
-            {customers.isLoading ? <Loading /> : !customers.data || customers.data.items.length === 0 ? <EmptyState title="No customer activity yet" /> : (
+            {customers.isLoading ? <Loading /> : customers.error ? <ErrorState title="Could not load top customers" message={(customers.error as Error).message} onRetry={() => void customers.refetch()} /> : !customers.data || customers.data.items.length === 0 ? <EmptyState title="No customer activity yet" /> : (
               <table className="w-full table-fixed"><tbody>
-                {customers.data.items.map((c, i) => (
-                  <tr key={i} className="row-link border-t border-gray-100 first:border-0" onClick={() => nav(`/customers/${c.id}`)}><td className="td"><div className="font-medium truncate">{c.email}</div><div className="text-xs text-gray-400">{c.orders} orders</div></td><td className="td text-right font-medium tnum" style={{ width: '30%' }}>{money(Number(c.spent), cur)}</td></tr>
+                {customers.data.items.map((c) => (
+                  <tr key={c.id} className="row-link relative border-t border-gray-100 first:border-0"><td className="td"><Link to={`/customers/${c.id}`} className="block font-medium truncate after:absolute after:inset-0">{c.email}</Link><div className="text-xs text-gray-400">{c.orders} orders</div></td><td className="td text-right font-medium tnum" style={{ width: '30%' }}>{money(Number(c.spent), cur)}</td></tr>
                 ))}
               </tbody></table>
             )}
