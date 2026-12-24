@@ -10,6 +10,8 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Added: an optional Caddy profile in `compose.yaml` that does HTTPS, with certificates it obtains and renews itself.
+- Added: a guide for building a storefront with a coding agent.
 - Fixed: Sezzle is offered only by stores it can serve: with an https address, selling in US dollars.
 - Changed: publishing is refused when the live keys or the mail settings changed after their last test.
 
