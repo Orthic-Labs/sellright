@@ -29,6 +29,9 @@ must update the matching changelog in the same push.
 - Changed: orders and inventory show as cards on phones; the menu drawer keeps keyboard focus.
 - Changed: settings sections have their own addresses; the base tax rate is on the Taxes page.
 - Fixed: failed reports no longer look empty.
+- Added: `sellright status --json`, `sellright update --check --json`, `sellright preflight [--json]` and `install --no-input`, for
+  scripts and agents. They change nothing and print no secret (`docs/runbooks/installer-answers.md`).
+
 - VeraCore replies are read as XML. An answer that is cut off, too long or not XML stays unknown: an order is not marked
   accepted or refused from it, and stock is not counted from half a list. Stock levels and packages with namespace
   prefixes or attributes are read, and CDATA and character references are decoded.

@@ -49,7 +49,7 @@ func Listen(cfg Config, h http.Handler, log *slog.Logger) (*Listeners, error) {
 			ErrorLog: slog.NewLogLogger(log.Handler(), slog.LevelDebug)}) // scanners' broken handshakes are not news
 		return nil
 	}
-	if err := open(plainAddr, manager.HTTPHandler(redirect(cfg)), func(ln net.Listener) net.Listener { return ln }); err != nil {
+	if err := open(plainAddr, manager.HTTPHandler(Redirect(cfg)), func(ln net.Listener) net.Listener { return ln }); err != nil {
 		return nil, err
 	}
 	if err := open(secureAddr, h, func(ln net.Listener) net.Listener { return tls.NewListener(ln, secure) }); err != nil {
@@ -81,8 +81,8 @@ func explain(get func(*tls.ClientHelloInfo) (*tls.Certificate, error), hosts []s
 	}
 }
 
-// redirect sends a visitor of one of the names to its HTTPS address.
-func redirect(cfg Config) http.Handler {
+// Redirect sends a visitor of one of the names to its HTTPS address.
+func Redirect(cfg Config) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host := r.Host
 		if name, _, err := net.SplitHostPort(host); err == nil {

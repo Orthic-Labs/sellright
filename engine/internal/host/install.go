@@ -35,12 +35,13 @@ var systems = map[string][]string{"ubuntu": {"22.04", "24.04", "26.04"}, "debian
 
 func (h *Host) install(args []string) error {
 	var s site
-	noTLS := false
+	noTLS, noInput := false, false
 	_, err := h.flags("install", args, 0, func(f *flag.FlagSet) {
 		f.StringVar(&s.domain, "domain", "", "the admin's domain, for example admin.example.com")
 		f.StringVar(&s.storefront, "storefront", "", "also install the storefront, on this domain")
 		f.StringVar(&s.email, "email", "", "where the certificate authority may write to you (optional)")
 		f.BoolVar(&noTLS, "no-tls", false, "a proxy in front does HTTPS and passes requests to 127.0.0.1:3300")
+		f.BoolVar(&noInput, "no-input", false, "never ask; stop when something needed was not given")
 		f.StringVar(&h.files, "files", "", "a folder with files already downloaded")
 	})
 	if err != nil {
@@ -68,7 +69,7 @@ func (h *Host) install(args []string) error {
 		if s, err = installedSite(); err != nil {
 			return err
 		}
-	} else if err := h.askSite(&s); err != nil {
+	} else if err := h.askSite(&s, noInput); err != nil {
 		return err
 	}
 	if have == "" {
@@ -157,12 +158,17 @@ func supported() (codename string, err error) {
 	return os["VERSION_CODENAME"], nil
 }
 
+var errNoDomain = errors.New("give the admin's domain: --domain admin.example.com")
+
 // askSite completes and checks what the owner gave; the domain is asked for when a person is there.
-func (h *Host) askSite(s *site) (err error) {
+func (h *Host) askSite(s *site, noInput bool) (err error) {
+	if s.domain == "" && noInput {
+		return errNoDomain
+	}
 	if s.domain == "" {
 		terminal, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
 		if err != nil {
-			return errors.New("give the admin's domain: --domain admin.example.com")
+			return errNoDomain
 		}
 		defer terminal.Close()
 		answers := bufio.NewReader(terminal)
@@ -207,6 +213,18 @@ func firstName(list string) string {
 
 // roomFor checks memory, disk and ports before anything changes.
 func roomFor(s site) error {
+	if err := errors.Join(memoryFor(s), diskFree()); err != nil {
+		return err
+	}
+	for _, address := range s.ports() {
+		if err := portFree(address); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func memoryFor(s site) error {
 	memory, need := 0, 900
 	if s.storefront != "" {
 		need = 1800
@@ -224,6 +242,10 @@ func roomFor(s site) error {
 	if memory < need {
 		return fmt.Errorf("this machine has %d MB of memory; at least %d MB is needed", memory, need)
 	}
+	return nil
+}
+
+func diskFree() error {
 	var disk syscall.Statfs_t
 	if err := syscall.Statfs("/", &disk); err != nil {
 		return err
@@ -231,22 +253,28 @@ func roomFor(s site) error {
 	if free := disk.Bavail * uint64(disk.Bsize) >> 30; free < 5 {
 		return fmt.Errorf("only %d GB of disk space is free; at least 5 GB is needed", free)
 	}
-	busy := []string{apiAddress}
+	return nil
+}
+
+// ports are the addresses that this machine's own services listen on.
+func (s site) ports() []string {
+	all := []string{apiAddress}
 	if s.storefront != "" {
-		busy = append(busy, storefrontAddress)
+		all = append(all, storefrontAddress)
 	}
 	if s.tls {
-		busy = append(busy, ":80", ":443")
+		all = append(all, ":80", ":443")
 	}
-	for _, address := range busy {
-		l, err := net.Listen("tcp", address)
-		if err != nil {
-			_, port, _ := net.SplitHostPort(address)
-			return fmt.Errorf("port %s is in use by another program; stop it, or with a web server in front use --no-tls", port)
-		}
-		l.Close()
+	return all
+}
+
+func portFree(address string) error {
+	l, err := net.Listen("tcp", address)
+	if err != nil {
+		_, port, _ := net.SplitHostPort(address)
+		return fmt.Errorf("port %s is in use by another program; stop it, or with a web server in front use --no-tls", port)
 	}
-	return nil
+	return l.Close()
 }
 
 func (h *Host) accountAndFolders() error {
