@@ -1,5 +1,8 @@
 # SellRight — Codex next steps
 
+> Licence note (2026-12-24): SellRight is open source under the Apache License 2.0 (see `LICENSE`). Mentions of BSL,
+> source-available or a proprietary licence below are history.
+
 Generated: 2026-09-06
 
 ## Objective

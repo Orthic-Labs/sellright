@@ -1,5 +1,8 @@
 # SellRight Deep Audit — Function-by-Function + Competitive Gap (2026-09-05)
 
+> Licence note (2026-12-24): SellRight is open source under the Apache License 2.0 (see `LICENSE`). Mentions of BSL,
+> source-available or a proprietary licence below are history.
+
 > **Point-in-time snapshot.** Superseded where it conflicts with
 > `.audit/2026-09-17-launch/audit-report.md` and the launch-remediation work that
 > followed it — most notably, NMI and Sezzle are now implemented providers, and

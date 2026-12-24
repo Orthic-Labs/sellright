@@ -57,10 +57,12 @@ pack() {
     tree=$work/$arch; mkdir -p "$tree/engine" "$tree/web/storefront"
     (cd engine && CGO_ENABLED=0 GOARCH=$arch go build -trimpath -ldflags "$flags" -o "$tree/engine/sellright-engine" ./cmd/sellright-engine)
     cp LICENSE NOTICE "$tree/engine/"
+    GOARCH=$arch scripts/release/third-party.sh engine > "$tree/engine/THIRD-PARTY-LICENSES"
     archive "$tree/engine" "$out/sellright_${version}_linux_$arch.tar.gz"
     node=$(node_for "$arch")
     cp -R "$CACHE/storefront/." "$tree/web/storefront/"
     cp "$node/bin/node" "$tree/web/storefront/node"; cp "$node/LICENSE" "$tree/web/storefront/NODE-LICENSE"
+    cp LICENSE NOTICE "$tree/web/storefront/"; scripts/release/third-party.sh web > "$tree/web/storefront/THIRD-PARTY-LICENSES"
     archive "$tree/web" "$out/sellright-storefront_${version}_linux_$arch.tar.gz"
   done
   find "$pages" -mindepth 1 ! -name .keep -delete

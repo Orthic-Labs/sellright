@@ -143,7 +143,7 @@ jobs:
             name=ghcr.io/orthic-labs/$image tags=(-t "ghcr.io/orthic-labs/$image:$VERSION")
             case $VERSION in *-*) ;; *) tags+=(-t "$name:latest") ;; esac
             docker buildx build -f deploy/docker/Dockerfile --target $image --platform linux/amd64,linux/arm64 "${tags[@]}" \
-              --label org.opencontainers.image.source=https://github.com/Orthic-Labs/sellright --label org.opencontainers.image.version="$VERSION" \
+              --label org.opencontainers.image.source=https://github.com/Orthic-Labs/sellright --label org.opencontainers.image.version="$VERSION" --label org.opencontainers.image.licenses=Apache-2.0 \
               --push --metadata-file $image.json context
             cosign sign --yes "$name@$(jq -r '."containerimage.digest"' $image.json)"
           done
@@ -156,7 +156,7 @@ jobs:
           gh release create "v$VERSION" --verify-tag --title "SellRight $VERSION" --notes-file notes.md $kind out/*
 
   prove:
-    name: One line on ${{ matrix.runner }}
+    name: From GitHub, ${{ matrix.start }}, on ${{ matrix.runner }}
     needs: [check, publish]
     if: ${{ !contains(needs.check.outputs.version, '-') }}
     runs-on: ${{ matrix.runner }}
@@ -165,6 +165,27 @@ jobs:
       fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
+        start: [new install, update]
+    env:
+      NEW: ${{ needs.check.outputs.version }}
+      PREVIOUS: ${{ needs.check.outputs.published }}
     steps:
-      - run: curl -fsSL https://github.com/Orthic-Labs/sellright/releases/latest/download/install.sh | sudo sh -s -- --domain admin.sellright.test --storefront shop.sellright.test --no-tls
-      - run: sudo sellright status && sudo sellright update --check && [ "$(sudo sellright version)" = "${{ needs.check.outputs.version }}" ]
+      # "update" installs the release published before this one and then runs the plain public update.
+      - name: Install from GitHub
+        run: |
+          at=latest/download
+          if [ "${{ matrix.start }}" = update ]; then
+            [ -n "$PREVIOUS" ] && [ "$PREVIOUS" != "$NEW" ] || { echo "no earlier release to update from"; exit 0; }
+            at=download/v$PREVIOUS
+          fi
+          curl -fsSL "https://github.com/Orthic-Labs/sellright/releases/$at/install.sh" | sudo sh -s -- --domain admin.sellright.test --storefront shop.sellright.test --no-tls
+      - name: The installed version is this release
+        run: |
+          command -v sellright >/dev/null || exit 0
+          if [ "${{ matrix.start }}" = update ]; then
+            [ "$(sudo sellright version)" = "$PREVIOUS" ]
+            sudo sellright update
+          fi
+          sudo sellright status
+          sudo sellright update --check
+          [ "$(sudo sellright version)" = "$NEW" ]

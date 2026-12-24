@@ -10,6 +10,13 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.1.2 - 2026-12-24
+
+- SellRight is open source under the Apache License 2.0. The `LICENSE` file, and so the 0.1.0 and 0.1.1 archives, still held
+  an "all rights reserved" text; it is now the Apache License 2.0, and every package says so.
+- The release archives carry the licence files of the software by others that they include, and the admin's fonts have theirs.
+- A release is also checked by installing the one before it from GitHub and running `sellright update`.
+
 ## 0.1.1 - 2026-12-24
 
 - The installer also works on a server that has another PostgreSQL and is set up not to make database clusters by itself. It

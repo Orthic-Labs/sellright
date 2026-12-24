@@ -1,5 +1,6 @@
 {
   "name": "@sellright/admin",
+  "license": "Apache-2.0",
   "packageManager": "pnpm@12.29.0",
   "version": "0.1.0",
   "private": true,
