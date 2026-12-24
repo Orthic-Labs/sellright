@@ -151,7 +151,7 @@ export default component$(() => {
                   type="text"
                   bind:value={orderCode}
                   class="w-full px-4 py-3 border border-[#D8D1C7] rounded-[3px] focus:outline-hidden focus:ring-0 focus:border-[#141210] transition-colors text-base bg-white"
-                  placeholder="DD12345"
+                  placeholder="Order number"
                   required
                   autocomplete="off"
                 />

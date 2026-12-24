@@ -13,7 +13,7 @@ import { cleanUpParams } from '~/utils';
 import { createSEOHead } from '~/utils/seo';
 import { generateBreadcrumbSchema } from '~/services/seo-schemas';
 import { jsonLdProduct } from '~/services/sellright-seo';
-import { PDP_RELATED, productPageContent } from '~/platform/brand-data';
+import { PDP_PRELOAD_IMAGE, PDP_RELATED, productPageContent } from '~/platform/brand-data';
 import { relatedPricesOf, relatedRow } from '~/platform/product-related-model';
 import { normalizeBrowseCatalog } from '~/services/browse-catalog';
 import type { JsonLdSchema } from '~/types/seo.types';
@@ -223,7 +223,7 @@ export const head = ({ resolveValue, url: _url }: { resolveValue: any; url: URL 
   const cleanDescription = productMetaDescription(product, theme.storeName);
 
   let imagePreloadLinks: any[] = [];
-  if (product?.images?.[0]) {
+  if (PDP_PRELOAD_IMAGE && product?.images?.[0]) {
     imagePreloadLinks.push(
       // One preload only (V32): avif + webp preloads both download in a browser that supports both. The <picture> avif source
       // uses the identical URL set, so the preload is reused; webp-only browsers simply skip it.
