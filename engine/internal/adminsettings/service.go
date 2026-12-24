@@ -55,7 +55,9 @@ type Deps struct {
 	StorefrontURL string // STOREFRONT_URL
 	AdminURL      string // ADMIN_PUBLIC_URL; "" is StorefrontURL + "/admin"
 	SMTPHost      string // SMTP_HOST: with it, mail is the server's to configure
-	Log           *slog.Logger
+	// StorefrontDomains is SELLRIGHT_STOREFRONT_DOMAINS: the shops this installation serves itself, comma-separated.
+	StorefrontDomains string
+	Log               *slog.Logger
 	// Gate bounds password checks; a process has one. nil: this service makes its own.
 	Gate *auth.PasswordGate
 }

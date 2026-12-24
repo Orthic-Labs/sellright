@@ -174,7 +174,8 @@ jobs:
         include:
           - part: admin
             package: admin
-            run: pnpm exec playwright test
+            # The second run takes an installation from unclaimed to published, on a database of its own.
+            run: pnpm exec playwright test && pnpm exec playwright test -c playwright.first-run.config.ts
           - part: storefront
             package: storefront
             run: pnpm exec playwright test
