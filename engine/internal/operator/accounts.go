@@ -74,6 +74,7 @@ type storeConfig struct {
 	StorefrontURL string          `json:"storefrontUrl,omitempty"`
 	Payments      map[string]bool `json:"payments"`
 	Stripe        stripeMode      `json:"stripe"`
+	Published     *bool           `json:"published,omitempty"`
 }
 
 type stripeMode struct {
@@ -175,7 +176,11 @@ func bootstrap(r *run) int {
 	}
 	if store == "" {
 		// Stripe fails closed until mode-matched keys are set; test mode until an operator turns live on.
-		config, err := jsonx.Marshal(storeConfig{Hostnames: hostnames, StorefrontURL: storefront, Payments: map[string]bool{"stripe": true}, Stripe: stripeMode{"test"}})
+		first := storeConfig{Hostnames: hostnames, StorefrontURL: storefront, Payments: map[string]bool{"stripe": true}, Stripe: stripeMode{"test"}}
+		if claimed { // nobody owns it yet, so nobody has opened it to the public
+			first.Published = new(bool)
+		}
+		config, err := jsonx.Marshal(first)
 		if err != nil {
 			return r.failed(prefix, err)
 		}

@@ -12,6 +12,12 @@ must update the matching changelog in the same push.
 
 - Changed: dependencies are at their latest releases: Go 1.27.5 (0.1.2 was built with 1.27.0), Node 26.15.1, pnpm 12.30.1
   and the packages. `pnpm audit` reports nothing.
+- A new installation's shop is closed to the public from its first start, not only once its owner has claimed it.
+
+- The built-in web server answers the app licence routes, the update feed and the Apple associated-domains file on both the
+  admin and storefront domains; before, it answered them with a web page.
+- An unpublished store shows a "Not open yet" page on every address without server errors.
+- Product image zoom works with the keyboard and screen readers.
 - Fixed: licences created at the same moment keep one order in the admin list.
 
 ## 0.1.2 - 2026-12-24
