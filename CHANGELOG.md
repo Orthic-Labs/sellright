@@ -10,6 +10,8 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Changed: the storefront is on Qwik 2.0.0-rc.6 (was rc.3).
+
 - Changed: dependencies are at their latest releases: Go 1.27.5 (0.1.2 was built with 1.27.0), Node 26.15.1, pnpm 12.30.1
   and the packages. `pnpm audit` reports nothing.
 
