@@ -10,6 +10,10 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Added: `productPage.preloadImage` in `routes.json`; `false` skips the preload of the catalog image for a product view that
+  leads with its own photo.
+- Fixed: order tracking shows "Order number" in the empty field, not one store's number format.
+
 - Fixed: Sezzle is offered only by stores it can serve: with an https address, selling in US dollars.
 - Changed: publishing is refused when the live keys or the mail settings changed after their last test.
 
