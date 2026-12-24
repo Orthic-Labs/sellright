@@ -13,6 +13,7 @@ import { generateImagePreloadLinks } from '~/components/ui/LazyImage';
 import { useConfiguratorDetail, type ConfiguratorDetail } from '~/platform/configurator-detail';
 import { productGroupSchema } from '~/platform/product-jsonld';
 import { redactListItem } from '~/platform/live-values';
+import { srErrorStatus } from '~/utils/sellright';
 import type { CatalogListItem } from '~/sellright/types/catalog';
 
 // ── Catalog manifest loader (SSR) ──────────────────────────────
@@ -55,7 +56,8 @@ export async function shopListing(
   const parsed = await live();
   return { ...parsed, fallback: false, deferred: false };
  } catch (e) {
-  console.error('[shop] live catalog read failed; rendering the pending listing:', e instanceof Error ? e.message : e);
+  // 404: the shop is not open to this visitor, which is not a fault.
+  if (srErrorStatus(e) !== 404) console.error('[shop] live catalog read failed; rendering the pending listing:', e instanceof Error ? e.message : e);
   return pending();
  }
 }

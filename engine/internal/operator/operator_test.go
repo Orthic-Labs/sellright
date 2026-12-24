@@ -171,6 +171,9 @@ func TestBootstrapWithoutAdmin(t *testing.T) {
 	if w.query("SELECT count(*) FROM admin_user") != "0" {
 		t.Fatal("an admin was created")
 	}
+	if got := w.query("SELECT config->>'published' FROM store"); got != "false" {
+		t.Fatalf("a shop that nobody owns yet is open to the public: published %q", got)
+	}
 	env["ADMIN_EMAIL"] = "o@example.test"
 	expect(t, w.run(env, "bootstrap"), 1, "", "[bootstrap] failed Error: ADMIN_EMAIL and ADMIN_PASSWORD go together: set both, or neither to claim the store with a setup link\n")
 }

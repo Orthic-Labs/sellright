@@ -3,7 +3,8 @@ import { isBrowser } from '@qwik.dev/core/build';
 import { useDocumentHead, useLocation } from '@qwik.dev/router';
 import { DEFAULT_METADATA_TITLE } from '~/constants';
 import { cssText, sanitizeInlineScript } from '~/utils/sanitize-lite';
-import { useStoreIdentityLoader } from '~/routes/layout';
+import { useMaintenanceLoader, useStoreIdentityLoader } from '~/routes/layout';
+import { closedReason, CLOSED_TITLE } from '~/utils/closed-shop';
 import { dnsPrefetchOrigins, GATEWAYS_HEADER, parseGatewaysHeader } from '~/platform/dns-prefetch';
 import { theme } from '~/theme/theme.config';
 import { brandHeadTags, DEFAULT_SOURCES, resolveHead } from '~/platform/head';
@@ -21,11 +22,17 @@ export const Head = component$<HeadProps>(({ nonce, country }) => {
 	// layout's routeLoader$ (safe to call from any component for this route —
 	// unlike a plain useContext, a loader doesn't require Head to be a
 	// descendant of where the loader is invoked in the render tree).
-	const identity = useStoreIdentityLoader().value.identity;
+	const identityData = useStoreIdentityLoader().value;
+	const identity = identityData.identity;
+	// A closed shop's document carries the shell's title and noindex, and nothing the route's own head describes.
+	const closed = closedReason(useMaintenanceLoader().value.maintenance, identityData.notPublished);
 	// Brand views (plan §2.4): the route's head merged with src/brand/head.json and routes.json by one precedence rule. With none of
 	// them this is the route head with the base defaults, as before.
-	const resolved = resolveHead(documentHead, loc.url.pathname, identity);
-	const head = resolved.head;
+	const route = resolveHead(documentHead, loc.url.pathname, identity);
+	const resolved = closed ? { ...route, extraJsonLd: [] } : route;
+	const head = closed
+		? { ...route.head, title: CLOSED_TITLE[closed], meta: [{ name: 'robots', content: 'noindex, nofollow' }], links: [] }
+		: route.head;
 	const brandHead = DEFAULT_SOURCES.spec;
 	// #425: only the third-party hosts this brand uses (platform/dns-prefetch.ts). Computed once at SSR from the store's configured
 	// gateways (the express layer's x-sr-gateways header) and kept for the browser's re-renders of the head.
@@ -157,7 +164,7 @@ export const Head = component$<HeadProps>(({ nonce, country }) => {
 			)}
 
 			{/* Canonical: use page-specific if provided, otherwise default */}
-			{head.links.some((l: any) => l.rel === 'canonical')
+			{closed || head.links.some((l: any) => l.rel === 'canonical')
 				? null
 				: <link rel="canonical" href={resolved.canonical ?? `${identity.siteOrigin}${loc.url.pathname}`} />
 			}

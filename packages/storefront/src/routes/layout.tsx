@@ -32,6 +32,7 @@ import { identityFromStaticTheme } from '~/theme/theme.config';
 import { normalizeIdentity } from '~/utils/normalize-identity';
 import { AnalyticsMount } from '~/platform/controllers/analytics-mount';
 import { BRAND_HEAD } from '~/platform/brand-data';
+import { closedReason, type ClosedReason } from '~/utils/closed-shop';
 import { canRestorePreferredCountry } from '~/components/checkout/checkout-country';
 import { anonymousCustomer, fetchSessionCustomer, nextCustomer } from '~/utils/session-customer';
 import { getCookie } from '~/utils';
@@ -163,6 +164,13 @@ export const LoginModalGate = component$(() => {
 	const loginModalState = useLoginModalState();
 	return loginModalState.everOpened ? <LoginModalComponent /> : null;
 });
+
+/** The closed shop's shell. It mounts no provider and no cart, account or catalogue component. */
+export const ClosedShop = component$<{ reason: ClosedReason; storeName: string }>(({ reason, storeName }) => (
+	<main id="main-content">
+		{reason === 'maintenance' ? <MaintenanceScreen storeName={storeName} /> : <ComingSoon storeName={storeName} />}
+	</main>
+));
 
 export default component$(() => {
 	const location = useLocation();
@@ -301,15 +309,10 @@ export default component$(() => {
 		console.error('Qwik Router Error:', event.detail);
 	}));
 
-	// Maintenance takes priority over the publish gate: a store mid-update is a
-	// temporary outage regardless of whether it's published yet.
-	if (inMaintenance.value) {
-		return <MaintenanceScreen storeName={identityData.value.identity.storeName} />;
-	}
-
-	if (identityData.value.notPublished) {
-		return <ComingSoon storeName={identityData.value.identity.storeName} />;
-	}
+	// A document for a closed shop never gets this far (root.tsx renders the shell without the route). This is for a shop that
+	// closes while the visitor is browsing.
+	const closed = closedReason(inMaintenance.value, identityData.value.notPublished);
+	if (closed) return <ClosedShop reason={closed} storeName={identityData.value.identity.storeName} />;
 
 	return (
 		<CartProvider>
