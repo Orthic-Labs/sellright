@@ -97,6 +97,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
     strategy:
+      fail-fast: false
       matrix:
         system: ['ubuntu:22.04', 'ubuntu:24.04', 'ubuntu:26.04', 'debian:12', 'debian:13']
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
@@ -166,6 +167,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     strategy:
+      fail-fast: false
       matrix:
         runner: [ubuntu-24.04, ubuntu-24.04-arm]
     steps:
