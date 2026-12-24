@@ -1,6 +1,6 @@
 # SellRight Features
 
-Last reviewed: 2026-10-09
+Last reviewed: 2026-12-24
 
 SellRight is a commerce backend for operators who want ownership, multi-store control, and a standard REST contract without building every commerce primitive from zero.
 
@@ -14,8 +14,8 @@ SellRight is a commerce backend for operators who want ownership, multi-store co
 | Catalog management | Built | Products, variants, collections, options, images, inventory, locations. |
 | Static catalog manifest | Built | Fast storefront browse path with generated JSON. |
 | Checkout | Built | Server-priced checkout with stock allocation, shipping, tax, coupons, gift-card tender. |
-| Payments layer | Built (Stripe) | Stripe PaymentIntents, dual test/live mode, mode-bound webhook settlement, dashboard refund/dispute reconciliation. Storefront Stripe Elements checkout is implemented; the release gate is one real test-key E2E run. Additional shopper gateways are demand-driven, not launch requirements. |
-| Refunds and returns | Built at backend level | Gateway-backed refund path exists for providers that implement it. |
+| Payments layer | Built | Stripe, NMI and Sezzle gateways with per-store accounts and test/live mode; mode-bound webhook settlement, reconciliation, refunds and dispute records. |
+| Refunds and returns | Built | Gateway refunds with per-line restock, from the admin. |
 | Customer auth/account | Built | Register, login, Google auth, sessions, profile, addresses, password reset, email verification. |
 | Transactional email | Built | SMTP-backed event email flows. |
 | Promotions | Built | Coupons, automatic discounts, eligibility, usage constraints. |
@@ -34,8 +34,15 @@ SellRight is a commerce backend for operators who want ownership, multi-store co
 | Points and rewards | Built | Earn/redeem ledger, bonus rules (review, sign-up, first order, birthday), product multipliers, admin settings and liability dashboard, `/account/rewards`. |
 | Product reviews | Built | Moderated reviews with verified-buyer flag, admin reply, review bonus, rating aggregate. |
 | Customer returns | Built | Customer return requests in the storefront account; admin approves with optional restock. |
+| Agent access | Built | Admin identities with API tokens and ordinary roles, for scripts and AI operators (`docs/ADMIN-AGENTS.md`). |
+| Two-factor and passkeys | Built | Second factor and passkey sign-in for admin users. |
+| Warehouse sync | Built | VeraCore: paid orders go out, tracking and stock come back. |
+| Incoming stock and backorders | Built | Sell against stock that is on its way, with its date. |
+| Restock requests | Built | Shoppers ask to be told; the admin has a waitlist report. |
+| Account credit and verification | Built | Customer account credit; SheerID verification. |
+| App Store purchases | Built | Verified StoreKit purchases become licences. |
+| Installer, updates, backups | Built | Signed releases, one-command install, `sellright update` with automatic return, nightly backups. |
 | Browser e2e suites | Built | Playwright admin and storefront suites in CI. |
-| Storefront migration | In progress | Catalog, collections, cart, auth, account and checkout use the SellRight REST path; real Stripe test-key E2E remains a release receipt. |
 | Carrier labels/rates | Not built | Manual/flat-rate fulfillment exists; carrier integrations are later. |
 | Additional shopper payment providers | Deferred | Add PayPal/COD/other providers only when a concrete deployment requires them. |
 

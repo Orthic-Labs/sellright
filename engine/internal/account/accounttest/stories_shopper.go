@@ -90,7 +90,7 @@ func contactRefusals(r *R) {
 	r.Post("/v1/shop/contact", b)
 	id := r.ID(31, 1)
 	r.Insert("contact_submission", M{"id": id, "name": "A", "email": "a@b.co", "subject": "S", "message": "M", "created_at": old, "updated_at": old})
-	made := int64(0)
+	made, now := int64(0), time.Now() // one reading of the clock: two could differ by just what made takes off
 	link := func(ts time.Time, sig string, more string) {
 		made += 10 // so that no two links are the same
 		ms := fmt.Sprint(ts.UnixMilli() - made)
@@ -99,14 +99,14 @@ func contactRefusals(r *R) {
 		}
 		r.Get("/v1/shop/contact/confirm?id=" + id + "&ts=" + ms + "&sig=" + sig + more)
 	}
-	link(time.Now().Add(-25*time.Hour), "", "")
-	link(time.Now().Add(10*time.Minute), "", "")
-	link(time.Now(), strings.Repeat("0", 64), "")
-	link(time.Now(), "", "&s=nowhere")
+	link(now.Add(-25*time.Hour), "", "")
+	link(now.Add(10*time.Minute), "", "")
+	link(now, strings.Repeat("0", 64), "")
+	link(now, "", "&s=nowhere")
 	r.shop(ID(1, r.N+500), r.Slug+"-b", M{})
-	link(time.Now(), "", "&s="+r.Slug+"-b") // not that store's message
-	link(time.Now().Add(-23*time.Hour), "", "")
-	link(time.Now(), "", "&s="+r.Slug)
+	link(now, "", "&s="+r.Slug+"-b") // not that store's message
+	link(now.Add(-23*time.Hour), "", "")
+	link(now, "", "&s="+r.Slug)
 }
 
 func contactTogether(r *R) {
