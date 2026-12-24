@@ -232,7 +232,7 @@ func (s *Service) ListLicenses(w http.ResponseWriter, r *http.Request) error {
 	var out []licenseRow
 	if err := s.DB.WithStore(r.Context(), st.StoreID, func(ctx context.Context, tx *tenancy.Tx) error {
 		rows, err := tx.Query(ctx, `SELECT id::text, app_key, license_key, source, status::text, seats, issued_by, issue_reason, updates_until, expires_at FROM license
-			WHERE store_id = $1 AND ($2 = '' OR app_key = $2) ORDER BY created_at DESC LIMIT 200`, tx.StoreID(), q["appKey"])
+			WHERE store_id = $1 AND ($2 = '' OR app_key = $2) ORDER BY created_at DESC, id LIMIT 200`, tx.StoreID(), q["appKey"])
 		if err != nil {
 			return err
 		}

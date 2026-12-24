@@ -15,6 +15,7 @@ must update the matching changelog in the same push.
   prefixes or attributes are read, and CDATA and character references are decoded.
 - Install docs: the Docker images are private and need a login; a verify-before-running installer path, Compose HTTPS,
   backup, update and restore steps, and complete local development steps. The outdated `deploy/.env.example` is gone.
+- Fixed: licences created at the same moment keep one order in the admin list.
 
 ## 0.1.2 - 2026-12-24
 
