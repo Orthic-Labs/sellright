@@ -5,7 +5,7 @@
 import { routeLoader$, server$, type DocumentHeadValue } from '@qwik.dev/router';
 import { noStore, shellRender } from '~/platform/shell-render';
 import { hasView } from '~/platform/gateway';
-import { DETAIL_PRODUCTS } from '~/platform/brand-data';
+import { DETAIL_PRODUCTS, PDP_PRELOAD_IMAGE } from '~/platform/brand-data';
 import { detailSet, productSlugOf, withCanonicalUrls } from '~/platform/product-detail-model';
 
 export { detailSet, productSlugOf, withCanonicalUrls };
@@ -184,7 +184,7 @@ export const brandProductHead = ({ resolveValue }: { resolveValue: (loader: unkn
 		ogUrl: canonical,
 		ogType: 'product',
 		productMeta: import.meta.env.SSR ? productOgMeta(jsonLd as Record<string, unknown> | null, product, theme.storeName) : undefined,
-		links: image ? generateImagePreloadLinks(image, 'productMain', ['avif']) : [],
+		links: image && PDP_PRELOAD_IMAGE ? generateImagePreloadLinks(image, 'productMain', ['avif']) : [],
 		schemas,
 	}) as DocumentHeadValue;
 };
