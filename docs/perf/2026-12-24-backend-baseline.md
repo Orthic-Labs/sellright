@@ -1,14 +1,82 @@
 # Backend baseline: Go engine and PostgreSQL, 2026-12-24
 
-Revision `4ff45df9`, synthetic data, loopback only. No product code was changed; the proposals below are not applied.
+Revision `4ff45df9`, synthetic data, loopback only. That run changed no product code. Proposals 1 and 3 have been applied since and measured in a 1 vCPU / 2 GiB virtual machine ("Full requests in a 1 vCPU / 2 GiB VM"); the other proposals are not applied.
 
 ## Summary
 
 - At 20,000 orders and the rates below, every journey finished without errors. The requests pool filled (10 of 10) only in the two mixed windows.
 - In the quiet mix, admin order views took most SQL time (15.1 s of 27.5 s, from 72 of 1,266 requests). Catalog listing and its count took 10.0 s.
-- One query shape, `exists (...)` in a select list, makes PostgreSQL hash a whole child table to return one page. Rewriting it was 7 to 32 times faster for the shop and collection lists, 2 to 4 times for search and 30 to 240 times for the admin order list.
+- One query shape, `exists (...)` in a select list, makes PostgreSQL hash a whole child table to return one page. **The figures of 7 to 240 times are execution times of one SQL statement on its own. They are not storefront or page speedups, and not request speedups.** What a whole request gains is far smaller: on 1 vCPU and 2 GiB, request p95 improved by at most 4.9 times, and in one case (the base shop list on its own) not at all.
 - The tracking-import order lookup scans every order in the store. It was 85 % of the SQL time of a 1,000-row import.
 - At 100,000 orders the admin order views take 0.2 to 2.2 s.
+
+## Full requests in a 1 vCPU / 2 GiB VM
+
+Proposals 1 and 3 only. KVM guest with exactly 1 vCPU and 2048 MiB (Debian 13 cloud image, kernel 6.12, PostgreSQL 17.12 from the installer's package source) on a GitHub `ubuntu-24.04` runner with 4 vCPUs.
+
+| Item | Value |
+|---|---|
+| Inside the VM | engine (`worker`) and PostgreSQL, over the Unix socket, in a cluster made by `db.sh` |
+| Outside the VM | load generator and provider stand-ins, pinned to host CPUs 2-3; QEMU pinned to 0-1 |
+| Network | QEMU user-mode forwarding, plain HTTP |
+| PostgreSQL settings | compared in the VM with the cluster the package makes (what the installer uses): they differ in paths, socket, `listen_addresses`, `ssl`, `log_line_prefix` and the added `pg_stat_statements` |
+| Builds | one source; "before" has `catalog.go`, `status_sql.go` and `order_list.go` as they were |
+| Order | before, after, before, after, each on a fresh copy of the same database |
+| Load | fixed arrival rate; latency is counted from the time a request was due |
+| Same answers | 25 fixed list, search and admin reads were identical in all four runs of each VM |
+
+Arrivals per second, each journey alone: base shop list 8, collection 6, search 4, admin order list 2; scale 5, 4, 2.5, 1; deep pages offset 936 at 2 and offset 4968 at 1. Mix for 180 s (base) or 200 s (scale): shop list 3 or 2, collection 1, search 1, admin list 1 or 0.8, product 4 or 3, stock 5 or 3, cart 1 or 0.5, order 0.5 or 0.25. The admin tabs, tab counts and admin search are not in this mix.
+
+Milliseconds, p50 / p95 / max, both runs of a build together. No request failed.
+
+| Data | Load | Request | n per build | Before | After |
+|---|---|---|---|---|---|
+| base | alone | shop list | 400 | 8.0 / 22.8 / 29 | 4.1 / 23.0 / 35 |
+| base | alone | collection | 400 | 7.8 / 9.2 / 19 | 3.5 / 5.1 / 7 |
+| base | alone | search | 400 | 19.7 / 21.7 / 36 | 16.1 / 19.1 / 37 |
+| base | alone | admin order list | 400 | 30.9 / 35.0 / 114 | 17.0 / 20.3 / 44 |
+| base | mix | shop list | 1080 | 11.4 / 71.9 / 111 | 6.4 / 53.5 / 94 |
+| base | mix | collection | 360 | 39.4 / 51.8 / 81 | 15.6 / 23.8 / 50 |
+| base | mix | search | 360 | 70.1 / 87.8 / 123 | 51.5 / 68.2 / 96 |
+| base | mix | admin order list | 360 | 69.2 / 102.7 / 141 | 53.6 / 71.0 / 109 |
+| base | mix | product | 1440 | 2.3 / 20.8 / 60 | 2.1 / 17.8 / 60 |
+| base | mix | stock | 1800 | 1.6 / 15.6 / 40 | 1.6 / 13.1 / 45 |
+| base | mix | checkout | 180 | 51.8 / 76.3 / 108 | 41.1 / 62.9 / 102 |
+| scale | alone | shop list | 320 | 36.0 / 60.5 / 74 | 8.1 / 38.1 / 126 |
+| scale | alone | collection | 320 | 34.0 / 37.2 / 49 | 6.7 / 7.9 / 14 |
+| scale | alone | search | 320 | 119.6 / 127.8 / 187 | 93.4 / 100.3 / 188 |
+| scale | alone | admin order list | 320 | 260.9 / 276.3 / 289 | 138.1 / 143.2 / 173 |
+| scale | mix | shop list | 800 | 109.3 / 225.6 / 268 | 25.0 / 65.9 / 121 |
+| scale | mix | collection | 400 | 124.6 / 238.2 / 305 | 27.7 / 48.8 / 93 |
+| scale | mix | search | 400 | 211.4 / 423.0 / 551 | 127.0 / 270.0 / 326 |
+| scale | mix | admin order list | 320 | 284.9 / 491.3 / 624 | 143.9 / 232.9 / 268 |
+| scale | mix | product | 1200 | 3.7 / 23.1 / 75 | 3.5 / 21.1 / 68 |
+| scale | mix | stock | 1200 | 2.5 / 16.7 / 46 | 2.5 / 15.6 / 48 |
+| scale | mix | checkout | 100 | 65.7 / 133.0 / 205 | 51.3 / 172.1 / 221 |
+| scale | deep | shop list, offset 936 | 320 | 73.2 / 82.2 / 148 | 46.6 / 50.0 / 57 |
+| scale | deep | shop list, offset 4968 | 320 | 219.3 / 230.2 / 426 | 210.3 / 220.8 / 388 |
+
+| Resource | Base | Scale | Deep |
+|---|---|---|---|
+| Guest CPU busy, alone, before / after | 5-9 % / 3-7 % | 14-31 % / 3-25 % | 16-23 % / 10-22 % |
+| Guest CPU busy, mix, before / after | 12 % / 9-10 % | 43-45 % / 26-27 % | not run |
+| CPU steal, guest and host | at most 0.03 % | at most 0.02 % | at most 0.01 % |
+| Smallest `MemAvailable` | 1,325 MiB | 1,247 MiB | 1,383 MiB |
+| Swap | none configured, none used | the same | the same |
+| Engine RSS | 47-62 MiB | 56-61 MiB | 59-84 MiB |
+| Out-of-memory kills | 0 | 0 | 0 |
+
+Runs: [base and scale](https://github.com/Orthic-Labs/sellright/actions/runs/51530993464), [deep pages](https://github.com/Orthic-Labs/sellright/actions/runs/51536265836).
+
+Limits:
+
+- The CPU was never near full (45 % at most), so this is latency under light to moderate load, not capacity.
+- A shared runner and nested hardware: compare before with after, not with a particular server. The data fitted in memory, so disk latency is not measured.
+- No TLS, proxy or storefront. These are API request times, not page load times.
+- The base shop list p95 on its own did not move (22.8 to 23.0 ms). That load asks for a page up to offset 936 in 3 of 10 requests, which is the likely tail, but the offsets of single samples were not recorded.
+- Scale mix checkout p95 was higher after (133 to 172 ms) with 100 samples a build and runs of 143 and 112 before, 187 and 172 after. The rewrite does not touch checkout; the cause was not investigated.
+- The per-row check runs for every row an `offset` skips. One `EXPLAIN` of a simplified copy of the listing query at scale read more buffers after than before from offset 240 up (offset 4976: 82,213 against 51,846; offset 0: 396 against 1,155). The request times above at offsets 936 and 4968 were not worse.
+- Still `exists` in a select list, and not measured here: the collection page (`collections.go`), the order export, and the shipment and backorder checks of the admin order list.
 
 ## Method and limits
 
@@ -40,13 +108,27 @@ Load during the runs (UTC):
 | Candidate queries, run A | about 05:23 to 05:28 | Load per case not recorded; 1-minute load 2.64 at 05:30. |
 | Candidate queries, run B | 05:30 to 05:35 | **Scale figures were taken under outside load**: another session's headless Chrome was running from 05:32; 1-minute load up to 2.92. |
 
-Reproduce from the repository root inside the sandbox shell (Go and Node on the path, cluster on `127.0.0.1:55432`):
+### Reproduce
+
+The figures above were taken with an earlier version of the scripts, on a shared test cluster with the settings in the table. The scripts now make their own cluster with the settings of a new store server (128 MB `shared_buffers`, 100 connections, durability on), so a rerun does not give the same numbers.
+
+`scripts/perf/db.sh` runs `initdb` in a new directory, listens on a socket inside it and on no TCP port, checks its marker and `SHOW data_directory` before every call, and stops and deletes that directory at the end. It needs the PostgreSQL 17 server programs (`PG_BIN`), Go and Node, and a user other than root. `scripts/perf/db.test.sh` proves the refusals.
 
 ```sh
-(cd engine && go build -p 2 -o /tmp/sr-perf/engine-bin ./cmd/sellright-engine)
-export PGDATA=...   # the data directory of that cluster
-taskset -c 0-2 nice -n 19 node scripts/perf/run.mjs --engine /tmp/sr-perf/engine-bin --out /tmp/sr-perf/out
-nice -n 19 node scripts/perf/candidates.mjs --out /tmp/sr-perf/out
+(cd engine && go build -o /tmp/sr-perf/engine-bin ./cmd/sellright-engine)
+scripts/perf/db.test.sh
+taskset -c 0-2 node scripts/perf/run.mjs --engine /tmp/sr-perf/engine-bin --out /tmp/sr-perf/out
+node scripts/perf/candidates.mjs --engine /tmp/sr-perf/engine-bin --out /tmp/sr-perf/out
+```
+
+`candidates.mjs` compares rewrites of the statements the engine under test sends, so on a build that already holds proposals 1 and 3 it cannot reproduce their "now" column.
+
+The VM measurement needs `/dev/kvm`, `qemu-system-x86`, `qemu-utils` and `cloud-image-utils`, and two builds: the current source, and the same with `catalog.go`, `status_sql.go` and `order_list.go` from before the rewrite.
+
+```sh
+scripts/perf/vm/boot.sh /tmp/sr-vm <engine before> <engine after> 0,1
+taskset -c 2,3 node scripts/perf/vm/measure.mjs --work /tmp/sr-vm --size base --out /tmp/sr-vm/results
+kill "$(cat /tmp/sr-vm/qemu.pid)"   # before booting again for --size scale or deep
 ```
 
 ## Journeys, one at a time (base data)
@@ -156,7 +238,7 @@ PostgreSQL was not restarted, so its cold start is not measured.
 
 The order weighs the size of the measured gain and how much traffic it touches. Figures are median server execution time of one captured statement with its captured parameters, as the runtime role with row-level security, run A / run B. Each rewrite returned the same rows as the original. These are query measurements, not end-to-end ones.
 
-### 1. Catalog listing: run the `inStock` check per row
+### 1. Catalog listing: run the `inStock` check per row (applied)
 
 Replace `exists (select 1 ... )` in the select list with `coalesce((select true ... limit 1), false)` (`engine/internal/catalog/catalog.go`, `list`).
 
@@ -179,7 +261,7 @@ Look up `code = $1` (uses the `order_store_code` unique index), and fall back to
 
 The fallback was not measured; a row that matches no order still scans. Imported orders may have mixed-case codes, so the fallback must stay. Verify: import tests with lower-case and unknown codes; rerun the 1,000-row import and compare the statement's mean in `pg_stat_statements` (5.2 ms now).
 
-### 3. Admin order list: run the payment-status check per row
+### 3. Admin order list: run the payment-status check per row (applied)
 
 The same rewrite for the `exists` in the payment-status expression.
 

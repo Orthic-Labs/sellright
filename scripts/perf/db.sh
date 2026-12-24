@@ -1,24 +1,104 @@
 #!/usr/bin/env bash
-# The only place scripts/perf talks to PostgreSQL. It reaches the disposable sandbox cluster on 127.0.0.1:55432 and nothing
-# else, and only databases named perf_*_test.
-#   db.sh create|drop|seed|reset|dump|sample|autoexplain|app|pids|q|durability-on|durability-off|settings <database> ...
+# The only place scripts/perf talks to PostgreSQL. It makes a cluster of its own in a new directory and reaches it through the
+# socket in that directory: no TCP port, no other server. Every command but init checks first that PERF_CLUSTER holds the
+# marker init wrote and that the server behind its socket keeps its data there.
+#
+#   PERF_CLUSTER=$(db.sh init)                   new directory, initdb, server start
+#   db.sh check                                  only the check
+#   db.sh stop                                   stop that data directory, delete that directory
+#   db.sh template <engine binary>               sr_template_test, and the role settings the installer makes
+#   db.sh url <role> <database>                  the connection address, for the engine
+#   db.sh create|drop|seed|reset|dump|sample|app|pids|q <database> ...
+#   db.sh autoexplain <ms> | settings
 set -euo pipefail
-export PGHOST=127.0.0.1 PGPORT=55432 PGUSER=phase0
-unset PGDATABASE PGPASSWORD PGSERVICE PGOPTIONS PGHOSTADDR
+PG_BIN=${PG_BIN:-/usr/lib/postgresql/17/bin}
 HERE=$(cd "$(dirname "$0")" && pwd)
-cmd=$1; DB=${2:-}
-[[ $DB =~ ^perf_[a-z0-9_]+_test$ ]] || { echo "refusing database name '$DB' (want perf_*_test)" >&2; exit 2; }
+MARKER=.sellright-perf-cluster
+ADMIN=perfadmin
+unset PGDATABASE PGPASSWORD PGSERVICE PGSERVICEFILE PGOPTIONS PGHOSTADDR PGHOST PGPORT PGUSER PGDATA
+refuse() { echo "db.sh: refusing: $*" >&2; exit 3; }
 P() { psql -X -q -v ON_ERROR_STOP=1 "$@"; }
+
+if [ "${1:-}" = init ]; then
+  dir=$(cd "$(mktemp -d "${TMPDIR:-/tmp}/srperf.XXXXXXXX")" && pwd -P)
+  trap 'rm -rf -- "$dir"' EXIT
+  [[ $dir =~ ^[A-Za-z0-9/._-]+$ && ${#dir} -le 85 ]] || refuse "'$dir' cannot hold a socket; set TMPDIR to a short plain path"
+  printf 'sellright-perf %s\n' "$dir" > "$dir/$MARKER"
+  mkdir -m 700 "$dir/sock"
+  "$PG_BIN/initdb" -D "$dir/data" -U "$ADMIN" --auth=trust --encoding=UTF8 --locale=C.UTF-8 --no-instructions > "$dir/initdb.log"
+  cat >> "$dir/data/postgresql.conf" <<CONF
+
+listen_addresses = ''
+port = 5432
+unix_socket_directories = '$dir/sock'
+unix_socket_permissions = 0700
+# as pg_createcluster leaves a new cluster, which is what the installer gives a store server
+max_connections = 100
+shared_buffers = 128MB
+dynamic_shared_memory_type = posix
+max_wal_size = 1GB
+min_wal_size = 80MB
+# not on a store server: the statement statistics these scripts read
+shared_preload_libraries = 'pg_stat_statements'
+include_if_exists = 'perf-explain.conf'
+CONF
+  "$PG_BIN/pg_ctl" -D "$dir/data" -l "$dir/server.log" -w start > /dev/null
+  trap - EXIT
+  echo "$dir"
+  exit 0
+fi
+
+# the directory, before anything is asked of a server
+dir=${PERF_CLUSTER:-}
+[ -n "$dir" ] && [ -d "$dir" ] || refuse "PERF_CLUSTER names no directory (db.sh init makes one)"
+dir=$(cd "$dir" && pwd -P)
+[ -f "$dir/$MARKER" ] && [ ! -L "$dir/$MARKER" ] || refuse "$dir has no marker of these scripts"
+[ "$(cat "$dir/$MARKER")" = "sellright-perf $dir" ] || refuse "the marker in $dir was written for another directory"
+
+if [ "${1:-}" = stop ]; then
+  if "$PG_BIN/pg_ctl" -D "$dir/data" status > /dev/null 2>&1; then "$PG_BIN/pg_ctl" -D "$dir/data" -m fast -w stop > /dev/null; fi
+  rm -rf -- "$dir"
+  exit 0
+fi
+
+export PGHOST=$dir/sock PGPORT=5432 PGUSER=$ADMIN
+served=$(P -d postgres -At -c 'SHOW data_directory') || refuse "no server answers on the socket in $dir"
+[ "$served" = "$dir/data" ] || refuse "the server on the socket has data_directory $served, not $dir/data"
+
+cmd=${1:-}
 case $cmd in
-  create)
-    P -d postgres -c "CREATE DATABASE $DB TEMPLATE sr_template_test OWNER sellright" \
-      -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" >/dev/null
-    # the three role settings the installer makes (internal/dbroles), for this database only
-    P -d postgres -c "ALTER ROLE sellright_app IN DATABASE $DB SET statement_timeout = '30s'" \
-      -c "ALTER ROLE sellright_app IN DATABASE $DB SET lock_timeout = '5s'" \
-      -c "ALTER ROLE sellright_app IN DATABASE $DB SET idle_in_transaction_session_timeout = '15s'"
+  check) exit 0 ;;
+  template)
+    "$HERE/../../engine/scripts/ci/template.sh" "$2" sr_template_test >&2
+    # the role settings the installer makes (engine/internal/dbroles)
+    P -d postgres -c "ALTER ROLE sellright_app SET statement_timeout = '30s'" -c "ALTER ROLE sellright_app SET lock_timeout = '5s'" \
+      -c "ALTER ROLE sellright_app SET idle_in_transaction_session_timeout = '15s'"
+    exit 0 ;;
+  autoexplain) # plans, with buffers, of every statement over $2 ms run by sessions opened from now on; to the server log
+    printf '%s\n' "session_preload_libraries = 'auto_explain'" "auto_explain.log_min_duration = $((${2}))" "auto_explain.log_analyze = on" \
+      "auto_explain.log_buffers = on" "auto_explain.log_timing = off" > "$dir/data/perf-explain.conf"
+    P -d postgres -At -c "SELECT pg_reload_conf()" > /dev/null
+    exit 0 ;;
+  settings)
+    P -d postgres -At -F '=' -c "SELECT name, current_setting(name) FROM pg_settings WHERE name IN ('server_version','shared_buffers','work_mem','effective_cache_size',
+      'max_connections','listen_addresses','fsync','synchronous_commit','full_page_writes','random_page_cost','jit','max_parallel_workers_per_gather','max_wal_size')
+      ORDER BY name"
+    exit 0 ;;
+esac
+
+# url takes a role first; every other command takes the database
+if [ "$cmd" = url ]; then role=${2:-}; DB=${3:-}; else DB=${2:-}; fi
+[[ $DB =~ ^perf_[a-z0-9_]+_test$ ]] || refuse "database name '$DB' (want perf_*_test)"
+case $cmd in
+  url)
+    [[ $role =~ ^(sellright|sellright_app)$ ]] || refuse "role '$role'"
+    echo "postgres://$role@localhost/$DB?host=$dir/sock&port=5432" ;;
+  create) # create <database> [database to copy]
+    from=${3:-sr_template_test}
+    [[ $from =~ ^(sr_template_test|perf_[a-z0-9_]+_test)$ ]] || refuse "source database '$from'"
+    P -d postgres -c "CREATE DATABASE $DB TEMPLATE $from OWNER sellright"
     P -d "$DB" -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements" ;;
-  drop) P -d postgres -c "DROP DATABASE IF EXISTS $DB WITH (FORCE)" ;;
+  drop) P -d postgres -c "DROP DATABASE IF EXISTS $DB" ;; # never forced: a database in use stays
   seed) P -d "$DB" -v products="$3" -v per="$4" -v customers="$5" -v orders="$6" -At -F ' ' -f "$HERE/seed.sql" ;;
   reset) P -d "$DB" -At -c "SELECT pg_stat_statements_reset(0, (SELECT oid FROM pg_database WHERE datname = current_database()), 0)" >/dev/null ;;
   dump) # statements of the runtime role in this database since the last reset
@@ -44,24 +124,8 @@ SELECT extract(epoch from clock_timestamp())::numeric(17,3), pid, usename, appli
 FROM pg_stat_activity WHERE datname = current_database() AND pid <> pg_backend_pid() \watch 0.2
 SQL
     ;;
-  autoexplain) # plans, with buffers, of every statement over $3 ms run by sessions opened from now on; to the server log
-    P -d postgres -c "ALTER DATABASE $DB SET session_preload_libraries = 'auto_explain'" \
-      -c "ALTER DATABASE $DB SET auto_explain.log_min_duration = $3" -c "ALTER DATABASE $DB SET auto_explain.log_analyze = on" \
-      -c "ALTER DATABASE $DB SET auto_explain.log_buffers = on" -c "ALTER DATABASE $DB SET auto_explain.log_timing = off" ;;
   app) P -U sellright_app -d "$DB" -At -f "$3" ;; # a script as the runtime role, so row-level security plans as it does live
   pids) P -d postgres -At -c "SELECT pid FROM pg_stat_activity WHERE datname = '$DB'" ;;
   q) P -d "$DB" -At -c "$3" ;;
-  settings)
-    P -d postgres -At -F '=' -c "SELECT name, current_setting(name) FROM pg_settings WHERE name IN ('server_version','shared_buffers','work_mem','effective_cache_size',
-      'max_connections','superuser_reserved_connections','fsync','synchronous_commit','full_page_writes','random_page_cost','jit','max_parallel_workers_per_gather','max_wal_size')
-      ORDER BY name" ;;
-  durability-on) # prints the names it changed; durability-off takes exactly those back
-    for s in fsync synchronous_commit full_page_writes; do
-      if [ "$(P -d postgres -At -c "SHOW $s")" = off ]; then P -d postgres -c "ALTER SYSTEM SET $s = on"; echo "$s"; fi
-    done
-    P -d postgres -At -c "SELECT pg_reload_conf()" >/dev/null ;;
-  durability-off)
-    shift 2; for s in "$@"; do P -d postgres -c "ALTER SYSTEM RESET $s"; done
-    P -d postgres -At -c "SELECT pg_reload_conf()" >/dev/null ;;
-  *) sed -n '2,5p' "$0" >&2; exit 2 ;;
+  *) sed -n '2,12p' "$0" >&2; exit 2 ;;
 esac

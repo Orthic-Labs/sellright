@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // A/B of candidate query and index changes, on the statements run.mjs captured with auto_explain. Reads only, on freshly
-// seeded synthetic databases (perf_base_test, perf_scale_test), which are dropped again. No product code is touched.
+// seeded synthetic databases in a cluster of its own (db.sh), which is removed again. No product code is touched.
 //
-//   node scripts/perf/candidates.mjs --out <the run.mjs out dir>
+//   node scripts/perf/candidates.mjs --engine <sellright-engine> --out <the run.mjs out dir>
 //
 // Every variant runs 12 times as the runtime role; the figure is the median server execution time of the last 10. A
 // rewritten query must also return exactly the rows of the original.
@@ -12,7 +12,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const OUT = path.resolve(process.argv[process.argv.indexOf('--out') + 1]);
+const arg = (name) => path.resolve(process.argv[process.argv.indexOf(name) + 1]);
+const OUT = arg('--out');
 const db = (...a) => execFileSync(path.join(here, 'db.sh'), a.map(String), { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 function captured(label) {
@@ -63,10 +64,12 @@ function measure(dbName, store, c, sql = c.sql, settings = []) {
 }
 
 const results = {};
+process.env.PERF_CLUSTER = db('init');
 try {
+  db('template', arg('--engine'));
   for (const [label, products, customers, orders] of [['base', 1000, 8000, 20000], ['scale', 5000, 30000, 100000]]) {
     const dbName = `perf_${label}_test`;
-    db('drop', dbName); db('create', dbName); db('seed', dbName, products, 6, customers, orders);
+    db('create', dbName); db('seed', dbName, products, 6, customers, orders);
     const store = db('q', dbName, "SELECT id FROM store WHERE slug = 'phase0-shop'");
     const all = captured(label);
     const find = (name, test) => { const c = all.find(test); if (!c) console.log(`${label}: ${name} not captured`); return c; };
@@ -117,6 +120,6 @@ try {
   }
 } finally {
   fs.rmSync(path.join(OUT, 'candidate.sql'), { force: true });
-  db('drop', 'perf_base_test'); db('drop', 'perf_scale_test');
+  db('stop');
   fs.writeFileSync(path.join(OUT, 'candidates.json'), JSON.stringify(results, null, 1));
 }

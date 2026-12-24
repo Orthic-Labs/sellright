@@ -3,195 +3,38 @@
 //
 //   taskset -c 0-2 node scripts/perf/run.mjs --engine <sellright-engine> --out <empty dir outside the repo> [--cpu 3]
 //
-// It needs the sandbox cluster on 127.0.0.1:55432 with sr_template_test (all SQL goes through db.sh), and starts its own
-// stand-ins for Stripe and SMTP. It creates perf_base_test and perf_scale_test, turns durability on for the run, and puts
-// both back at the end. The engine (`worker`: API and jobs in one process, as the installer runs it) is pinned to --cpu.
+// It makes its own PostgreSQL cluster (all SQL goes through db.sh) and removes it at the end, and starts its own stand-ins
+// for Stripe and SMTP. The engine (`worker`: API and jobs in one process, as the installer runs it) is pinned to --cpu.
 // The result is <out>/results.json and <out>/explain-*.txt (candidates.mjs reads those). --smoke 0.1 shortens every
-// window, to try the script out. If the run is killed hard, undo with:
-//   db.sh durability-off perf_base_test fsync synchronous_commit full_page_writes; db.sh drop perf_base_test
+// window, to try the script out. If the run is killed hard, the directory db.sh init printed is removed with
+//   PERF_CLUSTER=<directory> scripts/perf/db.sh stop
 import { spawn, execFileSync } from 'node:child_process';
-import http from 'node:http';
-import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
+import { sleep, pick, log, shopper, state, stripe, smtp, fakeCalls, PROVIDER_MS, SMTP_MS, agent, call, Recorder, openLoop, timed, J, ADMIN_EMAIL, signIn } from './lib.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = Object.fromEntries(process.argv.slice(2).join(' ').split('--').filter(Boolean).map((a) => a.trim().split(/\s+/)));
-if (!args.engine || !args.out) throw new Error('usage: run.mjs --engine <binary> --out <dir> [--cpu 3] [--pgdata <dir>]');
+if (!args.engine || !args.out) throw new Error('usage: run.mjs --engine <binary> --out <dir> [--cpu 3]');
 const ENGINE = path.resolve(args.engine);
 const OUT = path.resolve(args.out);
 const CPU = String(args.cpu ?? 3);
-const PGDATA = args.pgdata ?? process.env.PGDATA ?? '';
-if (!PGDATA) throw new Error('set PGDATA (or --pgdata) to the data directory of the sandbox cluster');
-const PG_LOG = args.pglog ?? path.join(PGDATA, '..', 'server.log');
 const PORT = Number(args.port ?? 39901);
 const F = Number(args.smoke ?? 1); // --smoke 0.1 shortens every window, to try the script out
-const PROVIDER_MS = 150; // fixed answer time of the fake Stripe
-const SMTP_MS = 100; // fixed time the fake relay takes to accept a message
 const BASE = 'perf_base_test';
 const SCALE = 'perf_scale_test';
 const DB_SH = path.join(here, 'db.sh');
+state.port = PORT;
 fs.mkdirSync(OUT, { recursive: true });
 
 const db = (...a) => execFileSync(DB_SH, a.map(String), { encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const rnd = (n) => Math.floor(Math.random() * n);
-const pick = (a) => a[rnd(a.length)];
-let ipSeq = 0;
-// Each shopper request names its own address: the engine trusts x-real-ip from loopback, as it would from its proxy.
-const nextIP = () => { ipSeq++; return `10.${(ipSeq >> 16) & 255}.${(ipSeq >> 8) & 255}.${ipSeq & 255}`; };
-const log = (...m) => console.log(new Date().toISOString().slice(11, 19), ...m);
-
-// ── stand-ins ──
-const intents = new Map();
-const fakeCalls = { stripe: 0, smtp: 0 };
-const stripe = http.createServer((req, res) => {
-  let body = '';
-  req.on('data', (d) => { body += d; });
-  req.on('end', () => setTimeout(() => {
-    fakeCalls.stripe++;
-    const url = new URL(req.url, 'http://x');
-    const p = url.pathname.replace(/^\/api\.stripe\.com/, '');
-    const send = (o) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
-    if (req.method === 'POST' && p === '/v1/payment_intents') {
-      const f = new URLSearchParams(body);
-      const id = `pi_perf_${crypto.randomBytes(8).toString('hex')}`;
-      const metadata = {};
-      for (const [k, v] of f) { const m = k.match(/^metadata\[(.+)\]$/); if (m) metadata[m[1]] = v; }
-      const pi = { id, object: 'payment_intent', amount: Number(f.get('amount')), currency: f.get('currency'), status: 'requires_payment_method',
-        metadata, client_secret: `${id}_secret_perf`, latest_charge: null, last_payment_error: null };
-      intents.set(id, pi);
-      return send(pi);
-    }
-    if (p === '/v1/payment_intents/search') return send({ object: 'search_result', data: [], has_more: false });
-    const m = p.match(/^\/v1\/payment_intents\/(pi_perf_\w+)$/);
-    if (m && intents.has(m[1])) { // the shopper's confirmation is taken as done once the engine asks
-      const pi = intents.get(m[1]);
-      return send({ ...pi, status: 'succeeded', latest_charge: { id: `ch_${pi.id}`, object: 'charge', payment_method_details: { card: { brand: 'visa', last4: '4242' } } } });
-    }
-    res.writeHead(404, { 'content-type': 'application/json' });
-    res.end('{"error":{"type":"invalid_request_error","code":"resource_missing","message":"No such object"}}');
-  }, PROVIDER_MS));
-});
-const smtp = net.createServer((s) => {
-  let data = false, buf = '';
-  s.on('error', () => {});
-  s.write('220 perf.invalid ESMTP\r\n');
-  s.on('data', (d) => {
-    buf += d;
-    for (let i; (i = buf.indexOf('\r\n')) >= 0;) {
-      const line = buf.slice(0, i);
-      buf = buf.slice(i + 2);
-      if (data) {
-        if (line === '.') { data = false; fakeCalls.smtp++; setTimeout(() => s.write('250 ok\r\n'), SMTP_MS); }
-      } else if (/^EHLO|^HELO/i.test(line)) s.write('250 perf.invalid\r\n');
-      else if (/^DATA/i.test(line)) { data = true; s.write('354 go\r\n'); } else if (/^QUIT/i.test(line)) s.end('221 bye\r\n');
-      else s.write('250 ok\r\n');
-    }
-  });
-});
-
-// ── HTTP client ──
-const agent = new http.Agent({ keepAlive: true, maxSockets: 128 });
-function call(method, url, { headers = {}, body } = {}) {
-  const started = performance.now();
-  return new Promise((resolve) => {
-    const data = body === undefined ? null : JSON.stringify(body);
-    const r = http.request({ host: '127.0.0.1', port: PORT, method, path: url, agent,
-      headers: { 'x-store-slug': 'phase0-shop', ...(data ? { 'content-type': 'application/json', 'content-length': Buffer.byteLength(data) } : {}), ...headers } }, (res) => {
-      const chunks = [];
-      res.on('data', (d) => chunks.push(d));
-      res.on('end', () => {
-        const raw = Buffer.concat(chunks).toString();
-        let json = null;
-        try { json = JSON.parse(raw); } catch { /* not JSON */ }
-        resolve({ status: res.statusCode, json, bytes: raw.length, ms: performance.now() - started });
-      });
-    });
-    r.setTimeout(180_000, () => r.destroy(new Error('client timeout')));
-    r.on('error', (e) => resolve({ status: 0, json: { code: e.code ?? e.message }, bytes: 0, ms: performance.now() - started }));
-    r.end(data);
-  });
-}
-
-// ── recording ──
-class Recorder {
-  steps = new Map();
-  add(step, res, ms) {
-    let s = this.steps.get(step);
-    if (!s) this.steps.set(step, s = { lat: [], errors: {}, bytes: 0 });
-    s.bytes += res.bytes;
-    if (res.status >= 200 && res.status < 300) s.lat.push(ms);
-    else {
-      const why = res.json?.code ?? res.json?.error?.code ?? res.json?.message ?? res.json?.error ?? '';
-      const k = `${res.status} ${typeof why === 'string' ? why : JSON.stringify(why)}`.slice(0, 160);
-      s.errors[k] = (s.errors[k] ?? 0) + 1;
-    }
-  }
-  summary() {
-    return Object.fromEntries([...this.steps].map(([name, s]) => {
-      const l = s.lat.sort((a, b) => a - b);
-      const q = (p) => (l.length ? +l[Math.min(l.length - 1, Math.ceil(p * l.length) - 1)].toFixed(1) : null);
-      const bad = Object.values(s.errors).reduce((a, b) => a + b, 0);
-      return [name, { ok: l.length, p50: q(0.5), p95: q(0.95), max: q(1), errors: s.errors, avgBytes: Math.round(s.bytes / (l.length + bad)) }];
-    }));
-  }
-}
-// Fixed arrival rate, whatever the server does; the first request's latency counts from when it was due.
-async function openLoop(rate, seconds, fn) {
-  const n = Math.round(rate * seconds), t0 = performance.now() + 20, all = [];
-  for (let i = 0; i < n; i++) {
-    const due = t0 + (i * 1000) / rate;
-    const wait = due - performance.now();
-    if (wait > 0) await sleep(wait);
-    all.push(fn(i, due));
-  }
-  await Promise.all(all);
-}
-const timed = (rec, step, due) => (res) => { rec.add(step, res, due === undefined ? res.ms : performance.now() - due); return res; };
-
-// ── journeys ──
-let data; // slugs, skus, collections, codes
-let admin; // headers
-const shopper = () => ({ 'x-real-ip': nextIP() });
-const get = (rec, step, url, due, headers = shopper()) => call('GET', url, { headers }).then(timed(rec, step, due));
-const NOUNS = ['jacket', 'shirt', 'hoodie', 'trouser', 'cap', 'beanie', 'glove', 'scarf', 'vest', 'parka', 'sock', 'belt'];
-const address = (i) => ({ fullName: `Perf Buyer ${i}`, line1: `${i} Synthetic Way`, city: 'Testville', province: 'CA', postalCode: '90000', country: 'US', phone: '5550100' });
-const J = {
-  shop_list: (rec, i, due) => get(rec, 'shop_list', `/v1/shop/catalog/products?limit=24&offset=${i % 10 < 7 ? 0 : 24 * rnd(40)}`, due),
-  collection: (rec, i, due) => get(rec, 'collection_facet', `/v1/shop/catalog/products?limit=24&collectionSlug=perf-c${1 + rnd(12)}`, due),
-  product: (rec, i, due) => get(rec, 'product', `/v1/shop/catalog/products/${pick(data.slugs)}`, due),
-  search: (rec, i, due) => get(rec, 'search', `/v1/shop/catalog/search?term=${pick(NOUNS)}&take=24`, due),
-  search_facet: (rec, i, due) => get(rec, 'search_instock_facet', `/v1/shop/catalog/search?term=${pick(NOUNS)}&take=24&inStock=true&collectionSlug=perf-c${1 + rnd(12)}`, due),
-  stock: (rec, i, due) => get(rec, 'stock', `/v1/shop/catalog/products/${pick(data.slugs)}/stock`, due),
-  async cart(rec, i, due) {
-    const headers = shopper();
-    const items = [{ sku: pick(data.skus), quantity: 1 }, { sku: pick(data.skus), quantity: 2 }];
-    await call('POST', '/v1/shop/cart/estimate', { headers, body: { items, shippingMethodCode: 'e2e-flat', shipCountry: 'US' } }).then(timed(rec, 'quote_estimate', due));
-    const made = await call('POST', '/v1/shop/cart', { headers, body: { items } }).then(timed(rec, 'cart_create'));
-    const token = made.status < 300 ? made.json?.token ?? made.json?.cart?.token : null;
-    if (token) await get(rec, 'cart_quote_read', `/v1/shop/cart/${token}?includeShippingMethods=1&shipCountry=US`, undefined, headers);
-  },
-  async order(rec, i, due) {
-    const headers = shopper();
-    const n = ipSeq;
-    const placed = await call('POST', '/v1/shop/checkout', { headers: { ...headers, 'idempotency-key': crypto.randomUUID() },
-      body: { items: [{ sku: pick(data.skus), quantity: 1 }, { sku: pick(data.skus), quantity: 1 }], email: `buyer${n}@perf.invalid`, shippingMethodCode: 'e2e-flat', shippingAddress: address(n) },
-    }).then(timed(rec, 'checkout', due));
-    const { code, receiptToken } = placed.json ?? {};
-    if (placed.status !== 200 || !receiptToken) return;
-    const own = { ...headers, 'x-receipt-token': receiptToken };
-    const intent = await call('POST', `/v1/shop/orders/${code}/payment-intent`, { headers: own }).then(timed(rec, 'payment_intent(fake)'));
-    if (!intent.json?.intentId) return;
-    await call('POST', `/v1/shop/orders/${code}/pay`, { headers: own, body: { method: 'stripe', token: intent.json.intentId } }).then(timed(rec, 'pay_verify(fake)'));
-  },
-  admin_list: (rec, i, due) => get(rec, 'admin_orders', `/v1/admin/orders?page=${1 + (i % 3)}`, due, admin),
-  admin_tab: (rec, i, due) => get(rec, 'admin_orders_tab_tofulfil', '/v1/admin/orders?tab=tofulfil', due, admin),
-  admin_counts: (rec, i, due) => get(rec, 'admin_tab_counts', '/v1/admin/orders/tab-counts', due, admin),
-  admin_search: (rec, i, due) => get(rec, 'admin_orders_search', `/v1/admin/orders?q=shopper${1 + rnd(8000)}%40`, due, admin),
-};
+const CLUSTER = db('init');
+process.env.PERF_CLUSTER = CLUSTER; // for every later db.sh
+const PGDATA = path.join(CLUSTER, 'data');
+const PG_LOG = path.join(CLUSTER, 'server.log');
+const url = (role, dbName) => db('url', role, dbName);
 // [journey, arrivals per second, seconds]: at least 30 samples each.
 const ISOLATED = [['shop_list', 10, 15], ['collection', 8, 12], ['product', 10, 15], ['search', 5, 12], ['search_facet', 5, 12], ['stock', 10, 12], ['cart', 3, 14], ['order', 1, 40],
   ['admin_list', 2, 20], ['admin_tab', 1, 32], ['admin_counts', 1, 32], ['admin_search', 1, 32]];
@@ -218,7 +61,7 @@ const series = []; // {t, engineRss, pgPssShared, pgPssMine, mineN, otherN}
 
 function engineEnv(dbName) {
   return { PATH: '/usr/bin:/bin', HOME: OUT, NODE_ENV: 'test', HOST: '127.0.0.1', PORT: String(PORT), JOBS_ENABLED: '1',
-    DATABASE_URL: `postgres://sellright_app@127.0.0.1:55432/${dbName}`, STOREFRONT_URL: 'http://localhost:4300', METRICS_ACCESS: 'loopback', RATE_LIMIT_BACKEND: 'postgres',
+    DATABASE_URL: url('sellright_app', dbName), STOREFRONT_URL: 'http://localhost:4300', METRICS_ACCESS: 'loopback', RATE_LIMIT_BACKEND: 'postgres',
     STRIPE_SECRET_KEY_TEST: 'sk_test_perf_fake', STRIPE_PUBLISHABLE_KEY_TEST: 'pk_test_perf_fake', STRIPE_WEBHOOK_SECRET_TEST: 'whsec_perf_fake',
     HARNESS_FAKE_PROVIDER: `http://127.0.0.1:${stripe.address().port}`, SMTP_ENABLED: 'true', SMTP_HOST: '127.0.0.1', SMTP_PORT: String(smtp.address().port), SMTP_FROM: 'shop@perf.invalid',
     ASSET_DIR: path.join(OUT, 'assets'), DOWNLOAD_DIR: path.join(OUT, 'downloads'), DOWNLOAD_URL_SECRET: crypto.randomBytes(24).toString('hex') };
@@ -361,7 +204,6 @@ async function measured(name, dbName, run) {
 }
 
 function prepare(dbName, products, customers, orders) {
-  db('drop', dbName);
   db('create', dbName);
   const counts = db('seed', dbName, products, 6, customers, orders);
   log(dbName, counts.replace(/\n/g, ', '));
@@ -369,25 +211,20 @@ function prepare(dbName, products, customers, orders) {
 }
 function makeAdmin(dbName) {
   const password = crypto.randomBytes(18).toString('base64url');
-  execFileSync(ENGINE, ['bootstrap'], { cwd: OUT, stdio: 'ignore', env: { PATH: '/usr/bin:/bin', NODE_ENV: 'test', DATABASE_URL: `postgres://sellright@127.0.0.1:55432/${dbName}`,
-    BOOTSTRAP_STORE_SLUG: 'phase0-shop', ADMIN_EMAIL: 'perf@phase0.invalid', ADMIN_PASSWORD: password, STOREFRONT_URL: 'http://localhost:4300' } });
+  execFileSync(ENGINE, ['bootstrap'], { cwd: OUT, stdio: 'ignore', env: { PATH: '/usr/bin:/bin', NODE_ENV: 'test', DATABASE_URL: url('sellright', dbName),
+    BOOTSTRAP_STORE_SLUG: 'phase0-shop', ADMIN_EMAIL, ADMIN_PASSWORD: password, STOREFRONT_URL: 'http://localhost:4300' } });
   return password;
-}
-async function signIn(password) {
-  const r = await call('POST', '/v1/admin/login', { headers: shopper(), body: { email: 'perf@phase0.invalid', password, returnToken: true } });
-  if (!r.json?.token) throw new Error(`admin sign-in failed: ${r.status} ${JSON.stringify(r.json)}`);
-  admin = { authorization: `Bearer ${r.json.token}`, 'x-store-slug': 'phase0-shop' };
 }
 function loadData(dbName) {
   const list = (sql) => db('q', dbName, sql).split('\n').filter(Boolean);
-  data = { slugs: list('SELECT slug FROM product ORDER BY slug'), skus: list('SELECT v.sku FROM product_variant v JOIN stock s ON s.variant_id = v.id WHERE s.on_hand > 1000 ORDER BY v.sku'),
+  state.data = { slugs: list('SELECT slug FROM product ORDER BY slug'), skus: list('SELECT v.sku FROM product_variant v JOIN stock s ON s.variant_id = v.id WHERE s.on_hand > 1000 ORDER BY v.sku'),
     open: list(`SELECT code FROM "order" o WHERE state = 'Paid' AND EXISTS (SELECT 1 FROM order_line l WHERE l.order_id = o.id AND l.fulfilled_qty = 0) ORDER BY code`) };
 }
 let tracking = 0;
-const importBody = (n) => ({ rows: data.open.splice(0, n).map((code) => ({ code, tracking: `9400${String(++tracking).padStart(18, '0')}` })), source: 'csv' });
+const importBody = (n) => ({ rows: state.data.open.splice(0, n).map((code) => ({ code, tracking: `9400${String(++tracking).padStart(18, '0')}` })), source: 'csv' });
 async function importRows(rec, step, n) {
   const body = importBody(n);
-  const r = await call('POST', '/v1/admin/import-tracking', { headers: admin, body }).then(timed(rec, step));
+  const r = await call('POST', '/v1/admin/import-tracking', { headers: state.admin, body }).then(timed(rec, step));
   return { rows: body.rows.length, updated: r.json?.updated, emailsQueued: r.json?.emailsQueued, ms: Math.round(r.ms), status: r.status };
 }
 
@@ -395,13 +232,13 @@ async function importRows(rec, step, n) {
 // sped up so that a short gap is enough; the warm series keeps the defaults. Requests are 1.5 s apart.
 async function connectionProbe() {
   const out = {};
-  const url = `postgres://sellright_app@127.0.0.1:55432/${BASE}`;
-  for (const [name, extra] of [['reused', {}], ['new_connection', { DATABASE_URL: `${url}?pool_health_check_period=200ms`, PGPOOL_IDLE_TIMEOUT_MS: '500' }]]) {
+  const app = url('sellright_app', BASE);
+  for (const [name, extra] of [['reused', {}], ['new_connection', { DATABASE_URL: `${app}&pool_health_check_period=200ms`, PGPOOL_IDLE_TIMEOUT_MS: '500' }]]) {
     await startEngine(BASE, extra);
     const rec = new Recorder();
     for (let i = 0; i < 32; i++) {
       await sleep(1500);
-      const product = await call('GET', `/v1/shop/catalog/products/${pick(data.slugs)}`, { headers: shopper() });
+      const product = await call('GET', `/v1/shop/catalog/products/${pick(state.data.slugs)}`, { headers: shopper() });
       await sleep(1500 * (name === 'reused' ? 0 : 1));
       const list = await call('GET', '/v1/shop/catalog/products?limit=24', { headers: shopper() });
       if (i >= 2) { rec.add('product', product, product.ms); rec.add('shop_list', list, list.ms); }
@@ -415,7 +252,7 @@ async function connectionProbe() {
 
 // Plans of the statements the engine really sends, from auto_explain in the server log.
 async function explain(dbName, label, password, imports) {
-  db('autoexplain', dbName, 1);
+  db('autoexplain', 1);
   await startEngine(dbName);
   samples = []; mine.clear();
   startSampling(dbName);
@@ -438,6 +275,7 @@ async function explain(dbName, label, password, imports) {
   const pids = new Set([...mine.keys(), ...db('pids', dbName).split('\n').map(Number)]);
   const entries = buf.toString().split(/\n(?=\d{4}-\d\d-\d\d )/).filter((e) => { const m = e.match(/^\S+ \S+ \S+ \[(\d+)\]/); return m && pids.has(Number(m[1])) && e.includes('duration:'); });
   fs.writeFileSync(path.join(OUT, `explain-${label}.txt`), entries.join('\n'));
+  db('autoexplain', -1); // off again before the next seed
   // and the cost of each read with nothing else running
   const alone = new Recorder();
   for (let i = 0; i < 30; i++) for (const j of reads) await J[j](alone, i);
@@ -449,18 +287,15 @@ async function explain(dbName, label, password, imports) {
 
 const results = { at: new Date().toISOString(), cpu: CPU, engine: ENGINE, fake: { providerMs: PROVIDER_MS, smtpMs: SMTP_MS }, windows: [] };
 const save = () => fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 1));
-let durability = [];
 let cleaning = false;
 async function cleanup() {
   if (cleaning) return;
   cleaning = true;
   try { stopSampling(); await stopEngine(); } catch (e) { console.error(e.message); }
-  if (durability.length) db('durability-off', BASE, ...durability);
-  for (const d of [BASE, SCALE]) db('drop', d);
-  results.after = db('settings', BASE);
+  db('stop');
   save();
   stripe.close(); smtp.close();
-  log('cleaned up; durability settings restored:', durability.join(',') || 'nothing changed');
+  log('cleaned up: cluster stopped and removed', CLUSTER);
 }
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => cleanup().then(() => process.exit(1)));
 
@@ -469,12 +304,11 @@ try {
   await new Promise((r) => smtp.listen(0, '127.0.0.1', r));
   if ((await call('GET', '/v1/readyz')).status !== 0) throw new Error(`port ${PORT} is in use`);
   agent.destroy();
+  db('template', ENGINE);
   results.counts = prepare(BASE, 1000, 8000, 20000);
   const password = makeAdmin(BASE);
   loadData(BASE);
-  durability = db('durability-on', BASE).split('\n').filter(Boolean);
-  await sleep(1000);
-  results.settings = db('settings', BASE);
+  results.settings = db('settings');
 
   const cold = [];
   for (let i = 0; i < 7; i++) {
