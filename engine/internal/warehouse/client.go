@@ -78,14 +78,10 @@ type client struct {
 const class = `[` + jsval.SpaceClass + `]`
 
 var (
-	spaces        = regexp.MustCompile(class + `+`)
-	passwordTag   = regexp.MustCompile(`(?i)<Password>[^<]*</Password>`)
-	bearerToken   = regexp.MustCompile(`(?i)bearer` + class + `+[^` + jsval.SpaceClass + `]+`)
-	mailAddress   = regexp.MustCompile(`[^` + jsval.SpaceClass + `"@<>]+@[^` + jsval.SpaceClass + `"@<>]+`)
-	orderHead     = regexp.MustCompile(`<(?:\w+:)?OrdHead[\s>]`)
-	addressLevels = regexp.MustCompile(`(?s)<WarehouseLevels>(.*?)</WarehouseLevels>`)
-	packages      = regexp.MustCompile(`(?s)<PackagesType>(.*?)</PackagesType>`)
-
+	spaces      = regexp.MustCompile(class + `+`)
+	passwordTag = regexp.MustCompile(`(?i)<Password>[^<]*</Password>`)
+	bearerToken = regexp.MustCompile(`(?i)bearer` + class + `+[^` + jsval.SpaceClass + `]+`)
+	mailAddress = regexp.MustCompile(`[^` + jsval.SpaceClass + `"@<>]+@[^` + jsval.SpaceClass + `"@<>]+`)
 	// The warehouse's own words, as observed. Only these mean "not held"; anything unclear is an error.
 	orderMissing = regexp.MustCompile(`(?i)invalid` + class + `+order` + class + `+id|order[^.]{0,40}not` + class + `+found|does` + class + `+not` + class + `+exist`)
 	partMissing  = regexp.MustCompile(`(?i)invalid search criteria`)
@@ -104,7 +100,7 @@ var entities = strings.NewReplacer("<", "&lt;", ">", "&gt;", "&", "&amp;", `"`, 
 // xmlText escapes text and drops what XML 1.0 cannot carry.
 func xmlText(s string) string {
 	return entities.Replace(strings.Map(func(r rune) rune {
-		if r < 0x20 && r != '\t' && r != '\n' && r != '\r' || r == 0xFFFE || r == 0xFFFF {
+		if !xmlChar(r) {
 			return -1
 		}
 		return r
@@ -117,22 +113,6 @@ func element(name, value string) string {
 		return ""
 	}
 	return "<" + name + ">" + xmlText(value) + "</" + name + ">"
-}
-
-// tagText is the text of the first element of a name, whatever its prefix. ok is false when there is none.
-func tagText(xml, name string) (s string, ok bool) {
-	m := regexp.MustCompile(`(?s)<(?:\w+:)?` + name + `(?:\s[^>]*)?>(.*?)</(?:\w+:)?` + name + `>`).FindStringSubmatch(xml)
-	if m == nil {
-		return "", false
-	}
-	return unescape(jsnum.Trim(m[1])), true
-}
-
-func unescape(s string) string {
-	for _, e := range [][2]string{{"&lt;", "<"}, {"&gt;", ">"}, {"&quot;", `"`}, {"&apos;", "'"}, {"&amp;", "&"}} {
-		s = strings.ReplaceAll(s, e[0], e[1])
-	}
-	return s
 }
 
 const namespace = "http://omscom/"
@@ -225,15 +205,15 @@ func (c *client) addOrder(o *facts) (request, refusal string) {
 		`<BillTo><Flag>OrderedBy</Flag></BillTo><Offers>` + offers.String() + `</Offers></order></AddOrder>`), ""
 }
 
-// reply is an answer of the warehouse. status 0 means none came, and text then says why.
+// reply is an answer of the warehouse. status 0 means none came, and text then says why. cut means the answer broke off or
+// was longer than maxAnswer: nothing of it is read.
 type reply struct {
 	status int
 	text   string
+	cut    bool
 }
 
 func (r reply) ok() bool { return r.status >= 200 && r.status < 300 }
-
-func (r reply) fault() (string, bool) { return tagText(r.text, "faultstring") }
 
 func (r reply) name() string {
 	if r.status == 0 {
@@ -264,11 +244,11 @@ func (c *client) soap(ctx context.Context, action, xml string) reply {
 		return reply{text: "TypeError: fetch failed"}
 	}
 	defer res.Body.Close()
-	b, err := io.ReadAll(io.LimitReader(res.Body, 32<<20))
-	if err != nil {
-		b = nil // an answer cut short says nothing
+	b, err := io.ReadAll(io.LimitReader(res.Body, maxAnswer+1))
+	if err != nil || len(b) > maxAnswer {
+		return reply{status: res.StatusCode, cut: true} // an answer cut short says nothing
 	}
-	return reply{res.StatusCode, string(b)}
+	return reply{status: res.StatusCode, text: string(b)}
 }
 
 type outcome int
@@ -285,12 +265,16 @@ func (c *client) send(ctx context.Context, request string) (o outcome, orderID, 
 	if r.status == 0 {
 		return unknown, "", "http=none " + c.detail(r.text)
 	}
-	if fault, ok := r.fault(); ok {
-		return rejected, "", "http=" + r.name() + " " + c.detail(fault)
+	// A document that is not whole says nothing: only the status counts.
+	a := readAnswer(r.text)
+	if a.whole && a.fault != nil {
+		return rejected, "", "http=" + r.name() + " " + c.detail(*a.fault)
 	}
-	if r.ok() && strings.Contains(r.text, "AddOrderResponse") {
-		id, _ := tagText(r.text, "OrderID")
-		return accepted, id, ""
+	if a.whole && a.added && r.ok() {
+		if a.orderID != nil {
+			orderID = *a.orderID
+		}
+		return accepted, orderID, ""
 	}
 	detail = "http=" + r.name() + " " + c.detail(r.text)
 	if r.status >= 400 && r.status < 500 && r.status != http.StatusRequestTimeout && r.status != http.StatusTooManyRequests {
@@ -319,31 +303,31 @@ func (c *client) look(ctx context.Context, orderID string) (p presence, shipped 
 	if r.status == 0 {
 		return unclear, nil, c.detail(r.text)
 	}
-	if fault, ok := r.fault(); ok {
-		if orderMissing.MatchString(fault) {
+	a := readAnswer(r.text)
+	if a.whole && a.fault != nil {
+		if orderMissing.MatchString(*a.fault) {
 			return missing, nil, ""
 		}
-		return unclear, nil, c.detail(fault)
+		return unclear, nil, c.detail(*a.fault)
 	}
-	if r.ok() && orderHead.MatchString(r.text) {
-		return held, parcels(r.text), ""
+	if a.whole && a.held && r.ok() {
+		return held, parcels(a.packages), ""
 	}
 	return unclear, nil, "http=" + r.name() + " " + c.detail(r.text)
 }
 
 // parcels are the packages that count: with a ship date and a number, and not voided, for a voided label is replaced by
 // a new package. The warehouse's year 0001 means "no date".
-func parcels(xml string) (out []parcel) {
+func parcels(packages []map[string]string) (out []parcel) {
 	seen := map[string]bool{}
-	for _, m := range packages.FindAllStringSubmatch(xml, -1) {
-		get := func(name string) string { s, _ := tagText(m[1], name); return s }
-		dated := func(name string) bool { s := get(name); return s != "" && !strings.HasPrefix(s, "0001-") }
-		number := spaces.ReplaceAllString(get("TrackingId"), "")
+	for _, one := range packages {
+		dated := func(name string) bool { s := one[name]; return s != "" && !strings.HasPrefix(s, "0001-") }
+		number := spaces.ReplaceAllString(one["TrackingId"], "")
 		if number == "" || seen[number] || !dated("DateShipped") || dated("DateVoided") {
 			continue
 		}
 		seen[number] = true
-		out = append(out, parcel{number, carrier(get("Carrier"))})
+		out = append(out, parcel{number, carrier(one["Carrier"])})
 	}
 	return out
 }
@@ -379,22 +363,29 @@ func (c *client) onHand(ctx context.Context, part string) (p presence, n int64, 
 	if r.status == 0 {
 		return unclear, 0, c.detail(r.text)
 	}
-	if fault, ok := r.fault(); ok {
-		if partMissing.MatchString(fault) {
+	if r.cut {
+		return unclear, 0, "http=" + r.name() + " the answer broke off or is too long"
+	}
+	a := readAnswer(r.text)
+	if a.whole && a.fault != nil {
+		if partMissing.MatchString(*a.fault) {
 			return missing, 0, ""
 		}
-		return unclear, 0, c.detail(fault)
+		return unclear, 0, c.detail(*a.fault)
 	}
 	if !r.ok() {
 		return unclear, 0, "http=" + r.name() + " " + c.detail(r.text)
 	}
-	levels := addressLevels.FindAllStringSubmatch(r.text, -1)
-	if len(levels) == 0 {
+	// Half a list would count too few.
+	if !a.whole && (a.garbled || a.levelsSeen) {
+		return unclear, 0, "unreadable stock levels"
+	}
+	if len(a.levels) == 0 {
 		return missing, 0, ""
 	}
-	for _, m := range levels {
+	for _, level := range a.levels {
 		for _, name := range []string{"OnHand", "Available"} {
-			s, found := tagText(m[1], name)
+			s, found := level[name]
 			v, ok := jsnum.Number(s)
 			// A level that does not say its count is unreadable, never zero: zero would sell the product out.
 			if !found || s == "" || !ok || v != math.Trunc(v) || math.Abs(v) > math.MaxInt32 {

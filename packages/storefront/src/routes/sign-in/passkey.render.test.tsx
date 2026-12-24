@@ -23,6 +23,8 @@ const { default: SignIn } = await import('./index');
 async function renderResumed() {
 	const { document } = await ssrRenderToDom(<SignIn />, {});
 	await trigger(document.body, '[q-e\\:qvisible]', 'qvisible'); // runs the page's visible tasks (shop config -> passkeys on)
+	// Those tasks ask for the shop config first; the button follows once it is there.
+	await vi.waitFor(() => expect(document.querySelector('[data-testid="passkey-signin-button"]')).toBeTruthy(), { timeout: 10_000 });
 	return document;
 }
 

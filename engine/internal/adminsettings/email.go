@@ -140,9 +140,10 @@ func (s *Service) SetEmailSettings() adminreq.Handler {
 			Change: func(cfg obj) obj {
 				return adminreq.Set(cfg, "email", adminreq.Set(adminreq.Object(adminreq.Value(cfg, "email")), "smtp", saved))
 			},
-			Record: record(c, "settings_update", func(_, _ obj) obj {
-				return obj{kv("section", "email_smtp"), kv("preset", preset), kv("host", r.host), kv("port", r.port)}
-			}),
+			Record: func(ctx context.Context, tx *tenancy.Tx, _, _ obj) error { // the readiness check compares its time with that of the test email, so both are this program's
+				return adminreq.Audit(ctx, tx, adminreq.Entry{Actor: c.Admin.Email, Entity: "store", EntityID: tx.StoreID(), Action: "settings_update", At: s.now(),
+					Data: obj{kv("section", "email_smtp"), kv("preset", preset), kv("host", r.host), kv("port", r.port)}})
+			},
 			After: func(ctx context.Context, tx *tenancy.Tx) error {
 				if credential == "" {
 					return nil
@@ -164,6 +165,7 @@ func (s *Service) SetEmailSettings() adminreq.Handler {
 func (s *Service) TestEmail() adminreq.Handler {
 	in := adminreq.Input{Body: reqin.Shape(field("to", reqin.String(reqin.Max(254), reqin.Email()))), May: []adminreq.May{adminreq.Write}}
 	return s.desk.Route(in, func(c *call) error {
+		started := s.now() // settings saved while the message is under way were not tested by it
 		wrong, err := s.testRelay(c, c.Body.Text("to"))
 		if err != nil {
 			return err
@@ -172,7 +174,7 @@ func (s *Service) TestEmail() adminreq.Handler {
 			return c.OK(obj{kv("delivered", false), kv("error", wrong)})
 		}
 		if _, err := s.configs.Edit(c.Context(), c.Store.StoreID, adminreq.Edit{Change: func(cfg obj) obj { // a store goes live only with mail that was tested
-			return adminreq.Set(cfg, "email", adminreq.Set(adminreq.Object(adminreq.Value(cfg, "email")), "verifiedAt", jsval.ISO(s.now())))
+			return adminreq.Set(cfg, "email", adminreq.Set(adminreq.Object(adminreq.Value(cfg, "email")), "verifiedAt", jsval.ISO(started)))
 		}}); err != nil {
 			return err
 		}

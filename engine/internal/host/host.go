@@ -11,12 +11,15 @@ package host
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
+	"strconv"
+	"strings"
 	"syscall"
 )
 
@@ -41,9 +44,11 @@ const (
 
 const usage = `usage: sellright <command>
 
-  status                      what runs, and whether it is well
+  status [--json]             what runs, and whether it is well
+  preflight [--json]          what an installation needs from this machine, its ports, DNS and certificates; changes nothing
   setup-link                  a new link to claim this installation in the browser
-  update [VERSION] [--check]  back up, install the newest release, and go back by itself if it does not work
+  update [VERSION] [--check [--json]]
+                              back up, install the newest release, and go back by itself if it does not work
   backup [--offsite]          write a backup set to /var/backups/sellright
   restore --kit FILE --set DIR [--yes]
                               replace this installation's data with a backup set
@@ -80,7 +85,7 @@ func Main(ctx context.Context, args []string) int {
 		return 0
 	}
 	run, known := map[string]func([]string) error{
-		"install": h.install, "status": h.status, "setup-link": h.setupLink, "update": h.update, "backup": h.backupCommand,
+		"install": h.install, "status": h.status, "preflight": h.preflight, "setup-link": h.setupLink, "update": h.update, "backup": h.backupCommand,
 		"restore": h.restore, "recovery-kit": h.recoveryKit, "reset-admin": h.resetAdmin, "maintenance": h.maintenance,
 		"restart": h.restart, "logs": h.logs, "version": h.version, "units": h.units,
 	}[name]
@@ -89,20 +94,96 @@ func Main(ctx context.Context, args []string) int {
 		return 2
 	}
 	if os.Geteuid() != 0 {
-		fmt.Fprintf(h.err, "sellright: this needs root. Try: sudo sellright %s\n", name)
+		problem := "this needs root. Try: sudo sellright " + name
+		if h.answersJSON(name, rest) {
+			return h.exit(name, rest, errors.New(problem))
+		}
+		fmt.Fprintln(h.err, "sellright: "+problem)
 		return 1
 	}
 	// Secrets pass through here: whatever this process creates is root's alone unless a line says otherwise.
 	syscall.Umask(0o077)
-	switch err := run(rest); {
+	return h.exit(name, rest, run(rest))
+}
+
+// exit tells how a command ended and returns its exit code. A command that was asked for JSON always leaves one document on
+// standard output, whatever stopped it; only a wrong option is told in words, with exit code 2.
+func (h *Host) exit(name string, args []string, err error) int {
+	switch {
 	case err == nil:
 		return 0
 	case errors.Is(err, flag.ErrHelp):
 		return 2
-	default:
-		fmt.Fprintln(h.err, "sellright:", err)
+	case errors.Is(err, errReported):
 		return 1
+	case h.answersJSON(name, args):
+		if h.printJSON(failed(name, err)) == nil {
+			return 1
+		}
 	}
+	fmt.Fprintln(h.err, "sellright:", err)
+	return 1
+}
+
+// answersJSON reports whether a command line asked for a JSON answer, reading it as flags does: the last value wins. update
+// has one only together with --check.
+func (h *Host) answersJSON(name string, args []string) bool {
+	if failed(name, errReported) == nil {
+		return false
+	}
+	on := map[string]bool{}
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--" {
+			i++ // what follows is a word, whatever it looks like
+			continue
+		}
+		option, is := strings.CutPrefix(args[i], "-")
+		if !is {
+			continue
+		}
+		key, value, given := strings.Cut(strings.TrimPrefix(option, "-"), "=")
+		switch key {
+		case "json", "check":
+			set, err := strconv.ParseBool(value)
+			on[key] = !given || err == nil && set
+		case "domain", "storefront", "files":
+			if !given {
+				i++ // its value
+			}
+		}
+	}
+	return on["json"] && (name != "update" || on["check"])
+}
+
+// failed is a command's answer when it could not look at all: its usual form with the problem in words and nothing else known.
+// The words are this program's or the system's about a file, never what a file holds.
+func failed(name string, err error) any {
+	switch name {
+	case "status":
+		have := installed()
+		return statusReport{Schema: answerSchema, Installed: have != "", Version: have, Problem: err.Error()}
+	case "preflight":
+		return preflightReport{Schema: answerSchema, Probes: []probe{}, Problem: err.Error()}
+	case "update":
+		return updateReport{Schema: answerSchema, Installed: installed(), Problem: err.Error()}
+	}
+	return nil
+}
+
+// errReported is a failure that the command's own output has told already.
+var errReported = errors.New("reported")
+
+// answerSchema is the number of the form of the JSON answers. Adding a field keeps it; changing or removing one raises it.
+const answerSchema = 1
+
+// printJSON writes one document for a program to read. What goes in is made of fields chosen for it, never of the settings.
+func (h *Host) printJSON(v any) error {
+	raw, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	_, err = h.out.Write(append(raw, '\n'))
+	return err
 }
 
 func (h *Host) say(format string, a ...any) { fmt.Fprintf(h.err, format+"\n", a...) }

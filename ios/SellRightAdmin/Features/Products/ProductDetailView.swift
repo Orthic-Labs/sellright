@@ -40,7 +40,10 @@ struct ProductDetailView: View {
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editingVariant) { variant in
             let identity = session.sessionIdentity
-            VariantEditSheet(variant: variant, currency: currency) { await load(expectedIdentity: identity) }
+            VariantEditSheet(
+                model: VariantEditModel(variant: variant, productID: productId, currency: currency, client: session.api),
+                currency: currency
+            ) { await load(expectedIdentity: identity) }
         }
         .refreshable { await load() }
         .task { await load() }
@@ -102,104 +105,140 @@ struct VariantEditSheet: View {
     @Environment(\.palette) private var palette
     @Environment(AppSession.self) private var session
     @Environment(\.dismiss) private var dismiss
-    let variant: VariantDetail
     let currency: String
     let onDone: () async -> Void
 
-    @State private var priceText: String
-    @State private var salePriceText: String
-    @State private var enabled: Bool
-    @State private var onHandText: String
-    @State private var busy = false
-    @State private var errorMessage: String?
+    @State private var model: VariantEditModel
+    @State private var confirmDiscard = false
 
-    init(variant: VariantDetail, currency: String, onDone: @escaping () async -> Void) {
-        self.variant = variant
+    init(model: VariantEditModel, currency: String, onDone: @escaping () async -> Void) {
         self.currency = currency
         self.onDone = onDone
-        _priceText = State(initialValue: String(format: "%.2f", Double(variant.price) / 100))
-        _salePriceText = State(initialValue: variant.salePrice.map { String(format: "%.2f", Double($0) / 100) } ?? "")
-        _enabled = State(initialValue: variant.enabled)
-        _onHandText = State(initialValue: "\(variant.onHand)")
+        _model = State(initialValue: model)
     }
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("Pricing (\(currency))") {
-                    LabeledContent("Price") {
-                        TextField("0.00", text: $priceText)
-                            .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                details
+                if model.tracksStock {
+                    stock
+                } else {
+                    Section {
+                        Text("Fulfillment: \(model.variant.fulfillmentType.replacingOccurrences(of: "_", with: " ")). No stock is tracked.")
+                            .foregroundStyle(.secondary)
                     }
-                    LabeledContent("Sale price") {
-                        TextField("none", text: $salePriceText)
-                            .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-                    }
-                }
-                Section {
-                    Toggle("Enabled", isOn: $enabled)
-                    if variant.fulfillmentType == "physical" {
-                        LabeledContent("On-hand stock") {
-                            TextField("0", text: $onHandText)
-                                .keyboardType(.numberPad).multilineTextAlignment(.trailing)
-                        }
-                    }
-                } footer: {
-                    variant.fulfillmentType == "physical"
-                        ? Text("\(variant.allocated) currently allocated to open orders.")
-                        : Text("Fulfillment: \(variant.fulfillmentType.replacingOccurrences(of: "_", with: " ")) — no stock tracking.")
-                }
-                if let errorMessage {
-                    Text(errorMessage).foregroundStyle(palette.danger)
                 }
             }
-            .navigationTitle(variant.sku)
+            .navigationTitle(model.variant.sku)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button("Close") {
+                        if model.hasUnsavedChanges { confirmDiscard = true } else { dismiss() }
+                    }
+                    .disabled(model.busy)
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { Task { await submit() } }
-                        .disabled(busy || !session.canWrite || Money.parseCents(priceText) == nil
-                            || (!salePriceText.isEmpty && Money.parseCents(salePriceText) == nil))
-                }
+            }
+            .confirmationDialog("Discard unsaved changes?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                Button("Discard changes", role: .destructive) { dismiss() }
+                Button("Keep editing", role: .cancel) {}
             }
         }
         .presentationDetents([.medium, .large])
+        .interactiveDismissDisabled(model.busy || model.hasUnsavedChanges)
     }
 
-    private func submit() async {
-        guard session.canWrite else { return }
-        let client = session.api
-        let identity = session.sessionIdentity
-        let onHand = Int(onHandText)
-        busy = true
-        errorMessage = nil
-        defer { if session.sessionIdentity == identity { busy = false } }
-        do {
-            let newPrice = Money.parseCents(priceText)
-            let newSale = salePriceText.isEmpty ? nil : Money.parseCents(salePriceText)
-            var patch = VariantPatch()
-            if let newPrice, newPrice != variant.price { patch.price = newPrice }
-            if newSale != variant.salePrice {
-                patch.salePrice = newSale.map { .set($0) } ?? .clear
+    private var details: some View {
+        Section {
+            LabeledContent("Price") {
+                TextField("Price", text: $model.priceText, prompt: Text(Money.inputText(cents: 0, currency: currency)))
+                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                    .accessibilityLabel("Price in \(currency)")
+                    .accessibilityIdentifier("variant.price")
             }
-            if enabled != variant.enabled { patch.enabled = enabled }
-            if patch.hasChanges {
-                let _: VariantPatchResponse = try await client.patch("/v1/admin/variants/\(variant.id)", body: patch)
+            LabeledContent("Sale price") {
+                TextField("Sale price", text: $model.salePriceText, prompt: Text("None"))
+                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                    .accessibilityLabel("Sale price in \(currency), optional")
+                    .accessibilityIdentifier("variant.salePrice")
             }
-            if variant.fulfillmentType == "physical", let onHand, onHand != variant.onHand, onHand >= 0 {
-                let _: StockPatchResponse = try await client.patch("/v1/admin/variants/\(variant.id)/stock", body: StockPatch(onHand: onHand))
+            Toggle("Enabled", isOn: $model.enabled)
+            Button("Save price and availability") {
+                Task {
+                    await save {
+                        await model.saveDetails()
+                        return model.detailsNotice
+                    }
+                }
             }
-            Diagnostics.record("variant_updated")
-            guard session.sessionIdentity == identity else { return }
-            await onDone()
-            guard session.sessionIdentity == identity else { return }
-            dismiss()
-        } catch {
-            guard session.sessionIdentity == identity else { return }
-            errorMessage = error.localizedDescription
+            .disabled(!session.canWrite || !model.canSaveDetails)
+            .accessibilityIdentifier("variant.saveDetails")
+            notice(model.detailsNotice)
+        } header: {
+            Text("Price and availability (\(currency))")
+        } footer: {
+            Text(model.detailsProblem ?? pendingPrices)
         }
+    }
+
+    private var stock: some View {
+        Section {
+            LabeledContent("On hand") {
+                TextField("On hand", text: $model.onHandText, prompt: Text("0"))
+                    .keyboardType(.numberPad).multilineTextAlignment(.trailing)
+                    .accessibilityLabel("On-hand stock")
+                    .accessibilityIdentifier("variant.onHand")
+            }
+            Button("Save stock") {
+                Task {
+                    await save {
+                        await model.saveStock()
+                        return model.stockNotice
+                    }
+                }
+            }
+            .disabled(!session.canWrite || !model.canSaveStock)
+            .accessibilityIdentifier("variant.saveStock")
+            notice(model.stockNotice)
+        } header: {
+            Text("Stock")
+        } footer: {
+            Text(model.stockProblem ?? "\(model.variant.allocated) allocated to open orders. Stock is saved separately from the price.")
+        }
+    }
+
+    @ViewBuilder
+    private func notice(_ notice: VariantEditModel.Notice?) -> some View {
+        if let notice {
+            Label(notice.text, systemImage: notice.failed ? "exclamationmark.circle" : "checkmark.circle")
+                .foregroundStyle(notice.failed ? palette.danger : palette.success)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    /// The amounts as they were read, before anything is saved.
+    private var pendingPrices: String {
+        guard let patch = try? model.patch(), patch.hasChanges else { return "No unsaved changes." }
+        var parts: [String] = []
+        if let price = patch.price { parts.append("price \(Money.exact(cents: price, currency: currency))") }
+        switch patch.salePrice {
+        case .unchanged: break
+        case let .set(sale): parts.append("sale price \(Money.exact(cents: sale, currency: currency))")
+        case .clear: parts.append("no sale price")
+        }
+        if let enabled = patch.enabled { parts.append(enabled ? "enabled" : "disabled") }
+        return "Will save: " + parts.joined(separator: ", ") + "."
+    }
+
+    /// Runs one save and says how it ended.
+    private func save(_ step: () async -> VariantEditModel.Notice?) async {
+        guard session.canWrite else { return }
+        let identity = session.sessionIdentity
+        guard let result = await step() else { return }
+        if !result.failed { Diagnostics.record("variant_updated") }
+        announce(result.text)
+        guard session.sessionIdentity == identity else { return }
+        await onDone()
     }
 }

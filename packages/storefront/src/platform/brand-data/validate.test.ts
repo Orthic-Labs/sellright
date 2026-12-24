@@ -160,6 +160,8 @@ describe('routes.json (content declarations)', () => {
 		expect(routes({ version: 1, productPage: { related: true, content: { 'oni': { designNote: 'Note.', faqs: [{ q: 'Q?', a: 'A.' }] } } } })).toEqual([]);
 		expect(routes({ version: 1, productPage: { content: { 'oni': { designNote: '<b>x</b>' } } } }).join()).toMatch(/does not match/);
 		expect(routes({ version: 1, productPage: { content: { 'Bad Slug': {} } } }).join()).toMatch(/property name/);
+		expect(routes({ version: 1, productPage: { preloadImage: false } })).toEqual([]);
+		expect(routes({ version: 1, productPage: { preloadImage: 'no' } }).join()).toMatch(/expected boolean/);
 	});
 
 	it('scoped content paths require a view, exact supported paths & all declared paths selected', () => {

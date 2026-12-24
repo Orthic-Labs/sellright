@@ -1,0 +1,50 @@
+# The iOS admin app: generates the project, builds it and runs its unit tests. The refund code of the engine is included
+# because both sides read ios/Tests/Fixtures. The UI journeys, which need the public demo, are not run here.
+name: iOS
+
+on:
+  pull_request:
+    paths: ['ios/**', 'engine/internal/refunds/**', '.github/workflows/ios.yml']
+  push:
+    branches: [main]
+    paths: ['ios/**', 'engine/internal/refunds/**', '.github/workflows/ios.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  XCODEGEN_VERSION: 2.49.1
+  XCODEGEN_SHA256: 85a9fc411a8d0c1679093b9cd56f6cc4d6b360758eb8a0819cc730e10730f63b
+
+jobs:
+  test:
+    name: Unit tests
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install XcodeGen
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/$XCODEGEN_VERSION/xcodegen.zip"
+          echo "$XCODEGEN_SHA256  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP"
+      - run: '"$RUNNER_TEMP/xcodegen/bin/xcodegen" generate'
+      - name: Choose an iPhone simulator
+        run: |
+          xcodebuild -version
+          udid=$(xcrun simctl list devices available --json | jq -r '[.devices | to_entries[] | select(.key | contains("SimRuntime.iOS-")) | {runtime: (.key | split("iOS-")[1] | split("-") | map(tonumber)), device: .value[]} | select(.device.name | startswith("iPhone"))] | sort_by(.runtime) | last | .device.udid // empty')
+          [ -n "$udid" ] || { echo "no iPhone simulator on this runner"; xcrun simctl list devices; exit 1; }
+          echo "SIMULATOR=$udid" >> "$GITHUB_ENV"
+      - name: Test
+        run: |
+          xcodebuild test -project SellRightAdmin.xcodeproj -scheme SellRightAdmin -scmProvider system \
+            -destination "platform=iOS Simulator,id=$SIMULATOR" -only-testing:SellRightAdminTests CODE_SIGNING_ALLOWED=NO

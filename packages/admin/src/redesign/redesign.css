@@ -292,7 +292,7 @@
 }
 
 /* AD-H7 mobile navigation. Menu button and backdrop exist only below 760px; at 760px and up nothing here applies. */
-.rd .menubtn{display:none}
+.rd .menubtn,.rd .navclose{display:none}
 .navbackdrop{display:none}
 @media (max-width:759.98px){
   .rd .menubtn{display:grid}
@@ -304,6 +304,73 @@
   .rd .search{flex:1;min-width:0;width:auto;overflow:hidden}
   .rd .search .stxt{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .rd .search .kbd{display:none}
+  .rd .navclose{display:grid;position:absolute;top:15px;right:14px;z-index:1;width:36px;height:36px;color:inherit}
+  .rd .navclose:hover{background:rgb(var(--shell-surface));color:rgb(var(--shell-text))}
+  .rd .side .store{width:calc(100% - 64px)}
+
+  /* Phones: nothing on a rebuilt page scrolls sideways. Toolbars wrap, settings rows stack, order rows become cards. */
+  .rd .ph{padding:12px 14px 10px}
+  .rd .tabs{padding:0 14px}
+  .rd .fbar,.rd .bulk{flex-wrap:wrap;height:auto;padding:8px 14px}
+  .rd .fbar .sp,.rd .bulk .sp{display:none}
+  .rd .fbar .fsearch{flex:1 1 100%;width:auto;height:34px}
+  .rd .fbar .chip,.rd .fbar .btn,.rd .bulk .btn{height:32px}
+  .rd .foot{padding:0 14px;height:48px}
+  .rd .foot .btn{min-width:40px;height:34px}
+  .rd .keyhint{display:none}
+  /* Menus of these bars open across the bar: beside a button in the middle of a phone there is no room for one. */
+  .rd .ph,.rd .fbar{position:relative}
+  .rd .ph>span,.rd .fbar>span{position:static!important}
+  .rd .ph .menu,.rd .fbar .menu{top:calc(100% - 4px)!important;left:14px!important;right:14px!important}
+  .rd .toasts{left:12px;right:12px}
+  .rd .toast{min-width:0;max-width:none}
+
+  .rd .split,.rd .split.open{position:relative;grid-template-columns:minmax(0,1fr)}
+  .rd .split.open .listcol{visibility:hidden}
+  .rd .split.open .insp{position:absolute;inset:0;z-index:5;border-left:0}
+  .rd .insp .ih{flex-wrap:wrap}
+  .rd .insp .ih .iconbtn{width:36px;height:36px}
+
+  .rd .orders-list,.rd .orders-list tbody{display:block}
+  .rd .orders-list thead{display:block}
+  .rd .orders-list thead tr{display:flex;align-items:center;height:36px;background:rgb(var(--surface-2));border-bottom:1px solid rgb(var(--border))}
+  .rd .orders-list thead th{position:absolute;width:1px!important;height:1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);border:0}
+  .rd .orders-list thead th:first-child{position:static;display:flex;align-items:center;gap:10px;width:auto!important;height:auto;padding:0 14px;clip:auto;overflow:visible;background:none}
+  .rd .orders-list thead th:first-child:after{content:"Select all";content:"Select all"/"";text-transform:none;letter-spacing:0;font-weight:500}
+  .rd .orders-list tr[data-id]{display:grid;grid-template-columns:26px minmax(0,1fr) fit-content(45%);grid-template-areas:"select code total" "select customer customer" "select fulfilment payment" "select placed items" "select shipping shipping";gap:3px 10px;padding:10px 14px;background:rgb(var(--surface));border-bottom:1px solid rgb(var(--border))}
+  .rd .orders-list tr[data-id] td{display:block;height:auto;max-width:none;min-width:0;padding:0;border:0;background:none;box-shadow:none}
+  .rd .orders-list tr[data-id]:hover td{background:none}
+  .rd .orders-list tr[aria-selected=true]{background:rgb(var(--accent-soft));box-shadow:inset 3px 0 rgb(var(--accent))}
+  .rd .orders-list td[data-col=select]{grid-area:select;overflow:visible}
+  .rd .orders-list td[data-col=select] .cb,.rd .orders-list th .cb{width:20px;height:20px}
+  .rd .orders-list td[data-col=code]{grid-area:code}
+  .rd .orders-list td[data-col=total]{grid-area:total;font-weight:600}
+  .rd .orders-list td[data-col=customer]{grid-area:customer}
+  .rd .orders-list td[data-col=placed]{grid-area:placed;font-size:12px}
+  .rd .orders-list td[data-col=fulfilment]{grid-area:fulfilment;white-space:normal}
+  .rd .orders-list td[data-col=payment]{grid-area:payment;text-align:right}
+  .rd .orders-list td[data-col=items]{grid-area:items;font-size:12px;text-align:right}
+  .rd .orders-list td[data-col=shipping]{grid-area:shipping;font-size:12px}
+  .rd .orders-list.hide-placed td[data-col=placed],.rd .orders-list.hide-items td[data-col=items],.rd .orders-list.hide-payment td[data-col=payment],.rd .orders-list.hide-shipping td[data-col=shipping]{display:none}
+
+  .rd .ch,.rd .setsub,.rd .strip{flex-wrap:wrap}
+  .rd .setrow{grid-template-columns:minmax(0,1fr);gap:6px;justify-items:start;overflow-wrap:anywhere}
+
+  /* ResourceTable stackOnPhone */
+  .stacktable{min-width:0!important}
+  .stacktable,.stacktable tbody,.stacktable thead{display:block}
+  .stacktable thead tr{display:flex;align-items:center;min-height:36px;background:rgb(var(--surface-2))}
+  .stacktable thead th{position:absolute;width:1px!important;height:1px;padding:0;overflow:hidden;clip:rect(0 0 0 0)}
+  .stacktable thead th[data-select]{position:static;display:flex;align-items:center;gap:10px;width:auto!important;height:auto;padding:0 14px;clip:auto;overflow:visible;background:none}
+  .stacktable thead th[data-select]:after{content:"Select all";content:"Select all"/"";text-transform:none;letter-spacing:0;font-weight:500}
+  .stacktable tbody tr{position:relative;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;padding:12px 14px;border-top:1px solid rgb(var(--border))}
+  .stacktable tbody tr:has(>td[data-select]){padding-left:46px}
+  .stacktable tbody td{display:block;min-width:0;padding:0;border:0;text-align:left;overflow-wrap:anywhere}
+  .stacktable tbody td[data-select]{position:absolute;left:14px;top:12px}
+  .stacktable input[type=checkbox]{width:20px;height:20px}
+  .stacktable tbody td:not([data-label]):not([data-select]){grid-column:1/-1}
+  .stacktable tbody td[data-label]:before{content:attr(data-label);content:attr(data-label)/"";display:block;margin-bottom:2px;font-size:11px;font-weight:600;color:rgb(var(--text-muted))}
+  .stacktable tbody td>.justify-center{justify-content:flex-start;flex-wrap:wrap}
 }
 .skip-link{position:absolute;left:8px;top:-48px;z-index:100;padding:8px 12px;border-radius:8px;background:rgb(var(--surface));color:rgb(var(--text));border:2px solid rgb(var(--accent));font-weight:600;text-decoration:none}
 .skip-link:focus{top:8px}

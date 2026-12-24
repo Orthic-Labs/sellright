@@ -6,6 +6,7 @@ import { useAuth } from '../auth';
 import { Loading, ErrorNote, PageHeader, EmptyState, Badge, Spinner } from '../components/ui';
 import { useConfirmDialog } from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
+import { BaseTaxRate } from '../components/BaseTaxRate';
 import { parsePercentBps } from './page-parsers';
 
 interface TaxZone {
@@ -94,6 +95,8 @@ export default function TaxZonesPage() {
           </button>
         }
       />
+
+      <div className="mb-5"><BaseTaxRate /></div>
 
       {form && (
         <form

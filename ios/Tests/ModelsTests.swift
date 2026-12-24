@@ -46,23 +46,26 @@ final class ModelsTests: XCTestCase {
     func testOrderLineRefundMath() throws {
         let json = """
         { "id": "line-1", "sku": "SKU1", "name": "Knife", "quantity": 3,
-          "unitPrice": 5000, "lineTotal": 15000, "fulfilledQty": 3, "refundedQty": 1 }
+          "unitPrice": 5000, "lineTotal": 15000, "fulfilledQty": 3, "refundedQty": 1,
+          "cancelledQty": 0, "isPreOrder": false,
+          "refundAvailableQuantity": 2, "refundCashAmounts": [5000, 9999] }
         """.data(using: .utf8)!
         let line = try decoder().decode(OrderLine.self, from: json)
         XCTAssertEqual(line.id, "line-1")
         XCTAssertEqual(line.refundableQty, 2)
-        // Mirrors the server: round(lineTotal / quantity) * qty.
-        XCTAssertEqual(line.refundAmount(for: 2), 10000)
+        XCTAssertEqual(line.openQty, 0)
+        // The server's own amounts, never quantity times price.
+        XCTAssertEqual(line.refundAmount(for: 2), 9999)
         XCTAssertEqual(line.refundAmount(for: 0), 0)
+        XCTAssertNil(line.refundAmount(for: 3))
     }
 
-    func testMoneyParsesCents() {
-        XCTAssertEqual(Money.parseCents("12.50"), 1250)
-        XCTAssertEqual(Money.parseCents("12,50"), 1250)
-        XCTAssertEqual(Money.parseCents("12"), 1200)
-        XCTAssertNil(Money.parseCents("-5"))
-        XCTAssertNil(Money.parseCents("abc"))
-        XCTAssertNil(Money.parseCents(""))
+    func testLineWithoutServerAmountsIsNotRefundable() throws {
+        let json = #"{"id":"l","sku":"S","name":"N","quantity":3,"unitPrice":5000,"lineTotal":15000,"fulfilledQty":1,"refundedQty":0,"cancelledQty":1}"#
+        let line = try decoder().decode(OrderLine.self, from: Data(json.utf8))
+        XCTAssertEqual(line.refundableQty, 0)
+        XCTAssertNil(line.refundAmount(for: 1))
+        XCTAssertEqual(line.openQty, 1)
     }
 
     func testMoneyFormatsCents() {
@@ -82,6 +85,7 @@ final class ModelsTests: XCTestCase {
         let response = try decoder().decode(MeResponse.self, from: json)
         XCTAssertEqual(response.admin.email, "operator@example.com")
         XCTAssertEqual(response.stores.first?.role, "read_only")
+        XCTAssertEqual(response.totpEnrollmentRequired, false)
     }
 
     func testWriteRoleAllowlistFailsClosed() {
@@ -92,6 +96,25 @@ final class ModelsTests: XCTestCase {
         for role in denied {
             XCTAssertFalse(StoreAccess.canWrite(role: role), role ?? "nil")
         }
+    }
+
+    func testPermissionsFollowRoleAndGrants() throws {
+        func store(_ role: String, _ permissions: String) throws -> StoreAccess {
+            let json = #"{"storeId":"s","slug":"shop","name":"Shop","currency":"USD","role":"\#(role)","permissions":\#(permissions)}"#
+            return try decoder().decode(StoreAccess.self, from: Data(json.utf8))
+        }
+        XCTAssertTrue(try store("owner", "null").allows(StorePermissions.refunds))
+        XCTAssertTrue(try store("manager", "{}").allows(StorePermissions.cancelOrders))
+        XCTAssertFalse(try store("staff", "null").allows(StorePermissions.refunds))
+        XCTAssertTrue(try store("staff", #"{"refunds":true}"#).allows(StorePermissions.refunds))
+        XCTAssertFalse(try store("staff", #"{"refunds":true}"#).allows(StorePermissions.cancelOrders))
+        XCTAssertFalse(try store("staff", #"{"refunds":"true"}"#).allows(StorePermissions.refunds))
+        XCTAssertFalse(try store("read_only", #"{"refunds":true}"#).allows(StorePermissions.refunds))
+    }
+
+    func testStockPatchNamesTheCountItReplaces() throws {
+        let body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(StockPatch(onHand: 7, expectedOnHand: 5))) as? [String: Int]
+        XCTAssertEqual(body, ["onHand": 7, "expectedOnHand": 5])
     }
 
     func testSalePricePatchDistinguishesUnchangedSetAndClear() throws {

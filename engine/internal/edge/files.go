@@ -72,6 +72,9 @@ func newAdmin(files fs.FS) (http.Handler, error) {
 	return pages, nil
 }
 
+// IsAdmin reports whether an answer with these headers is one of the admin's pages.
+func IsAdmin(h http.Header) bool { return h.Get("Content-Security-Policy") == adminCSP }
+
 func (a adminPages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		w.Header().Set("Allow", "GET, HEAD")

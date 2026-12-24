@@ -149,7 +149,7 @@ jobs:
           - part: tests
             run: pnpm test
           - part: types, tools and build
-            run: pnpm typecheck && pnpm test:scripts && pnpm check:layers && pnpm check:gateway && pnpm check:shape:base && pnpm lint:brand && pnpm build
+            run: pnpm typecheck && pnpm test:scripts && pnpm --dir tools/compose install --frozen-lockfile --ignore-scripts && pnpm test:tools && pnpm check:layers && pnpm check:gateway && pnpm check:shape:base && pnpm lint:brand && pnpm build
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *pnpm
@@ -174,7 +174,8 @@ jobs:
         include:
           - part: admin
             package: admin
-            run: pnpm exec playwright test
+            # The second run takes an installation from unclaimed to published, on a database of its own.
+            run: pnpm exec playwright test && pnpm exec playwright test -c playwright.first-run.config.ts
           - part: storefront
             package: storefront
             run: pnpm exec playwright test
@@ -267,6 +268,7 @@ jobs:
           name: releases
           path: out
       - run: scripts/release/rehearse-docker.sh out 0.0.1 0.0.2
+      - run: scripts/release/rehearse-caddy.sh out 0.0.1 0.0.2
 
   installer:
     name: Installer on ${{ matrix.system }}

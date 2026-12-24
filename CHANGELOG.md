@@ -11,9 +11,50 @@ must update the matching changelog in the same push.
 ## [Unreleased]
 
 - Changed: the storefront is on Qwik 2.0.0-rc.6 (was rc.3).
-
 - Changed: dependencies are at their latest releases: Go 1.27.5 (0.1.2 was built with 1.27.0), Node 26.15.1, pnpm 12.30.1
   and the packages. `pnpm audit` reports nothing.
+- Changed: the shop, collection and search lists and the admin order list read less of the database for each page. On 1 vCPU and
+  2 GiB with 100,000 orders under mixed load, their p95 fell by a third to four fifths (`docs/perf/`).
+- Added: `productPage.preloadImage` in `routes.json`; `false` skips the preload of the catalog image for a product view that
+  leads with its own photo.
+- Fixed: order tracking shows "Order number" in the empty field, not one store's number format.
+
+- Added: an optional Caddy profile in `compose.yaml` that does HTTPS, with certificates it obtains and renews itself.
+- Added: a guide for building a storefront with a coding agent.
+- Fixed: Sezzle is offered only by stores it can serve: with an https address, selling in US dollars.
+- Changed: publishing is refused when the live keys or the mail settings changed after their last test.
+
+- Changed: a store can be published only when shoppers can pay real money at checkout: at least one method is on, runs on live
+  keys and has all of them. Test mode is for the preview. Stores that are open already stay open.
+
+- Fixed: a mistyped password in "Confirm it's you" is said there instead of reloading the admin, and a stopped server behind a
+  proxy reads as unavailable, not "HTTP 502".
+
+- Fixed: the claim link no longer loses its token on first load; first-run forms keep what was typed and explain each error.
+- Fixed: a server that does not answer is shown as unavailable, not as signed out.
+- Changed: the setup checklist separates required, recommended, to check yourself and not needed, and tells tested from only
+  set. A refused publish names what is missing.
+- Fixed: payment keys can be tested before saving; Sezzle's two keys can be replaced together. Test and wallet results show
+  only for the keys they belong to.
+- Fixed: the onboarding preview never links to the admin or another store's shop.
+- Changed: orders and inventory show as cards on phones; the menu drawer keeps keyboard focus.
+- Changed: settings sections have their own addresses; the base tax rate is on the Taxes page.
+- Fixed: failed reports no longer look empty.
+- Added: `sellright status --json`, `sellright update --check --json`, `sellright preflight [--json]` and `install --no-input`, for
+  scripts and agents. They change nothing and print no secret (`docs/runbooks/installer-answers.md`).
+
+- VeraCore replies are read as XML. An answer that is cut off, too long or not XML stays unknown: an order is not marked
+  accepted or refused from it, and stock is not counted from half a list. Stock levels and packages with namespace
+  prefixes or attributes are read, and CDATA and character references are decoded.
+- Install docs: the Docker images are private and need a login; a verify-before-running installer path, Compose HTTPS,
+  backup, update and restore steps, and complete local development steps. The outdated `deploy/.env.example` is gone.
+- A new installation's shop is closed to the public from its first start, not only once its owner has claimed it.
+
+- The built-in web server answers the app licence routes, the update feed and the Apple associated-domains file on both the
+  admin and storefront domains; before, it answered them with a web page.
+- An unpublished store shows a "Not open yet" page on every address without server errors.
+- Product image zoom works with the keyboard and screen readers.
+- Fixed: licences created at the same moment keep one order in the admin list.
 
 ## 0.1.2 - 2026-12-24
 
