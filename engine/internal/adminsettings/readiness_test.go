@@ -143,11 +143,65 @@ func TestPublishingObeysTheChecklist(t *testing.T) {
 	x.ask("POST", "/v1/admin/payments/settings/stripe/test/verify", "")
 	agree("email", "payments") // a test account takes no money
 	x.texts(`update store set config = config || '{"email":{"verifiedAt":"2099-01-01T00:00:00.000Z"},"payments":{"nmi":{"live":{"verifiedAt":"2099-01-01T00:00:00.000Z"}}}}' where id = $store returning id::text`)
+	agree("payments") // tested once, and no shopper can pay with it
+	x.sellsWithNMI()
 	agree() // no product, shipping, tax, domain or backup, and still its owner may open it
+}
+
+// sellsWithNMI gives checkout everything it needs to take real money through NMI.
+func (x *shop) sellsWithNMI() {
+	x.t.Helper()
+	x.want(200, "", "PUT", "/v1/admin/payments/settings/nmi/live", `{"fields":{"securityKey":"nmi_synthetic1111","tokenizationKey":"tok_synthetic4444"}}`)
+	x.want(200, "", "PATCH", "/v1/admin/settings/payments", `{"nmi":{"enabled":true,"mode":"live"}}`)
+}
+
+// Live keys that passed their test do not open a store while checkout runs on test keys or does not offer the method.
+func TestAStoreOpensOnlyWithALiveMethodAtCheckout(t *testing.T) {
+	x := newShop(t, "ready-live-checkout", `{"email":{"verifiedAt":"2099-01-01T00:00:00.000Z"},"stripe":{"mode":"test"}}`)
+	x.administrator()
+	refused := func(why string) {
+		t.Helper()
+		if got := x.checklist()["payments"]; got.OK || !got.BlocksPublish || !strings.Contains(got.Detail, why) {
+			t.Errorf("payments: %+v, want it to block with %q", got, why)
+		}
+		x.want(409, `"failing":["payments"]`, "PATCH", "/v1/admin/settings/publish", `{"published":true}`)
+	}
+	opens := func() {
+		t.Helper()
+		x.want(200, `"published":true`, "PATCH", "/v1/admin/settings/publish", `{"published":true}`)
+		x.want(200, `"published":false`, "PATCH", "/v1/admin/settings/publish", `{"published":false}`)
+	}
+	x.want(200, "", "PATCH", "/v1/admin/settings/payments", `{"stripe":true}`)
+	x.want(200, "", "PUT", "/v1/admin/payments/settings/stripe/live", `{"fields":{"secretKey":"sk_live_synthetic1111"}}`)
+	x.w.Answer(http.StatusOK, `{"object":"balance","livemode":true}`, 1)
+	x.want(200, `{"ok":true}`, "POST", "/v1/admin/payments/settings/stripe/live/verify", "{}")
+
+	refused("Checkout still uses test keys")
+	x.want(200, `"token":"`, "POST", "/v1/admin/settings/preview-token", "{}") // the preview works in test mode
+
+	x.want(200, "", "PATCH", "/v1/admin/settings/payments/stripe-mode", `{"mode":"live"}`)
+	refused("live publishable key")
+	x.want(200, "", "PUT", "/v1/admin/payments/settings/stripe/live", `{"fields":{"publishableKey":"pk_live_synthetic2222"}}`)
+	x.is("payments", "required", "verified", true) // the public key is not what was tested
+	opens()
+
+	x.want(200, "", "PATCH", "/v1/admin/settings/payments", `{"stripe":false}`)
+	refused("not active at checkout")
+
+	// Another provider that does take real money is enough, whatever Stripe does.
+	x.want(200, "", "PATCH", "/v1/admin/settings/payments", `{"stripe":true}`)
+	x.want(200, "", "PUT", "/v1/admin/payments/settings/stripe/test", `{"fields":{"secretKey":"sk_test_synthetic3333"}}`)
+	x.want(200, "", "PATCH", "/v1/admin/settings/payments/stripe-mode", `{"mode":"test"}`)
+	refused("Checkout still uses test keys")
+	x.sellsWithNMI()
+	x.w.Answer(http.StatusOK, "<nm_response></nm_response>", 1)
+	x.want(200, `{"ok":true}`, "POST", "/v1/admin/payments/settings/nmi/live/verify", "{}")
+	opens()
 }
 
 func TestAPassedTestBelongsToTheKeysItWasMadeWith(t *testing.T) {
 	x := newShop(t, "ready-rotation", "{}")
+	x.sellsWithNMI()
 	now := time.Now()
 	x.s.now = func() time.Time { return now }
 	x.want(200, "", "PUT", "/v1/admin/payments/settings/nmi/live", `{"fields":{"securityKey":"nmi_synthetic1111"}}`)

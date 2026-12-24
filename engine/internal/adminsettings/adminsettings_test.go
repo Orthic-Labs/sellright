@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strings"
 	"testing"
 	"time"
 
@@ -102,6 +103,8 @@ func asRecorded(next http.Handler) http.Handler {
 			body = storefrontPart.ReplaceAllString(body, "")
 		case "/v1/admin/payments/settings":
 			body = updatedPart.ReplaceAllString(body, "")
+		case publishPath:
+			body = withoutPayments(r.Method, publishPath, body)
 		case "/v1/admin/settings/preview-token":
 			body = previewPart.ReplaceAllString(body, `"token":"$1","previewUrl":"https://store.example.com/?preview_token=$1"`)
 		}
@@ -109,6 +112,17 @@ func asRecorded(next http.Handler) http.Handler {
 		w.WriteHeader(rec.Code)
 		_, _ = io.WriteString(w, body)
 	})
+}
+
+const publishPath = "/v1/admin/settings/publish"
+
+// withoutPayments leaves payments out of what a refused publish names: the TypeScript engine let a store open whose checkout ran
+// on test keys, and this one does not (readiness_test.go).
+func withoutPayments(_, path, body string) string {
+	if path != publishPath {
+		return body
+	}
+	return strings.NewReplacer(`"failing":["payments",`, `"failing":[`).Replace(body)
 }
 
 // Every request was answered by the TypeScript engine over the same rows (testdata/README.md).
@@ -119,6 +133,7 @@ func TestMatchesTypeScript(t *testing.T) {
 	if err := rows.Exec("UPDATE store SET config = config - 'hostnames' WHERE config ? 'hostnames'"); err != nil {
 		t.Fatal(err)
 	}
+	replay.Reduce(t, "adminsettings.jsonl.gz", "ENGINE_ADMINSETTINGS_CORPUS", withoutPayments)
 	replay.Run(t, "adminsettings.jsonl.gz", "ENGINE_ADMINSETTINGS_CORPUS", rows, func(w *replay.World) (http.Handler, func()) {
 		_, h, wait := open(t, db, w)
 		return asRecorded(h), wait
@@ -131,6 +146,7 @@ func TestMatchesTypeScriptOnAManagedServer(t *testing.T) {
 	if err := rows.Exec("UPDATE store SET config = config - 'hostnames' WHERE config ? 'hostnames'"); err != nil {
 		t.Fatal(err)
 	}
+	replay.Reduce(t, "adminsettings-managed.jsonl.gz", "ENGINE_ADMINSETTINGS_MANAGED_CORPUS", withoutPayments)
 	replay.Run(t, "adminsettings-managed.jsonl.gz", "ENGINE_ADMINSETTINGS_MANAGED_CORPUS", rows, func(w *replay.World) (http.Handler, func()) {
 		_, h, wait := open(t, db, w)
 		return asRecorded(h), wait

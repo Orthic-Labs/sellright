@@ -507,7 +507,7 @@ func (s *Service) EditIdentity() adminreq.Handler {
 
 // readiness is the check that the setup checklist also shows.
 func (s *Service) readiness() Readiness {
-	return Readiness{DB: s.DB, Stripe: s.Stripe, Accounts: s.Accounts, SMTPHost: s.SMTPHost}
+	return Readiness{DB: s.DB, Key: s.Key, Stripe: s.Stripe, Accounts: s.Accounts, SMTPHost: s.SMTPHost}
 }
 
 // Publish is PATCH /v1/admin/settings/publish.

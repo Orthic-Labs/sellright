@@ -10,6 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Changed: a store can be published only when shoppers can pay real money at checkout: at least one method is on, runs on live
+  keys and has all of them. Test mode is for the preview. Stores that are open already stay open.
+
 - Fixed: a mistyped password in "Confirm it's you" is said there instead of reloading the admin, and a stopped server behind a
   proxy reads as unavailable, not "HTTP 502".
 

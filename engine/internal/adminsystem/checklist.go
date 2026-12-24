@@ -11,7 +11,7 @@ import (
 
 // Checklist is GET /v1/admin/system/checklist: the readiness that publishing goes by. Any role of the store may read it.
 func (s *Service) Checklist() adminreq.Handler {
-	ready := adminsettings.Readiness{DB: s.DB, Stripe: s.Stripe, Accounts: s.Accounts, SMTPHost: s.SMTPHost}
+	ready := adminsettings.Readiness{DB: s.DB, Key: s.Key, Stripe: s.Stripe, Accounts: s.Accounts, SMTPHost: s.SMTPHost}
 	return s.desk.Route(adminreq.Input{}, func(c *call) error {
 		checks, err := ready.Checks(c)
 		if err != nil {

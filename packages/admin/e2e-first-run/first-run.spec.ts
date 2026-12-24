@@ -59,7 +59,7 @@ async function read<T>(path: string): Promise<T> {
 	return res.json() as Promise<T>;
 }
 
-interface Line { ok: boolean; detail: string; requirement: string; blocksPublish: boolean }
+interface Line { ok: boolean; detail: string; detail: string; requirement: string; blocksPublish: boolean }
 type Readiness = Record<'payments' | 'email' | 'recoveryKit', Line>;
 type Keys = Record<string, Record<string, { configured: boolean; last4: string | null }>>;
 
@@ -273,7 +273,9 @@ test.describe.serial('first run', () => {
 		await card('Stripe').getByRole('radio', { name: 'Live keys' }).click();
 		await addKey('Stripe', 'live:secretKey', 'Secret key', { 'New secret key': 'sk_live_firstrun_refused_0000' }, { 'New secret key': KEYS.stripeLive });
 		await testConnection('Stripe');
-		expect((await read<Readiness>('/system/checklist')).payments.ok).toBe(true);
+		// Neither do live keys that passed their test, while checkout still runs on the test ones.
+		expect((await read<Readiness>('/system/checklist')).payments).toMatchObject({ ok: false, blocksPublish: true });
+		expect((await read<Readiness>('/system/checklist')).payments.detail).toContain('Checkout still uses test keys');
 		expect((await providerCalls()).map((c) => c.host)).toEqual(expect.arrayContaining(['api.stripe.com', 'sandbox.nmi.com', 'sandbox.gateway.sezzle.com']));
 
 		await page.reload();
@@ -329,6 +331,25 @@ test.describe.serial('first run', () => {
 		expect(JSON.parse(readFileSync(await (await download).path(), 'utf8'))).toMatchObject({ masterKey: MASTER_KEY });
 
 		await expect(line('Recovery kit')).toContainText('Verified');
+		await expect(line('Payments')).toContainText('Checkout still uses test keys');
+		const refusal = next('PATCH', '/v1/admin/settings/publish');
+		await checklist().getByRole('button', { name: 'Publish store' }).click();
+		const refused = await refusal;
+		expect([refused.status(), (await refused.json()).failing]).toEqual([409, ['payments']]);
+
+		// Real money at checkout: the live publishable key, then the switch to live.
+		await checklist().getByRole('alert').getByRole('link', { name: 'Open payments' }).click();
+		await card('Stripe').getByRole('radio', { name: 'Live keys' }).click();
+		const publishable = await openKey('Stripe', 'Publishable key');
+		await publishable.getByLabel('New publishable key').fill(KEYS.stripeLivePublishable);
+		await publishable.getByRole('button', { name: 'Save', exact: true }).click();
+		await expect(publishable).toHaveCount(0);
+		await card('Stripe').getByRole('button', { name: 'Switch to live…' }).click();
+		const switched = next('PATCH', '/v1/admin/settings/payments/stripe-mode');
+		await page.getByRole('button', { name: 'Switch to live', exact: true }).click();
+		expect((await switched).status()).toBe(200);
+		await page.goto('/');
+		await expect(checklist()).toBeVisible();
 		const ready = await screenAgrees();
 		expect(Object.values(ready).filter((l) => l.blocksPublish)).toEqual([]);
 		for (const label of Object.values(LABELS)) await expect(line(label)).toContainText('Verified');

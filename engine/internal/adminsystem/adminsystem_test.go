@@ -1,17 +1,13 @@
 package adminsystem
 
 import (
-	"compress/gzip"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -105,10 +101,7 @@ func masked(next http.Handler) http.Handler {
 		}
 		w.WriteHeader(rec.Code)
 		body := hide(rec.Body.String())
-		if r.Method == http.MethodGet && r.URL.Path == checklistPath {
-			body = gates(body)
-		}
-		_, _ = io.WriteString(w, body)
+		_, _ = io.WriteString(w, reduced(r.Method, r.URL.Path, body))
 	})
 }
 
@@ -177,7 +170,7 @@ func openWorld(t *testing.T, db *tenancy.DB, w *replay.World, hub bool) *world {
 		smtp = "relay.example.com"
 	}
 	s, err := New(Deps{DB: db, Auth: sessions, Limiter: ratelimit.NewWithBackend(limits, ratelimit.NewMemory()), ClientIP: limits.ClientIP, Stripe: stripe.CredsFromEnv(lookup(env)),
-		Accounts: gateway.NewAccounts(db, key, w.Managed), SMTPHost: smtp, MasterKey: masterKey, RecoveryKitID: &kit,
+		Key: key, Accounts: gateway.NewAccounts(db, key, w.Managed), SMTPHost: smtp, MasterKey: masterKey, RecoveryKitID: &kit,
 		Reports: stubReports{Build{Root: "testdata/build", EngineVersion: "0.1.0", Node: "v26.15.0"}}, Hub: h, PushEnabled: !managed, APNSDefault: "production",
 		Canary: Canary{Outbound: out, Email: canaryMails(t, env)}, Log: quiet},
 		adminreq.Configs{DB: db, Cache: edge, Changed: w.StoreChanged, Log: quiet})
@@ -197,71 +190,30 @@ func openWorld(t *testing.T, db *tenancy.DB, w *replay.World, hub bool) *world {
 	return &world{s, sessions, masked(routes), routes, edge.Wait}
 }
 
-// gates reduces a checklist to what both engines mean alike: whether each of the four facts holds. This engine's checklist says
-// more about them, and decides the other lines by its own rules (readiness_test.go has those).
+// gates reduces a checklist to what both engines mean alike: whether each of the three facts holds. This engine's checklist says
+// more about them, and decides the other lines by its own rules (readiness_test.go has those). Payments are among those: the
+// TypeScript engine let a store open whose checkout ran on test keys.
 func gates(body string) string {
 	var lines map[string]struct{ OK bool }
 	if !strings.Contains(body, `"payments"`) || json.Unmarshal([]byte(body), &lines) != nil {
 		return body // a refusal
 	}
-	out, _ := json.Marshal([]bool{lines["payments"].OK, lines["email"].OK, lines["recoveryKit"].OK, lines["offSiteBackup"].OK})
+	out, _ := json.Marshal([]bool{lines["email"].OK, lines["recoveryKit"].OK, lines["offSiteBackup"].OK})
 	return string(out)
 }
 
 const checklistPath = "/v1/admin/system/checklist"
 
-// reduceCorpus copies a corpus with its checklists reduced, and points the replay at the copy.
-func reduceCorpus(t *testing.T, file, env string) {
-	path := os.Getenv(env)
-	if path == "" {
-		path = "testdata/" + file
+func reduced(method, path, body string) string {
+	if method == http.MethodGet && path == checklistPath {
+		return gates(body)
 	}
-	must := func(err error) {
-		if err != nil {
-			t.Fatal(err)
-		}
-	}
-	f, err := os.Open(path)
-	must(err)
-	defer f.Close()
-	var in io.Reader = f
-	if strings.HasSuffix(path, ".gz") {
-		in, err = gzip.NewReader(f)
-		must(err)
-	}
-	copied := filepath.Join(t.TempDir(), "corpus.jsonl")
-	out, err := os.Create(copied)
-	must(err)
-	defer out.Close()
-	lines, write := json.NewDecoder(in), json.NewEncoder(out)
-	write.SetEscapeHTML(false)
-	for {
-		var line struct {
-			Steps []map[string]json.RawMessage `json:"steps"`
-		}
-		if err := lines.Decode(&line); errors.Is(err, io.EOF) {
-			break
-		} else {
-			must(err)
-		}
-		for _, step := range line.Steps {
-			var method, path, body string
-			_ = json.Unmarshal(step["m"], &method)
-			_ = json.Unmarshal(step["p"], &path)
-			_ = json.Unmarshal(step["b"], &body)
-			if method == http.MethodGet && path == checklistPath {
-				step["b"], err = json.Marshal(gates(body))
-				must(err)
-			}
-		}
-		must(write.Encode(line))
-	}
-	t.Setenv(env, copied)
+	return body
 }
 
 func TestMatchesTypeScript(t *testing.T) {
 	db := testdb.Open(t, "4")
-	reduceCorpus(t, "adminsystem.jsonl.gz", "ENGINE_ADMINSYSTEM_CORPUS")
+	replay.Reduce(t, "adminsystem.jsonl.gz", "ENGINE_ADMINSYSTEM_CORPUS", reduced)
 	replay.Run(t, "adminsystem.jsonl.gz", "ENGINE_ADMINSYSTEM_CORPUS", owner(t), func(w *replay.World) (http.Handler, func()) {
 		o := openWorld(t, db, w, true)
 		return o.handler, o.wait
@@ -270,7 +222,7 @@ func TestMatchesTypeScript(t *testing.T) {
 
 func TestMatchesTypeScriptWithTheHubOff(t *testing.T) {
 	db := testdb.Open(t, "4")
-	reduceCorpus(t, "adminsystem-off.jsonl.gz", "ENGINE_ADMINSYSTEM_OFF_CORPUS")
+	replay.Reduce(t, "adminsystem-off.jsonl.gz", "ENGINE_ADMINSYSTEM_OFF_CORPUS", reduced)
 	replay.Run(t, "adminsystem-off.jsonl.gz", "ENGINE_ADMINSYSTEM_OFF_CORPUS", owner(t), func(w *replay.World) (http.Handler, func()) {
 		o := openWorld(t, db, w, false)
 		return o.handler, o.wait

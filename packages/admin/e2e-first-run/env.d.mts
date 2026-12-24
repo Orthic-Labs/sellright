@@ -13,6 +13,6 @@ export declare const SHOP_URL: string;
 export declare const DB_NAME: string;
 export declare const STORE_SLUG: string;
 export declare const MASTER_KEY: string;
-export declare const KEYS: Record<'stripeTest' | 'stripeLive' | 'stripePublishable' | 'nmi' | 'sezzlePublic' | 'sezzlePrivate', string>;
+export declare const KEYS: Record<'stripeTest' | 'stripeLive' | 'stripePublishable' | 'stripeLivePublishable' | 'nmi' | 'sezzlePublic' | 'sezzlePrivate', string>;
 export declare function databases(): { adminUrl: string; ownerUrl: string; appUrl: string };
 export declare const ENGINE_ENV: Record<string, string>;

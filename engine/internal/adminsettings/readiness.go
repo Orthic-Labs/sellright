@@ -13,6 +13,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog/jsval"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/stripe"
+	"github.com/Orthic-Labs/sellright/engine/internal/secrets"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
@@ -51,6 +52,7 @@ type Check struct {
 // no second opinion.
 type Readiness struct {
 	DB       *tenancy.DB
+	Key      secrets.Key // opens the stored payment keys, as checkout does
 	Stripe   stripe.EnvCreds
 	Accounts *gateway.Accounts
 	SMTPHost string // SMTP_HOST: with it, mail is the server's to configure
@@ -93,10 +95,11 @@ func (r Readiness) facts(c *adminreq.Call) (f facts, err error) {
 			scope string
 			at    time.Time
 		}
-		// A connection test does not use the webhooks' signing secrets, so a new one leaves its result standing.
+		// A connection test uses neither the webhooks' signing secrets nor the browser's public keys, so a new one leaves its
+		// result standing.
 		changes, err := adminreq.Scan(ctx, tx, func(x *change) []any { return []any{&x.scope, &x.at} },
 			`select provider || ':' || mode, max(updated_at) from store_secret
-			where store_id = $1 and (provider, field) not in (('stripe', 'webhookSecret'), ('nmi', 'privateKey')) group by provider, mode`, tx.StoreID())
+			where store_id = $1 and (provider, field) not in (('stripe', 'webhookSecret'), ('stripe', 'publishableKey'), ('nmi', 'privateKey'), ('nmi', 'tokenizationKey')) group by provider, mode`, tx.StoreID())
 		if err != nil {
 			return err
 		}
@@ -130,7 +133,11 @@ func (r Readiness) Checks(c *adminreq.Call) ([]Check, error) {
 		return nil, err
 	}
 	cfg := adminreq.Object(v)
-	return []Check{f.products(), f.domain(cfg), r.payments(c.Store.StoreID, f, cfg), r.email(f, cfg), f.shipping(), f.tax(), recoveryKit(c.Admin.IsInstallationAdmin, f.kit), offSiteBackup(cfg)}, nil
+	payments, err := r.payments(c.Context(), c.Store.StoreID, f, cfg)
+	if err != nil {
+		return nil, err
+	}
+	return []Check{f.products(), f.domain(cfg), payments, r.email(f, cfg), f.shipping(), f.tax(), recoveryKit(c.Admin.IsInstallationAdmin, f.kit), offSiteBackup(cfg)}, nil
 }
 
 // Failing names the required checks that stop a store from opening.
@@ -169,9 +176,44 @@ func (f facts) domain(cfg obj) Check {
 // liveMethods are the providers that can take real money, with their names for the live mode.
 var liveMethods = []struct{ provider, mode, test, name string }{{"stripe", "live", "test", "Stripe"}, {"nmi", "live", "test", "NMI"}, {"sezzle", "production", "sandbox", "Sezzle"}}
 
-// payments takes the method it knows most about. Publishing accepts a live method that passed its connection test, or one that
-// the server's configuration holds.
-func (r Readiness) payments(storeID string, f facts, cfg obj) Check {
+// atCheckout says why shoppers could not pay real money with a method now, and "" when they can. It asks what the storefront's
+// list of payment methods asks (content.Config): the method is on, it runs on live keys, and those are complete.
+func (r Readiness) atCheckout(ctx context.Context, storeID string, method gateway.Method, config json.RawMessage) (missing string, err error) {
+	if !gateway.Enabled(config, string(method)) {
+		return "It is not active at checkout: turn it on", nil
+	}
+	if method == gateway.Stripe {
+		if stripe.ModeFromConfig(config) != gateway.Live {
+			return "Checkout still uses test keys: switch it to live", nil
+		}
+		service, err := stripe.New(r.DB, r.Key, r.Stripe, gateway.TestEndpoint{})
+		if err != nil {
+			return "", err
+		}
+		creds, err := service.Resolve(ctx, storeID, gateway.Live)
+		if err != nil {
+			return "", err
+		}
+		if !creds.Usable(gateway.Live) {
+			return "Checkout also needs the live publishable key", nil
+		}
+		return "", nil
+	}
+	account, err := r.Accounts.ForStore(ctx, storeID, method, config)
+	switch {
+	case err != nil: // for whatever reason; the storefront does not offer it either
+		return "Checkout cannot use it: its live keys are not complete", nil
+	case account.Mode != gateway.Live:
+		return "Checkout still uses test keys: switch it to live", nil
+	case method == gateway.NMI && account.TokenizationKey == "":
+		return "Checkout also needs the live tokenization key", nil
+	}
+	return "", nil
+}
+
+// payments takes the method it knows most about. Publishing needs one that shoppers can pay real money with at checkout, and
+// whose live keys passed their connection test or are the server's own. Test mode is for the preview.
+func (r Readiness) payments(ctx context.Context, storeID string, f facts, cfg obj) (Check, error) {
 	x := Check{Key: "payments", Requirement: Required, State: Missing, Detail: "No live payment method has passed its connection test yet"}
 	rank := map[State]int{Missing: 0, Unavailable: 1, Configured: 2, Verified: 3}
 	offer := func(state State, done bool, detail, at string) {
@@ -183,38 +225,38 @@ func (r Readiness) payments(storeID string, f facts, cfg obj) Check {
 	for _, m := range liveMethods {
 		at := adminreq.At(cfg, "payments", m.provider, m.mode, "verifiedAt")
 		tested = tested || jsval.Truthy(adminreq.At(cfg, "payments", m.provider, m.test, "verifiedAt"))
-		mode := gateway.ModeFromConfig(f.raw, gateway.Method(m.provider))
-		if m.provider == "stripe" {
-			mode = gateway.Mode(stripe.ModeFromConfig(f.raw))
+		missing, err := r.atCheckout(ctx, storeID, gateway.Method(m.provider), f.raw)
+		if err != nil {
+			return x, err
 		}
-		note := ""
-		switch on := adminreq.At(cfg, "payments", m.provider); {
-		case on != true && adminreq.At(on, "enabled") != true:
-			note = ". It is not active at checkout"
-		case mode != gateway.Live:
-			note = ". Checkout still uses test keys"
+		// Good keys that no shopper can pay with do not open a store.
+		known := func(state State, detail, at string) {
+			if missing != "" {
+				state, detail, at = Configured, detail+". "+missing, ""
+			}
+			offer(state, missing == "", detail, at)
 		}
 		if jsval.Truthy(at) {
-			changed, known := f.secrets[m.provider+":"+m.mode]
-			if m.provider == "sezzle" && !known {
+			changed, stored := f.secrets[m.provider+":"+m.mode]
+			if m.provider == "sezzle" && !stored {
 				changed = f.secrets["sezzle:live"]
 			}
 			if passed, current := stillProves(at, changed); current {
-				offer(Verified, true, m.name+" passed its live connection test"+note, passed)
+				known(Verified, m.name+" passed its live connection test", passed)
 			} else {
-				offer(Configured, true, "The live "+m.name+" keys changed after their last connection test. Test them again"+note, "")
+				known(Configured, "The live "+m.name+" keys changed after their last connection test. Test them again", "")
 			}
 			continue
 		}
 		if m.provider == "stripe" {
 			if r.Stripe.Live.SecretKey != "" {
-				offer(Configured, true, "The server's configuration holds the live Stripe keys. They have not been tested from here"+note, "")
+				known(Configured, "The server's configuration holds the live Stripe keys. They have not been tested from here", "")
 			}
 			continue
 		}
 		switch _, err := r.Accounts.Selected(storeID, gateway.Method(m.provider), f.raw); {
 		case err == nil:
-			offer(Configured, true, "The server's configuration holds the "+m.name+" account. It has not been tested from here", "")
+			known(Configured, "The server's configuration holds the "+m.name+" account. It has not been tested from here", "")
 		case !errors.Is(err, gateway.ErrNoSelection):
 			offer(Unavailable, false, "The "+m.name+" account this store uses cannot be read from the server's configuration", "")
 		}
@@ -222,7 +264,7 @@ func (r Readiness) payments(storeID string, f facts, cfg obj) Check {
 	if x.State == Missing && tested {
 		x.Detail = "Only test mode is connected. Add a live payment method and test it to take real payments"
 	}
-	return x
+	return x, nil
 }
 
 // stillProves reports whether a test that passed at at was made with the credentials that are stored now.

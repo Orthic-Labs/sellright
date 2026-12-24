@@ -26,6 +26,7 @@ export const KEYS = {
 	stripeTest: 'sk_test_firstrun_accepted_1a2b',
 	stripeLive: 'sk_live_firstrun_accepted_3c4d',
 	stripePublishable: 'pk_test_firstrun_publishable_5e6f',
+	stripeLivePublishable: 'pk_live_firstrun_publishable_7g8h',
 	nmi: 'firstrun-nmi-security-key-7a8b',
 	sezzlePublic: 'firstrun-sezzle-public-9c0d',
 	sezzlePrivate: 'firstrun-sezzle-private-1e2f',
