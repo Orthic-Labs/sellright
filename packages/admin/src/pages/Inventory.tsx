@@ -106,7 +106,7 @@ export default function Inventory() {
   return (
     <>
       {confirmDialog}
-      <PageHeader title="Inventory" subtitle={data ? `${data.total} variants` : undefined} actions={<Link to="/bulk-stock" className="btn-ghost">Bulk stock update</Link>} />
+      <PageHeader stackOnMobile title="Inventory" subtitle={data ? `${data.total} variants` : undefined} actions={<Link to="/bulk-stock" className="btn-ghost">Bulk stock update</Link>} />
       {adjustFor && (
         <StockAdjustModal
           row={adjustFor}
@@ -125,6 +125,7 @@ export default function Inventory() {
         rows={data?.items}
         rowKey={(r) => r.variantId}
         rowLabel={(r) => `Select ${r.sku}`}
+        stackOnPhone
         loading={isLoading}
         isFetching={isFetching}
         error={error ? (error as Error).message : null}
@@ -226,7 +227,7 @@ function StockAdjustModal({ row, onClose, onAdjusted }: { row: InventoryRow; onC
           {row.name} · On hand <span className="font-medium text-ink tnum">{row.onHand}</span> · Committed <span className="font-medium text-ink tnum">{row.allocated}</span> · {(row.incoming ?? 0) > 0 && <>Incoming <span className="font-medium text-ink tnum">{row.incoming}</span> · </>}Sellable <span className="font-medium text-ink tnum">{row.available}</span>
         </div>
 
-        <form className="grid grid-cols-[7rem_1fr_auto] gap-2 items-end" onSubmit={(e) => { e.preventDefault(); if (canSubmit) adjust.mutate(); }}>
+        <form className="grid sm:grid-cols-[7rem_1fr_auto] gap-2 items-end" onSubmit={(e) => { e.preventDefault(); if (canSubmit) adjust.mutate(); }}>
           <Field label="Delta" hint="+/-">
             <input className="input tnum" type="number" value={delta} onChange={(e) => setDelta(e.target.value)} placeholder="e.g. -2 or 10" aria-label="Stock adjustment delta" />
           </Field>

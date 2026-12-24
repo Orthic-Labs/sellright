@@ -45,7 +45,7 @@ export default function OrderInspector({ row, onClose, onFulfil }: { row: OrderR
   const addr = o ? addressLines(o.shippingAddress).filter((l) => l !== o.shippingAddress?.phone) : [];
 
   return (
-    <aside className="insp" aria-label="Order quick view">
+    <aside className="insp" aria-label="Order quick view" tabIndex={-1}>
       <div className="sec ih">
         <Link to={`/orders/${encodeURIComponent(row.code)}`} className="lnk mono" style={{ fontSize: 14 }}>{row.code}</Link>
         <PillView pill={paymentPill(row.paymentStatus)} />

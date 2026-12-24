@@ -22,6 +22,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/stripe"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
+	"github.com/Orthic-Labs/sellright/engine/internal/secrets"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
@@ -31,6 +32,7 @@ type Deps struct {
 	Auth     *auth.Service
 	Limiter  *ratelimit.Limiter
 	ClientIP func(*http.Request) string
+	Key      secrets.Key // opens the stored payment keys
 	Stripe   stripe.EnvCreds
 	Accounts *gateway.Accounts
 	SMTPHost string // SMTP_HOST: with it, mail is the server's to configure

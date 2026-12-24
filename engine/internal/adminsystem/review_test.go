@@ -1,7 +1,9 @@
 package adminsystem
 
 import (
+	"encoding/json"
 	"fmt"
+	"net/http/httptest"
 	"sync"
 	"testing"
 )
@@ -74,5 +76,29 @@ func TestCanaryMinuteIsTakenOnce(t *testing.T) {
 	}
 	if n := f.texts(`SELECT count(*)::text FROM email_outbox WHERE store_id IN (SELECT id FROM store WHERE slug = 'safety-05')`)[0]; n != "1" {
 		t.Fatalf("%s mails queued", n)
+	}
+}
+
+// The checklist route tells every line with its weight, and needs no more than being signed in.
+func TestTheChecklistSaysWhatEachLineMeans(t *testing.T) {
+	f := fixtureFor(t, "09")
+	var lines map[string]struct {
+		OK            bool
+		Requirement   string
+		State         string
+		BlocksPublish bool
+	}
+	r := httptest.NewRequest("GET", checklistPath, nil)
+	r.Header.Set("Cookie", "sr_admin=tok-"+f.plainID)
+	rec := httptest.NewRecorder()
+	f.w.raw.ServeHTTP(rec, r)
+	if err := json.Unmarshal(rec.Body.Bytes(), &lines); err != nil || rec.Code != 200 {
+		t.Fatalf("%d %v %s", rec.Code, err, rec.Body)
+	}
+	for key, want := range map[string]string{"products": "recommended", "domain": "manual", "payments": "required", "email": "required", "shipping": "recommended", "tax": "manual",
+		"recoveryKit": "required", "offSiteBackup": "manual"} {
+		if l := lines[key]; l.Requirement != want || l.State != "missing" || l.OK || l.BlocksPublish != (want == "required") {
+			t.Errorf("%s: %+v, want %s and missing", key, l, want)
+		}
 	}
 }

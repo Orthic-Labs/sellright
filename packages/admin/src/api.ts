@@ -1,4 +1,6 @@
+import { ApiError, networkError, readReply } from './lib/api-error';
 import { adminHref, isPublicAdminPath } from './lib/base-path';
+export { ApiError } from './lib/api-error';
 
 // The session token lives in an httpOnly cookie (set by the API on login) — JS
 // can't read it, so XSS can't steal it. We send `credentials: 'include'` so the
@@ -44,27 +46,6 @@ function readCookie(name: string): string | null {
   return found ? decodeURIComponent(found.slice(prefix.length)) : null;
 }
 
-export class ApiError extends Error {
-  /** Stable machine code from the structured error envelope (e.g. PREVIEW_STALE), when present. */
-  public code?: string;
-  /** The parsed JSON error body (sibling fields such as `grandTotal` on a stale preview). */
-  public body?: Record<string, unknown>;
-  constructor(public status: number, message: string) { super(message); }
-}
-
-const MSG_UNAVAILABLE = 'The server is unavailable. Try again in a moment.';
-const MSG_OFFLINE = 'You appear to be offline.';
-
-/** The API returns `{ error: { code, message } }` (older routes: `{ error: string }`). */
-function apiError(status: number, json: Record<string, unknown> | null | undefined, fallback: string): ApiError {
-  const e = json?.error as unknown;
-  const message = typeof e === 'string' ? e : (e && typeof e === 'object' && typeof (e as { message?: unknown }).message === 'string' ? (e as { message: string }).message : fallback);
-  const err = new ApiError(status, message);
-  if (e && typeof e === 'object' && typeof (e as { code?: unknown }).code === 'string') err.code = (e as { code: string }).code;
-  err.body = json ?? undefined;
-  return err;
-}
-
 /** QA mock builds only (VITE_QA_MOCK=1, `vite --mode qa`) and unit tests: decided at build time, so a production
  *  build drops the mock fixtures entirely instead of shipping them in the entry chunk behind a runtime check. */
 const QA_MOCKS = import.meta.env.VITE_QA_MOCK === '1' || import.meta.env.MODE === 'test';
@@ -76,6 +57,12 @@ async function qaMock(path: string, qs: URLSearchParams, init?: RequestInit): Pr
 
 /** POSTs that only read (dry runs): QA mode may mock them like GETs. Every writing POST still passes through. */
 const READ_ONLY_POSTS = new Set(['/import-tracking/preview']);
+
+const STEP_UP = new Set(['/step-up', '/step-up/passkey/verify']);
+async function refusedProof(res: Response): Promise<boolean> {
+  const code = await res.clone().json().then((b: { error?: { code?: unknown } }) => b?.error?.code, () => undefined);
+  return code === 'INVALID_PASSWORD_OR_2FA_CODE' || code === 'PASSKEY_INVALID';
+}
 
 async function req<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
   // QA mock short-circuit — gated by VITE_QA_MOCK + ?qa=1 in qa-mocks.ts.
@@ -97,22 +84,14 @@ async function req<T>(method: string, path: string, body?: unknown, signal?: Abo
   try {
     res = await fetch(`${adminBase()}${path}`, { method, headers, credentials: 'include', body: body === undefined ? undefined : JSON.stringify(body), signal });
   } catch (e) {
-    // A deliberate abort (superseded query) keeps its own error; anything else is a network failure.
-    if ((e as { name?: string } | null)?.name === 'AbortError') throw e;
-    throw new ApiError(0, typeof navigator !== 'undefined' && navigator.onLine === false ? MSG_OFFLINE : MSG_UNAVAILABLE);
+    throw networkError(e);
   }
+  // A refused password, code or passkey while confirming who you are is not an ended session: the dialog that asked shows it.
   // A relayed 401 means the saved account (or this browser's hub session) ended: back to this server's own sign-in.
-  if (res.status === 401 && hub.slot) { hub.slot = null; location.assign(adminHref('/accounts?error=reauth')); }
-  else if (res.status === 401 && !path.startsWith('/login') && !isPublicAdminPath()) location.assign(adminHref('/login'));
-  let text: string;
-  try { text = await res.text(); } catch { throw new ApiError(res.status || 0, MSG_UNAVAILABLE); }
-  let json: Record<string, unknown>;
-  try { json = text ? JSON.parse(text) : {}; } catch {
-    // An HTML 502/503 page from a proxy during a deploy, or any other non-JSON body: never surface the parser error.
-    throw new ApiError(res.status, MSG_UNAVAILABLE);
-  }
-  if (!res.ok) throw apiError(res.status, json, `HTTP ${res.status}`);
-  return json as T;
+  const signedOut = res.status === 401 && !(STEP_UP.has(path) && await refusedProof(res));
+  if (signedOut && hub.slot) { hub.slot = null; location.assign(adminHref('/accounts?error=reauth')); }
+  else if (signedOut && !path.startsWith('/login') && !isPublicAdminPath()) location.assign(adminHref('/login'));
+  return readReply<T>(res);
 }
 
 export const api = {
@@ -129,7 +108,7 @@ export async function downloadFile(path: string, filename: string): Promise<void
   const headers: Record<string, string> = {};
   if (auth.store) headers['x-store-slug'] = auth.store;
   const res = await fetch(`${adminBase()}${path}`, { headers, credentials: 'include' });
-  if (!res.ok) throw new ApiError(res.status, `export failed (${res.status})`);
+  if (!res.ok) await readReply(res, `export failed (${res.status})`);
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -146,11 +125,7 @@ export async function downloadExport(path: string): Promise<{ filename: string; 
   const headers: Record<string, string> = {};
   if (auth.store) headers['x-store-slug'] = auth.store;
   const res = await fetch(`${adminBase()}${path}`, { headers, credentials: 'include' });
-  if (!res.ok) {
-    const body = await res.json().catch(() => null) as { error?: string | { message?: string } } | null;
-    const msg = typeof body?.error === 'string' ? body.error : body?.error?.message;
-    throw new ApiError(res.status, msg || `export failed (${res.status})`);
-  }
+  if (!res.ok) await readReply(res, `export failed (${res.status})`);
   const filename = /filename="([^"]+)"/.exec(res.headers.get('content-disposition') ?? '')?.[1] ?? 'orders_export.xlsx';
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
@@ -174,10 +149,7 @@ export async function uploadAsset(file: File, alt?: string): Promise<AssetRow> {
   fd.append('file', file);
   if (alt) fd.append('alt', alt);
   const res = await fetch(`${adminBase()}/assets`, { method: 'POST', headers, credentials: 'include', body: fd });
-  const text = await res.text();
-  const json = text ? JSON.parse(text) : {};
-  if (!res.ok) throw apiError(res.status, json, `upload failed (${res.status})`);
-  return json as AssetRow;
+  return readReply<AssetRow>(res, `upload failed (${res.status})`);
 }
 
 // ── shared types ────────────────────────────────────────────────────────────
@@ -308,11 +280,19 @@ export interface StockMovementRow { id: string; delta: number; reason: string; a
 export interface StockLocationRow { locationId: string; name: string; code: string; onHand: number; }
 
 // ── one-click install (WS-B) ──────────────────────────────────────────────────
-export interface ChecklistItem { ok: boolean; detail: string; }
-export interface Checklist {
-  products: ChecklistItem; domain: ChecklistItem; payments: ChecklistItem; email: ChecklistItem;
-  shippingAndTax: ChecklistItem; recoveryKit: ChecklistItem; offSiteBackup: ChecklistItem;
+/** One line of the launch readiness, as the server decided it. `requirement` and the fields after it are absent on older servers. */
+export interface ChecklistItem {
+  ok: boolean; detail: string;
+  requirement?: 'required' | 'recommended' | 'manual' | 'not_applicable';
+  /** verified: proven to work. configured: set, not proven. unavailable: the server cannot tell this account. */
+  state?: 'verified' | 'configured' | 'missing' | 'unavailable';
+  blocksPublish?: boolean;
+  checkedAt?: string | null;
 }
+export type ChecklistKey = 'products' | 'domain' | 'payments' | 'email' | 'shipping' | 'tax' | 'shippingAndTax' | 'recoveryKit' | 'offSiteBackup';
+export type Checklist = Partial<Record<ChecklistKey, ChecklistItem>>;
+/** Where this store's shop is served, as the server knows it. Absent on older servers. */
+export interface StorefrontState { kind: 'none' | 'external' | 'bundled'; url: string | null; reason: 'not_configured' | 'admin_address' | 'other_store' | null; }
 export interface RecoveryKit { kitId: string | null; generatedAt: string; masterKeyPresent: boolean; masterKey: string | null; note: string; }
 
 export function assetUrl(path: string | null): string | null {
@@ -325,13 +305,8 @@ export async function apiText(path: string): Promise<string> {
   const headers: Record<string, string> = {};
   if (auth.store) headers['x-store-slug'] = auth.store;
   const res = await fetch(`${adminBase()}${path}`, { headers, credentials: 'include' });
-  const text = await res.text();
-  if (!res.ok) {
-    let json: Record<string, unknown> | null = null;
-    try { json = text ? JSON.parse(text) : null; } catch { /* not JSON */ }
-    throw apiError(res.status, json, `HTTP ${res.status}`);
-  }
-  return text;
+  if (!res.ok) await readReply(res);
+  return res.text();
 }
 
 // ── #355: saved accounts (this server as a hub) ──────────────────────────────
@@ -341,16 +316,8 @@ export interface HubAccount { id: string; targetId: string; targetLabel: string;
 async function hubReq<T>(method: string, path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = { 'content-type': 'application/json' };
   if (method !== 'GET') { const t = hub.csrf; if (t) headers['x-hub-csrf'] = t; }
-  const res = await fetch(`/v1/hub${path}`, { method, headers, credentials: 'include', body: body === undefined ? undefined : JSON.stringify(body) });
-  let text: string;
-  try { text = await res.text(); } catch { throw new ApiError(res.status || 0, MSG_UNAVAILABLE); }
-  let json: Record<string, unknown>;
-  try { json = text ? JSON.parse(text) : {}; } catch {
-    // An HTML 502/503 page from a proxy during a deploy, or any other non-JSON body: never surface the parser error.
-    throw new ApiError(res.status, MSG_UNAVAILABLE);
-  }
-  if (!res.ok) throw apiError(res.status, json, `HTTP ${res.status}`);
-  return json as T;
+  const res = await fetch(`/v1/hub${path}`, { method, headers, credentials: 'include', body: body === undefined ? undefined : JSON.stringify(body) }).catch((e: unknown) => { throw networkError(e); });
+  return readReply<T>(res);
 }
 
 export const hubApi = {
