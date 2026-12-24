@@ -272,8 +272,8 @@ importers:
         specifier: 2.0.0-rc.3
         version: 2.0.0-rc.3(prettier@3.10.3)(vite@8.4.5(@types/node@26.6.12)(terser@5.51.4))(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(terser@5.51.4)))
       '@qwik.dev/router':
-        specifier: 2.0.0-rc.3
-        version: 2.0.0-rc.3(@qwik.dev/core@2.0.0-rc.3(prettier@3.10.3)(vite@8.4.5(@types/node@26.6.12)(terser@5.51.4))(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(terser@5.51.4))))(@types/node@26.6.12)(@typescript/typescript6@6.0.2)(vite@8.4.5(@types/node@26.6.12)(terser@5.51.4))
+        specifier: 2.0.0-rc.6
+        version: 2.0.0-rc.6(@qwik.dev/core@2.0.0-rc.3(prettier@3.10.3)(vite@8.4.5(@types/node@26.6.12)(terser@5.51.4))(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(terser@5.51.4))))(@types/node@26.6.12)(@typescript/typescript6@6.0.2)(vite@8.4.5(@types/node@26.6.12)(terser@5.51.4))
       '@tailwindcss/forms':
         specifier: ^0.5.11
         version: 0.5.11(tailwindcss@4.3.5)
@@ -1358,11 +1358,11 @@ packages:
     resolution: {integrity: sha512-PKZedb4+/Goi5KS7HCiJXZO9g3prbmI7lTi+yhy0GBPHUFlmRWVCXhllGrgRBHbvuPxfLTOAfZ5d/sG2QufTXQ==}
     engines: {node: ^20.3.0 || >=21.0.0}
 
-  '@qwik.dev/router@2.0.0-rc.3':
-    resolution: {integrity: sha512-mVwtspzYrm0+FhO6JMiyICuvz7hGgRayZz31j5jy+tBIf9N+61NffGaez2MwV1SNr3TKXukLLob211zGhk6qAQ==}
+  '@qwik.dev/router@2.0.0-rc.6':
+    resolution: {integrity: sha512-a0cP2sxKEKEHIhNY7hlX2RG3b0RGKwlDPr5N9PV/ZkJLh00bHlVDk6sSRDaJlEcBP3aljEN3svlQ3ZKmgGa6mQ==}
     engines: {node: ^18.17.0 || ^20.3.0 || >=21.0.0}
     peerDependencies:
-      '@qwik.dev/core': 2.0.0-rc.3
+      '@qwik.dev/core': 2.0.0-rc.6
       vite: '>=8 <9'
 
   '@redocly/ajv@8.11.2':
@@ -4112,6 +4112,9 @@ packages:
     resolution: {integrity: sha512-rVksvsnNCdJ/ohGc6xgPwyN8eheCxsiLM8mxuE/t/mOVqJewPuO1miLpTHQiRgTKCLexL4MeAFVagts7HmNZ2Q==}
     engines: {node: '>=10'}
 
+  zod@3.25.76:
+    resolution: {integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==}
+
   zod@4.6.7:
     resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
@@ -4764,7 +4767,7 @@ snapshots:
 
   '@qwik.dev/optimizer@2.1.0-beta.9': {}
 
-  '@qwik.dev/router@2.0.0-rc.3(@qwik.dev/core@2.0.0-rc.3(prettier@3.10.3)(vite@8.4.5(@types/node@26.6.12)(terser@5.51.4))(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(terser@5.51.4))))(@types/node@26.6.12)(@typescript/typescript6@6.0.2)(vite@8.4.5(@types/node@26.6.12)(terser@5.51.4))':
+  '@qwik.dev/router@2.0.0-rc.6(@qwik.dev/core@2.0.0-rc.3(prettier@3.10.3)(vite@8.4.5(@types/node@26.6.12)(terser@5.51.4))(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(terser@5.51.4))))(@types/node@26.6.12)(@typescript/typescript6@6.0.2)(vite@8.4.5(@types/node@26.6.12)(terser@5.51.4))':
     dependencies:
       '@azure/functions': 3.5.1
       '@mdx-js/mdx': 3.1.1
@@ -4793,7 +4796,7 @@ snapshots:
       vite: 8.4.5(@types/node@26.6.12)(terser@5.51.4)
       vite-imagetools: 10.0.0(@types/node@26.6.12)(vite@8.4.5(@types/node@26.6.12)(terser@5.51.4))
       yaml: 2.9.1
-      zod: 4.6.7
+      zod: 3.25.76
     transitivePeerDependencies:
       - '@types/node'
       - rollup
@@ -8156,6 +8159,8 @@ snapshots:
   yargs-parser@21.1.1: {}
 
   yocto-queue@0.1.0: {}
+
+  zod@3.25.76: {}
 
   zod@4.6.7: {}
 
