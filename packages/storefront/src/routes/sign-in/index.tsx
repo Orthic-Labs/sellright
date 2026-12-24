@@ -605,7 +605,7 @@ export default component$(() => {
 							<p class="text-sm text-[var(--color-ink-soft)] mb-6">
 								If an account exists for <span class="font-medium">{email.value}</span>, we've sent a link that signs you in. It works once and expires soon.
 							</p>
-							<form
+							<form method="post"
 								preventdefault:submit
 								onSubmit$={handleMagicCode}
 								class="mb-6 text-left"

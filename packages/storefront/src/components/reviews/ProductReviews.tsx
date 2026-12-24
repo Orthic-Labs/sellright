@@ -197,7 +197,7 @@ export const ProductReviews = component$<{ slug: string; productName: string }>(
 			)}
 
 			{formOpen.value && (
-				<form class="mt-5 p-5 bg-white/60 grid gap-3.5 max-w-[640px]" preventdefault:submit onSubmit$={submit} aria-label="Write a review">
+				<form method="post" class="mt-5 p-5 bg-white/60 grid gap-3.5 max-w-[640px]" preventdefault:submit onSubmit$={submit} aria-label="Write a review">
 					<div>
 						<div class="text-[13px] tracking-wide text-[var(--mid)]" id="rv-rating-label">Your rating</div>
 						<div class="flex gap-1" role="radiogroup" aria-labelledby="rv-rating-label">

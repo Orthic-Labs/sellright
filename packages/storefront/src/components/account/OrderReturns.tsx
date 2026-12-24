@@ -76,7 +76,7 @@ export const OrderReturnsPanel = component$<{ code: string }>(({ code }) => {
 			)}
 
 			{open.value && (
-				<form class="grid gap-3 max-w-md" preventdefault:submit onSubmit$={submit} aria-label="Request a return">
+				<form method="post" class="grid gap-3 max-w-md" preventdefault:submit onSubmit$={submit} aria-label="Request a return">
 					{d.returnable.map((l) => (
 						<label key={l.sku} class="flex items-center justify-between gap-3 text-sm text-gray-800">
 							<span>{l.name} <span class="text-xs text-gray-500 font-mono">{l.sku}</span></span>

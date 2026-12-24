@@ -123,7 +123,7 @@ export default component$(() => {
 		<div class="max-w-6xl mx-auto px-4 py-8">
 			<div class="mt-8">
 				<div class="max-w-md mx-auto">
-				<form preventdefault:submit onSubmit$={save} class="space-y-4">
+				<form method="post" preventdefault:submit onSubmit$={save} class="space-y-4">
 					<div class="grid grid-cols-2 gap-4">
 						<div>
 							<label for="fullName" class="sr-only">Full name</label>

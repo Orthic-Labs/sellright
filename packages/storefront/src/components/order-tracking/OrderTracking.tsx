@@ -140,7 +140,7 @@ export default component$(() => {
           </p>
         </div>
         <div class="border-t border-[#E5E0D8] pt-8">
-          <form preventdefault:submit onSubmit$={handleTrackOrder} class="space-y-6">
+          <form method="post" preventdefault:submit onSubmit$={handleTrackOrder} class="space-y-6">
             <div class="grid md:grid-cols-2 gap-6">
               <div>
                 <label for="orderCode" class="block text-sm font-medium text-[#1A1A1A] mb-2 uppercase tracking-[0.08em]">

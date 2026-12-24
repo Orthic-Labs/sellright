@@ -42,7 +42,7 @@ export const CheckoutAddressesView = component$<CheckoutAddressesViewProps>((pro
   // A real <form> so browsers recognise the fields for autofill (#407). It never submits: Enter in a field must not
   // reload the page, and Place Order (outside this form) is what sends the order.
   return (
-    <form
+    <form method="post"
       class="space-y-4 CheckoutAddresses"
       id="checkout-address-form"
       aria-label="Shipping details"

@@ -10,6 +10,8 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Fixed: a storefront form that is sent while no script runs no longer puts its fields in the page's address.
+
 - Changed: the storefront loads the framework's script after the page's main image (or on the first interaction). Largest Contentful
   Paint on a slow phone is 0.1 to 0.4 s earlier; live prices and stock appear 0.2 to 0.3 s later there.
 - Fixed: taps, typed text and form submits made before that script has run are kept and carried out once.

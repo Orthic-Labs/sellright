@@ -173,7 +173,7 @@ export const CustomerInfoForm = component$<CustomerInfoFormProps>(({ updateValid
 
   return (
     <div>
-      <form class="space-y-3">
+      <form method="post" class="space-y-3">
         {/* Email and Phone side-by-side */}
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div>

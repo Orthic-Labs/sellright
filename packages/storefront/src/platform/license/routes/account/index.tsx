@@ -263,7 +263,7 @@ export default component$(() => {
                 <p class="note"><a href="#" preventdefault:click onClick$={() => { st.mode = 'signin'; st.resetSent = false; st.error = ''; }}>← Back to sign in</a></p>
               </>
             ) : (
-              <form preventdefault:submit onSubmit$={sendReset}>
+              <form method="post" preventdefault:submit onSubmit$={sendReset}>
                 <div class="field"><label for="acct-reset-email">Email</label>
                   <input id="acct-reset-email" name="email" type="email" autocomplete="email" required
                     value={st.email} onInput$={(e) => (st.email = (e.target as HTMLInputElement).value)} /></div>
@@ -288,7 +288,7 @@ export default component$(() => {
           <h1>Create account</h1>
           <p class="lead">View and manage your {store.value.name} licenses and devices.</p>
           <div class="card" style="max-width:420px;margin-top:24px">
-            <form preventdefault:submit onSubmit$={createAccount}>
+            <form method="post" preventdefault:submit onSubmit$={createAccount}>
               <div class="field"><label for="acct-reg-email">Email</label>
                 <input id="acct-reg-email" name="email" type="email" autocomplete="email" required
                   value={st.email} onInput$={(e) => (st.email = (e.target as HTMLInputElement).value)} /></div>
@@ -318,7 +318,7 @@ export default component$(() => {
         <h1>Sign in</h1>
         <p class="lead">View and manage your {store.value.name} licenses and devices.</p>
         <div class="card" style="max-width:420px;margin-top:24px">
-          <form preventdefault:submit onSubmit$={signIn}>
+          <form method="post" preventdefault:submit onSubmit$={signIn}>
             <div class="field"><label for="acct-email">Email</label>
               <input id="acct-email" name="email" type="email" autocomplete="email" required
                 value={st.email} onInput$={(e) => (st.email = (e.target as HTMLInputElement).value)} /></div>

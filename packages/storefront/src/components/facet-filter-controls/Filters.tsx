@@ -87,7 +87,7 @@ export default component$<{
 										<CloseIcon />
 									</button>
 								</div>
-								<form class="mt-4 border-t border-gray-200">
+								<form method="post" class="mt-4 border-t border-gray-200">
 									{_facetsWithValues.map((facet) => (
 										<div key={facet.id} class="border-t border-gray-200 px-4 py-6">
 											<h3 class="-mx-2 -my-3 flow-root">
