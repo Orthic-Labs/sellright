@@ -169,6 +169,76 @@ final class RefundFlowTests: XCTestCase {
         try assertSameJSON(bodies[0], bodies[1])
     }
 
+    func testAnotherAccountCannotStartASecondRefund() async throws {
+        let server = StubServer(), folder = folder()
+        await server.on(post, .lost, answer("Settled"))
+        await server.on(get, try order())
+        let first = try flow(server, folder)
+        await first.confirm(ten)
+        let colleague = RefundScope(server: scope.server, account: "colleague@example.com", storeID: scope.storeID, orderCode: scope.orderCode)
+        let second = RefundFlow(order: try Fixture.order(), scope: colleague, store: RefundIntentStore(directory: folder), client: server.client)
+        XCTAssertEqual(second.phase, .unknown)
+        await second.confirm(twenty)
+        await second.sendAgain()
+        XCTAssertEqual(second.phase, .settled(1000))
+        let bodies = await server.bodies(post)
+        XCTAssertEqual(bodies.count, 2)
+        try assertSameJSON(bodies[0], bodies[1])
+        XCTAssertNil(try RefundIntentStore(directory: folder).intent(for: scope))
+    }
+
+    /// Two windows on one order: while one waits for its answer the other sends nothing, and an old refusal cannot erase the
+    /// record of a request that was sent since.
+    func testTwoWindowsShareOneRefund() async throws {
+        let server = StubServer(), folder = folder()
+        await server.on(post, .held(.answer(500, "{}")), answer("Settled"))
+        await server.on(get, try order())
+        let one = try flow(server, folder), two = try flow(server, folder)
+        async let waiting: Void = one.confirm(ten)
+        await server.waitForRequest(post)
+        let late = try flow(server, folder)
+        XCTAssertEqual(late.phase, .unknown)
+        await late.sendAgain()
+        await two.confirm(twenty)
+        var bodies = await server.bodies(post)
+        XCTAssertEqual(bodies.count, 1, "one request at a time")
+        XCTAssertNotNil(two.message)
+        await server.release()
+        await waiting
+        XCTAssertEqual(one.phase, .unknown)
+
+        await two.confirm(twenty)
+        XCTAssertEqual(two.phase, .unknown, "the second window finds the open refund")
+        XCTAssertEqual(two.intent?.draft, ten)
+        await late.sendAgain()
+        XCTAssertEqual(late.phase, .settled(1000))
+        await one.sendAgain()
+        XCTAssertEqual(one.phase, .editing, "finished elsewhere")
+        XCTAssertNil(one.intent)
+        bodies = await server.bodies(post)
+        XCTAssertEqual(bodies.count, 2)
+        try assertSameJSON(bodies[0], bodies[1])
+    }
+
+    func testAnswersThatAreNotTheStoresReleaseNothing() async throws {
+        for status in [400, 403, 404, 429, 460, 494] {
+            let server = StubServer(), folder = folder()
+            await server.on(post, .answer(status, "<html>blocked</html>"))
+            await server.on(get, try order())
+            let flow = try flow(server, folder)
+            await flow.confirm(ten)
+            XCTAssertEqual(flow.phase, .unknown, "\(status)")
+            XCTAssertNotNil(try RefundIntentStore(directory: folder).intent(for: scope))
+        }
+        // The store's own refusal, when the order cannot be read to confirm it.
+        let server = StubServer(), folder = folder()
+        await server.on(post, refusal(404, "Refund attempt not found"))
+        await server.on(get, .lost)
+        let flow = try flow(server, folder)
+        await flow.confirm(ten)
+        XCTAssertEqual(flow.phase, .unknown)
+    }
+
     func testAnotherRefundStartsOnceTheFirstIsKnown() async throws {
         let server = StubServer(), folder = folder()
         await server.on(post, answer("Pending", amount: 0), answer("Settled", amount: 2000))
@@ -193,6 +263,7 @@ final class RefundFlowTests: XCTestCase {
     func testRefusedRefundIsReleased() async throws {
         let server = StubServer(), folder = folder()
         await server.on(post, refusal(400, "refund amount must be positive"), answer("Settled"))
+        await server.on(get, try order())
         let flow = try flow(server, folder)
         await flow.confirm(ten)
         XCTAssertEqual(flow.phase, .editing)
@@ -277,9 +348,12 @@ final class RefundFlowTests: XCTestCase {
         try store.save(intent(otherStore, "b"))
         XCTAssertEqual(try store.intent(for: scope)?.idempotencyKey, "a")
         XCTAssertEqual(try store.intent(for: otherStore)?.idempotencyKey, "b")
-        XCTAssertNil(try store.intent(for: otherAccount))
+        XCTAssertEqual(try store.intent(for: otherAccount)?.idempotencyKey, "a", "another account sees the order's open refund")
         XCTAssertThrowsError(try store.save(intent(scope, "c")))
-        try store.remove(scope)
+        XCTAssertThrowsError(try store.save(intent(otherAccount, "d")))
+        try store.remove(intent(scope, "c"))
+        XCTAssertNotNil(try store.intent(for: scope), "only the refund that was meant is forgotten")
+        try store.remove(intent(otherAccount, "a"))
         XCTAssertNil(try store.intent(for: scope))
         XCTAssertNotNil(try store.intent(for: otherStore))
     }

@@ -13,12 +13,16 @@ enum RefundMode: String, Codable, CaseIterable {
     }
 }
 
-/// The order a refund belongs to. Two stores, servers or accounts never share a pending refund.
+/// The order a refund belongs to, and who started it. An order has one open refund on this device whoever is signed in: another
+/// account that could not see it could pay the customer twice.
 struct RefundScope: Codable, Equatable {
     let server: String
     let account: String
     let storeID: String
     let orderCode: String
+
+    /// What names the order. The account is not part of it.
+    var order: [String] { [server, storeID, orderCode] }
 }
 
 /// Exactly what staff confirm.
@@ -66,12 +70,12 @@ final class RefundIntentStore {
     }
 
     func intent(for scope: RefundScope) throws -> RefundIntent? {
-        try load().first { $0.scope == scope }
+        try load().first { $0.scope.order == scope.order }
     }
 
     func save(_ intent: RefundIntent) throws {
         var all = try load()
-        if let index = all.firstIndex(where: { $0.scope == intent.scope }) {
+        if let index = all.firstIndex(where: { $0.scope.order == intent.scope.order }) {
             guard all[index].idempotencyKey == intent.idempotencyKey else { throw RefundStoreError.anotherRefundIsOpen }
             all[index] = intent
         } else {
@@ -80,9 +84,10 @@ final class RefundIntentStore {
         try write(all)
     }
 
-    func remove(_ scope: RefundScope) throws {
+    /// Forgets this refund, and only this one: the order may have another by now.
+    func remove(_ intent: RefundIntent) throws {
         var all = try load()
-        all.removeAll { $0.scope == scope }
+        all.removeAll { $0.scope.order == intent.scope.order && $0.idempotencyKey == intent.idempotencyKey }
         try write(all)
     }
 
@@ -126,6 +131,8 @@ final class RefundFlow: Identifiable {
     private(set) var checking = false
     /// The saved refunds could not be read, so whether one is open is not known.
     private(set) var blocked = false
+    /// The orders with a request under way, from any window of the app or a screen that was closed meanwhile.
+    private static var sending: Set<[String]> = []
 
     init(order: OrderDetail, scope: RefundScope, store: RefundIntentStore, client: APIClient) {
         self.order = order
@@ -173,9 +180,30 @@ final class RefundFlow: Identifiable {
     }
 
     private func send(_ confirmed: RefundIntent) async {
+        guard Self.sending.insert(scope.order).inserted else {
+            message = "A refund of this order is being sent already. Wait for its answer, then check the order."
+            return
+        }
+        defer { Self.sending.remove(scope.order) }
         var sent = confirmed
-        sent.sends += 1
         do {
+            // Another window or account may have started, repeated or finished one since this screen last looked.
+            let open = try store.intent(for: scope)
+            if let open, open.idempotencyKey != confirmed.idempotencyKey {
+                intent = open
+                phase = open.refundID == nil ? .unknown : .waiting
+                message = "This order has another refund whose outcome isn't known yet."
+                return
+            }
+            if confirmed.sends > 0, open == nil {
+                intent = nil
+                phase = .editing
+                message = "This refund was finished elsewhere. Check the order before you make another."
+                await readBack()
+                return
+            }
+            sent = open ?? confirmed
+            sent.sends += 1
             try store.save(sent)
         } catch {
             message = "This refund couldn't be saved on this device, so it was not sent."
@@ -209,16 +237,12 @@ final class RefundFlow: Identifiable {
     }
 
     private func lose(_ error: Error, first: Bool) async {
-        // A refusal of the only request sent means nothing was started: the server has finished with it. A conflict can also
-        // come from recording a refund the provider already made, but the server saves a refund before it asks the provider,
-        // so an order read after that answer shows it. A refused repeat says nothing about the request before it.
-        if first, let refused = error as? APIError, refused.isRefusal {
-            var nothing = true
-            if refused.status == 409 {
-                let read = await readBack()
-                nothing = read && newRefunds.isEmpty
-            }
-            if nothing {
+        // Nothing was started when the store itself refused the only request ever sent, and the order shows no new refund. The
+        // store saves a refund before it asks the provider, so an order read after its answer shows one that was started. The
+        // answer of something in front of the store, without the store's code, says nothing; nor does a refused repeat.
+        if first, let refused = error as? APIError, refused.isRefusal, refused.code != nil {
+            let read = await readBack()
+            if read, newRefunds.isEmpty, phase == .sending {
                 close()
                 phase = .editing
                 message = refused.localizedDescription
@@ -265,7 +289,7 @@ final class RefundFlow: Identifiable {
 
     /// The outcome is known. If the file cannot be changed, the next visit repeats the same key, which refunds nothing new.
     private func close() {
-        try? store.remove(scope)
+        if let intent { try? store.remove(intent) }
         intent = nil
         checkedAt = nil
     }

@@ -33,9 +33,11 @@ enum Fixture {
 
 /// Answers requests from a script and keeps what was sent.
 actor StubServer {
-    enum Reply: Sendable {
+    indirect enum Reply: Sendable {
         case answer(Int, String)
         case lost
+        /// Given only after `release()`.
+        case held(Reply)
     }
 
     struct Sent: Sendable {
@@ -49,9 +51,20 @@ actor StubServer {
     /// `call` is "METHOD /path". Each reply is used once, and the last one from then on.
     func on(_ call: String, _ list: Reply...) { replies[call] = list }
 
+    private var released: [CheckedContinuation<Void, Never>] = []
+
+    func release() {
+        released.forEach { $0.resume() }
+        released = []
+    }
+
+    func waitForRequest(_ call: String) async {
+        while !sent.contains(where: { $0.call == call }) || released.isEmpty { await Task.yield() }
+    }
+
     func bodies(_ call: String) -> [Data] { sent.filter { $0.call == call }.map(\.body) }
 
-    func reply(to request: URLRequest) throws -> (Data, URLResponse) {
+    func reply(to request: URLRequest) async throws -> (Data, URLResponse) {
         guard let url = request.url else { throw URLError(.badURL) }
         let call = "\(request.httpMethod ?? "GET") \(url.path())"
         sent.append(Sent(call: call, body: request.httpBody ?? Data()))
@@ -63,7 +76,13 @@ actor StubServer {
             list.removeFirst()
             replies[call] = list
         }
-        switch next {
+        var given = next
+        if case let .held(later) = next {
+            await withCheckedContinuation { released.append($0) }
+            given = later
+        }
+        switch given {
+        case .held: throw URLError(.unknown)
         case .lost: throw URLError(.timedOut)
         case let .answer(status, body):
             guard let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil) else {
