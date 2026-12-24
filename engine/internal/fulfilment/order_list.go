@@ -202,7 +202,7 @@ func (s *Service) List(w http.ResponseWriter, r *http.Request) error {
 		return `(SELECT coalesce(sum(` + units + `), 0)::int FROM order_line ol ` + more + `)`
 	}
 	const ofOrder, open = `WHERE ol.order_id = "order".id`, `greatest(ol.quantity - ol.fulfilled_qty - ol.cancelled_qty, 0)`
-	page := strings.Join([]string{`SELECT "order".code`, `"order".state::text`, `"order".status`, orders.PaymentStatusWithBalanceSQL(), `"order".shipping_method_name`, orders.FulfillmentStatusSQL(),
+	page := strings.Join([]string{`SELECT "order".code`, `"order".state::text`, `"order".status`, orders.PaymentStatusWithBalanceColumnSQL(), `"order".shipping_method_name`, orders.FulfillmentStatusSQL(),
 		`"order".is_pre_order`, `"order".grand_total`, `"order".currency`, `"order".placed_at`, `"order".created_at`,
 		`EXISTS (SELECT 1 FROM order_line ol WHERE ol.order_id = "order".id AND ol.metadata->>'backorder' = 'true')`, contactEmailSQL, contactNameSQL, `cust.first_name`, `cust.last_name`,
 		sum(open, ofOrder), sum(open, `JOIN product_variant pv ON pv.id = ol.variant_id `+ofOrder+` AND pv.is_pre_order`), sum("ol.fulfilled_qty", ofOrder), sum("ol.cancelled_qty", ofOrder), total}, ", ") +

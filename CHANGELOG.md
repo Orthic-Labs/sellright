@@ -10,6 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Changed: the shop, collection and search lists and the admin order list read less of the database for each page. On 1 vCPU and
+  2 GiB with 100,000 orders under mixed load, their p95 fell by a third to four fifths (`docs/perf/`).
+
 - VeraCore replies are read as XML. An answer that is cut off, too long or not XML stays unknown: an order is not marked
   accepted or refused from it, and stock is not counted from half a list. Stock levels and packages with namespace
   prefixes or attributes are read, and CDATA and character references are decoded.
