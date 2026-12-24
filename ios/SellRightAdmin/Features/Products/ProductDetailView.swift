@@ -41,7 +41,7 @@ struct ProductDetailView: View {
         .sheet(item: $editingVariant) { variant in
             let identity = session.sessionIdentity
             VariantEditSheet(
-                model: VariantEditModel(variant: variant, productID: productId, client: session.api),
+                model: VariantEditModel(variant: variant, productID: productId, currency: currency, client: session.api),
                 currency: currency
             ) { await load(expectedIdentity: identity) }
         }
@@ -152,7 +152,7 @@ struct VariantEditSheet: View {
     private var details: some View {
         Section {
             LabeledContent("Price") {
-                TextField("Price", text: $model.priceText, prompt: Text(Money.inputText(cents: 0)))
+                TextField("Price", text: $model.priceText, prompt: Text(Money.inputText(cents: 0, currency: currency)))
                     .keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                     .accessibilityLabel("Price in \(currency)")
                     .accessibilityIdentifier("variant.price")

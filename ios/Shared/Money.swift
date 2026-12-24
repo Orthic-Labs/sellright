@@ -1,14 +1,27 @@
 import Foundation
 
-/// Formats integer-cents amounts (the API's only money representation) into a
+/// Formats amounts in the currency's smallest unit (the API's only money representation, called cents here) into a
 /// localized currency string. Never do float math on money — divide only at
 /// the display boundary.
 enum Money {
+    /// Decimal places of a currency: a yen has none, a Kuwaiti dinar three. The same list as the storefront's utils/currency.ts.
+    static func digits(_ currency: String) -> Int {
+        switch currency.uppercased() {
+        case "BIF", "CLP", "DJF", "GNF", "ISK", "JPY", "KMF", "KRW", "PYG", "RWF", "UGX", "VND", "VUV", "XAF", "XOF", "XPF": return 0
+        case "BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND": return 3
+        default: return 2
+        }
+    }
+
+    private static func units(_ cents: Int, _ currency: String) -> Decimal { Decimal(cents) / pow(10, digits(currency)) }
+
     static func format(cents: Int, currency: String) -> String {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.currencyCode = currency
-        let amount = Decimal(cents) / 100
+        formatter.minimumFractionDigits = digits(currency)
+        formatter.maximumFractionDigits = digits(currency)
+        let amount = units(cents, currency)
         return formatter.string(from: amount as NSDecimalNumber) ?? "\(currency) \(amount)"
     }
 
@@ -20,7 +33,7 @@ enum Money {
         formatter.numberStyle = .currency
         formatter.currencyCode = currency
         formatter.maximumFractionDigits = 0
-        let units = Decimal(cents) / 100
+        let units = Self.units(cents, currency)
 
         if units >= 1000 {
             formatter.maximumFractionDigits = 1
@@ -31,14 +44,14 @@ enum Money {
         return formatter.string(from: units as NSDecimalNumber) ?? "\(currency) \(units)"
     }
 
-    /// The amount with both decimals and its currency code, for a screen that asks for a decision.
+    /// The amount with all its decimals and its currency code, for a screen that asks for a decision.
     static func exact(cents: Int, currency: String) -> String {
         let formatter = NumberFormatter()
         formatter.numberStyle = .currency
         formatter.currencyCode = currency
-        formatter.minimumFractionDigits = 2
-        formatter.maximumFractionDigits = 2
-        let amount = Decimal(cents) / 100
+        formatter.minimumFractionDigits = digits(currency)
+        formatter.maximumFractionDigits = digits(currency)
+        let amount = units(cents, currency)
         let text = formatter.string(from: amount as NSDecimalNumber) ?? "\(amount)"
         return text.contains(currency) ? text : "\(text) \(currency)"
     }
@@ -47,9 +60,9 @@ enum Money {
     static let maximum = 2_147_483_647
 
     /// Reads a typed or pasted amount as cents, by the number rules of `locale`. The whole text must be one amount:
-    /// at most one decimal separator with one or two digits after it, and grouping separators only where the locale
+    /// at most one decimal separator, with no more digits after it than the currency has, and grouping separators only where the locale
     /// puts them. Nothing is rounded, cut off or guessed.
-    static func parse(_ text: String, locale: Locale = .current, limit: Int = maximum) throws -> Int {
+    static func parse(_ text: String, currency: String, locale: Locale = .current, limit: Int = maximum) throws -> Int {
         let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !input.isEmpty else { throw MoneyInputError.empty }
 
@@ -89,8 +102,9 @@ enum Money {
         var cents = fraction ?? []
         // "12." and "." are unfinished; ".50" is not.
         guard fraction == nil ? !whole.isEmpty : !cents.isEmpty else { throw MoneyInputError.malformed }
-        guard cents.count <= 2 else { throw MoneyInputError.tooPrecise }
-        while cents.count < 2 { cents.append(0) }
+        let places = digits(currency)
+        guard cents.count <= places else { throw MoneyInputError.tooPrecise }
+        while cents.count < places { cents.append(0) }
 
         var total = 0
         for value in whole + cents {
@@ -102,10 +116,13 @@ enum Money {
     }
 
     /// An amount as text for an editor. `parse` reads it back unchanged in the same locale.
-    static func inputText(cents: Int, locale: Locale = .current) -> String {
-        let magnitude = cents.magnitude
-        let rest = magnitude % 100
-        return "\(cents < 0 ? "-" : "")\(magnitude / 100)\(locale.decimalSeparator ?? ".")\(rest < 10 ? "0" : "")\(rest)"
+    static func inputText(cents: Int, currency: String, locale: Locale = .current) -> String {
+        let places = digits(currency)
+        var text = String(cents.magnitude)
+        text = String(repeating: "0", count: max(places + 1 - text.count, 0)) + text
+        let sign = cents < 0 ? "-" : ""
+        guard places > 0 else { return sign + text }
+        return "\(sign)\(text.dropLast(places))\(locale.decimalSeparator ?? ".")\(text.suffix(places))"
     }
 
     /// The value of one decimal digit of any script; the number pad follows the keyboard's language.
@@ -140,8 +157,8 @@ enum MoneyInputError: Error, Equatable, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .empty: return "Enter an amount."
-        case .malformed: return "Enter one amount, like \(Money.inputText(cents: 4999))."
-        case .tooPrecise: return "Use at most two decimal places."
+        case .malformed: return "Enter one amount, like \(Money.inputText(cents: 4999, currency: "USD"))."
+        case .tooPrecise: return "That is more decimal places than this currency has."
         case .tooLarge: return "This amount is too large."
         }
     }

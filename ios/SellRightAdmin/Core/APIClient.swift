@@ -38,6 +38,13 @@ enum APIError: LocalizedError {
         return (400..<500).contains(status) && ![408, 425, 499].contains(status)
     }
 
+    /// The store turned the request away at the door: signed out, not permitted, or too large. It answers so before any route
+    /// does its work, never after.
+    var isTurnedAway: Bool {
+        guard let status, code != nil else { return false }
+        return [401, 403, 413].contains(status)
+    }
+
     /// What a diagnostic record may hold: never the message, which can name a customer.
     var diagnosticLabel: String {
         switch self {
