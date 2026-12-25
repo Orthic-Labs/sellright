@@ -10,11 +10,15 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.3.3 - 2026-12-25
+
 - Fixed: in the license flow the page for an unknown address shows the app of its own host. The framework's built-in page was drawn once and
   then served to every host (#609).
 - Changed: a brand's own shop page can show its prices before the page's scripts have loaded, as the standard shop does since 0.3.1. The page
   marks an empty price with `data-price-pending` and `data-price-key` (`<product key>` or `<product key>|<option group>=<value>`). Prices only;
   a sale or pre-order price and availability are still left to the page (#611).
+- Fixed: a Stripe payment form that failed to load is taken down once and not touched again. A second failure report (leaving the checkout) or a
+  later change of country threw "This Element has already been destroyed" (#613).
 
 ## 0.3.2 - 2026-12-25
 
