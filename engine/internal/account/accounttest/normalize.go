@@ -168,6 +168,9 @@ func (r *R) finish(name string, tables []string) (*Transcript, error) {
 		if table == "rate_limit_attempt" {
 			columns += " - 'id'"
 		}
+		if table == "collection" { // the place of a collection came after the recordings, and is empty in all of them
+			columns += " - CASE WHEN x.position IS NULL THEN 'position' ELSE '' END"
+		}
 		list, err := r.arm.owner.Texts(`SELECT (` + columns + `)::text FROM "` + table + `" x`)
 		if err != nil {
 			return nil, err
