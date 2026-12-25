@@ -10,6 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Fixed: in the license flow the page for an unknown address shows the app of its own host. The framework's built-in page was drawn once and
+  then served to every host (#609).
+
 ## 0.3.2 - 2026-12-25
 
 - Fixed: an agent seat made before the store has an owner no longer counts as one. The setup link works, and the claim hands over the prepared

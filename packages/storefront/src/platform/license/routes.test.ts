@@ -17,6 +17,8 @@ const files = (dir: string, out: string[] = []): string[] => {
 describe('license flow route tree', () => {
 	it('serves exactly the buy-flow pages (the email links /account/magic-link, /password-reset and /verify are API contracts)', () => {
 		expect(files(ROUTES).sort()).toEqual([
+			// #609: drawn per request, so an unknown address shows the host's own app
+			'[...catchall]/index.tsx',
 			'account/delete/index.tsx',
 			'account/devices/index.tsx',
 			'account/index.tsx',
