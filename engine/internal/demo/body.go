@@ -268,6 +268,13 @@ func interactiveBody(path string, body any) bool {
 	coercedSKU := func(v any) bool { return matches(v, demoSKU) }
 	optInteger := func(v any, lo, hi float64) bool { return loose(v) || within(v, lo, hi) }
 	switch {
+	case path == "/v1/admin/collections/reorder":
+		return only(body, "collectionIds") && list(g("collectionIds"), 1, 50, isUUID)
+	case pictureOrder.MatchString(path):
+		return only(body, "assetIds") && list(g("assetIds"), 1, 50, isUUID)
+	case collectionOne.MatchString(path):
+		return only(body, "name", "description", "parentId", "published", "imageAssetId") && text(g("name"), 160) && text(g("description"), 2000) && optBool(g("published")) &&
+			(loose(g("parentId")) || isUUID(g("parentId"))) && (loose(g("imageAssetId")) || isUUID(g("imageAssetId")))
 	case path == "/v1/admin/loyalty/settings":
 		return settingsBody(body)
 	case path == "/v1/admin/reviews-settings":

@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"syscall"
 	"time"
 
@@ -117,7 +118,7 @@ func open(ctx context.Context, e environment, log *slog.Logger) (_ *Demo, _ func
 	if assetDir, err = filepath.Abs(assetDir); err != nil {
 		return nil, nil, err
 	}
-	seedAssets(ctx, e, demoDir, assetDir, log)
+	go seedAssets(ctx, e, demoDir, assetDir, log) // takes half a minute at the very first start; the demo answers meanwhile
 	if err := db.AssertUnprivileged(ctx); err != nil {
 		return nil, nil, err
 	}
@@ -194,12 +195,19 @@ func manifestFunctions(path string, log *slog.Logger) map[string]bool {
 // seedAssets has generate-demo-assets.mjs draw the pictures that are missing. A
 // failure leaves the placeholder icons and never stops the start.
 func seedAssets(ctx context.Context, e environment, demoDir, assetDir string, log *slog.Logger) {
-	missing := false
+	var want []string
 	for _, p := range seedProducts {
-		if _, err := os.Stat(filepath.Join(assetDir, "demo-seed", p.slug+".webp")); err != nil {
-			missing = true
+		want = append(want, "demo-seed/"+p.slug+".webp")
+	}
+	for _, g := range seedGalleries {
+		for n := 1; n <= g.pictures; n++ {
+			want = append(want, g.picture(n))
 		}
 	}
+	missing := slices.ContainsFunc(want, func(path string) bool {
+		_, err := os.Stat(filepath.Join(assetDir, path))
+		return err != nil
+	})
 	if !missing {
 		return
 	}

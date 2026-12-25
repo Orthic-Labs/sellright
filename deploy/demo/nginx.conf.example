@@ -1,4 +1,5 @@
-# Requires a certificate naming demo.sellright.cc before activation.
+# Requires a certificate naming demo.sellright.cc before activation. For the portfolio demo, repeat both blocks with
+# portfolio.sellright.cc in every place of demo.sellright.cc, the Host header included: that header chooses the kind of site.
 # Copy as sellright-demo.conf and add its COPY to the nginx image Dockerfile.
 # Never reuse another site's certificate or disable TLS hostname validation.
 server {

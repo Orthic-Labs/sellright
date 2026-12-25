@@ -101,6 +101,26 @@ test('a site that does not sell shows its galleries at home and has nothing to b
 		await page.waitForURL(`${STORE_URL}/`);
 		await expect(page.locator(`a[href="/galleries/${outer}/"]`)).toBeVisible();
 		await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+		// The gallery the owner puts first opens the page; the others are the wall below it.
+		const top = (await api.get<{ items: { id: string; slug: string; parentId: string | null }[] }>('/collections')).items.filter((c) => !c.parentId);
+		await api.put('/collections/reorder', { collectionIds: top.sort((a, b) => Number(b.slug === outer) - Number(a.slug === outer)).map((c) => c.id) });
+		await expect.poll(async () => { await page.reload(); return page.locator('.sr-home-open a').getAttribute('href'); }, { timeout: 60_000 }).toBe(`/galleries/${outer}/`);
+		await expect(page.locator(`.sr-home-wall a[href="/galleries/${outer}/"]`)).toHaveCount(0);
+		// Seven in the wall make rows of 2, 3 and 4, the last one filled, and nothing sticks out.
+		for (let n = await page.locator('.sr-home-wall li').count(); n < 7; n++) await festival(api, 1);
+		await expect.poll(async () => { await page.reload(); return page.locator('.sr-home-wall li').count(); }, { timeout: 60_000 }).toBeGreaterThanOrEqual(7);
+		for (const [width, inRow] of [[390, 2], [800, 3], [1440, 4]] as const) {
+			await page.setViewportSize({ width, height: 900 });
+			const rows = await page.locator('.sr-home-wall li').evaluateAll((all) => Object.values(all.reduce<Record<string, number[]>>((out, li) => {
+				const box = li.getBoundingClientRect();
+				(out[Math.round(box.top + scrollY)] ??= []).push(box.right);
+				return out;
+			}, {})));
+			expect(rows.slice(0, -1).every((r) => r.length === inRow), `${inRow} in a row at ${width}: ${rows.map((r) => r.length)}`).toBe(true);
+			const wide = await page.evaluate(() => document.documentElement.clientWidth);
+			expect(rows.every((r) => Math.abs(Math.max(...r) - (wide - 4)) <= 1.5), `rows end at the edge at ${width}`).toBe(true);
+			expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+		}
 		for (const path of ['/', '/blog/', '/contact/', '/no-such-page/']) {
 			await page.goto(path);
 			await expect(page.getByRole('contentinfo')).toBeVisible();

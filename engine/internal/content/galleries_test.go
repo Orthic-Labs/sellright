@@ -92,6 +92,9 @@ func TestGallerySitemap(t *testing.T) {
 	}
 	exec(`UPDATE store SET config = config || '{"selling":false}' WHERE id = $1`, id)
 	resolver.Invalidate("gallery-map", "")
+	if !strings.Contains(get("identity"), `"tagline":"Galleries and pictures."`) {
+		t.Errorf("a shop's tagline: %s", get("identity"))
+	}
 	if !strings.Contains(get("identity"), `"selling":false`) || strings.Contains(get("seo/sitemap-collections.xml"), "clothes") || !strings.Contains(get("seo/sitemap-galleries.xml"), "day-1") {
 		t.Errorf("a site that does not sell: %s", get("seo/sitemap.xml"))
 	}

@@ -39,6 +39,8 @@ var (
 	orderAddress    = re(`^/v1/admin/orders/` + idPat + `/address$`)
 	catalogWrites   = re(`^/v1/admin/(products|variants|promotions)/` + idPat + `(/stock|/incoming)?$`)
 	catalogDeletes  = re(`^/v1/admin/(promotions|products|variants)/` + idPat + `$`)
+	collectionOne   = re(`^/v1/admin/collections/` + uuidPat + `$`)
+	pictureOrder    = re(`^/v1/admin/collections/` + uuidPat + `/assets/reorder$`)
 	blogOne         = re(`^/v1/admin/blog/` + uuidPat + `$`)
 )
 
@@ -61,9 +63,9 @@ func interactiveRequest(method, path string) bool {
 		return slices.Contains([]string{"/v1/shop/cart", "/v1/shop/cart/estimate", "/v1/shop/shipping-methods", "/v1/shop/checkout", "/v1/admin/promotions", "/v1/admin/products", "/v1/admin/blog"}, path) ||
 			productVariants.MatchString(path) || stockReceive.MatchString(path) || orderActions.MatchString(path) || reviewDecide.MatchString(path) || orderEdits.MatchString(path)
 	case "PUT":
-		return path == "/v1/admin/loyalty/settings" || path == "/v1/admin/reviews-settings" || reviewReply.MatchString(path) || orderAddress.MatchString(path)
+		return path == "/v1/admin/collections/reorder" || pictureOrder.MatchString(path) || path == "/v1/admin/loyalty/settings" || path == "/v1/admin/reviews-settings" || reviewReply.MatchString(path) || orderAddress.MatchString(path)
 	case "PATCH":
-		return cartLines.MatchString(path) || catalogWrites.MatchString(path) || blogOne.MatchString(path)
+		return cartLines.MatchString(path) || catalogWrites.MatchString(path) || collectionOne.MatchString(path) || blogOne.MatchString(path)
 	case "DELETE":
 		return catalogDeletes.MatchString(path) || blogOne.MatchString(path)
 	}
@@ -187,7 +189,7 @@ func formDecode(s string) string {
 }
 
 func allowedDemoHost(hostname, bindHost string) bool {
-	return hostname == "localhost" || hostname == "127.0.0.1" || hostname == "demo.sellright.cc" || hostname == bindHost
+	return hostname == "localhost" || hostname == "127.0.0.1" || publicHost(hostname) || hostname == bindHost
 }
 
 // demoBindHost keeps the listener on loopback or the private nginx bridge.

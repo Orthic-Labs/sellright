@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { pictureSrcset, ratio } from './picture';
+import { pictureSrcset, ratio, wallSizes } from './picture';
 
 const of = (width: number | null, height: number | null) => ({ path: '/assets/a.webp', width, height, alt: null });
 const widths = (s: string) => s.split(', ').map((x) => x.split(' ')[1]);
@@ -15,5 +15,11 @@ describe('gallery pictures', () => {
 	});
 	it('has a shape for unknown sizes and panoramas', () => {
 		expect([ratio(of(null, null)), ratio(of(9000, 1000)), ratio(of(1200, 800))]).toEqual([1.5, 3, 1.5]);
+	});
+	it('is asked for as wide as the wall draws it', () => {
+		const upright = of(1200, 1800), wide = of(1800, 1200);
+		expect(wallSizes(upright, 0, 5)).toBe('(max-width: 699px) 50vw, (max-width: 1099px) 34vw, 25vw');
+		expect(wallSizes(wide, 0, 5)).toBe('(max-width: 699px) 50vw, (max-width: 1099px) 75vw, 57vw'); // cropped to its tile
+		expect(wallSizes(upright, 4, 5)).toBe('(max-width: 699px) 100vw, (max-width: 1099px) 50vw, 100vw'); // alone in a row of 2 and of 4
 	});
 });
