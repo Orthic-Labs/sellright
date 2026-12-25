@@ -102,8 +102,8 @@ describe('hashed build assets', () => {
 		const { join } = await import('node:path');
 		// jsdom gives this module a non-file URL; tests run from the package directory.
 		const src = readFileSync(join(process.cwd(), 'src/entry.express.tsx'), 'utf8');
-		const build = src.indexOf("app.use(`/build`");
-		const assets = src.indexOf("app.use(`/assets`");
+		const build = src.indexOf("app.use('/build', express.static");
+		const assets = src.indexOf("app.use('/assets', express.static");
 		const rootStatic = src.indexOf('rootStatic(req, res, next)');
 		const failClosed = src.indexOf('res.setHeader(\'Cache-Control\', NO_STORE_CACHE_CONTROL)');
 		const router = src.indexOf('app.use(createServerFunctionGuard({ knownHashes: knownServerFunctionHashes })(router))');
@@ -112,8 +112,8 @@ describe('hashed build assets', () => {
 		expect(rootStatic).toBeGreaterThan(-1);
 		expect(failClosed).toBeGreaterThan(Math.max(build, assets, rootStatic));
 		expect(failClosed).toBeLessThan(router);
-		expect(src).toMatch(/express\.static\(buildDir, \{ immutable: true, maxAge:"1y" \}\)/);
-		expect(src).toMatch(/express\.static\(assetsDir, \{ immutable: true, maxAge:"1y" \}\)/);
+		expect(src).toMatch(/express\.static\(buildDir, \{ immutable: true, maxAge: '1y' \}\)/);
+		expect(src).toMatch(/express\.static\(assetsDir, \{ immutable: true, maxAge: '1y' \}\)/);
 	});
 
 	it('never serves a document or route-data file from disk, including encoded and precompressed forms', async () => {
