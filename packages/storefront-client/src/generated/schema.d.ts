@@ -6337,6 +6337,8 @@ export interface paths {
                                 currency: string;
                                 name: string;
                                 role: string;
+                                /** @description false for a site that sells nothing; absent otherwise */
+                                selling?: boolean;
                                 slug: string;
                                 storeId: string;
                             }[];
@@ -6417,6 +6419,8 @@ export interface paths {
                                 currency: string;
                                 name: string;
                                 role: string;
+                                /** @description false for a site that sells nothing; absent otherwise */
+                                selling?: boolean;
                                 slug: string;
                                 storeId: string;
                             }[];
@@ -7133,6 +7137,8 @@ export interface paths {
                                 currency: string;
                                 name: string;
                                 role: string;
+                                /** @description false for a site that sells nothing; absent otherwise */
+                                selling?: boolean;
                                 slug: string;
                                 storeId: string;
                             }[];

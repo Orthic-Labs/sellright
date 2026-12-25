@@ -45,6 +45,9 @@ func storesOf(p *auth.AdminPrincipal) []obj {
 		if !p.APIToken {
 			o.Add("requireTotp", st.RequireTOTP)
 		}
+		if st.SellsNothing {
+			o.Add("selling", false)
+		}
 		out[i] = o
 	}
 	return out
