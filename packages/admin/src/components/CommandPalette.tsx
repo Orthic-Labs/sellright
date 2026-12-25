@@ -288,7 +288,7 @@ export function CommandPalette() {
             <input
               ref={inputRef}
               type="text"
-              placeholder="Search orders, products, customers, or run a command…"
+              placeholder={portfolio ? 'Search or go to a page…' : 'Search orders, products, customers, or run a command…'}
               aria-label="Command palette search"
               className="flex-1 bg-transparent outline-hidden text-sm"
               value={query}

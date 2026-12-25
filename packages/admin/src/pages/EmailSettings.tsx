@@ -46,6 +46,7 @@ export default function EmailSettingsPage() {
   return (
     <>
       <PageHeader title="Email" subtitle="Transactional email (order confirmations, password resets, notifications)." />
+      <div className="stack-y-4">
       {data.envManaged ? (
         <FormSection title="SMTP" description="Managed by server configuration (SMTP_HOST is set in the environment). Settings here can't be edited.">
           <InlineAlert tone="info">Send a test email to confirm the server's configured mailer is working.</InlineAlert>
@@ -82,6 +83,7 @@ export default function EmailSettingsPage() {
           </button>
         </div>
       </FormSection>
+      </div>
     </>
   );
 }

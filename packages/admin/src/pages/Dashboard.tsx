@@ -155,7 +155,7 @@ export default function Dashboard() {
         </>
       )}
 
-      <div className="card overflow-hidden">
+      {!(portfolio && fresh) && <div className="card overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
           <h2 className="text-sm font-semibold">Recent orders</h2>
           <Link to="/orders" className="text-sm text-brand hover:underline">View all</Link>
@@ -180,7 +180,7 @@ export default function Dashboard() {
             </tbody>
           </table>
         )}
-      </div>
+      </div>}
     </>
   );
 }

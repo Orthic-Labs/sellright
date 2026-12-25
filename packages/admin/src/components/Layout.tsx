@@ -290,6 +290,7 @@ function NavItems() {
 }
 
 export default function Layout() {
+  const { store } = useAuth();
   const loc = useLocation();
   const navigate = useNavigate();
   useLeaveGuardRoot(navigate);
@@ -332,7 +333,7 @@ export default function Layout() {
               <Menu size={18} aria-hidden="true" />
             </button>
             <button className="search" onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))} aria-keyshortcuts="Control+K Meta+K">
-              <Search size={14} aria-hidden="true" /><span className="stxt">Search orders, products, customers</span><span className="kbd">Ctrl K</span>
+              <Search size={14} aria-hidden="true" /><span className="stxt">{isPortfolio(store) ? 'Search or go to a page' : 'Search orders, products, customers'}</span><span className="kbd">Ctrl K</span>
             </button>
             <span className="sp" />
             <ThemeMenu />
