@@ -54,7 +54,8 @@ describe('plan: which render gets a paint script', () => {
 		expect(buildEarlyReadsPlan('/checkout/', damned).paint).toMatchObject({ kind: 'checkout' });
 		expect(buildEarlyReadsPlan('/shop/', { ...damned, shell: false }).paint).toBeUndefined();
 		expect(buildEarlyReadsPlan('/checkout/', { ...damned, shell: false }).paint).toBeUndefined();
-		expect(buildEarlyReadsPlan('/shop/', rotten).paint).toBeUndefined(); // the configurator shop is not a grid
+		expect(buildEarlyReadsPlan('/shop/', rotten).paint).toEqual({ kind: 'brand-shop-prices', k: '/api/live/shop-configurator/' });
+		expect(buildEarlyReadsPlan('/shop/', { ...rotten, shell: false }).paint).toBeUndefined();
 		expect(buildEarlyReadsPlan('/checkout/', { ...damned, license: true }).paint).toBeUndefined();
 		for (const p of ['/', '/products/oni/', '/blog/', '/shop/oni/']) expect(buildEarlyReadsPlan(p, damned).paint, p).toBeUndefined();
 	});
@@ -281,5 +282,40 @@ describe('DP-5 checkout summary paint: before hydration, into shadow-DOM hosts',
 		const key = Object.keys(store()!.r).find((k) => k.startsWith('/v1/shop/cart/'))!;
 		expect(Object.keys(store()!.r)).toContain(SHOP_CONFIG_URL);
 		expect(((await (await takeEarlyRead(key)!).json()) as { token: string }).token).toBe(TOKEN);
+	});
+});
+
+// ------------------------------------------------------------------------------------- a brand's own shop page
+
+describe("a brand's own shop page: prices before hydration, by data-price-key", () => {
+	const KEY = '/api/live/shop-configurator/';
+	const variant = (color: string, size: string, priceCents: number, more = {}) => ({ options: [{ group: 'color', value: color }, { group: 'size', value: size }], priceCents, salePriceCents: null, isPreOrder: false, ...more });
+	const detail = [
+		{ key: 'short', currencyCode: 'USD', variants: [variant('red', 's', 7500), variant('red', 'l', 7950), variant('blue', 's', 8000), variant('pink', 's', 7600, { salePriceCents: 7550 })] },
+		{ key: 'long', currencyCode: 'EUR', variants: [variant('red', 's', 8050), variant('blue', 's', 9000, { isPreOrder: true })] },
+	];
+	const keys = ['short|color=red', 'short|color=blue', 'short|color=pink', 'long', 'long|color=red', 'long|color=blue', 'long|color=green'];
+	const page = () => { document.body.innerHTML = keys.map((k) => `<span data-price-pending="" data-price-key="${k}"><span aria-hidden="true">   </span></span>`).join(''); };
+	const shown = () => Object.fromEntries([...document.querySelectorAll('[data-price-key]')].map((e) => [e.getAttribute('data-price-key'), e.firstElementChild!.getAttribute('data-p')]));
+	const run = (res: Promise<Response>) => {
+		window.history.replaceState(null, '', '/shop/');
+		(window as unknown as W)[EARLY_READS_GLOBAL] = { h: '/shop/', r: { [KEY]: res } };
+		window.eval(earlyPaintScriptSource(buildEarlyReadsPlan('/shop/', rotten))!);
+	};
+	it('the lowest price behind a key; a sale or pre-order behind it leaves it to Qwik; no text changes', async () => {
+		page();
+		const text = document.body.textContent;
+		run(Promise.resolve(json({ detail })));
+		await tick();
+		expect(shown()).toEqual({ 'short|color=red': '$75', 'short|color=blue': '$80', 'short|color=pink': null, long: null, 'long|color=red': '\u20ac80.50', 'long|color=blue': null, 'long|color=green': null });
+		expect(document.body.textContent).toBe(text);
+	});
+	it('the page still takes the original answer; a failed or empty read shows nothing', async () => {
+		page();
+		const res = Promise.resolve(json({ detail }));
+		run(res);
+		await tick();
+		expect((await res).bodyUsed).toBe(false);
+		for (const bad of [json({}, 503), json({}), json(null)]) { page(); run(Promise.resolve(bad)); await tick(); expect(Object.values(shown()).every((v) => v === null)).toBe(true); }
 	});
 });

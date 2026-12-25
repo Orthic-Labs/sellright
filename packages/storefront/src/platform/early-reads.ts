@@ -19,7 +19,7 @@
 //
 // DP-5/DP-6: on the /shop/ and /checkout/ shells a second inline script (early-paint.ts) consumes a CLONE of the same in-flight read to
 // reveal the shop grid (stock-confirmed cards only) and to paint the checkout order summary before hydration.
-import { checkoutPaintScriptSource, shopPricePaintScriptSource } from './early-paint';
+import { brandShopPricePaintScriptSource, checkoutPaintScriptSource, shopPricePaintScriptSource } from './early-paint';
 
 /** The window property holding this document's early reads. */
 export const EARLY_READS_GLOBAL = '__srEarly';
@@ -88,7 +88,7 @@ export interface EarlyReadsPlan {
 	get: [string, 0 | 1][];
 	checkout: boolean;
 	/** A shell render only: the paint script this page gets after the reads script (early-paint.ts). Absent: none. */
-	paint?: { kind: 'checkout'; k: string; dm: string; rev: number } | { kind: 'shop-prices'; k: string; rg: 0 | 1 };
+	paint?: { kind: 'checkout'; k: string; dm: string; rev: number } | { kind: 'shop-prices'; k: string; rg: 0 | 1 } | { kind: 'brand-shop-prices'; k: string };
 }
 
 const strip = (p: string) => (p.length > 1 && p.endsWith('/') ? p.slice(0, -1) : p);
@@ -149,6 +149,7 @@ export function buildEarlyReadsPlan(pathname: string, ctx: EarlyReadsContext): E
 	// #425: the shop's grid is visible from its HTML and Qwik applies availability from the live read. #601: its prices do not wait for Qwik.
 	if (ctx.shell && page === 'checkout') paint = { kind: 'checkout', k: CHECKOUT_SUMMARY_URL, dm: ctx.assetDomain ?? '', rev: ctx.assetRev ?? 3 };
 	if (ctx.shell && page === 'shop' && !ctx.brandShop) paint = { kind: 'shop-prices', k: liveReadUrl('shop-catalog'), rg: ctx.shopPriceRange ? 1 : 0 };
+	if (ctx.shell && page === 'shop' && ctx.brandShop) paint = { kind: 'brand-shop-prices', k: liveReadUrl('shop-configurator') };
 	return { page, get, checkout: page === 'checkout', ...(paint ? { paint } : {}) };
 }
 
@@ -244,6 +245,7 @@ const escapeAttr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;
 export function earlyPaintScriptSource(plan: EarlyReadsPlan): string | null {
 	if (!plan.paint) return null;
 	if (plan.paint.kind === 'shop-prices') return shopPricePaintScriptSource({ k: plan.paint.k, rg: plan.paint.rg });
+	if (plan.paint.kind === 'brand-shop-prices') return brandShopPricePaintScriptSource({ k: plan.paint.k });
 	return checkoutPaintScriptSource({ k: plan.paint.k, dm: plan.paint.dm, rev: plan.paint.rev });
 }
 
