@@ -231,9 +231,14 @@ const withResolvedCover = (tile: GalleryTile): GalleryTile => ({ ...tile, cover:
 
 /** GET /v1/shop/galleries: the galleries that are in no other one. */
 export async function fetchGalleries(): Promise<GalleryTile[]> {
-  const { data, error } = await sellright().GET('/v1/shop/galleries', {});
-  if (error) throw error;
-  return data.items.map(withResolvedCover);
+  try {
+    const { data, error } = await sellright().GET('/v1/shop/galleries', {});
+    if (error) throw error;
+    return data.items.map(withResolvedCover);
+  } catch (e) {
+    if (isNotFound(e)) return []; // the shop is not open yet (#618)
+    throw e;
+  }
 }
 
 /** GET /v1/shop/galleries/{slug}: null on 404. */

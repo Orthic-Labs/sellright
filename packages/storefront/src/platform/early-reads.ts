@@ -153,6 +153,7 @@ export function buildEarlyReadsPlan(pathname: string, ctx: EarlyReadsContext): E
 	if (ctx.shell && page === 'checkout') paint = { kind: 'checkout', k: CHECKOUT_SUMMARY_URL, dm: ctx.assetDomain ?? '', rev: ctx.assetRev ?? 3 };
 	if (ctx.shell && page === 'shop' && !ctx.brandShop) paint = { kind: 'shop-prices', k: liveReadUrl('shop-catalog'), rg: ctx.shopPriceRange ? 1 : 0 };
 	if (ctx.shell && page === 'shop' && ctx.brandShop) paint = { kind: 'brand-shop-prices', k: liveReadUrl('shop-configurator') };
+	if (ctx.shell && page === 'product' && slug && ctx.brandProduct) paint = { kind: 'brand-shop-prices', k: liveReadUrl('product-live', slug) };
 	if (ctx.shell && page === 'product' && slug && !ctx.brandProduct) paint = { kind: 'product-price', k: liveReadUrl('product-values', slug) };
 	// #615: a brand's own view is unchecked in its HTML on every render, so a page with a choice in its address (`?color=`, never cached) gets
 	// the marks too. The standard views name SKUs on the cached page only.
