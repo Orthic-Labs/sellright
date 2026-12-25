@@ -12,7 +12,8 @@ must update the matching changelog in the same push.
 
 - Added: a store can keep the untouched file of every new picture in a private S3-compatible bucket of its own (Settings, Picture
   storage). The browser sends files of up to 100 MB straight there, and visitors get versions of up to 2048 pixels. Files of unfinished
-  uploads are removed after a day, those of deleted pictures after 30 days. Without a bucket nothing changes. Migrations 0127 and 0128.
+  uploads are removed after a day, those of deleted pictures after 30 days. An owner can download the original from the gallery. Without a
+  bucket nothing changes. Guide: `docs/guides/picture-storage.md`. Migrations 0127 and 0128.
 
 ## 0.2.0 - 2026-12-25
 

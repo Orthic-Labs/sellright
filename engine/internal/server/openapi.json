@@ -21124,6 +21124,10 @@
                           "alt": {
                             "type": "string",
                             "nullable": true
+                          },
+                          "original": {
+                            "type": "boolean",
+                            "description": "The caller may download the original"
                           }
                         },
                         "required": [
@@ -21133,7 +21137,8 @@
                           "position",
                           "width",
                           "height",
-                          "alt"
+                          "alt",
+                          "original"
                         ]
                       }
                     },
@@ -37318,6 +37323,65 @@
           },
           "409": {
             "description": "Referenced",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/assets/{id}/original-link": {
+      "post": {
+        "summary": "Get a short-lived link to the original file of a picture (owner)",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "url": {
+                      "type": "string"
+                    },
+                    "name": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "url",
+                    "name"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No original",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The original is in a bucket the store no longer uses",
             "content": {
               "application/json": {
                 "schema": {

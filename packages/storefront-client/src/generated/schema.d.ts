@@ -2138,6 +2138,65 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/assets/{id}/original-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Get a short-lived link to the original file of a picture (owner) */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    id: string;
+                };
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            name: string;
+                            url: string;
+                        };
+                    };
+                };
+                /** @description No original */
+                404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description The original is in a bucket the store no longer uses */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/assets/uploads": {
         parameters: {
             query?: never;
@@ -3117,6 +3176,8 @@ export interface paths {
                                 alt: string | null;
                                 assetId: string;
                                 height: number | null;
+                                /** @description The caller may download the original */
+                                original: boolean;
                                 path: string;
                                 position: number;
                                 url: string;

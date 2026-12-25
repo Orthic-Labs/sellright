@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account/reqin"
+	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
@@ -40,6 +41,8 @@ func (s *Service) Pictures() Handler {
 		Width  *int64  `json:"width"`
 		Height *int64  `json:"height"`
 		Alt    *string `json:"alt"`
+
+		Original bool `json:"original"` // the caller may download it
 	}
 	return s.route(input{param: "id", query: page(100)}, func(c *call) error {
 		var items []picture
@@ -55,10 +58,10 @@ func (s *Service) Pictures() Handler {
 			}
 			limit, offset := c.window()
 			if items, err = scan(ctx, tx, func(p *picture) []any {
-				return []any{&p.AssetID, &p.Path, &p.URL, &p.Position, &p.Width, &p.Height, &p.Alt}
+				return []any{&p.AssetID, &p.Path, &p.URL, &p.Position, &p.Width, &p.Height, &p.Alt, &p.Original}
 			},
-				`select a.id::text, a.path, '/assets/' || a.path, ca.position, a.width, a.height, a.alt from collection_asset ca join asset a on a.id = ca.asset_id
-				where ca.collection_id = $1 order by ca.position, ca.asset_id limit $2 offset $3`, c.id, limit, offset); err != nil {
+				`select a.id::text, a.path, '/assets/' || a.path, ca.position, a.width, a.height, a.alt, $4 and exists (select from asset_original o where o.asset_id = a.id) from collection_asset ca join asset a on a.id = ca.asset_id
+				where ca.collection_id = $1 order by ca.position, ca.asset_id limit $2 offset $3`, c.id, limit, offset, auth.RequireOwner(c.st) == nil); err != nil {
 				return err
 			}
 			return tx.QueryRow(ctx, "select count(*) from collection_asset where collection_id = $1", c.id).Scan(&total)

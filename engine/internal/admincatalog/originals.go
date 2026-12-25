@@ -28,11 +28,12 @@ import (
 // for the web, webEdge pixels at most. The browser sends the file to the bucket itself: StartUpload hands out a link for one object of
 // one size, FinishUpload reads the object and makes the picture.
 const (
-	maxOriginal = 100 << 20
-	webEdge     = 2048
-	linkLife    = 15 * time.Minute
-	finishTime  = 90 * time.Second // a proxy in front gives up at about 100 s
-	sweepBatch  = 200
+	maxOriginal  = 100 << 20
+	webEdge      = 2048
+	linkLife     = 15 * time.Minute
+	downloadLife = 5 * time.Minute
+	finishTime   = 90 * time.Second // a proxy in front gives up at about 100 s
+	sweepBatch   = 200
 )
 
 var (
@@ -149,6 +150,39 @@ func (s *Service) FinishUpload() Handler {
 			return err
 		}
 		return c.ok(made.answer())
+	})
+}
+
+// OriginalLink is POST /v1/admin/assets/{id}/original-link: an address that downloads the original for a few minutes. Only an owner gets one.
+func (s *Service) OriginalLink() Handler {
+	in := writing("id", nil)
+	in.id, in.may = uuidParam, append(in.may, auth.RequireOwner)
+	return s.route(in, func(c *call) error {
+		var place, key, name string
+		if err := s.tx(c, func(ctx context.Context, tx *tenancy.Tx) error {
+			err := tx.QueryRow(ctx, "select place, object_key, name from asset_original where asset_id = $1", c.id).Scan(&place, &key, &name)
+			if tenancy.NoRows(err) {
+				return errMissing
+			}
+			return err
+		}); err != nil {
+			return found(err, "this picture has no original in the bucket")
+		}
+		b, err := s.bucketOf(c.Context(), c.st.StoreID)
+		if err != nil {
+			return err
+		}
+		if b == nil || b.Place() != place {
+			return coded(http.StatusConflict, "OTHER_STORAGE", "", "the original is in a bucket that this store no longer uses")
+		}
+		if name == "" {
+			name = path.Base(key)
+		}
+		link, err := b.Link(http.MethodGet, key, downloadLife, nil, url.Values{"response-content-disposition": {"attachment; filename*=UTF-8''" + strings.ReplaceAll(url.QueryEscape(name), "+", "%20")}})
+		if err != nil {
+			return err
+		}
+		return c.ok(obj{kv("url", link), kv("name", name)})
 	})
 }
 

@@ -157,6 +157,26 @@ func TestOriginalsStayInTheBucket(t *testing.T) {
 		t.Error("row:", r)
 	}
 
+	// Only an owner downloads the original, under its own name.
+	down := ask(200, "POST", "/v1/admin/assets/"+got.ID+"/original-link", "")
+	if u, err := url.Parse(down.URL); err != nil || strings.TrimPrefix(u.Path, "/originals-bucket/") != key || u.Query().Get("X-Amz-Expires") != "300" ||
+		u.Query().Get("response-content-disposition") != "attachment; filename*=UTF-8''DSC%201.JPG" {
+		t.Error("download:", down.URL, err)
+	}
+	ask(404, "POST", "/v1/admin/assets/adac0000-0000-4000-8000-00000000ffff/original-link", "")
+	role := func(name string) {
+		t.Helper()
+		if _, err := own.Exec(t.Context(), "UPDATE admin_user_store SET role = $1 WHERE store_id = $2", name, store); err != nil {
+			t.Fatal(err)
+		}
+	}
+	role("manager")
+	ask(403, "POST", "/v1/admin/assets/"+got.ID+"/original-link", "")
+	role("owner")
+	name = "another-bucket"
+	ask(409, "POST", "/v1/admin/assets/"+got.ID+"/original-link", "")
+	name = "originals-bucket"
+
 	// What must not become a picture.
 	refused := func(want int, a answer) {
 		t.Helper()
