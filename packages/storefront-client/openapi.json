@@ -33961,6 +33961,200 @@
         }
       }
     },
+    "/v1/admin/storage/settings": {
+      "get": {
+        "summary": "The store's bucket for private originals (the secret key is never returned)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "config": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "endpoint": {
+                          "type": "string"
+                        },
+                        "region": {
+                          "type": "string"
+                        },
+                        "bucket": {
+                          "type": "string"
+                        },
+                        "accessKeyId": {
+                          "type": "string"
+                        },
+                        "verifiedAt": {
+                          "type": "string",
+                          "description": "When the test last passed with these settings"
+                        }
+                      },
+                      "required": [
+                        "endpoint",
+                        "region",
+                        "bucket",
+                        "accessKeyId"
+                      ]
+                    },
+                    "secretConfigured": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "config",
+                    "secretConfigured"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Set the store's bucket (owner)",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "endpoint": {
+                    "type": "string",
+                    "maxLength": 253,
+                    "description": "https://host of an S3-compatible service, without a port or a path"
+                  },
+                  "region": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "description": "Defaults to auto, the region of Cloudflare R2"
+                  },
+                  "bucket": {
+                    "type": "string",
+                    "maxLength": 63
+                  },
+                  "accessKeyId": {
+                    "type": "string",
+                    "maxLength": 128
+                  },
+                  "secretAccessKey": {
+                    "type": "string",
+                    "maxLength": 512,
+                    "description": "Left out, the saved one stays"
+                  }
+                },
+                "required": [
+                  "endpoint",
+                  "bucket",
+                  "accessKeyId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not the address of a public storage service, or not a bucket name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/storage/settings/test": {
+      "post": {
+        "summary": "Write, read and delete a small object in the saved bucket, and check that it is private",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "working": {
+                      "type": "boolean"
+                    },
+                    "error": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "working"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/admin/webhooks": {
       "get": {
         "summary": "List webhook endpoints",
