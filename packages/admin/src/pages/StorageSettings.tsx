@@ -7,6 +7,9 @@ import { ErrorState, Field, FormSection, InlineAlert, Loading, PageHeader, Spinn
 type Config = { endpoint: string; region: string; bucket: string; accessKeyId: string; verifiedAt?: string };
 type Status = { config: Config | null; secretConfigured: boolean };
 
+/** What lets a browser on this admin's address send files to the bucket. */
+const corsRule = () => JSON.stringify([{ AllowedOrigins: [window.location.origin], AllowedMethods: ['PUT'], AllowedHeaders: ['content-type'], MaxAgeSeconds: 3600 }], null, 2);
+
 const EMPTY = { endpoint: '', region: 'auto', bucket: '', accessKeyId: '', secret: '' };
 const same = (a: typeof EMPTY, b: Config | null | undefined) => !!b && !a.secret && a.endpoint === b.endpoint && a.region === b.region && a.bucket === b.bucket && a.accessKeyId === b.accessKeyId;
 
@@ -58,10 +61,13 @@ export default function StorageSettingsPage() {
         {data.config && (
           <div className="mt-3">
             {data.config.verifiedAt
-              ? <InlineAlert tone="positive">Tested and working since {new Date(data.config.verifiedAt).toLocaleString()}.</InlineAlert>
-              : <InlineAlert tone="attention">Not tested yet with these settings.</InlineAlert>}
+              ? <InlineAlert tone="positive">In use. Tested {new Date(data.config.verifiedAt).toLocaleString()}.</InlineAlert>
+              : <InlineAlert tone="attention">Not in use yet: test the connection first. Until then new pictures are stored without their original.</InlineAlert>}
           </div>
         )}
+      </FormSection>
+      <FormSection title="Uploads from the browser" description="Pictures up to 100 MB go from your browser straight to the bucket, and visitors only get versions of up to 2048 pixels. For that the bucket needs this CORS rule. Cloudflare: the bucket, Settings, CORS policy.">
+        <pre className="input overflow-x-auto text-xs" style={{ height: 'auto', whiteSpace: 'pre' }}>{corsRule()}</pre>
       </FormSection>
     </>
   );

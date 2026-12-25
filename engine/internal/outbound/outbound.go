@@ -28,6 +28,7 @@ var (
 	ErrUnresolved   = errors.New("Outbound URL host could not be resolved")
 	ErrRedirect     = errors.New("Outbound redirects are not allowed")
 	ErrTooLarge     = errors.New("Outbound response exceeds 8388608 byte limit")
+	ErrLimit        = errors.New("Outbound response is larger than expected")
 	ErrBodyless     = errors.New("Outbound response must not contain a body")
 	ErrDeadline     = errors.New("request deadline exceeded")
 	errInventory    = errors.New("Invalid OUTBOUND_SELF_IPS inventory")
@@ -234,6 +235,11 @@ type Request struct {
 	Method, URL string
 	Header      http.Header
 	Body        []byte
+
+	// To takes the body of a successful response as it arrives, up to Limit bytes, instead of Response.Body. Whoever reads it must
+	// wait for Do: a body that breaks off or is too long is an error only at its end.
+	To    io.Writer
+	Limit int64
 }
 
 type Response struct {
@@ -325,6 +331,19 @@ func (c *Client) send(ctx context.Context, t target, ip netip.Addr, r Request) (
 	}
 	defer res.Body.Close()
 	bodyless := method == http.MethodHead || res.StatusCode == 204 || res.StatusCode == 205 || res.StatusCode == 304
+	if r.To != nil && !bodyless && res.StatusCode < 300 {
+		if res.ContentLength > r.Limit {
+			return nil, ErrLimit
+		}
+		n, err := io.Copy(r.To, io.LimitReader(res.Body, r.Limit+1))
+		if err != nil {
+			return nil, err
+		}
+		if n > r.Limit {
+			return nil, ErrLimit
+		}
+		return &Response{Status: res.StatusCode, Header: res.Header}, nil
+	}
 	if !bodyless && res.ContentLength > MaxResponseBytes {
 		return nil, ErrTooLarge
 	}

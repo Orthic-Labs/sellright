@@ -35,7 +35,7 @@ const (
 	UploadLimit = maxImage + 256<<10
 )
 
-// WebP is a re-encoded image. Width and Height are those of the original.
+// WebP is a re-encoded image.
 type WebP struct {
 	Data          []byte
 	Width, Height int64
@@ -52,25 +52,30 @@ func (e *ImageError) Error() string { return e.Message }
 
 // ImageCodec turns an upload into WebP at quality 85, upright and without its metadata, first page only. It takes jpeg, png, webp, avif and
 // gif up to 16383 px per edge and 64 million pixels, judged from the header before anything is decoded, and refuses the rest,
-// broken files included, with an *ImageError.
+// broken files included, with an *ImageError. A longer edge than edge is made smaller; 0 keeps the size.
 type ImageCodec interface {
-	Reencode(ctx context.Context, image []byte) (WebP, error)
+	Reencode(ctx context.Context, image io.Reader, edge int) (WebP, error)
 }
 
 // ExecCodec runs a program per image, so that a decoder crash or a decompression bomb ends that process and not the engine. The
 // program reads the image from standard input and writes one line of JSON, {"width":w,"height":h} followed by the WebP bytes, with
 // "sizes" [{"preset":p,"bytes":n}] the bytes of each smaller version after them, or
-// {"status":415,"message":"..."}.
+// {"status":415,"message":"..."}. An edge is its last argument. Arrival is added to Timeout for a picture with an edge, which may
+// still be on its way.
 type ExecCodec struct {
-	Command []string
-	Timeout time.Duration
+	Command          []string
+	Timeout, Arrival time.Duration
 }
 
-func (x ExecCodec) Reencode(ctx context.Context, image []byte) (WebP, error) {
-	ctx, cancel := context.WithTimeout(ctx, x.Timeout)
+func (x ExecCodec) Reencode(ctx context.Context, image io.Reader, edge int) (WebP, error) {
+	args, limit := x.Command[1:], x.Timeout
+	if edge > 0 {
+		args, limit = append(slices.Clone(args), strconv.Itoa(edge)), limit+x.Arrival
+	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, x.Command[0], x.Command[1:]...)
-	cmd.Stdin = bytes.NewReader(image)
+	cmd := exec.CommandContext(ctx, x.Command[0], args...)
+	cmd.Stdin, cmd.WaitDelay = image, time.Second   // a picture that never arrives must not hold a program that has ended
 	cmd.Env = []string{"PATH=" + os.Getenv("PATH")} // the decoder reads untrusted bytes; it gets no secrets
 	out, err := cmd.Output()
 	if err != nil {
@@ -191,7 +196,8 @@ type admitted struct{}
 // row are in place, or the file is gone again. Other requests pass.
 func (s *Service) AdmitUpload(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || auth.RequestPath(r) != "/v1/admin/assets" {
+		at := auth.RequestPath(r)
+		if r.Method != http.MethodPost || at != "/v1/admin/assets" && (!strings.HasPrefix(at, "/v1/admin/assets/uploads/") || !strings.HasSuffix(at, "/finish")) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -252,38 +258,63 @@ func (s *Service) Upload() Handler {
 		if len(raw) > maxImage {
 			return errTooLarge
 		}
-		image, err := s.Images.Reencode(r.Context(), raw)
-		var refused *ImageError
-		if errors.As(err, &refused) {
-			return refuse(refused.Status, refused.Message)
-		}
+		b, err := s.bucketOf(r.Context(), st.StoreID)
 		if err != nil {
 			return err
 		}
-		key := st.Slug + "/" + s.nowMS().Format("2006-01") + "/" + newUUID() + ".webp"
-		files := map[string][]byte{key: image.Data}
-		for preset, data := range image.Smaller {
-			files[pictures.File(key, preset)] = data
+		edge := 0
+		if b != nil {
+			edge = webEdge
 		}
-		var described *string
-		if alt = jsval.Slice(jsnum.Trim(alt), 1000); alt != "" {
-			described = &alt
+		image, err := s.Images.Reencode(r.Context(), bytes.NewReader(raw), edge)
+		if err != nil {
+			return codecRefusal(err)
 		}
-		id := newUUID()
-		if err = s.store(files); err == nil {
-			err = s.DB.WithStore(r.Context(), st.StoreID, func(ctx context.Context, tx *tenancy.Tx) error {
-				_, err := tx.Exec(ctx, "insert into asset (id, store_id, type, path, width, height, alt) values ($1, $2, 'image', $3, $4, $5, $6)", id, tx.StoreID(), key, image.Width, image.Height, described)
+		var kept *original
+		if b != nil {
+			if kept, err = s.keep(r.Context(), st, b, raw); err != nil {
 				return err
-			})
-		}
-		if err != nil {
-			for name := range files {
-				_ = os.Remove(filepath.Join(s.AssetDir, name)) // the first error is the one to report
 			}
+		}
+		made, err := s.publish(r.Context(), st, image, alt, kept)
+		if err != nil {
 			return err
 		}
-		return httpx.WriteJSON(w, http.StatusCreated, obj{kv("id", id), kv("path", key), kv("url", "/assets/"+key), kv("width", image.Width), kv("height", image.Height), kv("alt", described)})
+		return httpx.WriteJSON(w, http.StatusCreated, made.answer())
 	}
+}
+
+func codecRefusal(err error) error {
+	var refused *ImageError
+	if errors.As(err, &refused) {
+		return refuse(refused.Status, refused.Message)
+	}
+	return err
+}
+
+// publish stores the files of a picture and its row, with its original if there is one.
+func (s *Service) publish(ctx context.Context, st *auth.StoreAccess, image WebP, alt string, from *original) (*asset, error) {
+	a := &asset{id: newUUID(), path: st.Slug + "/" + s.nowMS().Format("2006-01") + "/" + newUUID() + ".webp", width: &image.Width, height: &image.Height}
+	if alt = jsval.Slice(jsnum.Trim(alt), 1000); alt != "" {
+		a.alt = &alt
+	}
+	made := files(a.path, image)
+	err := s.store(made)
+	if err == nil {
+		err = s.DB.WithStore(ctx, st.StoreID, func(ctx context.Context, tx *tenancy.Tx) error {
+			if _, err := tx.Exec(ctx, "insert into asset (id, store_id, type, path, width, height, alt) values ($1, $2, 'image', $3, $4, $5, $6)", a.id, tx.StoreID(), a.path, a.width, a.height, a.alt); err != nil || from == nil {
+				return err
+			}
+			return from.attach(ctx, tx, a.id)
+		})
+	}
+	if err != nil {
+		for name := range made {
+			_ = os.Remove(filepath.Join(s.AssetDir, name)) // the first error is the one to report
+		}
+		return nil, err
+	}
+	return a, nil
 }
 
 func (s *Service) store(files map[string][]byte) error {
@@ -349,6 +380,9 @@ func (s *Service) DeleteAsset() Handler {
 			}
 			if uses > 0 {
 				return refuse(http.StatusConflict, "asset is referenced by a product/variant/collection; remove the reference first")
+			}
+			if err := detachOriginal(ctx, tx, c.id); err != nil {
+				return err
 			}
 			if _, err := tx.Exec(ctx, "delete from asset where id = $1", c.id); err != nil {
 				return err

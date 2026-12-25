@@ -39,7 +39,7 @@ it('keeps the saved key unless one is typed, and tests only what is saved', asyn
   root = createRoot(element);
   await act(async () => { root.render(<QueryClientProvider client={client}><ToastProvider><MemoryRouter><StorageSettings /></MemoryRouter></ToastProvider></QueryClientProvider>); }); await flush();
 
-  expect(document.body.textContent).toContain('Not tested yet');
+  expect(document.body.textContent).toContain('Not in use yet');
   expect(input('Secret access key').value).toBe('');
   expect(button('Test connection').disabled).toBe(false);
   await fill(input('Bucket'), 'others');

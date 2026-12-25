@@ -10,6 +10,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"slices"
@@ -93,6 +94,15 @@ func (b Bucket) Get(ctx context.Context, key string) ([]byte, error) {
 	return res.Body, nil
 }
 
+// Copy writes an object of at most limit bytes to to while it arrives. What was written is the whole object only if err is nil.
+func (b Bucket) Copy(ctx context.Context, key string, to io.Writer, limit int64) error {
+	_, err := b.request(ctx, outbound.Request{Method: http.MethodGet, To: to, Limit: limit}, key)
+	return err
+}
+
+// Place names the bucket itself, for telling whether an object is in it.
+func (b Bucket) Place() string { return b.Endpoint + "/" + b.Name }
+
 // Delete removes an object. One that is not there is no error.
 func (b Bucket) Delete(ctx context.Context, key string) error {
 	_, err := b.do(ctx, http.MethodDelete, key, nil, nil)
@@ -112,15 +122,19 @@ func (b Bucket) Public(ctx context.Context, key string) (bool, error) {
 }
 
 func (b Bucket) do(ctx context.Context, method, key string, header http.Header, data []byte) (*outbound.Response, error) {
-	if header == nil {
-		header = http.Header{}
+	return b.request(ctx, outbound.Request{Method: method, Header: header, Body: data}, key)
+}
+
+func (b Bucket) request(ctx context.Context, r outbound.Request, key string) (*outbound.Response, error) {
+	if r.Header == nil {
+		r.Header = http.Header{}
 	}
-	at := b.url(key)
-	sum := sha256.Sum256(data)
-	if err := b.sign(method, at, header, hex.EncodeToString(sum[:])); err != nil {
+	r.URL = b.url(key)
+	sum := sha256.Sum256(r.Body)
+	if err := b.sign(r.Method, r.URL, r.Header, hex.EncodeToString(sum[:])); err != nil {
 		return nil, err
 	}
-	res, err := b.HTTP.Do(ctx, outbound.Request{Method: method, URL: at, Header: header, Body: data})
+	res, err := b.HTTP.Do(ctx, r)
 	if err != nil {
 		return nil, err
 	}

@@ -1,0 +1,272 @@
+package admincatalog
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"path"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/Orthic-Labs/sellright/engine/internal/account/reqin"
+	"github.com/Orthic-Labs/sellright/engine/internal/auth"
+	"github.com/Orthic-Labs/sellright/engine/internal/bucket"
+	"github.com/Orthic-Labs/sellright/engine/internal/catalog/jsval"
+	"github.com/Orthic-Labs/sellright/engine/internal/pictures"
+	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
+)
+
+// A store with a bucket keeps the untouched file of every picture there, and nobody but staff can reach it. In public are only versions
+// for the web, webEdge pixels at most. The browser sends the file to the bucket itself: StartUpload hands out a link for one object of
+// one size, FinishUpload reads the object and makes the picture.
+const (
+	maxOriginal = 100 << 20
+	webEdge     = 2048
+	linkLife    = 15 * time.Minute
+	finishTime  = 90 * time.Second // a proxy in front gives up at about 100 s
+	sweepBatch  = 200
+)
+
+var (
+	originalEnding = regexp.MustCompile(`^\.[a-z0-9]{1,5}$`)
+
+	errExpired = coded(http.StatusConflict, "UPLOAD_EXPIRED", "", "this upload has expired; send the file again")
+	errStorage = coded(http.StatusBadGateway, "STORAGE_UNAVAILABLE", "", "the picture storage did not answer as expected; try again, or test the connection in the storage settings")
+	errPartial = coded(http.StatusConflict, "UPLOAD_INCOMPLETE", "", "the file did not arrive completely; send it again")
+)
+
+// original is a file in the bucket that becomes the original of a picture.
+type original struct{ id, key, sha256 string }
+
+// bucketOf is the store's bucket, or nil: then uploads work without one.
+func (s *Service) bucketOf(ctx context.Context, storeID string) (*bucket.Bucket, error) {
+	if s.Bucket == nil {
+		return nil, nil
+	}
+	return s.Bucket(ctx, storeID)
+}
+
+// expect notes a file before it is sent, so that one which never becomes a picture is found and removed.
+func (s *Service) expect(ctx context.Context, st *auth.StoreAccess, b *bucket.Bucket, name string, size int64) (original, error) {
+	o := original{id: newUUID()}
+	name = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return -1
+		}
+		return r
+	}, name)
+	name = jsval.Slice(name[strings.LastIndexAny(name, `/\`)+1:], 200)
+	o.key = "originals/" + st.Slug + "/" + s.nowMS().Format("2006-01") + "/" + o.id
+	if ending := strings.ToLower(path.Ext(name)); originalEnding.MatchString(ending) {
+		o.key += ending
+	}
+	return o, s.DB.WithStore(ctx, st.StoreID, func(ctx context.Context, tx *tenancy.Tx) error {
+		_, err := tx.Exec(ctx, "insert into asset_original (id, store_id, place, object_key, name, bytes, delete_after) values ($1, $2, $3, $4, $5, $6, now() + interval '1 day')",
+			o.id, tx.StoreID(), b.Place(), o.key, name, size)
+		return err
+	})
+}
+
+// StartUpload is POST /v1/admin/assets/uploads. Without a bucket it answers {"direct":false}: the file goes to POST /v1/admin/assets.
+func (s *Service) StartUpload() Handler {
+	return s.route(writing("", reqin.Shape(field("name", reqin.String(reqin.Max(1000))), field("size", reqin.Int(reqin.AtLeast(1))))), func(c *call) error {
+		b, err := s.bucketOf(c.Context(), c.st.StoreID)
+		if err != nil {
+			return err
+		}
+		if b == nil {
+			return c.ok(obj{kv("direct", false)})
+		}
+		size := c.body.Int("size")
+		if size > maxOriginal {
+			return refuse(http.StatusRequestEntityTooLarge, "max 100MB")
+		}
+		o, err := s.expect(c.Context(), c.st, b, c.body.Text("name"), size)
+		if err != nil {
+			return err
+		}
+		const kind = "application/octet-stream" // whatever it is, nobody opens it as a page
+		link, err := b.Link(http.MethodPut, o.key, linkLife, http.Header{"Content-Type": {kind}, "Content-Length": {strconv.FormatInt(size, 10)}}, url.Values{})
+		if err != nil {
+			return err
+		}
+		return c.ok(obj{kv("direct", true), kv("id", o.id), kv("url", link), kv("contentType", kind)})
+	})
+}
+
+// FinishUpload is POST /v1/admin/assets/uploads/{id}/finish. It answers only behind AdmitUpload. Asked again it gives the same picture.
+func (s *Service) FinishUpload() Handler {
+	in := writing("id", reqin.Shape(field("alt", reqin.Optional(reqin.String(reqin.Max(1000))))))
+	in.id = uuidParam
+	return s.route(in, func(c *call) error {
+		if c.Request.Context().Value(admitted{}) == nil {
+			return errors.New("an upload is finished without AdmitUpload")
+		}
+		ctx, cancel := context.WithTimeout(c.Context(), finishTime)
+		defer cancel()
+		o := original{id: c.id}
+		var place string
+		var size int64
+		var open bool
+		var made *asset
+		if err := s.DB.WithStore(ctx, c.st.StoreID, func(ctx context.Context, tx *tenancy.Tx) error {
+			var id *string
+			err := tx.QueryRow(ctx, "select asset_id::text, place, object_key, bytes, coalesce(delete_after > now(), false) from asset_original where id = $1", c.id).Scan(&id, &place, &o.key, &size, &open)
+			if tenancy.NoRows(err) {
+				return errMissing
+			}
+			if err != nil || id == nil {
+				return err
+			}
+			made = &asset{id: *id}
+			return tx.QueryRow(ctx, "select path, width, height, alt from asset where id = $1", *id).Scan(&made.path, &made.width, &made.height, &made.alt)
+		}); err != nil {
+			return found(err, "upload not found")
+		}
+		if made != nil {
+			return c.ok(made.answer())
+		}
+		b, err := s.bucketOf(ctx, c.st.StoreID)
+		if err != nil {
+			return err
+		}
+		if !open || b == nil || b.Place() != place {
+			return errExpired
+		}
+		image, err := s.fetch(ctx, b, &o, size)
+		if err != nil {
+			return err
+		}
+		if made, err = s.publish(ctx, c.st, image, c.body.Text("alt"), &o); err != nil {
+			return err
+		}
+		return c.ok(made.answer())
+	})
+}
+
+type counter int64
+
+func (n *counter) Write(p []byte) (int, error) { *n += counter(len(p)); return len(p), nil }
+
+// fetch makes the web versions of an object while it arrives: the engine never holds the whole file.
+func (s *Service) fetch(ctx context.Context, b *bucket.Bucket, o *original, size int64) (WebP, error) {
+	in, out := io.Pipe()
+	sum, arrived := sha256.New(), counter(0)
+	copied := make(chan error, 1)
+	go func() {
+		err := b.Copy(ctx, o.key, io.MultiWriter(out, sum, &arrived), size)
+		_ = out.CloseWithError(err)
+		copied <- err
+	}()
+	image, err := s.Images.Reencode(ctx, in, webEdge)
+	_ = in.Close() // the converter may have ended early; the copy ends with it
+	switch copyErr := <-copied; {
+	case errors.Is(copyErr, bucket.ErrMissing):
+		return WebP{}, errPartial
+	case copyErr != nil && !errors.Is(copyErr, io.ErrClosedPipe):
+		s.Log.Error("an original could not be read", "err", copyErr)
+		return WebP{}, errStorage
+	case copyErr == nil && int64(arrived) != size:
+		return WebP{}, errPartial
+	case err != nil:
+		return WebP{}, codecRefusal(err)
+	case copyErr != nil:
+		return WebP{}, fmt.Errorf("a picture was made of a part of its file: %w", copyErr)
+	}
+	o.sha256 = hex.EncodeToString(sum.Sum(nil))
+	return image, nil
+}
+
+// keep puts a file that came through the engine into the bucket.
+func (s *Service) keep(ctx context.Context, st *auth.StoreAccess, b *bucket.Bucket, raw []byte) (*original, error) {
+	o, err := s.expect(ctx, st, b, "", int64(len(raw)))
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, finishTime)
+	defer cancel()
+	if err := b.Put(ctx, o.key, "application/octet-stream", raw); err != nil {
+		s.Log.Error("an original could not be stored", "err", err)
+		return nil, errStorage
+	}
+	sum := sha256.Sum256(raw)
+	o.sha256 = hex.EncodeToString(sum[:])
+	return &o, nil
+}
+
+// attach makes o the original of a picture, in the transaction that creates the picture.
+func (o *original) attach(ctx context.Context, tx *tenancy.Tx, asset string) error {
+	n, err := tx.Exec(ctx, "update asset_original set asset_id = $1, sha256 = $2, delete_after = null where id = $3 and asset_id is null and delete_after > now()", asset, o.sha256, o.id)
+	if err == nil && n != 1 {
+		return errExpired
+	}
+	return err
+}
+
+// detachOriginal lets go of a picture's original. The file stays for 30 days: until then a restored backup still finds it.
+func detachOriginal(ctx context.Context, tx *tenancy.Tx, asset string) error {
+	_, err := tx.Exec(ctx, "update asset_original set asset_id = null, delete_after = now() + interval '30 days' where asset_id = $1", asset)
+	return err
+}
+
+// SweepOriginals removes the files of unfinished uploads and of pictures deleted long ago. The row goes last: a file that could not be
+// removed is tried again. Nothing can claim a row past its date.
+func (s *Service) SweepOriginals(ctx context.Context, storeID string) (removed int, err error) {
+	type file struct{ id, key string }
+	var due []file
+	b, err := s.bucketOf(ctx, storeID)
+	if err != nil || b == nil {
+		return 0, err
+	}
+	if err := s.DB.WithStore(ctx, storeID, func(ctx context.Context, tx *tenancy.Tx) (err error) {
+		due, err = scan(ctx, tx, func(f *file) []any { return []any{&f.id, &f.key} },
+			"select id::text, object_key from asset_original where asset_id is null and delete_after < now() and place = $1 order by delete_after, id limit $2", b.Place(), sweepBatch)
+		return err
+	}); err != nil {
+		return 0, err
+	}
+	for _, f := range due {
+		one, cancel := context.WithTimeout(ctx, 30*time.Second)
+		err := b.Delete(one, f.key)
+		cancel()
+		if err != nil {
+			return removed, fmt.Errorf("an original could not be removed: %w", err)
+		}
+		if err := s.DB.WithStore(ctx, storeID, func(ctx context.Context, tx *tenancy.Tx) error {
+			_, err := tx.Exec(ctx, "delete from asset_original where id = $1 and asset_id is null and delete_after < now()", f.id)
+			return err
+		}); err != nil {
+			return removed, err
+		}
+		removed++
+	}
+	return removed, nil
+}
+
+// asset is a row of the table, as the upload routes answer it.
+type asset struct {
+	id, path      string
+	width, height *int64
+	alt           *string
+}
+
+func (a *asset) answer() obj {
+	return obj{kv("id", a.id), kv("path", a.path), kv("url", "/assets/"+a.path), kv("width", a.width), kv("height", a.height), kv("alt", a.alt)}
+}
+
+// files are the public files of a picture, by their place below ASSET_DIR.
+func files(key string, image WebP) map[string][]byte {
+	out := map[string][]byte{key: image.Data}
+	for preset, data := range image.Smaller {
+		out[pictures.File(key, preset)] = data
+	}
+	return out
+}

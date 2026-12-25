@@ -121,6 +121,35 @@ func (s *Service) SetStorageSettings() adminreq.Handler {
 	})
 }
 
+func (s *Service) open(ctx context.Context, tx *tenancy.Tx, saved *reqin.Object) (bucket.Bucket, error) {
+	key, err := secrets.Resolve(ctx, tx, s.Key, secrets.Scope{Provider: storageProvider, Mode: storageMode, Field: storageField}, "")
+	return bucket.Bucket{Endpoint: saved.Text("endpoint"), Region: saved.Text("region"), Name: saved.Text("bucket"), AccessKey: saved.Text("accessKeyId"), Secret: key.Value, HTTP: s.storage, Now: s.now}, err
+}
+
+// Bucket opens the store's bucket. It is nil until one is saved and has passed the test with the settings it has now.
+func (s *Service) Bucket(ctx context.Context, storeID string) (found *bucket.Bucket, err error) {
+	err = s.DB.WithStore(ctx, storeID, func(ctx context.Context, tx *tenancy.Tx) error {
+		raw, err := config(ctx, tx)
+		if err != nil {
+			return err
+		}
+		v, err := reqin.Decode(raw)
+		if err != nil {
+			return err
+		}
+		saved := savedStorage(adminreq.Object(v))
+		if saved == nil || saved.Text("verifiedAt") == "" {
+			return nil
+		}
+		b, err := s.open(ctx, tx, saved)
+		if err == nil && b.Secret != "" {
+			found = &b
+		}
+		return err
+	})
+	return found, err
+}
+
 // TestStorage is POST /v1/admin/storage/settings/test. It writes a small object, reads it back, asks for it without a signature and
 // removes it. The answer names a kind of failure, never what the other side said.
 func (s *Service) TestStorage() adminreq.Handler {
@@ -134,12 +163,8 @@ func (s *Service) TestStorage() adminreq.Handler {
 		if saved == nil {
 			return c.OK(obj{kv("working", false), kv("error", "No storage settings saved yet")})
 		}
-		b := bucket.Bucket{Endpoint: saved.Text("endpoint"), Region: saved.Text("region"), Name: saved.Text("bucket"), AccessKey: saved.Text("accessKeyId"), HTTP: s.storage, Now: s.now}
-		if err := c.Tx(func(ctx context.Context, tx *tenancy.Tx) error {
-			r, err := secrets.Resolve(ctx, tx, s.Key, secrets.Scope{Provider: storageProvider, Mode: storageMode, Field: storageField}, "")
-			b.Secret = r.Value
-			return err
-		}); err != nil {
+		var b bucket.Bucket
+		if err := c.Tx(func(ctx context.Context, tx *tenancy.Tx) (err error) { b, err = s.open(ctx, tx, saved); return err }); err != nil {
 			return err
 		}
 		if b.Secret == "" {
