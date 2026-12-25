@@ -132,3 +132,25 @@ const SHOP_PRICE_BODY =
 	"}catch(e){}})(window,document,";
 
 export const shopPricePaintScriptSource = (p: ShopPricePaintParams): string => `${SHOP_PRICE_BODY}${scriptJson(p)});`;
+
+// ------------------------------------------------------------------------------------- brand shop prices (configurator)
+
+/** The same for a brand's own shop page (route.shop), which has no listing cards: the page marks each empty price with
+ *  `data-price-key` = `<product key>` or `<product key>|<option group>=<value>` on its `data-price-pending` wrapper. The price is the
+ *  lowest live one of the variants behind that key; a key with a sale or pre-order price behind it is left to Qwik, as on the grid.
+ *  Prices only: availability is not read here. */
+const BRAND_SHOP_PRICE_BODY =
+	"(function(w,d,P){try{var S=w.__srEarly,p=S&&S.r&&S.r[P.k];if(!p)return;var m=null,mo=null;" +
+	"function money(v,u){var a=v/100,h=a%1!==0;return new Intl.NumberFormat('en-US',{style:'currency',currency:u,minimumFractionDigits:h?2:0,maximumFractionDigits:h?2:0}).format(a);}" +
+	"function go(){if(!m)return;var c=d.querySelectorAll('[data-price-pending][data-price-key]');for(var i=0;i<c.length;i++){" +
+	"var t=m[c[i].getAttribute('data-price-key')],x=t&&c[i].firstElementChild;if(x&&x.getAttribute('data-p')!==t)x.setAttribute('data-p',t);}}" +
+	"p.then(function(r){return r.ok?r.clone().json():null;}).then(function(j){var l=j&&j.detail,n=Object.create(null),o=Object.create(null),k;if(!l)return;" +
+	"function low(k,v){if(!(n[k]<=v))n[k]=v;}" + // 0 = left to Qwik
+	"l.forEach(function(q){(q.variants||[]).forEach(function(v){var c=v.isPreOrder||v.salePriceCents>0?0:v.priceCents;if(c==null||c<0)return;" +
+	"low(q.key,c);(v.options||[]).forEach(function(g){low(q.key+'|'+g.group+'='+g.value,c);});});" +
+	"for(k in n)if(n[k]>0&&!o[k])o[k]=money(n[k],q.currencyCode||'USD');});" +
+	"m=o;go();if(d.readyState==='loading'){mo=new MutationObserver(go);mo.observe(d.documentElement,{childList:true,subtree:true});}}).catch(function(){});" +
+	"d.addEventListener('DOMContentLoaded',function(){if(mo)mo.disconnect();go();});" +
+	"}catch(e){}})(window,document,";
+
+export const brandShopPricePaintScriptSource = (p: { k: string }): string => `${BRAND_SHOP_PRICE_BODY}${scriptJson(p)});`;
