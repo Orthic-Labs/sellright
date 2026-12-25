@@ -364,6 +364,38 @@ describe("#425 edge reads: a read the edge Worker started is taken from its JSON
 			b.remove();
 		} finally { m0.remove(); }
 	});
+	it("a block the parser has not filled yet (or only in part) is left until it is whole", async () => {
+		const m0 = meta(CHECKOUT_SUMMARY_URL);
+		try {
+			const m = runScript("/checkout/", damned);
+			const p = store()!.r[CHECKOUT_SUMMARY_URL]!;
+			const body = JSON.stringify({ cart: { grandTotal: 4500 } });
+			const b = block(CHECKOUT_SUMMARY_URL, "", true); // the element is in the document before its text
+			await flush();
+			const t = document.createTextNode(body.slice(0, 12));
+			b.append(t);
+			await flush();
+			t.appendData(body.slice(12));
+			await flush();
+			expect(await (await p).json()).toEqual({ cart: { grandTotal: 4500 } });
+			expect(started(m)).toEqual([SHOP_CONFIG_URL]);
+			b.remove();
+		} finally { m0.remove(); }
+	});
+	it("a block that is still not whole when the document has ended counts as a failed edge read", async () => {
+		const m0 = meta(CHECKOUT_SUMMARY_URL);
+		try {
+			const m = runScript("/checkout/", damned, () => Promise.resolve(json({ cart: null })));
+			const p = store()!.r[CHECKOUT_SUMMARY_URL]!;
+			const b = block(CHECKOUT_SUMMARY_URL, '{"cart":', true);
+			await flush();
+			expect(started(m)).toEqual([SHOP_CONFIG_URL]);
+			document.dispatchEvent(new Event("DOMContentLoaded"));
+			expect(await (await p).json()).toEqual({ cart: null });
+			expect(started(m)).toEqual([SHOP_CONFIG_URL, CHECKOUT_SUMMARY_URL]);
+			b.remove();
+		} finally { m0.remove(); }
+	});
 	it("a failed edge read falls back to the normal fetch", async () => {
 		const m0 = meta(CHECKOUT_SUMMARY_URL);
 		try {

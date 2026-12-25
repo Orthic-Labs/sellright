@@ -10,6 +10,7 @@
 // to the browser. Qwik's loader runs the handlers of successive events one after the other, so the replay keeps their order too.
 //  - Immediate repeats of the same action on the same control count once: somebody who taps a menu three times because nothing
 //    happens wants it open. The same control again after something else is a new action.
+//  - A tap that says which item it was for (`srAdd` on the button, platform/early-add.ts) keeps that: the replayed event carries it.
 //  - A loader that fails, or loads and does not start, is tried twice more. After that, or when it is still missing after 10 s, a
 //    notice with a reload link appears, whether or not anything was tried: a page can be all "Loading…" until the loader runs. If a
 //    slow loader does arrive, the notice goes away and the replay runs.
@@ -24,7 +25,7 @@ export function deferredLoaderScript(src: string): string {
 		`function add(kind,el,by){var z=held[held.length-1];if(!(z&&z[0]===kind&&z[1]===el&&z[2]===by))held.push([kind,el,by])}` +
 		// Buttons that are not submitting a form, and href="#" links.
 		`function click(e){var t=e.target,b=t&&t.closest&&t.closest('button,[role=button],a[href="#"]');if(!b||b.form&&b.type==='submit')return;` +
-		`if(b.tagName==='A'){if(b.getAttribute('href')!=='#')return;e.preventDefault()}add('click',b)}` +
+		`if(b.tagName==='A'){if(b.getAttribute('href')!=='#')return;e.preventDefault()}add('click',b,b.srAdd)}` +
 		`function input(e){add('input',e.target)}` +
 		`function submit(e){var t=e.target;if(t&&t.hasAttribute&&t.hasAttribute('preventdefault:submit')){e.preventDefault();add('submit',t,e.submitter)}}` +
 		`var on=[['click',click],['input',input],['change',input],['submit',submit]];on.forEach(function(x){addEventListener(x[0],x[1],true)});` +
@@ -33,7 +34,7 @@ export function deferredLoaderScript(src: string): string {
 		`box.textContent=${JSON.stringify(LOADER_LOST_TEXT + ' ')};var a=D.createElement('a');a.href=location.href.split('#')[0];a.textContent='Reload';a.style.cssText='color:#fff;text-decoration:underline';` +
 		`box.appendChild(a);D.body.appendChild(box)}` +
 		`function replay(){if(box){box.remove();box=0}on.forEach(function(x){removeEventListener(x[0],x[1],true)});` +
-		`held.forEach(function(x){var t=x[1],by=x[2];if(!t.isConnected)return;if(x[0]==='click')t.click();` +
+		`held.forEach(function(x){var t=x[1],by=x[2];if(!t.isConnected)return;if(x[0]==='click'){var f=function(e){e.srAdd=by};addEventListener('click',f,true);t.click();removeEventListener('click',f,true)}` +
 		`else if(x[0]==='submit')t.requestSubmit(by&&by.isConnected?by:null);` +
 		`else{t.dispatchEvent(new Event('input',{bubbles:true}));t.dispatchEvent(new Event('change',{bubbles:true}))}});held=[]}` +
 		`function again(){if(++tries<3)setTimeout(load,tries*1000);else notice()}` +

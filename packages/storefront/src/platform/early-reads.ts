@@ -19,6 +19,7 @@
 //
 // DP-5/DP-6: on the /shop/ and /checkout/ shells a second inline script (early-paint.ts) consumes a CLONE of the same in-flight read to
 // reveal the shop grid (stock-confirmed cards only) and to paint the checkout order summary before hydration.
+import { earlyAddScriptSource, type EarlyAddParams } from './early-add';
 import { brandShopPricePaintScriptSource, checkoutPaintScriptSource, liveStockPaintScriptSource, productPricePaintScriptSource, shopPricePaintScriptSource } from './early-paint';
 
 /** The window property holding this document's early reads. */
@@ -89,6 +90,8 @@ export interface EarlyReadsPlan {
 	checkout: boolean;
 	/** The live stock reads whose answer marks `[data-live-sku]` elements before Qwik loads (#615): a shell render, or a brand's own view. */
 	stock?: string[];
+	/** #617: the page whose add button may send the first add before Qwik loads (early-add.ts): same renders as `stock`. */
+	add?: EarlyAddParams;
 	/** A shell render only: the paint script this page gets after the reads script (early-paint.ts). Absent: none. */
 	paint?: { kind: 'checkout'; k: string; dm: string; rev: number } | { kind: 'shop-prices'; k: string; rg: 0 | 1 } | { kind: 'brand-shop-prices'; k: string } | { kind: 'product-price'; k: string };
 }
@@ -158,7 +161,8 @@ export function buildEarlyReadsPlan(pathname: string, ctx: EarlyReadsContext): E
 	// #615: a brand's own view is unchecked in its HTML on every render, so a page with a choice in its address (`?color=`, never cached) gets
 	// the marks too. The standard views name SKUs on the cached page only.
 	const marks = page !== 'home' && stockReads.length > 0 && (ctx.shell || (page === 'shop' ? ctx.brandShop : ctx.brandProduct));
-	return { page, get, checkout: page === 'checkout', ...(paint ? { paint } : {}), ...(marks ? { stock: stockReads } : {}) };
+	const valuesRead = !ctx.shell ? null : page === 'product' && slug ? liveReadUrl(ctx.brandProduct ? 'product-live' : 'product-values', slug) : liveReadUrl('shop-configurator');
+	return { page, get, checkout: page === 'checkout', ...(paint ? { paint } : {}), ...(marks ? { stock: stockReads, add: { s: stockReads, v: valuesRead } } : {}) };
 }
 
 // ---------------------------------------------------------------------------------------------------- pure: the Link header
@@ -222,8 +226,11 @@ const SCRIPT_BODY =
 	// hedge: no block by EDGE_HEDGE_MS -> start the page's own read too; whichever answers first resolves the promise
 	"setTimeout(function(){if(!dn)fb().then(fin,function(){});}," + EDGE_HEDGE_MS + ");" +
 	"setTimeout(function(){if(!dn)fin(fb());}," + EDGE_WAIT_MS + ");return p;};" +
-	"var X=function(){var x=d.querySelectorAll('script[data-sr-edge]');for(var i=0;i<x.length;i++){var k=x[i].getAttribute('data-sr-edge'),h=S.e[k];if(h){S.e[k]=null;h(x[i].textContent,x[i].getAttribute('data-ok')==='1');}}};" +
-	"if(EK){try{var mo=new MutationObserver(X);mo.observe(d.documentElement,{childList:true,subtree:true});d.addEventListener('DOMContentLoaded',function(){X();mo.disconnect();});}catch(e){}}" +
+	// The parser adds the element first and its text after it, sometimes in parts: a block is taken once its text is whole JSON. One still
+	// not whole when the document has ended (z) counts as a failed edge read.
+	"var X=function(z){var x=d.querySelectorAll('script[data-sr-edge]');for(var i=0;i<x.length;i++){var k=x[i].getAttribute('data-sr-edge'),h=S.e[k];" +
+	"if(!h)continue;var t=x[i].textContent,ok=x[i].getAttribute('data-ok')==='1';if(ok)try{JSON.parse(t);}catch(e){if(z!==1)continue;ok=0;}S.e[k]=null;h(t,ok);}};" +
+	"if(EK){try{var mo=new MutationObserver(X);mo.observe(d.documentElement,{childList:true,characterData:true,subtree:true});d.addEventListener('DOMContentLoaded',function(){X(1);mo.disconnect();});}catch(e){}}" +
 	"try{w.navigation.addEventListener('navigate',function(e){var u=new URL(e.destination.url);if(u.pathname+u.search!==S.h)S.r={};});}catch(e){}" +
 	"for(var i=0;i<P.g.length;i++)f(P.g[i][0],P.g[i][1]);" +
 	"if(/(?:^|;\\s*)(?:sr_cust_csrf|authToken|sr_legacy_cart)=[^;\\s]/.test(c))f('/api/session/',1);" +
@@ -264,7 +271,7 @@ export function earlyReadsScriptTag(plan: EarlyReadsPlan, nonce?: string): strin
 	const open = `<script${nonce ? ` nonce="${escapeAttr(nonce)}"` : ''}>`;
 	const paint = earlyPaintScriptSource(plan);
 	const stock = plan.stock?.length ? liveStockPaintScriptSource(plan.stock) : null;
-	return [earlyReadsScriptSource(plan), paint, stock].map((s) => (s ? `${open}${s}</script>` : '')).join('');
+	return [earlyReadsScriptSource(plan), paint, stock, plan.add ? earlyAddScriptSource(plan.add) : null].map((s) => (s ? `${open}${s}</script>` : '')).join('');
 }
 
 /**

@@ -353,7 +353,7 @@ describe('#615 availability: marked from the live answer before hydration', () =
 		const dynamic = buildEarlyReadsPlan('/shop/', { ...rotten, shell: false });
 		expect(dynamic.stock).toEqual(buildEarlyReadsPlan('/shop/', rotten).stock);
 		expect(dynamic.paint).toBeUndefined();
-		expect(earlyReadsScriptTag(dynamic, 'abc').match(/<script nonce="abc">/g)).toHaveLength(2);
+		expect(earlyReadsScriptTag(dynamic, 'abc').match(/<script nonce="abc">/g)).toHaveLength(3);
 		expect(buildEarlyReadsPlan('/products/oni/', { ...damned, brandProduct: true, shell: false }).stock).toEqual([STOCK]);
 		expect(buildEarlyReadsPlan('/products/oni/', { ...damned, license: true }).stock).toBeUndefined();
 	});
@@ -420,9 +420,11 @@ describe('#615 availability: marked from the live answer before hydration', () =
 	});
 	it('the script stores nothing and is the same for every visitor', () => {
 		const [, ...scripts] = executableInlineScripts(earlyReadsScriptTag(buildEarlyReadsPlan('/products/oni/', damned)));
-		expect(scripts).toHaveLength(2);
+		expect(scripts).toHaveLength(3);
+		const add = scripts[2]!; // #617: looks for an existing cart in the browser; stores nothing but, on leaving, the cart's own cookie
+		expect(add).not.toMatch(/sessionStorage|setItem/);
 		for (const src of scripts) {
-			expect(src).not.toMatch(/sessionStorage|localStorage|document\.cookie/);
+			if (src !== add) expect(src).not.toMatch(/sessionStorage|localStorage|document\.cookie/);
 			expect(src).not.toContain('</script');
 		}
 	});

@@ -3,7 +3,7 @@
 import { inlinedQrl } from '@qwik.dev/core';
 import { describe, expect, it } from 'vitest';
 import { ACTIONS, checkHandle, invokeAction, platformAction, type ActionName } from './actions';
-import { GatewayError, detachValue, type Schema } from './schema';
+import { GatewayError, detachValue, type OptionalField, type Schema } from './schema';
 
 const qrl = <T extends (...a: never[]) => unknown>(fn: T, sym = 'test_fn') => inlinedQrl(fn, sym);
 
@@ -117,7 +117,7 @@ describe('invokeAction failures cross detached', () => {
 	it('every action fails with a result its own public contract accepts (reason, never code/message)', async () => {
 		for (const [name, spec] of Object.entries(ACTIONS) as [ActionName, (typeof ACTIONS)[ActionName]][]) {
 			const sample = (a: Schema): unknown => (a.t === 'boolean' ? true : a.t === 'number' ? 1 : a.t === 'anyOf' ? (a.of.some((x) => x.t === 'null') ? null : 1) : 'x');
-			const args = spec.args === 'event' ? [] : spec.args.map(sample);
+			const args = spec.args === 'event' ? [] : (spec.args as readonly (Schema | OptionalField)[]).map((a) => sample(a.t === 'optional' ? a.of : a));
 			const r = await invokeAction(name, qrl(() => { throw live; }) as never, args);
 			if (spec.result.t === 'void') { expect(r, name).toBeUndefined(); continue; }
 			expect(() => detachValue(spec.result, r, name), name).not.toThrow(); // a member of the action's result schema
@@ -129,6 +129,16 @@ describe('invokeAction failures cross detached', () => {
 			expect(Object.keys(r as object).sort(), name).toEqual(['ok', 'reason']);
 			expect(typeof (r as { reason: unknown }).reason, name).toBe('string');
 		}
+	});
+
+	it('#617: the add takes the SKU a tap was for, null, or nothing at all; an event or a second argument is refused', async () => {
+		const seen: unknown[] = [];
+		const add = (...args: unknown[]) => invokeAction('configurator.add', qrl((v: unknown) => { seen.push(v); return { status: 'rejected', reason: 'busy', message: null }; }) as never, args);
+		await add(); await add(undefined); await add(null); await add('RED-S');
+		expect(seen).toEqual([undefined, undefined, null, 'RED-S']);
+		await expect(add(new Event('click'))).rejects.toThrow('argument 1');
+		await expect(add('RED-S', 1)).rejects.toThrow('expected 1 argument');
+		expect(seen).toHaveLength(4);
 	});
 
 	it('a rejection with a primitive or undefined is mapped the same way', async () => {

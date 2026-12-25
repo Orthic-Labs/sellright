@@ -76,6 +76,22 @@ describe('#425 deferred Qwik loader', () => {
 		}
 	});
 
+	it('a replayed tap carries what it was for at that moment (#617)', () => {
+		const page = boot();
+		const seen: unknown[] = [];
+		const add: any = page.button('add'), size = page.button('size');
+		add.click = () => { const e = page.fire('click', add) as { srAdd?: unknown }; seen.push(e.srAdd); };
+		add.srAdd = null; page.fire('click', add);
+		page.fire('click', size);
+		add.srAdd = 'RED-S'; page.fire('click', add); page.fire('click', add);
+		page.fire('click', size);
+		add.srAdd = undefined; page.fire('click', add);
+		page.fire('load');
+		page.arrive();
+		expect(seen).toEqual([null, 'RED-S', undefined]);
+		expect(page.on.click).toEqual([]);
+	});
+
 	it('keeps every distinct action, in the order it happened', () => {
 		const page = boot();
 		const size = page.button('size'), news = page.form('news'), email = page.el('email'), menu = page.button('menu'), track = page.form('track');

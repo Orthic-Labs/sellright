@@ -95,7 +95,7 @@ test.describe('#7 last-unit race', () => {
 
 		const [ctxA, ctxB] = await Promise.all([browser.newContext(), browser.newContext()]);
 		try {
-			const [a, b] = await Promise.all([ctxA.newPage(), ctxB.newPage()]).then((ps) => Promise.all(ps.map(prepareShopperPage)));
+			const [a, b] = await Promise.all([ctxA.newPage(), ctxB.newPage()]).then((ps) => Promise.all(ps.map((p) => prepareShopperPage(p))));
 			// Both shoppers see the unit available and put it in their cart (a cart is not a reservation)...
 			await Promise.all([addToCart(a, slug), addToCart(b, slug)]);
 			await Promise.all([goToCheckout(a), goToCheckout(b)]);

@@ -1,6 +1,6 @@
 // Fixture view: a product page (found or missing).
 import { component$, useSignal } from '@qwik.dev/core';
-import { Link, ProductReviewsWidget } from '~/platform/views';
+import { Link, ProductReviewsWidget, tappedSku } from '~/platform/views';
 import type { SlotProps } from '~/components/slots/registry';
 
 export default component$<SlotProps<'route.product'>>((props) => {
@@ -15,8 +15,8 @@ export default component$<SlotProps<'route.product'>>((props) => {
 				<Link key={s.key} href={s.href} data-testid={`view-product-sibling-${s.key}`}>{s.name}</Link>
 			))}
 			<span data-testid="view-product-crumb">{props.breadcrumbs.map((b) => b.name).join('/')}</span>
-			<button type="button" data-testid="view-product-add" disabled={!props.purchase.eligible} onClick$={async () => {
-				const r = await props.onAddToCart$();
+			<button type="button" data-testid="view-product-add" disabled={!props.purchase.eligible} onClick$={async (e: Event) => {
+				const r = await props.onAddToCart$(tappedSku(e));
 				outcome.value = r.status === 'rejected' ? `rejected:${r.reason}` : r.status;
 			}}>add</button>
 			<button type="button" data-testid="view-product-forge" onClick$={async () => {

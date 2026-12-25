@@ -6,16 +6,17 @@ import { $, untrack, useContext, useStore, useTask$, useVisibleTask$, type Reado
 import { isBrowser } from '@qwik.dev/core/build';
 import { useLocation } from '@qwik.dev/router';
 import { APP_STATE } from '~/constants';
-import { addToCartWithOutcome, showAddedLine, useCart } from '~/contexts/CartContext';
+import { addToCartWithOutcome, keepEarlyAdd, showAddedLine, useCart } from '~/contexts/CartContext';
 import { loadCountryOnDemand } from '~/utils/addressStorage';
 import { usePreloadCartDrawer } from './cart-preload';
 import { fetchProductStock, fetchProductStockEarly } from '~/sellright/catalog';
 import { track } from '~/sellright/analytics';
+import { clearEarlyAdding } from '~/platform/early-add';
 import { ADD_RESULT } from '~/platform/gateway/actions';
 import type { ActionResult, AddResult } from '~/platform/views';
 import { ACTION_RESULTS, dispatch, type DispatchResults } from './callbacks';
 import { addResultFrom, effectivePriceOf, enrichmentFor } from './product-model';
-import { INVALID, OK, pickLiveSource, changeConsent, changeQuantity, focused, initialFocus, projectConfigurator, selectOption, selectProduct, sourceOf, type ConfiguratorCtl, type ConfiguratorMode, type ConfiguratorView } from './configurator-model';
+import { INVALID, OK, pickLiveSource, changeConsent, changeQuantity, focused, initialFocus, projectConfigurator, selectOption, selectProduct, sourceOf, stateForSku, type ConfiguratorCtl, type ConfiguratorMode, type ConfiguratorView } from './configurator-model';
 
 export type { ConfiguratorCtl, ConfiguratorSource, ConfiguratorView } from './configurator-model';
 import { abortStockRead, initialStockCtl, readStock, requestLoad, retryFailed, startNewView } from './stock-read';
@@ -141,16 +142,20 @@ export function useConfigurator(loader: ReadonlySignal<ConfiguratorLoaderValue>,
 			return OK;
 		}),
 	);
-	const onAddToCart$ = $(() =>
+	// `tapped` (#617, views.ts onAddToCart$): the SKU a tap kept from before Qwik was for, or null for a tap that adds nothing.
+	const onAddToCart$ = $((tapped?: string | null) =>
 		dispatch<AddResult>(ctl, 'add', ADD_RESULTS, async () => {
 			const source = sourceOf(pickLiveSource(loader.value, live?.value ?? null, mode), mode);
-			const model = focused(ctl, source);
-			const now = projectConfigurator(ctl, source, cart.cart.lines);
+			const state = tapped === undefined ? ctl : tapped === null ? null : stateForSku(ctl, source, tapped);
+			const model = state && focused(state, source);
+			const now = projectConfigurator(state ?? ctl, source, cart.cart.lines);
 			const variant = model ? model.variants.find((v) => v.sku === now.selection.variantSku) ?? null : null;
 			const quantity = now.selection.quantity;
+			clearEarlyAdding();
 			if (!model || !variant || !now.purchase.eligible || !Number.isInteger(quantity) || quantity < 1 || quantity > now.purchase.maxQuantity) {
 				const rejected: AddResult = { status: 'rejected', reason: 'not-eligible', message: null };
 				ctl.last = rejected;
+				if (tapped !== undefined) await keepEarlyAdd(cart);
 				return rejected;
 			}
 			// #427 local first: the line shows and the drawer opens on the click; the server write runs behind it. `eligible`

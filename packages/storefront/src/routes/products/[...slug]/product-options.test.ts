@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { liveSkus,
+import { isTapReplaced, liveSkus,
 	areAllVariantsSoldOut,
 	availableForGroup,
 	selectOptionValue,
@@ -428,4 +428,14 @@ describe('#615 liveSkus: what the early script may mark', () => {
 	it('a SKU with a space cannot be named in a space-separated list: nothing is marked', () => {
 		expect(liveSkus(false, [variant({ sku: 'A 1', enabled: true, options: [] })])).toBeUndefined();
 	});
+});
+
+describe('isTapReplaced (#617): taps kept from before Qwik', () => {
+  it('only the last tapped option of a group counts; a normal tap always does', () => {
+    document.body.innerHTML = '<div><button id="a"></button><button id="b"></button></div><div><button id="c"></button></div>';
+    const el = (id: string) => document.getElementById(id)!;
+    expect(isTapReplaced(el('a'))).toBe(false);
+    el('b').setAttribute('data-held', '');
+    expect(['a', 'b', 'c'].map((id) => isTapReplaced(el(id)))).toEqual([true, false, false]);
+  });
 });

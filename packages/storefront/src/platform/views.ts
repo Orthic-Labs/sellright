@@ -15,6 +15,8 @@ export { YouTubeFacade } from '~/platform/widgets/YouTubeFacade';
 export type { YouTubeFacadeProps } from '~/platform/widgets/YouTubeFacade';
 export { default as VerificationButton } from '~/components/verification/VerificationButton';
 export type { SanitizedHtml } from '~/platform/sanitized';
+export { tappedSku } from '~/platform/early-add';
+
 import type { SanitizedHtml } from '~/platform/sanitized';
 
 /** Pure money formatting for display (minor units in, locale string out). */
@@ -293,8 +295,10 @@ export interface ConfiguratorActions {
 	onQuantityChange$: Action<[quantity: number]>;
 	/** Only for a resolved pre-order variant. */
 	onConsentChange$: Action<[accepted: boolean]>;
-	/** The add's own server response decides the result; opens the cart drawer on `added*`. */
-	onAddToCart$: Action<[], AddResult>;
+	/** The add's own server response decides the result; opens the cart drawer on `added*`.
+	 *  `tapped` is `tappedSku(event)` (#617): a SKU adds one unit of that item, judged by its own live stock, whatever is selected by now; `null`
+	 *  adds nothing (also for a handler that gives a tap up) and keeps an item its button already called "added"; `undefined` adds the selection. */
+	onAddToCart$: Action<[tapped?: string | null], AddResult>;
 	/** Only when `purchase.stock === 'error'`: one new live read. */
 	onRetryStock$: Action;
 }
