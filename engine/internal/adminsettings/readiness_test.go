@@ -148,6 +148,30 @@ func TestPublishingObeysTheChecklist(t *testing.T) {
 	agree() // no product, shipping, tax, domain or backup, and still its owner may open it
 }
 
+// A site that does not sell opens without products and payments, and cannot start to sell in public without them.
+func TestASiteThatDoesNotSell(t *testing.T) {
+	x := newShop(t, "ready-portfolio", `{"published":false,"email":{"smtp":{"preset":"custom","host":"smtp.example.com","port":587,"secure":false},"verifiedAt":"2099-01-01T00:00:00.000Z"}}`)
+	x.administrator()
+	const publish, selling = "/v1/admin/settings/publish", "/v1/admin/settings/selling"
+	x.want(409, `"failing":["payments"]`, "PATCH", publish, `{"published":true}`)
+	if _, body := x.ask("GET", "/v1/admin/settings/identity", ""); strings.Contains(body, "selling") {
+		t.Errorf("a shop that sells says so: %s", body)
+	}
+	x.want(200, `{"selling":false}`, "PATCH", selling, `{"selling":false}`)
+	x.want(200, `"selling":false`, "GET", "/v1/admin/settings/identity", "")
+	for _, key := range []string{"products", "payments", "shipping", "tax"} {
+		x.is(key, "not_applicable", "configured", true)
+	}
+	x.want(200, "", "PATCH", selling, `{"selling":true}`) // in private it may
+	x.want(200, "", "PATCH", selling, `{"selling":false}`)
+	x.want(200, `"published":true`, "PATCH", publish, `{"published":true}`)
+	x.want(409, `"failing":["payments"]`, "PATCH", selling, `{"selling":true}`)
+	x.want(400, "", "PATCH", selling, `{"selling":"no"}`)
+	x.sellsWithNMI()
+	x.texts(`update store set config = jsonb_set(config, '{payments,nmi,live}', coalesce(config#>'{payments,nmi,live}', '{}') || '{"verifiedAt":"2099-01-01T00:00:00.000Z"}') where id = $store returning id::text`)
+	x.want(200, `{"selling":true}`, "PATCH", selling, `{"selling":true}`)
+}
+
 // sellsWithNMI gives checkout everything it needs to take real money through NMI.
 func (x *shop) sellsWithNMI() {
 	x.t.Helper()

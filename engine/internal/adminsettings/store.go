@@ -467,8 +467,12 @@ func (s *Service) Identity() adminreq.Handler {
 		if err != nil {
 			return err
 		}
-		return c.OK(obj{kv("identity", or(adminreq.Value(cfg, "identity"), obj{})), kv("published", adminreq.Value(cfg, "published") != false),
-			kv("hasPreviewToken", adminreq.TextOrNil(cfg, "previewTokenHash") != nil), kv("storefront", shop.view())})
+		out := obj{kv("identity", or(adminreq.Value(cfg, "identity"), obj{})), kv("published", adminreq.Value(cfg, "published") != false),
+			kv("hasPreviewToken", adminreq.TextOrNil(cfg, "previewTokenHash") != nil), kv("storefront", shop.view())}
+		if !sells(cfg) {
+			out = append(out, kv("selling", false))
+		}
+		return c.OK(out)
 	})
 }
 
@@ -510,18 +514,48 @@ func (s *Service) readiness() Readiness {
 	return Readiness{DB: s.DB, Key: s.Key, Stripe: s.Stripe, Accounts: s.Accounts, SMTPHost: s.SMTPHost}
 }
 
+// ready refuses while a required check fails; with selling as if the store sold.
+func (s *Service) ready(c *call, selling bool) error {
+	checks, err := s.readiness().checks(c, selling)
+	if err != nil {
+		return err
+	}
+	if failing := Failing(checks); len(failing) > 0 {
+		return &adminreq.Detailed{Err: httpx.NewError(http.StatusConflict, "READINESS_NOT_MET", "readiness checks not met"), Extra: obj{kv("failing", failing)}}
+	}
+	return nil
+}
+
+// SetSelling is PATCH /v1/admin/settings/selling. A published store starts to sell only when it could be published selling.
+func (s *Service) SetSelling() adminreq.Handler {
+	return s.desk.Route(managing("", reqin.Shape(field("selling", reqin.Bool()))), func(c *call) error {
+		_, cfg, err := s.configOf(c)
+		if err != nil {
+			return err
+		}
+		selling := c.Body.Flag("selling")
+		if selling && !sells(cfg) && adminreq.Value(cfg, "published") != false {
+			if err := s.ready(c, true); err != nil {
+				return err
+			}
+		}
+		if err := s.edited(c, "update-selling", func(cfg obj) obj { return adminreq.Set(cfg, "selling", selling) }, func(before, after obj) obj {
+			return obj{kv("before", sells(before)), kv("after", sells(after))}
+		}); err != nil {
+			return err
+		}
+		return c.OK(obj{kv("selling", selling)})
+	})
+}
+
 // Publish is PATCH /v1/admin/settings/publish.
 func (s *Service) Publish() adminreq.Handler {
 	return s.desk.Route(managing("", reqin.Shape(field("published", reqin.Bool()))), func(c *call) error {
 		published, action := c.Body.Flag("published"), "unpublish-store"
 		if published {
 			action = "publish-store"
-			checks, err := s.readiness().Checks(c)
-			if err != nil {
+			if err := s.ready(c, false); err != nil {
 				return err
-			}
-			if failing := Failing(checks); len(failing) > 0 {
-				return &adminreq.Detailed{Err: httpx.NewError(http.StatusConflict, "READINESS_NOT_MET", "readiness checks not met"), Extra: obj{kv("failing", failing)}}
 			}
 		}
 		if err := s.edited(c, action, func(cfg obj) obj { return adminreq.Set(cfg, "published", published) }, nil); err != nil {

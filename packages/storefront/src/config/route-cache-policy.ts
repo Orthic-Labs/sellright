@@ -3,7 +3,7 @@
  *
  * Route classes (ADR "Route classes"):
  *   shell   — `/`, `/shop/`, `/checkout/`, product pages (`/products/*`, and `/shop/<slug>/` when routes.json productPath is
- *             `/shop/:slug/`), `/collections/<slug>`, `/blog`, `/blog/<slug>`, `/about`, `/contact`, legal pages.
+ *             `/shop/:slug/`), `/collections/<slug>`, `/blog`, `/blog/<slug>`, `/galleries`, `/galleries/<slug>`, `/about`, `/contact`, legal pages.
  *             The HTML is free of per-visitor data, stock and price (live values are read by the browser), so it MAY be stored
  *             at the edge — but only when SHELL_CACHE=1 and the finished response passes I-6 (below).
  *             `/shop/` and `/checkout/` were `dynamic` from 2026-10-31 (DP-5, DP-6) because their live values arrived after hydration
@@ -45,7 +45,7 @@ export interface RouteCacheProfile {
 	responseCacheControl: string;
 }
 
-export const CACHE_POLICY_VERSION = '2026-11-04.1';
+export const CACHE_POLICY_VERSION = '2026-12-25.1';
 
 // ─── switch ────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -96,6 +96,7 @@ function shellPath(pathname: string, productPrefix: 'products' | 'shop'): boolea
 	if (productPrefix === 'shop' && new RegExp(`^/shop/${ONE_SEGMENT}$`).test(p)) return true;
 	if (new RegExp(`^/collections/${ONE_SEGMENT}$`).test(p)) return true;
 	if (new RegExp(`^/blog/${ONE_SEGMENT}$`).test(p)) return true;
+	if (new RegExp(`^/galleries(/${ONE_SEGMENT})?$`).test(p)) return true;
 	return false;
 }
 

@@ -230,12 +230,31 @@ func (s *Service) changeCollection(c *call, edit func(ctx context.Context, tx *t
 		if err != nil {
 			return err
 		}
+		before, err := galleryPages(ctx, tx, c.id)
+		if err != nil {
+			return err
+		}
 		if err := edit(ctx, tx); err != nil {
 			return err
 		}
+		after, err := galleryPages(ctx, tx, c.id)
+		if err != nil {
+			return err
+		}
 		s.Cache.QueueCollections(ctx, tx, c.st.Slug, slug)
+		s.Cache.QueueGalleries(ctx, tx, c.st.Slug, append(before, after...)...)
 		return nil
 	})
+}
+
+// galleryPages are the galleries whose page can show the collection: those around it, which show its cover and count, itself, and
+// those inside it, which show its name and are hidden with it. None when there is no picture in it.
+func galleryPages(ctx context.Context, tx *tenancy.Tx, id string) ([]string, error) {
+	return scan(ctx, tx, func(s *string) []any { return []any{s} }, `with recursive up as (select id, slug, parent_id from collection where id = $1 and store_id = $2
+			union select c.id, c.slug, c.parent_id from up join collection c on c.id = up.parent_id where c.store_id = $2),
+		down as (select id, slug from collection where id = $1 and store_id = $2
+			union select c.id, c.slug from down join collection c on c.parent_id = down.id where c.store_id = $2)
+		select slug from (select slug from up union select slug from down) s where exists (select 1 from down join collection_asset ca on ca.collection_id = down.id) order by slug`, id, tx.StoreID())
 }
 
 var collectionColumns = []column{{"name", "name", ""}, {"description", "description", ""}, {"parentId", "parent_id", ""}, {"rules", "rules", "::text::jsonb"}, {"published", "published", ""},

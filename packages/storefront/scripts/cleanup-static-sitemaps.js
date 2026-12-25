@@ -14,6 +14,7 @@ const sitemapFiles = [
   'sitemap-main.xml',
   'sitemap-products.xml',
   'sitemap-collections.xml',
+  'sitemap-galleries.xml',
   'sitemap-blog.xml',
   'robots.txt'
 ];

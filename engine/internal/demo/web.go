@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"github.com/Orthic-Labs/sellright/engine/internal/pictures"
 )
 
 var mimeTypes = map[string]string{".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml",
@@ -59,6 +61,14 @@ func (d *Demo) asset(w http.ResponseWriter, r *http.Request, path string) error 
 	if relative == "" || !inside(d.assetDir, file) {
 		return fail(w, 400, "Invalid asset path")
 	}
+	name, err := filepath.Rel(d.assetDir, file)
+	if err != nil {
+		return fail(w, 400, "Invalid asset path")
+	}
+	file = filepath.Join(d.assetDir, pictures.Choose(filepath.ToSlash(name), r.URL.Query().Get("preset"), func(name string) bool {
+		_, err := os.Stat(filepath.Join(d.assetDir, name))
+		return err == nil
+	}))
 	payload, err := os.ReadFile(file)
 	if err != nil {
 		return fail(w, 404, "Not found")

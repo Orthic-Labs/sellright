@@ -1,0 +1,70 @@
+package catalog_test
+
+import (
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/Orthic-Labs/sellright/engine/internal/testdb"
+)
+
+func TestGalleries(t *testing.T) {
+	owner := testdb.Owner(t)
+	id, other := testdb.Store(t, owner, "gallery-shop", "{}"), testdb.Store(t, owner, "gallery-other", "{}")
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := owner.Exec(t.Context(), sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	gallery := func(store, slug, parent string, published bool, pictures ...string) {
+		t.Helper()
+		exec("INSERT INTO collection (store_id, slug, name, published, parent_id) SELECT $1, $2, upper($2), $3, (SELECT id FROM collection WHERE store_id = $1 AND slug = $4)", store, slug, published, parent)
+		for i, p := range pictures {
+			exec(`WITH a AS (INSERT INTO asset (store_id, path, width, height, alt) VALUES ($1, $3, 1200, 800, 'Alt') RETURNING id)
+				INSERT INTO collection_asset (store_id, collection_id, asset_id, position) SELECT $1, c.id, a.id, $4 FROM a, collection c WHERE c.store_id = $1 AND c.slug = $2`, store, slug, p, i)
+		}
+	}
+	gallery(id, "festival", "", true)
+	gallery(id, "day-1", "festival", true, "d1a", "d1b", "d1c")
+	gallery(id, "day-2", "festival", true, "d2a")
+	gallery(id, "day-3", "festival", false, "d3a")
+	gallery(id, "night", "day-3", true, "n1")
+	gallery(id, "market", "", true, "m1", "m2")
+	gallery(id, "clothes", "", true) // a collection of products
+	gallery(id, "loop-a", "", true, "la")
+	gallery(id, "loop-b", "loop-a", true, "lb")
+	exec("UPDATE collection a SET parent_id = b.id FROM collection b WHERE a.store_id = $1 AND a.slug = 'loop-a' AND b.store_id = $1 AND b.slug = 'loop-b'", id)
+	exec("UPDATE collection SET image_asset_id = (SELECT id FROM asset WHERE store_id = $1 AND path = 'm2') WHERE store_id = $1 AND slug = 'market'", id)
+	gallery(other, "theirs", "", true, "x1")
+
+	h := handler(t)
+	get := func(path string) (int, string) {
+		r := httptest.NewRequest("GET", path, nil)
+		r.Header.Set("X-Store-Slug", "gallery-shop")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		return w.Code, strings.TrimSpace(w.Body.String())
+	}
+	pic := func(p string) string { return `{"path":"` + p + `","width":1200,"height":800,"alt":"Alt"}` }
+	tile := func(slug, n, cover string) string {
+		return `{"slug":"` + slug + `","name":"` + strings.ToUpper(slug) + `","pictures":` + n + `,"cover":` + pic(cover) + `}`
+	}
+	for path, want := range map[string]string{
+		"/v1/shop/galleries": `{"items":[` + tile("festival", "4", "d1a") + `,` + tile("market", "2", "m2") + `]}`,
+		"/v1/shop/galleries/festival": `{"slug":"festival","name":"FESTIVAL","description":null,"seoTitle":null,"seoDescription":null,"parent":null,"children":[` +
+			tile("day-1", "3", "d1a") + `,` + tile("day-2", "1", "d2a") + `],"pictures":[],"total":0,"page":1,"pageSize":60}`,
+		"/v1/shop/galleries/day-1?page=2&pageSize=2": `{"slug":"day-1","name":"DAY-1","description":null,"seoTitle":null,"seoDescription":null,"parent":{"slug":"festival","name":"FESTIVAL"},"children":[],"pictures":[` +
+			pic("d1c") + `],"total":3,"page":2,"pageSize":2}`,
+	} {
+		if code, got := get(path); code != 200 || got != want {
+			t.Errorf("%s: %d\n got %s\nwant %s", path, code, got, want)
+		}
+	}
+	for path, want := range map[string]int{"/v1/shop/galleries/day-3": 404, "/v1/shop/galleries/night": 404, "/v1/shop/galleries/theirs": 404, "/v1/shop/galleries/none": 404,
+		"/v1/shop/galleries/loop-a": 200, "/v1/shop/galleries/clothes": 200, "/v1/shop/galleries/day-1?page=0": 400, "/v1/shop/galleries/day-1?pageSize=101": 400} {
+		if code, got := get(path); code != want {
+			t.Errorf("%s: %d %s, want %d", path, code, got, want)
+		}
+	}
+}

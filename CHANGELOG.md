@@ -11,6 +11,31 @@ must update the matching changelog in the same push.
 ## [Unreleased]
 
 - Changed: the storefront is on Qwik 2.0.0-rc.6 (was rc.3).
+
+## 0.2.0 - 2026-12-25
+
+- Added: a brand's own header (`shell.header`) is told whether the store shows galleries (`hasGalleries`) and whether it sells
+  (`selling`), so its links can follow the store's settings.
+
+- Added: a store can stop selling (Settings, "This site sells products", or at the first setup). Its home page then shows the
+  galleries, there is no shop, cart, checkout or product page, and it can be published without a payment method. Orders taken
+  before can still be read, paid and refunded.
+
+- Added: photo galleries on the storefront. `/galleries/` lists them and `/galleries/<slug>/` shows the pictures, 60 to a page,
+  with a viewer for keyboard, touch and mouse; without scripts a picture opens by itself. The menu links to them once a shop
+  has one. They have a sitemap that names their pictures (`sitemap-galleries.xml`), and a change purges the pages it shows on.
+- Changed: a collection that has pictures and no products is listed in the gallery sitemap instead of the collection sitemap.
+
+- Changed: an uploaded picture also gets smaller versions, and the built-in web server sends the one a page asks for
+  (`?preset=`). Pictures uploaded earlier are served as before.
+
+- Added: the admin's collection page has the collection's pictures: upload several at once, order them, choose the cover, remove.
+  A collection can be renamed, described, put inside another and hidden from the shop there.
+
+- Added: collections can hold pictures that are not products, in an order (`/v1/admin/collections/:id/assets`), and the shop API
+  answers with galleries (`/v1/shop/galleries`, `/v1/shop/galleries/:slug`): the pictures, the galleries inside and a cover. The
+  admin and storefront pages follow.
+
 - Changed: dependencies are at their latest releases: Go 1.27.5 (0.1.2 was built with 1.27.0), Node 26.15.1, pnpm 12.30.1
   and the packages. `pnpm audit` reports nothing.
 - Changed: the shop, collection and search lists and the admin order list read less of the database for each page. On 1 vCPU and

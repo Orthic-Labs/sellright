@@ -20,6 +20,8 @@ import {
   type CatalogCollectionSummary,
   type CatalogCollectionDetail,
   type CatalogCollectionProduct,
+  type Gallery,
+  type GalleryTile,
 } from './types/catalog';
 
 function isNotFound(e: unknown): boolean {
@@ -222,4 +224,26 @@ export async function searchCatalog(params: {
     inStock: params.inStock,
     early: params.early,
   });
+}
+
+const withResolvedPath = <T extends { path: string }>(picture: T): T => ({ ...picture, path: resolveAssetPath(picture.path) ?? picture.path });
+const withResolvedCover = (tile: GalleryTile): GalleryTile => ({ ...tile, cover: tile.cover && withResolvedPath(tile.cover) });
+
+/** GET /v1/shop/galleries: the galleries that are in no other one. */
+export async function fetchGalleries(): Promise<GalleryTile[]> {
+  const { data, error } = await sellright().GET('/v1/shop/galleries', {});
+  if (error) throw error;
+  return data.items.map(withResolvedCover);
+}
+
+/** GET /v1/shop/galleries/{slug}: null on 404. */
+export async function fetchGallery(slug: string, opts: { page?: number; pageSize?: number } = {}): Promise<Gallery | null> {
+  try {
+    const { data, error } = await sellright().GET('/v1/shop/galleries/{slug}', { params: { path: { slug }, query: opts } });
+    if (error) throw error;
+    return { ...data, children: data.children.map(withResolvedCover), pictures: data.pictures.map(withResolvedPath) };
+  } catch (e) {
+    if (isNotFound(e)) return null;
+    throw e;
+  }
 }

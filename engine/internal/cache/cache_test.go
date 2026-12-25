@@ -13,6 +13,7 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -244,5 +245,44 @@ func TestTokenIsNotLogged(t *testing.T) {
 	}
 	if strings.Contains(log.String(), "very-secret") || !strings.Contains(log.String(), "alert=cache_purge_failed") {
 		t.Errorf("log: %s", log.String())
+	}
+}
+
+// The pages of galleries are purged by their own addresses; with no gallery there is nothing to purge.
+func TestQueueGalleries(t *testing.T) {
+	owner, db := testdb.Owner(t), testdb.Open(t, "2")
+	id := testdb.Store(t, owner, "gallery-purge", "{}")
+	c, err := New(t.Context(), db, Config{StorefrontURL: "https://a.example", Token: "t", Zone: "z"}, slog.New(slog.DiscardHandler), Options{TestEndpoint: newEdge(t).URL, TestBackoff: time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	many := make([]string, 101)
+	for i := range many {
+		many[i] = "g" + strconv.Itoa(i)
+	}
+	for _, x := range []struct {
+		slugs []string
+		want  string
+	}{
+		{nil, ""},
+		{[]string{"day 1", "festival", "day 1"}, `/galleries/","https://a.example/sitemap-galleries.xml","https://a.example/sitemap.xml","https://a.example/galleries/day%201/","https://a.example/galleries/festival/"]`},
+		{many, "verything"},
+	} {
+		if _, err := owner.Exec(t.Context(), "DELETE FROM edge_purge_pending WHERE store_id = $1", id); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.WithStore(t.Context(), id, func(ctx context.Context, tx *tenancy.Tx) error {
+			c.QueueGalleries(ctx, tx, "gallery-purge", x.slugs...)
+			return nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		var got string
+		if err := owner.QueryRow(t.Context(), "SELECT coalesce(string_agg(to_jsonb(p)::text, ' '), '') FROM edge_purge_pending p WHERE store_id = $1", id).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got = strings.ReplaceAll(got, `", "`, `","`); (x.want == "") != (got == "") || !strings.Contains(got, x.want) {
+			t.Errorf("%d galleries: %s", len(x.slugs), got)
+		}
 	}
 }

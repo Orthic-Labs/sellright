@@ -64,3 +64,30 @@ it('the base tax rate is edited on the tax page', async () => {
   expect(sent.find((s) => s.method === 'PATCH')!.body).toEqual({ taxRate: 750 });
   done();
 });
+
+it('selling is turned off, and a public site is told what it needs before it sells again', async () => {
+  let selling = true;
+  const sent = serve({
+    'GET /settings/store': () => json({ name: 'Main', currency: 'USD', taxRate: 0, storefrontUrl: null }), 'GET /2fa': () => json({ enabled: false }), 'GET /settings/security': () => json({}),
+    'GET /settings/identity': () => json(selling ? {} : { selling }),
+    'PATCH /settings/selling': (body) => {
+      if ((body as { selling: boolean }).selling) return json({ error: { code: 'READINESS_NOT_MET', message: 'readiness checks not met' }, failing: ['payments'] }, 409);
+      selling = false;
+      return json({ selling });
+    },
+  });
+  const { container, done } = await open('/settings');
+  const box = () => container.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+  expect(box().checked).toBe(true);
+  await click(box());
+  await click(button(document, 'Cancel'));
+  expect(sent.filter((x) => x.method === 'PATCH')).toEqual([]);
+  await click(box());
+  await click(button(document, 'Close the shop'));
+  expect(box().checked).toBe(false);
+  await click(box());
+  expect(sent.filter((x) => x.method === 'PATCH').map((x) => x.body)).toEqual([{ selling: false }, { selling: true }]);
+  expect(container.textContent).toContain('Set this up first: Payments.');
+  expect(box().checked).toBe(false);
+  done();
+});

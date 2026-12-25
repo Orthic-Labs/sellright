@@ -9,6 +9,7 @@ import { logout as logoutAccount } from '~/providers/shop/account/account';
 import { clearStoredAddress } from '~/utils/addressStorage';
 import { useStoreIdentityLoader } from '~/routes/layout';
 import { isCheckoutPage } from '~/utils/route-helpers';
+import { sells } from '~/utils/selling';
 import { PROVIDER_LABELS } from '~/platform/payments/labels';
 import { useCartToggle } from '~/platform/cart';
 import { ACTION_RESULTS, dispatch, type ActionCtl } from './callbacks';
@@ -43,6 +44,8 @@ export const BrandHeaderMount = component$(() => {
 			cartQuantity: cartBadgeCount(cart),
 			cartOpen: appState.showCart,
 			account: { signedIn: appState.customer.id !== CUSTOMER_NOT_DEFINED_ID, displayName: appState.customer.id !== CUSTOMER_NOT_DEFINED_ID ? appState.customer.firstName || null : null },
+			hasGalleries: !!identity.value.identity.galleries,
+			selling: sells(identity.value.identity),
 		}),
 	);
 

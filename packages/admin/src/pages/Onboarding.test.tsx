@@ -38,6 +38,14 @@ describe('the store', () => {
     done();
   });
 
+  it('a portfolio is told not to sell; a shop is left as it is', async () => {
+    const { container, done } = await open({ 'PATCH /settings/selling': () => json({ selling: false }) });
+    await click(container.querySelector('input[name=portfolio]'));
+    await submit(container);
+    expect(sent.filter((x) => x.method === 'PATCH').map((x) => [x.path, x.body])).toEqual([['/settings/store', { name: 'My Store', currency: 'EUR' }], ['/settings/selling', { selling: false }]]);
+    done();
+  });
+
   it('a refused currency is shown at the field and the form is kept', async () => {
     const { container, done } = await open({ 'PATCH /settings/store': () => json({ error: { code: 'BAD_REQUEST', message: 'currency must be a two-decimal ISO 4217 code' } }, 400) });
     await type(field(container, 'Store name'), 'Blades');

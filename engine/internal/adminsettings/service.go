@@ -156,6 +156,7 @@ func (s *Service) Routes() map[string]adminreq.Handler {
 		"GET /v1/admin/settings/identity":                                       s.Identity(),
 		"PATCH /v1/admin/settings/identity":                                     s.EditIdentity(),
 		"PATCH /v1/admin/settings/publish":                                      s.Publish(),
+		"PATCH /v1/admin/settings/selling":                                      s.SetSelling(),
 		"POST /v1/admin/settings/preview-token":                                 s.IssuePreviewToken(),
 		"GET /v1/admin/shipping-methods":                                        s.ShippingMethods(),
 		"POST /v1/admin/shipping-methods":                                       s.CreateShippingMethod(),

@@ -84,7 +84,7 @@ func site(t *testing.T, useTLS bool) http.Handler {
 	t.Cleanup(shop.Close)
 	upstream, _ := url.Parse(shop.URL)
 	dir := t.TempDir()
-	for name, body := range map[string]string{"media/store/a.webp": "picture", "media/store/b.svg": "<svg/>", "secret.txt": "no"} {
+	for name, body := range map[string]string{"media/store/a.webp": "picture", "media/_derived/store/a.webp.__medium.webp": "smaller", "media/store/b.svg": "<svg/>", "secret.txt": "no"} {
 		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
 			t.Fatal(err)
 		}
@@ -130,6 +130,9 @@ func TestEachNameGetsItsOwnSite(t *testing.T) {
 		{"https://admin.example.com/v1x", 200, "<html>admin</html>"},
 		{"https://shop.example.com/assets/store/a.webp", 200, "picture"},
 		{"https://admin.example.com/assets/store/a.webp", 200, "picture"},
+		{"https://shop.example.com/assets/store/a.webp?preset=card&format=avif", 200, "smaller"},
+		{"https://shop.example.com/assets/store/a.webp?preset=xl", 200, "picture"},
+		{"https://shop.example.com/assets/store/a.webp?preset=../../secret", 200, "picture"},
 		{"https://admin.example.com/assets/store/", 404, "Not found"},
 		{"https://admin.example.com/assets/store/link.txt", 404, "Not found"},
 		{"https://admin.example.com/assets/%2e%2e/secret.txt", 404, "Not found"},
