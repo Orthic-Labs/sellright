@@ -138,10 +138,30 @@ export async function downloadExport(path: string): Promise<{ filename: string; 
 
 export interface AssetRow { id: string; path: string; url: string; width: number | null; height: number | null; alt: string | null }
 
-/** Upload an image (multipart). The browser sets the multipart boundary, so we
- *  must NOT set content-type here (unlike the JSON `req`). CSRF + store headers
- *  still apply. WP8c. */
-export async function uploadAsset(file: File, alt?: string): Promise<AssetRow> {
+/** Upload an image. With a private bucket (Settings > Picture storage) the file goes straight there and the server makes the web versions
+ *  of it, with the store's watermark if asked; without one it goes through the server. */
+export async function uploadAsset(file: File, alt?: string, watermark = false): Promise<AssetRow> {
+  const start = await api.post<{ direct: boolean; id?: string; url?: string; contentType?: string }>('/assets/uploads', { name: file.name, size: file.size });
+  if (!start.direct) return uploadThroughServer(file, alt);
+  let sent: Response;
+  try {
+    sent = await fetch(start.url!, { method: 'PUT', headers: { 'content-type': start.contentType! }, body: file, credentials: 'omit' });
+  } catch {
+    throw new Error('the picture storage could not be reached. Check the connection, and the CORS rule of the bucket (Settings > Picture storage)');
+  }
+  if (!sent.ok) throw new Error(`the picture storage refused the file (${sent.status})`);
+  return api.post<AssetRow>(`/assets/uploads/${start.id}/finish`, { alt: alt || undefined, watermark: watermark || undefined });
+}
+
+/** Download the untouched file of a picture from the store's bucket. */
+export async function downloadOriginal(assetId: string): Promise<void> {
+  const { url, name } = await api.post<{ url: string; name: string }>(`/assets/${assetId}/original-link`);
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.rel = 'noreferrer'; document.body.appendChild(a); a.click(); a.remove();
+}
+
+/** The browser sets the multipart boundary, so content-type must not be set here (unlike the JSON `req`). WP8c. */
+async function uploadThroughServer(file: File, alt?: string): Promise<AssetRow> {
   const headers: Record<string, string> = {};
   if (auth.store) headers['x-store-slug'] = auth.store;
   addCsrf(headers);
@@ -153,7 +173,9 @@ export async function uploadAsset(file: File, alt?: string): Promise<AssetRow> {
 }
 
 // ── shared types ────────────────────────────────────────────────────────────
-export interface StoreAccess { storeId: string; slug: string; name: string; currency: string; role: string; }
+export interface StoreAccess { storeId: string; slug: string; name: string; currency: string; role: string;
+  /** false for a portfolio: no products, cart or checkout. Absent for a shop. */
+  selling?: false; }
 export interface Me { email: string; kind: 'human' | 'agent'; auth: 'session' | 'api_token'; isInstallationAdmin: boolean; stores: StoreAccess[]; totpEnabled?: boolean; passkeyEnabled?: boolean; passkeyReviewRequired?: boolean; totpEnrollmentRequired?: boolean; }
 export interface AgentRow { id: string; adminUserId: string; name: string; email: string; role: string; createdBy: string | null; createdAt: string; lastUsedAt: string | null; expiresAt: string | null; }
 export type SecondFactorMethod = 'totp' | 'passkey' | 'recovery_code';
@@ -271,10 +293,14 @@ export interface CustomerDetail {
   orders: OrderRow[];
 }
 
-export interface CollectionRow { id: string; slug: string; name: string; parentId: string | null; products: number; }
+export interface CollectionRow { id: string; slug: string; name: string; parentId: string | null; products: number;
+  /** Its place among those with the same parent. Absent: after the placed ones, by name. */
+  position?: number; }
 export interface CollectionDetail { id: string; slug: string; name: string; description: string | null; parentId: string | null; published: boolean; products: { id: string; name: string; status: string; position: number }[]; }
 /** #578: a picture of a collection's gallery. `coverAssetId` of the list is null until one is chosen. */
-export interface GalleryPicture { assetId: string; path: string; url: string; position: number; width: number | null; height: number | null; alt: string | null; }
+export interface GalleryPicture { assetId: string; path: string; url: string; position: number; width: number | null; height: number | null; alt: string | null;
+  /** The untouched file is in the store's bucket, and you may download it. */
+  original?: boolean; }
 export interface GalleryPage { items: GalleryPicture[]; total: number; coverAssetId: string | null; }
 export interface InventoryRow { variantId: string; sku: string; name: string; productName: string; onHand: number; allocated: number; available: number;
   /** #446: units not in the warehouse yet, their ship label, and what ships now. */

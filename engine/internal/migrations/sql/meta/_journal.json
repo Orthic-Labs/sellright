@@ -820,6 +820,41 @@
       "when": 1790000028000,
       "tag": "0126_collection_asset",
       "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1790000029000,
+      "tag": "0127_store_secret_s3",
+      "breakpoints": true
+    },
+    {
+      "idx": 118,
+      "version": "7",
+      "when": 1790000030000,
+      "tag": "0128_asset_original",
+      "breakpoints": true
+    },
+    {
+      "idx": 119,
+      "version": "7",
+      "when": 1790000031000,
+      "tag": "0129_asset_original_once",
+      "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1790000032000,
+      "tag": "0130_collection_position",
+      "breakpoints": true
+    },
+    {
+      "idx": 121,
+      "version": "7",
+      "when": 1790000033000,
+      "tag": "0131_store_secret_cloudflare",
+      "breakpoints": true
     }
   ]
 }

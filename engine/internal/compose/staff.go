@@ -11,6 +11,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/admincatalog"
 	"github.com/Orthic-Labs/sellright/engine/internal/adminsettings"
 	"github.com/Orthic-Labs/sellright/engine/internal/affiliate"
+	"github.com/Orthic-Labs/sellright/engine/internal/bucket"
 	"github.com/Orthic-Labs/sellright/engine/internal/events"
 	"github.com/Orthic-Labs/sellright/engine/internal/fulfilment"
 	shipping "github.com/Orthic-Labs/sellright/engine/internal/fulfilment/mail"
@@ -33,10 +34,12 @@ type backOffice struct {
 	depot     *warehouse.Service
 	depotLink *warehouse.Config // nil: no warehouse is connected
 	uploads   func(http.Handler) http.Handler
+	originals func(ctx context.Context, storeID string) (removed int, err error)
 }
 
 const (
 	codecTimeout  = 30 * time.Second
+	codecArrival  = time.Minute // of a large original from the store's bucket
 	defaultAssets = "var/assets"
 	reviewedAfter = 10 // days until a shipment counts as delivered, unless JOBS_AUTO_DELIVER_DAYS says otherwise
 )
@@ -55,7 +58,7 @@ func images() (admincatalog.ImageCodec, error) {
 	if err != nil {
 		return nil, err
 	}
-	return admincatalog.ExecCodec{Command: []string{self, imagecodec.Command}, Timeout: codecTimeout}, nil
+	return admincatalog.ExecCodec{Command: []string{self, imagecodec.Command}, Timeout: codecTimeout, Arrival: codecArrival}, nil
 }
 
 // contained keeps a client inside the sandbox: under NODE_ENV=test its connections, the encrypted ones too, go in the clear to
@@ -98,12 +101,16 @@ func (b *build) staff() (err error) {
 	if err != nil {
 		return err
 	}
-	goods, err := admincatalog.New(admincatalog.Deps{DB: b.db, Auth: b.sessions, Publish: b.trigger, Cache: b.edge, Loyalty: b.points, Mail: b.mail, Images: pictures, AssetDir: assets, Limiter: b.limiter,
+	var settings *adminsettings.Service
+	bucketOf := func(ctx context.Context, storeID string) (*bucket.Bucket, error) {
+		return settings.Bucket(ctx, storeID)
+	}
+	goods, err := admincatalog.New(admincatalog.Deps{DB: b.db, Auth: b.sessions, Publish: b.trigger, Cache: b.edge, Loyalty: b.points, Mail: b.mail, Images: pictures, AssetDir: assets, Bucket: bucketOf, Limiter: b.limiter,
 		ClientIP: b.clientIP, StoreChanged: forget, CacheAdminToken: secrets.Secret(b.text("CACHE_ADMIN_TOKEN")), IndexNow: b.contained(b.http).Do, Warehouse: b.depot.IssueCount, Log: b.log})
 	if err != nil {
 		return err
 	}
-	b.uploads = goods.AdmitUpload
+	b.uploads, b.originals = goods.AdmitUpload, goods.SweepOriginals
 	partners, err := affiliate.New(affiliate.Deps{DB: b.db, Auth: b.sessions, Limiter: b.limiter, ClientIP: b.clientIP, StoreBySlug: b.stores.BySlug, DefaultSlug: b.cfg.DevDefaultStoreSlug, Mail: b.mail})
 	if err != nil {
 		return err
@@ -123,7 +130,7 @@ func (b *build) staff() (err error) {
 	if b.cfg.Env == "test" {
 		endpoint.BaseURL = b.text(testProvider)
 	}
-	settings, err := adminsettings.New(adminsettings.Deps{DB: b.db, Auth: b.sessions, Cache: b.edge, Key: b.key, Accounts: b.accounts, Stripe: stripe.CredsFromEnv(b.cfg.Lookup), Endpoint: endpoint, Outbound: outside,
+	settings, err = adminsettings.New(adminsettings.Deps{DB: b.db, Auth: b.sessions, Cache: b.edge, Key: b.key, Accounts: b.accounts, Stripe: stripe.CredsFromEnv(b.cfg.Lookup), Endpoint: endpoint, Outbound: outside,
 		Mail: b.mailer, Letters: b.letters(), Gate: b.gate, Limiter: b.limiter, ClientIP: b.clientIP, StoreChanged: forget, StorefrontURL: b.cfg.StorefrontURL, AdminURL: b.cfg.AdminPublicURL, SMTPHost: b.text("SMTP_HOST"), StorefrontDomains: b.text("SELLRIGHT_STOREFRONT_DOMAINS"), Log: b.log})
 	if err != nil {
 		return err

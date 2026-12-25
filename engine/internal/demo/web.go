@@ -136,7 +136,7 @@ func (d *Demo) document(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	}
 	if v == nil && extname(u.path) == "" {
 		var err error
-		if v, err = d.provision(ctx); err != nil {
+		if v, err = d.provision(ctx, u.hostname); err != nil {
 			// Only the demo's own messages are shown; anything else could carry the database's words.
 			message := "Could not start a demo session"
 			if errors.Is(err, errCapacity) || errors.Is(err, errSample) {

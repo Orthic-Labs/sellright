@@ -18,6 +18,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/account/reqin"
 	"github.com/Orthic-Labs/sellright/engine/internal/adminreq"
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
+	"github.com/Orthic-Labs/sellright/engine/internal/bucket"
 	"github.com/Orthic-Labs/sellright/engine/internal/cache"
 	"github.com/Orthic-Labs/sellright/engine/internal/delivery"
 	letters "github.com/Orthic-Labs/sellright/engine/internal/delivery/mail"
@@ -70,6 +71,7 @@ type Service struct {
 	provider  provider
 	passwords *auth.PasswordGate
 	now       func() time.Time
+	storage   bucket.Doer // Outbound; tests put a bucket in its place
 }
 
 func New(d Deps) (*Service, error) {
@@ -85,7 +87,7 @@ func New(d Deps) (*Service, error) {
 		d.Gate = auth.NewPasswordGate()
 	}
 	return &Service{Deps: d, desk: adminreq.Desk{DB: d.DB, Auth: d.Auth}, configs: adminreq.Configs{DB: d.DB, Cache: d.Cache, Changed: d.StoreChanged, Log: d.Log}, provider: p,
-		passwords: d.Gate, now: time.Now}, nil
+		passwords: d.Gate, now: time.Now, storage: d.Outbound}, nil
 }
 
 func (s *Service) nowMS() time.Time { return s.now().UTC().Truncate(time.Millisecond) }
@@ -189,6 +191,13 @@ func (s *Service) Routes() map[string]adminreq.Handler {
 		"GET /v1/admin/email/settings":                                          s.EmailSettings(),
 		"PUT /v1/admin/email/settings":                                          s.SetEmailSettings(),
 		"POST /v1/admin/email/settings/test-send":                               s.TestEmail(),
+		"GET /v1/admin/storage/settings":                                        s.StorageSettings(),
+		"GET /v1/admin/cloudflare/settings":                                     s.CloudflareSettings(),
+		"PUT /v1/admin/cloudflare/settings":                                     s.ConnectCloudflare(),
+		"DELETE /v1/admin/cloudflare/settings":                                  s.DisconnectCloudflare(),
+		"PUT /v1/admin/storage/settings":                                        s.SetStorageSettings(),
+		"PUT /v1/admin/storage/watermark":                                       s.SetWatermark(),
+		"POST /v1/admin/storage/settings/test":                                  s.TestStorage(),
 		"GET /v1/admin/preferences/{key}":                                       s.Preference(),
 		"PUT /v1/admin/preferences/{key}":                                       s.SetPreference(),
 	}

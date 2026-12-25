@@ -1,8 +1,8 @@
 import { component$, useStyles$ } from '@qwik.dev/core';
 import { Link } from '@qwik.dev/router';
 import { PhotoGrid } from './PhotoGrid';
-import { galleryUrl, pictureSrcset, pictureUrl, type Picture } from './picture';
-import { GALLERY_STYLES } from './styles';
+import { galleryUrl, pictureSrcset, pictureUrl, wallSizes, type Picture } from './picture';
+import { GALLERY_STYLES, HOME_STYLES } from './styles';
 
 export interface Tile { slug: string; name: string; pictures: number; cover: Picture | null }
 export interface GalleryView {
@@ -40,16 +40,46 @@ export const GalleryList = component$<{ galleries: Tile[] }>(({ galleries }) => 
 	);
 });
 
-/** The home page of a site that does not sell. */
+/** The home page of a site that does not sell: the first gallery opens it across the whole width, the others follow as a wall. */
 export const PortfolioHome = component$<{ name: string; tagline: string; galleries: Tile[] }>(({ name, tagline, galleries }) => {
 	useStyles$(GALLERY_STYLES);
+	useStyles$(HOME_STYLES);
+	const [first, ...others] = galleries;
+	const text = (
+		<>
+			<h1>{name}</h1>
+			{tagline && <p class="sr-gal-text">{tagline}</p>}
+		</>
+	);
 	return (
-		<div class="sr-gal">
-			<header class="sr-gal-head">
-				<h1>{name}</h1>
-				{tagline && <p class="sr-gal-text">{tagline}</p>}
-			</header>
-			{galleries.length > 0 && <Tiles tiles={galleries} />}
+		<div class="sr-home">
+			{first?.cover ? (
+				<section class="sr-home-open">
+					<img src={pictureUrl(first.cover.path, 'xl')} srcset={pictureSrcset(first.cover, 'xxl')} sizes="100vw"
+						width={first.cover.width ?? 3} height={first.cover.height ?? 2} alt="" loading="eager" fetchPriority="high" />
+					<div>
+						{text}
+						<Link class="sr-home-link" href={galleryUrl(first.slug)} prefetch="js">{first.name}<span aria-hidden="true"> →</span></Link>
+					</div>
+				</section>
+			) : <header class="sr-gal sr-home-plain">{text}</header>}
+			{others.length > 0 && (
+				<ul class="sr-home-wall" aria-label="Galleries">
+					{others.map((g, i) => (
+						<li key={g.slug}>
+							<Link href={galleryUrl(g.slug)} prefetch="js">
+								{g.cover && <img src={pictureUrl(g.cover.path, 'small')} srcset={pictureSrcset(g.cover, 'xl')} sizes={wallSizes(g.cover, i, others.length)}
+									width={g.cover.width ?? 3} height={g.cover.height ?? 2} alt="" loading={i < 2 ? 'eager' : 'lazy'} decoding="async" />}
+								<span>{g.name}</span>
+							</Link>
+						</li>
+					))}
+				</ul>
+			)}
+			<section class="sr-home-end">
+				<h2>Get in touch</h2>
+				<Link class="sr-home-link" href="/contact/">Contact<span aria-hidden="true"> →</span></Link>
+			</section>
 		</div>
 	);
 });

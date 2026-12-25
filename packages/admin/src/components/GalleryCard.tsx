@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, X } from 'lucide-react';
-import { api, thumbUrl, uploadAsset, type GalleryPage, type GalleryPicture } from '../api';
+import { api, downloadOriginal, thumbUrl, uploadAsset, type GalleryPage, type GalleryPicture } from '../api';
 import { RowMenu } from '../redesign/product/RowMenu';
 import { ErrorNote, Loading } from './ui';
 import { useToast } from './Toast';
@@ -56,7 +56,7 @@ export function GalleryCard({ collectionId, storeSlug }: { collectionId: string;
     for (const [i, file] of files.entries()) {
       setProgress({ done: i, of: files.length });
       try {
-        const a = await uploadAsset(file);
+        const a = await uploadAsset(file, undefined, true);
         await api.post(base, { assetIds: [a.id] });
       } catch (e) { missed.push({ key: `${Date.now()}-${i}`, file, reason: (e as Error).message }); }
     }
@@ -106,6 +106,7 @@ export function GalleryCard({ collectionId, storeSlug }: { collectionId: string;
                 { label: 'Move later', disabled: busy || i === items.length - 1, onClick: () => void move(i, i + 1) },
                 { label: 'Move to the start', disabled: busy || i === 0, onClick: () => void move(i, 0) },
                 { label: 'Move to the end', disabled: busy || i === items.length - 1, onClick: () => void move(i, items.length - 1) },
+                ...(p.original ? [{ label: 'Download original', onClick: () => void downloadOriginal(p.assetId).catch((e) => toast.error('Download failed', (e as Error).message)) }] : []),
                 'sep', { label: 'Remove', danger: true, disabled: busy, onClick: () => void remove(p) },
               ]} />
               </span>

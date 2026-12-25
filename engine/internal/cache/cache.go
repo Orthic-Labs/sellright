@@ -4,11 +4,9 @@
 package cache
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 	"net/url"
@@ -20,7 +18,6 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog/jsval"
 	"github.com/Orthic-Labs/sellright/engine/internal/content"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
-	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
 	"github.com/Orthic-Labs/sellright/engine/internal/manifest"
 	"github.com/Orthic-Labs/sellright/engine/internal/secrets"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
@@ -135,6 +132,8 @@ const (
 
 // Options replaces the network address and the waiting time in tests.
 type Options struct {
+	Key          secrets.Key                     // opens the keys that owners connect
+	Contain      func(*http.Client) *http.Client // keeps the calls inside a sandbox; nil does not
 	TestEndpoint string
 	TestBackoff  time.Duration
 }
@@ -143,6 +142,7 @@ type Options struct {
 type Service struct {
 	Config
 	db       *tenancy.DB
+	key      secrets.Key
 	log      *slog.Logger
 	base     context.Context
 	endpoint string
@@ -158,8 +158,11 @@ func New(ctx context.Context, db *tenancy.DB, cfg Config, log *slog.Logger, o Op
 	if db == nil || log == nil || cfg.StorefrontURL == "" {
 		return nil, errors.New("cache: a dependency is missing")
 	}
-	s := &Service{Config: cfg, db: db, log: log, base: ctx, endpoint: endpoint, backoff: backoff,
+	s := &Service{Config: cfg, db: db, key: o.Key, log: log, base: ctx, endpoint: endpoint, backoff: backoff,
 		client: &http.Client{Timeout: attemptTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	if o.Contain != nil {
+		s.client = o.Contain(s.client)
+	}
 	if o.TestEndpoint != "" {
 		u, err := url.Parse(o.TestEndpoint)
 		if err != nil || u.Hostname() != "127.0.0.1" {
@@ -199,12 +202,21 @@ func distinct(list []string) []string {
 // PurgeURLs purges absolute URLs once, on every host of the store. It is false without settings, for no URLs, and when any
 // call was refused.
 func (s *Service) PurgeURLs(ctx context.Context, slug string, urls []string) bool {
-	if len(urls) == 0 || !s.Configured(slug) {
+	if len(urls) == 0 {
 		return false
 	}
+	l, err := s.link(ctx, slug)
+	if err != nil {
+		s.log.Error("cloudflare purge failed", "err", err, "storeSlug", slug, "count", len(urls))
+	}
+	return l != nil && s.purgeURLs(ctx, l, slug, urls)
+}
+
+func (s *Service) purgeURLs(ctx context.Context, l *link, slug string, urls []string) bool {
 	hosts := s.hosts(slug)
 	var all []string
 	for _, raw := range urls {
+		raw = l.at(raw)
 		all = append(all, raw)
 		if u, err := url.Parse(raw); err == nil && slices.Contains(hosts, strings.ToLower(u.Hostname())) {
 			tail := raw[strings.Index(raw, u.Host)+len(u.Host):]
@@ -220,7 +232,7 @@ func (s *Service) PurgeURLs(ctx context.Context, slug string, urls []string) boo
 	if len(hosts) > 0 {
 		all = distinct(all)
 	}
-	return s.send(ctx, slug, "files", all, hostname, urlsPerCall)
+	return s.send(ctx, l, slug, "files", all, hostname, urlsPerCall)
 }
 
 // asRequested writes a path and query the way browsers request it, which is how the edge stored the page.
@@ -242,23 +254,20 @@ func asRequested(tail string) string {
 	return b.String()
 }
 
-func (s *Service) purgeHost(ctx context.Context, slug, host string) bool {
+func (s *Service) purgeHost(ctx context.Context, l *link, slug, host string) bool {
 	list := []string{host}
 	if siblings := s.hosts(slug); slices.Contains(siblings, strings.ToLower(host)) {
 		list = distinct(append(list, siblings...))
 	}
-	return s.send(ctx, slug, "hosts", list[:min(len(list), hostsPerCall)], strings.ToLower, hostsPerCall)
+	return s.send(ctx, l, slug, "hosts", list[:min(len(list), hostsPerCall)], strings.ToLower, hostsPerCall)
 }
 
 // send groups items by zone and purges each group in batches. One failure does not stop the rest.
-func (s *Service) send(ctx context.Context, slug, field string, items []string, hostOf func(string) string, batch int) bool {
+func (s *Service) send(ctx context.Context, l *link, slug, field string, items []string, hostOf func(string) string, batch int) bool {
 	var zones []string
 	groups := map[string][]string{}
 	for _, item := range items {
-		zone := lookup(s.ZoneByHost, hostOf(item))
-		if zone == "" {
-			zone = s.zone(slug)
-		}
+		zone := l.zone(hostOf(item))
 		if groups[zone] == nil {
 			zones = append(zones, zone)
 		}
@@ -272,7 +281,7 @@ func (s *Service) send(ctx context.Context, slug, field string, items []string, 
 			continue
 		}
 		for part := range slices.Chunk(groups[zone], batch) {
-			if err := s.call(ctx, slug, zone, field, part); err != nil {
+			if _, _, err := s.ask(ctx, l.token, http.MethodPost, "/zones/"+zone+"/purge_cache", map[string][]string{field: part}); err != nil {
 				s.log.Error("cloudflare purge failed", "err", err, "storeSlug", slug, "count", len(part))
 				ok = false
 			}
@@ -281,38 +290,18 @@ func (s *Service) send(ctx context.Context, slug, field string, items []string, 
 	return ok
 }
 
-func (s *Service) call(ctx context.Context, slug, zone, field string, items []string) error {
-	body, err := jsonx.Marshal(map[string][]string{field: items})
-	if err != nil {
-		return err
-	}
-	ctx, cancel := context.WithTimeout(ctx, attemptTimeout)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, s.endpoint+"/zones/"+zone+"/purge_cache", bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bearer "+s.token(slug).Reveal())
-	req.Header.Set("Content-Type", "application/json")
-	res, err := s.client.Do(req)
-	if err != nil {
-		return err
-	}
-	defer res.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-	if err != nil {
-		return err
-	}
-	if res.StatusCode < 200 || res.StatusCode > 299 || jsval.Get(jsval.Parse(raw), "success") == false {
-		return errors.New("cloudflare answered " + res.Status) // its body may repeat request data
-	}
-	return nil
-}
-
 // run purges with retries and reports the last failure once, under the name the alerting looks for.
 func (s *Service) run(ctx context.Context, event Event, slug string, what spec, attempts int, quiet bool) Outcome {
 	origin := s.origin(slug)
-	if origin == "" || !s.Configured(slug) {
+	if origin == "" {
+		return Skipped
+	}
+	l, unread := s.link(ctx, slug)
+	if unread == nil && l == nil {
+		return Skipped
+	}
+	if unread != nil && event == Maintenance { // the switch has to work without a database, and at once
+		s.log.Warn("the edge cache was not cleared: without the database it is unknown whether the store has a Cloudflare connection", "err", unread, "storeSlug", slug)
 		return Skipped
 	}
 	urls := distinct(what.URLs)
@@ -326,12 +315,21 @@ func (s *Service) run(ctx context.Context, event Event, slug string, what spec, 
 			case <-time.After(s.backoff << (2 * (n - 1))):
 			}
 		}
+		if unread != nil && n > 0 {
+			if l, unread = s.link(ctx, slug); unread == nil && l == nil {
+				return Skipped
+			}
+		}
+		if unread != nil {
+			s.log.Error("the store's Cloudflare connection could not be read", "err", unread, "storeSlug", slug)
+			continue
+		}
 		try, cancel := context.WithTimeout(ctx, attemptTimeout)
 		ok := false
 		if whole {
-			ok = s.purgeHost(try, slug, host)
+			ok = s.purgeHost(try, l, slug, hostname(l.at(origin)))
 		} else {
-			ok = s.PurgeURLs(try, slug, urls)
+			ok = len(urls) > 0 && s.purgeURLs(try, l, slug, urls)
 		}
 		cancel()
 		if ok {

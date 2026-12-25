@@ -36,7 +36,7 @@ func newWorker(t *testing.T, extra map[string]string) (*compose.Worker, error) {
 func TestWorkerRunsTheJobs(t *testing.T) {
 	testdb.Reset(t)
 	always := []string{"gateway-events", "passkey-prune", "gateway-recovery", "gateway-return-verify", "auto-deliver", "release-stale", "purge-cancelled", "trash-abandoned", "reservation-release-sweep", "cart-maintenance", "webhooks", "pending-effects", "emails",
-		"listmonk-sync", "sheerid-expiry", "birthday-bonus", "restock-notify", "webhook-reaper", "processed-event-reaper", "cache-purge-drain", "session-reaper", "outbox-retention", "rate-limit-reaper"}
+		"listmonk-sync", "sheerid-expiry", "birthday-bonus", "restock-notify", "webhook-reaper", "processed-event-reaper", "cache-purge-drain", "session-reaper", "original-sweep", "outbox-retention", "rate-limit-reaper"}
 	w, err := newWorker(t, nil)
 	if err != nil {
 		t.Fatal(err)

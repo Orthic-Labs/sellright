@@ -47,18 +47,18 @@ type galleryPage struct {
 // tiles lists the published galleries directly under parent, or at the top for nil, that have a picture anywhere inside. An
 // unpublished gallery hides what is inside it. union drops rows already seen, so a stored loop of parents ends.
 // The laterals read each gallery by index, and shown makes the cover a column: under row security PostgreSQL uses no index for a
-// coalesce, and would read every picture of the store.
+// coalesce, and would read every picture of the store. Galleries without a position come last, by name.
 func tiles(ctx context.Context, tx *tenancy.Tx, parent *string) ([]galleryTile, error) {
 	rows, err := tx.Query(ctx, `with recursive tree as (
 			select id as root, id from collection where store_id = $1 and published and parent_id is not distinct from $2::text::uuid
 			union select tree.root, c.id from tree join collection c on c.parent_id = tree.id where c.store_id = $1 and c.published),
 		held as (select tree.root, first.asset_id, (sum(all_of.n) over (partition by tree.root))::bigint as total,
-			row_number() over (partition by tree.root order by tree.id <> tree.root, c.name, c.id) as at
+			row_number() over (partition by tree.root order by tree.id <> tree.root, c.position, c.name, c.id) as at
 			from tree join collection c on c.id = tree.id
 			cross join lateral (select asset_id from collection_asset where collection_id = tree.id and store_id = $1 order by position, asset_id limit 1) first
 			cross join lateral (select count(*) as n from collection_asset where collection_id = tree.id and store_id = $1) all_of),
-		shown as materialized (select r.id, r.slug, r.name, held.total, coalesce(r.image_asset_id, held.asset_id) as cover from held join collection r on r.id = held.root where held.at = 1)
-		select shown.slug, shown.name, shown.total, a.path, a.width, a.height, a.alt from shown join asset a on a.id = shown.cover order by shown.name, shown.id limit 500`, tx.StoreID(), parent)
+		shown as materialized (select r.id, r.slug, r.name, r.position, held.total, coalesce(r.image_asset_id, held.asset_id) as cover from held join collection r on r.id = held.root where held.at = 1)
+		select shown.slug, shown.name, shown.total, a.path, a.width, a.height, a.alt from shown join asset a on a.id = shown.cover order by shown.position, shown.name, shown.id limit 500`, tx.StoreID(), parent)
 	if err != nil {
 		return nil, err
 	}

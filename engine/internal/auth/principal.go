@@ -34,6 +34,7 @@ type StoreAccess struct {
 	Role            Role
 	Permissions     json.RawMessage // as stored; nil when null
 	RequireTOTP     bool            // the store requires a second factor from its owners and managers
+	SellsNothing    bool            // a portfolio: no products, cart or checkout
 }
 
 // AdminPrincipal is the admin or agent a request authenticated as.

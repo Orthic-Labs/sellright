@@ -12,6 +12,7 @@ import (
 	"image/gif"
 	"image/jpeg"
 	"image/png"
+	"io"
 	"math"
 	"slices"
 	"strings"
@@ -165,12 +166,68 @@ func TestRefusals(t *testing.T) {
 
 func TestMainSpeaksTheProtocol(t *testing.T) {
 	var out bytes.Buffer
-	if err := Main(bytes.NewReader(jpegOf(t, flag(16, 12))), &out); err != nil || !strings.HasPrefix(out.String(), `{"width":16,"height":12}`+"\nRIFF") {
+	if err := Main(bytes.NewReader(jpegOf(t, flag(16, 12))), &out, 0, 0); err != nil || !strings.HasPrefix(out.String(), `{"width":16,"height":12}`+"\nRIFF") {
 		t.Errorf("%q, %v", out.String(), err)
 	}
 	out.Reset()
-	if err := Main(strings.NewReader("no picture"), &out); err != nil || out.String() != `{"status":415,"message":"unsupported format — could not decode image"}`+"\n" {
+	if err := Main(strings.NewReader("no picture"), &out, 0, 0); err != nil || out.String() != `{"status":415,"message":"unsupported format — could not decode image"}`+"\n" {
 		t.Errorf("%q, %v", out.String(), err)
+	}
+}
+
+func TestALongestEdge(t *testing.T) {
+	for edge, want := range map[int]string{0: `{"width":600,"height":300,`, 200: `{"width":200,"height":100,`, 600: `{"width":600,"height":300,`, 5000: `{"width":600,"height":300,`} {
+		var out bytes.Buffer
+		if err := Main(bytes.NewReader(jpegOf(t, flag(600, 300))), &out, edge, 0); err != nil || !strings.HasPrefix(out.String(), want) {
+			t.Errorf("%d: %.80q, %v", edge, out.String(), err)
+		}
+	}
+}
+
+// The mark is on the picture and its larger versions, at its place, and not on the small ones.
+func TestWatermark(t *testing.T) {
+	grey, white := image.NewNRGBA(image.Rect(0, 0, 1500, 1000)), image.NewNRGBA(image.Rect(0, 0, 3000, 1000))
+	draw.Draw(grey, grey.Rect, image.NewUniform(color.Gray{60}), image.Point{}, draw.Src)
+	draw.Draw(white, white.Rect, image.White, image.Point{}, draw.Src)
+	mark := jpegOf(t, white)
+	var out bytes.Buffer
+	if err := Main(io.MultiReader(bytes.NewReader(mark), bytes.NewReader(jpegOf(t, grey))), &out, 1200, len(mark)); err != nil {
+		t.Fatal(err)
+	}
+	line, data, _ := bytes.Cut(out.Bytes(), []byte("\n"))
+	var head struct{ Sizes []Version }
+	if err := json.Unmarshal(line, &head); err != nil {
+		t.Fatal(err)
+	}
+	light := func(name string, data []byte, x, y float64, want bool) {
+		t.Helper()
+		m, err := webp.Decode(bytes.NewReader(data), nil)
+		if err != nil {
+			t.Fatal(name, err)
+		}
+		size := m.Bounds().Size()
+		if r, _, _, _ := m.At(int(x*float64(size.X)), int(y*float64(size.Y))).RGBA(); r > 0x9000 != want {
+			t.Errorf("%s at %v, %v: %x", name, x, y, r)
+		}
+	}
+	seen := map[string]bool{}
+	for _, s := range slices.Backward(head.Sizes) {
+		small := s.Preset != "medium"
+		light(s.Preset, data[len(data)-s.Bytes:], .5, .85, !small)
+		light(s.Preset, data[len(data)-s.Bytes:], .35, .85, false)
+		data, seen[s.Preset] = data[:len(data)-s.Bytes], true
+	}
+	if !seen["medium"] || !seen["small"] {
+		t.Error("versions", seen)
+	}
+	for _, at := range []struct {
+		x, y float64
+		on   bool
+	}{{.5, .85, true}, {.4, .85, true}, {.6, .85, true}, {.35, .85, false}, {.65, .85, false}, {.5, .97, false}, {.5, .74, false}} {
+		light("picture", data, at.x, at.y, at.on)
+	}
+	if err := Main(strings.NewReader("no mark, no picture"), &out, 0, 7); err == nil {
+		t.Error("a broken watermark was left out silently")
 	}
 }
 
@@ -188,7 +245,7 @@ func TestSmallerVersions(t *testing.T) {
 	ask := func(in []byte) (sizes map[string]image.Point, original image.Point) {
 		t.Helper()
 		var out bytes.Buffer
-		if err := Main(bytes.NewReader(in), &out); err != nil {
+		if err := Main(bytes.NewReader(in), &out, 0, 0); err != nil {
 			t.Fatal(err)
 		}
 		line, data, _ := bytes.Cut(out.Bytes(), []byte("\n"))

@@ -34,3 +34,29 @@ export const GALLERY_STYLES = `
 .sr-view-count { position: absolute; top: 16px; left: 16px; font-size: .875rem; font-variant-numeric: tabular-nums; }
 @media (min-width: 700px) { .sr-view-stage { padding-inline: 64px; } }
 `;
+
+export const HOME_STYLES = `
+.sr-home h1 { font-size: clamp(2.25rem, 7vw, 5rem); font-weight: 600; line-height: 1.05; letter-spacing: -.02em; margin: 0 0 .75rem; overflow-wrap: anywhere; }
+.sr-home-open { position: relative; display: flex; align-items: flex-end; min-height: min(82svh, 900px); background: #0b0b0b; color: #fff; overflow: hidden; }
+.sr-home-open > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.sr-home-open > div { position: relative; width: 100%; padding: 8rem 1rem 2rem; background: linear-gradient(to top, rgba(0,0,0,.8), rgba(0,0,0,.5) 55%, transparent); }
+.sr-home-open .sr-gal-text { font-size: 1.125rem; }
+.sr-home-link { display: inline-block; margin-top: 1rem; padding: .75rem 0; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 5px; }
+/* The last row fills the width, however many are left for it: wallSizes() counts the same way. */
+.sr-home-wall { --in-row: 2; list-style: none; margin: 0; padding: 4px; display: flex; flex-wrap: wrap; gap: 4px; }
+.sr-home-wall li { flex: 1 1 calc(100% / var(--in-row) - 4px); min-width: 0; height: calc(150vw / var(--in-row)); background: #0b0b0b; }
+.sr-home-wall a { position: relative; display: block; height: 100%; overflow: hidden; color: #fff; text-decoration: none; }
+.sr-home-wall img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.sr-home-wall span { position: absolute; inset: auto 0 0; padding: 3rem .75rem .75rem; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; background: linear-gradient(to top, rgba(0,0,0,.8), rgba(0,0,0,.45) 50%, transparent); }
+.sr-home-wall a:hover span, .sr-home-link:hover { text-decoration: underline; text-decoration-thickness: 2px; }
+.sr-home-end { max-width: 1600px; margin: 0 auto; padding: 4rem 1rem 5rem; }
+.sr-home-end h2 { font-size: clamp(1.75rem, 4vw, 2.75rem); font-weight: 600; line-height: 1.15; margin: 0; }
+.sr-home a:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
+.sr-home-open a:focus-visible, .sr-home-wall a:focus-visible { outline-color: #fff; outline-offset: -5px; }
+@media (min-width: 700px) {
+	.sr-home-open > div { padding: 10rem 2rem 3rem; }
+	.sr-home-wall { --in-row: 3; }
+	.sr-home-end { padding-inline: 2rem; }
+}
+@media (min-width: 1100px) { .sr-home-wall { --in-row: 4; } }
+`;

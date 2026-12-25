@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, ArrowRight, ShoppingBag, Package, Users, FileText, Mail, BarChart3, Gift, Award, Settings, Warehouse, HandCoins, Receipt, Webhook, Coins, RotateCcw, Layers, Percent, Boxes, Activity, Shield, Plus, Upload, ShoppingCart, BadgeCheck, Star, BellRing, Globe, CreditCard, Truck, ShieldCheck } from 'lucide-react';
+import { Search, ArrowRight, ShoppingBag, Package, Users, FileText, Cloud, HardDrive, Mail, BarChart3, Gift, Award, Settings, Warehouse, HandCoins, Receipt, Webhook, Coins, RotateCcw, Layers, Percent, Boxes, Activity, Shield, Plus, Upload, ShoppingCart, BadgeCheck, Star, BellRing, Globe, CreditCard, Truck, ShieldCheck } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
+import { inPortfolio, isPortfolio } from '../lib/portfolio';
 import { useToast } from './Toast';
 
 /**
@@ -86,7 +87,8 @@ export function CommandPalette() {
   // Build the local command list. Pulled from a single source so the
   // shortcuts match the IA in Layout.tsx (don't drift). Group by section
   // so the result list reads top-to-bottom by importance.
-  const localCommands: LocalCommand[] = useMemo(() => [
+  const portfolio = isPortfolio(store);
+  const localCommands: LocalCommand[] = useMemo(() => ([
     { id: 'go:orders', label: 'Go to Orders', section: 'Navigate', keywords: ['orders','fulfill','shipping'], to: '/orders', icon: ShoppingBag },
     { id: 'go:products', label: 'Go to Products', section: 'Navigate', keywords: ['products','catalog'], to: '/products', icon: Package },
     { id: 'go:customers', label: 'Go to Customers', section: 'Navigate', keywords: ['customers','users'], to: '/customers', icon: Users },
@@ -107,6 +109,8 @@ export function CommandPalette() {
     { id: 'go:activity', label: 'Go to Activity', section: 'Navigate', keywords: ['activity','audit log'], to: '/activity', icon: Activity },
     { id: 'go:settings', label: 'Go to Settings', section: 'Navigate', keywords: ['settings','config'], to: '/settings', icon: Settings },
     { id: 'go:payments', label: 'Go to Payments', section: 'Navigate', keywords: ['payments','stripe','nmi','sezzle','apple pay','google pay'], to: '/settings/payments', icon: CreditCard },
+    { id: 'go:storage', label: 'Go to Picture storage', section: 'Navigate', keywords: ['storage','bucket','r2','s3','originals','photos'], to: '/settings/storage', icon: HardDrive },
+    { id: 'go:cloudflare', label: 'Go to Cloudflare', section: 'Navigate', keywords: ['cloudflare','cdn','cache','dns','domain'], to: '/settings/cloudflare', icon: Cloud },
     { id: 'go:email', label: 'Go to Email', section: 'Navigate', keywords: ['email','smtp','sender'], to: '/settings/email', icon: Mail },
     { id: 'go:shipping', label: 'Go to Shipping methods', section: 'Navigate', keywords: ['shipping','delivery','rates'], to: '/settings/shipping', icon: Truck },
     { id: 'go:security', label: 'Go to Security', section: 'Navigate', keywords: ['security','password','2fa','passkey'], to: '/settings/security', icon: ShieldCheck },
@@ -120,7 +124,8 @@ export function CommandPalette() {
     { id: 'act:new-customer', label: 'Create new customer', section: 'Create', keywords: ['new','customer','create'], to: '/customers', icon: Plus },
     { id: 'act:import-tracking', label: 'Import tracking numbers', section: 'Create', keywords: ['import','tracking','csv'], to: '/fulfilment/upload', icon: Upload },
     { id: 'act:abandoned-carts', label: 'View abandoned carts', section: 'Create', keywords: ['abandoned','carts'], to: '/abandoned-carts', icon: ShoppingCart },
-  ], []);
+  ] satisfies LocalCommand[]).filter((c) => !portfolio || inPortfolio(c.to))
+    .map((c) => (portfolio && c.id === 'go:collections' ? { ...c, label: 'Go to Galleries', keywords: ['galleries', 'collections', 'pictures'] } : c)), [portfolio]);
 
   // Group A: local commands filtered by query. Group B: remote search.
   const filtered = useMemo(() => {
@@ -284,7 +289,7 @@ export function CommandPalette() {
             <input
               ref={inputRef}
               type="text"
-              placeholder="Search orders, products, customers, or run a command…"
+              placeholder={portfolio ? 'Search or go to a page…' : 'Search orders, products, customers, or run a command…'}
               aria-label="Command palette search"
               className="flex-1 bg-transparent outline-hidden text-sm"
               value={query}

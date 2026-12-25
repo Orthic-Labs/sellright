@@ -109,7 +109,7 @@ func (s *Service) ListAgentSeats(ctx context.Context, tx *tenancy.Tx) ([]AgentSe
 }
 
 const resolveAgentSQL = `SELECT t.id::text, t.expires_at, au.id::text, au.email, au.kind,
-       st.id::text, st.slug, st.name, st.currency, st.tax_rate, st.shipping_taxable, aus.role::text, aus.permissions
+       st.id::text, st.slug, st.name, st.currency, st.tax_rate, st.shipping_taxable, aus.role::text, aus.permissions, coalesce(st.config->'selling' = 'false', false)
   FROM admin_api_token t
   JOIN admin_user au ON au.id = t.admin_user_id
   JOIN admin_user_store aus ON aus.admin_user_id = t.admin_user_id AND aus.store_id = t.store_id
@@ -127,7 +127,7 @@ func (s *Service) ResolveAgentByToken(ctx context.Context, token string) (*Admin
 		var permissions json.RawMessage
 		p := AdminPrincipal{APIToken: true}
 		err := tx.QueryRow(ctx, resolveAgentSQL, hashToken(token)).Scan(&id, &expires, &p.ID, &p.Email, &p.Kind,
-			&st.StoreID, &st.Slug, &st.Name, &st.Currency, &st.TaxRate, &st.ShippingTaxable, &st.Role, &permissions)
+			&st.StoreID, &st.Slug, &st.Name, &st.Currency, &st.TaxRate, &st.ShippingTaxable, &st.Role, &permissions, &st.SellsNothing)
 		if tenancy.NoRows(err) {
 			return nil
 		}

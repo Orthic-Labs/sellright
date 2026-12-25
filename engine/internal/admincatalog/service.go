@@ -22,6 +22,7 @@ import (
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account/reqin"
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
+	"github.com/Orthic-Labs/sellright/engine/internal/bucket"
 	"github.com/Orthic-Labs/sellright/engine/internal/cache"
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog/jsval"
 	"github.com/Orthic-Labs/sellright/engine/internal/content"
@@ -54,6 +55,8 @@ type Deps struct {
 	Mail     effects.Config
 	Images   ImageCodec
 	AssetDir string // ASSET_DIR
+	// Bucket opens the private bucket for the originals of a store, or returns nil without one. May be nil.
+	Bucket   func(ctx context.Context, storeID string) (*bucket.Bucket, error)
 	Limiter  *ratelimit.Limiter
 	ClientIP func(*http.Request) string
 	// StoreChanged drops the store from this process's cache. Other processes are told through the database.

@@ -41,7 +41,7 @@ export function CollectionSettings({ col, storeSlug }: { col: CollectionDetail; 
           {rows.filter((r) => !within.has(r.id)).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
         </select>
       </div>
-      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={published} onChange={(e) => setPublished(e.target.checked)} /> Visible in the shop</label>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={published} onChange={(e) => setPublished(e.target.checked)} /> Visible on the site</label>
       <p className="text-xs text-gray-400">A hidden gallery also hides the galleries inside it.</p>
       {save.error && <ErrorNote message={(save.error as Error).message} />}
       <button className="btn-primary" disabled={!name.trim() || save.isPending}>Save</button>

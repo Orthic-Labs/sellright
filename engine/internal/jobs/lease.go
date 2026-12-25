@@ -18,7 +18,7 @@ func legacyNumber(name string) (int64, bool) {
 		"release-stale": 1, "auto-deliver": 2, "cart-maintenance": 3, "webhooks": 4, "webhook-reaper": 5, "emails": 6, "push": 7, "listmonk-sync": 8, "processed-event-reaper": 9,
 		"gateway-events": 10, "sheerid-expiry": 11, "restock-notify": 12, "catalog-manifest": 13, "rate-limit-reaper": 14, "catalog-manifest-drain": 15, "gateway-recovery": 20,
 		"birthday-bonus": 30, "pending-effects": 40, "reservation-release-sweep": 41, "passkey-prune": 42, "purge-cancelled": 43, "openai-capi": 44, "trash-abandoned": 45, "session-reaper": 46,
-		"outbox-retention": 47, "cache-purge-drain": 48, "veracore-orders": 49, "veracore-tracking": 50, "veracore-stock": 51,
+		"outbox-retention": 47, "cache-purge-drain": 48, "veracore-orders": 49, "veracore-tracking": 50, "veracore-stock": 51, "original-sweep": 52,
 	}[name]
 	return n, ok
 }

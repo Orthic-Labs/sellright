@@ -4,6 +4,7 @@ import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Plus, X, Search } from 'lucide-react';
 import { api, type CollectionDetail, type Page, type ProductRow } from '../api';
 import { useAuth } from '../auth';
+import { galleryWords, isPortfolio } from '../lib/portfolio';
 import { Loading, ErrorNote, Badge } from '../components/ui';
 import { useToast } from '../components/Toast';
 import { GalleryCard } from '../components/GalleryCard';
@@ -42,12 +43,12 @@ export default function CollectionDetailPage() {
 
   return (
     <>
-      <Link to="/collections" className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-ink mb-3"><ArrowLeft size={15} /> Collections</Link>
+      <Link to="/collections" className="inline-flex items-center gap-1.5 text-sm text-gray-500 hover:text-ink mb-3"><ArrowLeft size={15} /> {galleryWords(store).Many}</Link>
       <h1 className="text-xl font-semibold tracking-tight mb-1">{col.name}</h1>
       <div className="text-sm text-gray-400 font-mono mb-5">/{col.slug}</div>
 
       <div className="grid lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2 card overflow-hidden">
+        {!isPortfolio(store) && <><div className="lg:col-span-2 card overflow-hidden">
           <div className="px-4 py-3 border-b border-gray-100 text-sm font-semibold">Products in this collection ({col.products.length})</div>
           {col.products.length === 0 ? <div className="p-6 text-sm text-gray-400 text-center">No products yet — add some on the right.</div> : (
             <table className="w-full">
@@ -84,7 +85,7 @@ export default function CollectionDetailPage() {
               </div>
             ))}
           </div>
-        </div>
+        </div></>}
 
         <GalleryCard key={`${store?.slug}/${id}`} collectionId={id} storeSlug={store?.slug} />
         <CollectionSettings key={`settings/${store?.slug}/${id}`} col={col} storeSlug={store?.slug} />

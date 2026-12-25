@@ -60,14 +60,19 @@ func uuid() string {
 }
 
 // provisionStore creates one visitor's sandbox in one transaction: store, admin, session, catalogue and customers.
-func (d *Demo) provisionStore(ctx context.Context) (*visitor, error) {
+func (d *Demo) provisionStore(ctx context.Context, hostname string) (*visitor, error) {
 	id, adminID := uuid(), uuid()
 	v := &visitor{id: id, slug: "demo-v-" + strings.ReplaceAll(id, "-", ""), token: randomHex(32), csrf: randomHex(24), adminID: adminID,
 		expiresAt: d.now().Add(lifetime).UTC().Format("2006-01-02T15:04:05.000Z")}
 	v.csrfHash = sha(v.csrf)
+	portfolio := hostname == portfolioHost
+	start, kind := "https://"+shopHost+"/shop", ""
+	if portfolio {
+		start, kind = "https://"+portfolioHost+"/", `,"selling":false,"identity":{"tagline":"Landscapes, drawn by a program for this demo."}`
+	}
 	config := `{"demo":true,"demoSession":1,"expiresAt":"` + v.expiresAt + `","adminId":"` + adminID + `","csrfHash":"` + v.csrfHash +
-		`","storefrontUrl":"https://demo.sellright.cc/shop","payments":{"stripe":false,"nmi":false,"sezzle":false,"cod":false,"manual":false},"loyalty":` +
-		loyaltyDefaults + `,"reviews":` + reviewDefaults + `}`
+		`","storefrontUrl":"` + start + `","payments":{"stripe":false,"nmi":false,"sezzle":false,"cod":false,"manual":false},"loyalty":` +
+		loyaltyDefaults + `,"reviews":` + reviewDefaults + kind + `}`
 	err := d.scoped(ctx, id, func(ctx context.Context, tx *tenancy.Tx) error {
 		v.skus = nil
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('demo-visitor-capacity',0))"); err != nil {
@@ -88,7 +93,7 @@ func (d *Demo) provisionStore(ctx context.Context) (*visitor, error) {
 			err = tx.QueryRow(ctx, sql, args...).Scan(&created)
 			return created, err
 		}
-		if err := exec("INSERT INTO store(id,slug,name,currency,config) VALUES($1,$2,$3,$4,$5::jsonb)", id, v.slug, "Everyday Supply", "USD", config); err != nil {
+		if err := exec("INSERT INTO store(id,slug,name,currency,config) VALUES($1,$2,$3,$4,$5::jsonb)", id, v.slug, sampleName(hostname), "USD", config); err != nil {
 			return err
 		}
 		// A visitor holds the public password: is_installation_admin is written out, so no edit can admit true unseen.
@@ -100,6 +105,9 @@ func (d *Demo) provisionStore(ctx context.Context) (*visitor, error) {
 		}
 		if err := exec("INSERT INTO session(admin_user_id,token_hash,expires_at) VALUES($1,$2,$3::timestamptz)", adminID, sha(v.token), v.expiresAt); err != nil {
 			return err
+		}
+		if portfolio {
+			return seedPortfolio(ctx, tx, id)
 		}
 		categories := map[string]string{}
 		for _, c := range [][2]string{{"Desk & Paper", "desk"}, {"Everyday Carry", "carry"}, {"At Home", "home"}} {
@@ -219,11 +227,14 @@ func (d *Demo) seedOrders(ctx context.Context, v *visitor) error {
 }
 
 // provision makes a seeded sandbox, one at a time, and leaves nothing behind when it cannot.
-func (d *Demo) provision(ctx context.Context) (*visitor, error) {
+func (d *Demo) provision(ctx context.Context, hostname string) (*visitor, error) {
 	defer d.locks.lock("provision")()
-	v, err := d.provisionStore(ctx)
+	v, err := d.provisionStore(ctx, hostname)
 	if err != nil {
 		return nil, err
+	}
+	if hostname == portfolioHost { // nothing to order
+		return v, nil
 	}
 	if err := d.seedOrders(ctx, v); err != nil {
 		if gone := d.remove(ctx, v.id); gone != nil {

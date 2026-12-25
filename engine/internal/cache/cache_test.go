@@ -184,7 +184,7 @@ func TestMatchesTypeScript(t *testing.T) {
 			}
 			out = list
 		case "configured":
-			out = c.Configured(slug)
+			out = c.Configured(ctx, slug)
 		default:
 			t.Fatalf("unknown step %q", s.Op)
 		}
@@ -271,14 +271,12 @@ func TestQueueGalleries(t *testing.T) {
 		if _, err := owner.Exec(t.Context(), "DELETE FROM edge_purge_pending WHERE store_id = $1", id); err != nil {
 			t.Fatal(err)
 		}
+		var got string
 		if err := db.WithStore(t.Context(), id, func(ctx context.Context, tx *tenancy.Tx) error {
 			c.QueueGalleries(ctx, tx, "gallery-purge", x.slugs...)
-			return nil
+			// Before the commit: the purge that starts after it removes the row again.
+			return tx.QueryRow(ctx, "SELECT coalesce(string_agg(to_jsonb(p)::text, ' '), '') FROM edge_purge_pending p WHERE store_id = $1", id).Scan(&got)
 		}); err != nil {
-			t.Fatal(err)
-		}
-		var got string
-		if err := owner.QueryRow(t.Context(), "SELECT coalesce(string_agg(to_jsonb(p)::text, ' '), '') FROM edge_purge_pending p WHERE store_id = $1", id).Scan(&got); err != nil {
 			t.Fatal(err)
 		}
 		if got = strings.ReplaceAll(got, `", "`, `","`); (x.want == "") != (got == "") || !strings.Contains(got, x.want) {
