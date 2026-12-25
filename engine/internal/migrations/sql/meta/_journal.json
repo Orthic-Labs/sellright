@@ -813,6 +813,13 @@
       "when": 1790000027000,
       "tag": "0125_restock_trigger_sellable",
       "breakpoints": true
+    },
+    {
+      "idx": 116,
+      "version": "7",
+      "when": 1790000028000,
+      "tag": "0126_collection_asset",
+      "breakpoints": true
     }
   ]
 }

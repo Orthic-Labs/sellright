@@ -309,7 +309,7 @@ func (s *Service) DeleteAsset() Handler {
 			var path string
 			var uses int64
 			err := tx.QueryRow(ctx, `select path, (select count(*) from product where featured_asset_id = $1) + (select count(*) from product_asset where asset_id = $1)
-				+ (select count(*) from variant_asset where asset_id = $1) + (select count(*) from collection where image_asset_id = $1)
+				+ (select count(*) from variant_asset where asset_id = $1) + (select count(*) from collection where image_asset_id = $1) + (select count(*) from collection_asset where asset_id = $1)
 				+ (select count(*) from blog_post where featured_asset_id = $1) from asset where id = $1`, c.id).Scan(&path, &uses)
 			if tenancy.NoRows(err) {
 				return errMissing
