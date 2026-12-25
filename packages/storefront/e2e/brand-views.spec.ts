@@ -107,6 +107,8 @@ test.describe('brand views (fixture build)', () => {
 		await expect(page.getByTestId('view-header')).toBeVisible();
 		await expect(page.getByTestId('view-footer')).toBeVisible();
 		await expect(page.getByTestId('view-header-cart')).toHaveText(/^cart:1:closed$/);
+		await expect(page.getByTestId('view-header')).toHaveAttribute('data-selling', 'true');
+		await expect(page.getByTestId('view-header')).toHaveAttribute('data-galleries', /^(true|false)$/);
 		const cartReads: string[] = [];
 		page.on('request', (r) => { if (r.method() === 'GET' && /\/v1\/shop\/cart\/[^/?]+(\?|$)/.test(new URL(r.url()).pathname + new URL(r.url()).search)) cartReads.push(r.url()); });
 		await page.getByTestId('view-header-cart').click();

@@ -1,5 +1,6 @@
 // Homepage - Refined editorial design
 import { component$, useStyles$, useSignal, useContext, useComputed$, $ } from '@qwik.dev/core';
+import { routeLoader$ } from '@qwik.dev/router';
 import { ASSET_VARIANT_REV } from '~/components/ui/LazyImage';
 import type { JsonLdSchema } from '~/types/seo.types';
 import { useOrganizationJsonLd, usePreorderProduct, useFeatureProduct, useFeaturedProducts, useHomeCollections, buildHomeHead, readHomeValues } from '~/platform/home';
@@ -12,8 +13,10 @@ import { loadCountryOnDemand } from '~/utils/addressStorage';
 import { TURNSTILE_SITE_KEY } from '~/utils/turnstile-widget';
 import { htmlToText } from '~/utils/sanitize-lite';
 import { homepageStyles } from '~/platform/gateway/home-styles';
-import { hasView, HomeHero, HomeTeeSection, HomeServiceSection, HomeTrustBar, Price, ProductCard } from '~/platform/gateway';
+import { hasView, HomeHero, HomeTeeSection, HomeServiceSection, HomeTrustBar, PortfolioHome, Price, ProductCard } from '~/platform/gateway';
 import { useStoreIdentityLoader } from '~/routes/layout';
+import { fetchGalleries } from '~/sellright/catalog';
+import { sells } from '~/utils/selling';
 import { BrandHomeMount, useNewsletterForm } from '~/platform/controllers/content';
 import { projectHeroPolicies, projectPolicies, projectFeatureProduct, projectFeatureVariant, projectPrice, projectProductTiles } from '~/platform/controllers/project';
 import HeroImage_1024 from '~/media/hero.jpg?format=avif&w=1024&quality=75&url';
@@ -30,7 +33,7 @@ import PreorderImageJPEG_1024 from '~/media/sec2.jpg?format=jpeg&w=1024&quality=
 export { useOrganizationJsonLd, usePreorderProduct, useFeatureProduct, useFeaturedProducts, useHomeCollections };
 export { useHomeSpotlight } from '~/platform/home-spotlight';
 
-const BaseHomePage = component$(() => {
+const ShopHomePage = component$(() => {
   useStyles$(homepageStyles);
 
   const appState = useContext(APP_STATE);
@@ -261,13 +264,25 @@ const BaseHomePage = component$(() => {
   );
 });
 
+/** The galleries on the home page of a site that does not sell; a shop's home page does not ask for them. */
+export const useHomeGalleries = routeLoader$(async ({ resolveValue }) => {
+  const { identity } = await resolveValue(useStoreIdentityLoader);
+  return sells(identity) || hasView('route.home') ? [] : fetchGalleries();
+}, { serializationStrategy: 'always' });
+
+const BaseHomePage = component$(() => {
+  const { identity } = useStoreIdentityLoader().value;
+  const galleries = useHomeGalleries();
+  return sells(identity) ? <ShopHomePage /> : <PortfolioHome name={identity.storeName} tagline={identity.tagline} galleries={galleries.value} />;
+});
+
 export default hasView('route.home') ? BrandHomeMount : BaseHomePage;
 
 export const head = ({ resolveValue }: { resolveValue: any }) => {
   const schemas = resolveValue(useOrganizationJsonLd) as unknown as JsonLdSchema[];
   const identity = resolveValue(useStoreIdentityLoader).identity;
   // A brand home view renders its own hero (and preloads it through head.json): the base hero is not on the page.
-  return buildHomeHead(schemas, identity, hasView('route.home') ? null : HeroImage_1024);
+  return buildHomeHead(schemas, identity, hasView('route.home') || !sells(identity) ? null : HeroImage_1024);
 };
 
 import type { StaticGenerateHandler } from '@qwik.dev/router';

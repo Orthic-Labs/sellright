@@ -6,6 +6,8 @@ import { api, type CollectionDetail, type Page, type ProductRow } from '../api';
 import { useAuth } from '../auth';
 import { Loading, ErrorNote, Badge } from '../components/ui';
 import { useToast } from '../components/Toast';
+import { GalleryCard } from '../components/GalleryCard';
+import { CollectionSettings } from '../components/CollectionSettings';
 
 export default function CollectionDetailPage() {
   const { id = '' } = useParams();
@@ -83,6 +85,9 @@ export default function CollectionDetailPage() {
             ))}
           </div>
         </div>
+
+        <GalleryCard key={`${store?.slug}/${id}`} collectionId={id} storeSlug={store?.slug} />
+        <CollectionSettings key={`settings/${store?.slug}/${id}`} col={col} storeSlug={store?.slug} />
       </div>
     </>
   );

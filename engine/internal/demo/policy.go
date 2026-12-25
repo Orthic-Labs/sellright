@@ -24,10 +24,10 @@ func re(p string) *regexp.Regexp { return regexp.MustCompile(p) }
 
 var (
 	systemPath   = re(`^/v1/admin/system(/|$)`)
-	adminReads   = re(`^/v1/admin/(me|dashboard|products|variants|collections|inventory|orders|customers|reports|activity|locations|promotions|returns)(/` + idPat + `)?(/(movements|options))?$`)
+	adminReads   = re(`^/v1/admin/(me|dashboard|products|variants|collections|inventory|orders|customers|reports|activity|locations|promotions|returns)(/` + idPat + `)?(/(movements|options|assets))?$`)
 	featureReads = re(`^/v1/admin/(loyalty/(settings|summary)|customers/` + idPat + `/loyalty|reviews|reviews-settings|orders/` + idPat + `/edit/(context|variants)|waitlist/report(\.csv)?|seo/(config|sitemaps)|blog|blog/` + idPat + `)$`)
 	exportReads  = re(`^/v1/admin/export/orders(\.xlsx|/columns)?$`)
-	shopReads    = re(`^/v1/shop/(config|shipping-methods|currencies|catalog/collections|catalog/products(/` + idPat + `)?(/stock|/reviews)?|catalog/search|collections/` + idPat + `|cart/[a-f0-9-]{36}|orders/` + idPat + `|blog(/` + idPat + `)?)$`)
+	shopReads    = re(`^/v1/shop/(config|shipping-methods|currencies|catalog/collections|catalog/products(/` + idPat + `)?(/stock|/reviews)?|catalog/search|collections/` + idPat + `|galleries(/` + idPat + `)?|cart/[a-f0-9-]{36}|orders/` + idPat + `|blog(/` + idPat + `)?)$`)
 	cartLines    = re(`^/v1/shop/cart/[a-f0-9-]{36}/lines$`)
 
 	productVariants = re(`^/v1/admin/products/` + idPat + `/variants$`)

@@ -38,8 +38,9 @@ func (s *Service) site(r *http.Request) (*Store, SEO, error) {
 }
 
 type page struct {
-	path    string
-	lastmod string // "" for none
+	path     string
+	lastmod  string   // "" for none
+	pictures []string // paths below /assets
 }
 
 var xmlEscaper = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&apos;")
@@ -59,11 +60,18 @@ func writeXML(w http.ResponseWriter, body string) error {
 
 func writeURLs(w http.ResponseWriter, site string, pages []page) error {
 	var b strings.Builder
-	b.WriteString(xmlHeader + `<urlset xmlns="` + sitemapNS + `">`)
+	b.WriteString(xmlHeader + `<urlset xmlns="` + sitemapNS + `"`)
+	if slices.ContainsFunc(pages, func(p page) bool { return len(p.pictures) > 0 }) {
+		b.WriteString(` xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"`)
+	}
+	b.WriteString(">")
 	for _, p := range pages {
 		b.WriteString("<url><loc>" + xmlEscaper.Replace(site+p.path) + "</loc>")
 		if p.lastmod != "" {
 			b.WriteString("<lastmod>" + p.lastmod + "</lastmod>")
+		}
+		for _, picture := range p.pictures {
+			b.WriteString("<image:image><image:loc>" + xmlEscaper.Replace(site+"/assets/"+picture) + "</image:loc></image:image>")
 		}
 		b.WriteString("</url>")
 	}
@@ -95,7 +103,7 @@ func entries(ctx context.Context, tx *tenancy.Tx, sql string, path func(slug str
 			return nil, err
 		}
 		if sql != productEntries || !junk(name, slug) {
-			out = append(out, page{path(slug), jsval.ISO(updated)})
+			out = append(out, page{path: path(slug), lastmod: jsval.ISO(updated)})
 		}
 	}
 	return out, rows.Err()
@@ -129,6 +137,10 @@ func (c *SEO) Sitemaps(ctx context.Context, tx *tenancy.Tx) ([]SitemapFile, erro
 	if err != nil {
 		return nil, err
 	}
+	shown, err := galleries(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
 	posts, err := entries(ctx, tx, postEntries, postPath)
 	if err != nil {
 		return nil, err
@@ -137,8 +149,8 @@ func (c *SEO) Sitemaps(ctx context.Context, tx *tenancy.Tx) ([]SitemapFile, erro
 	for _, f := range []struct {
 		kind  string
 		pages []page
-	}{{"main", fixed}, {"products", products}, {"collections", collections}, {"blog", posts}} {
-		if f.kind == "collections" && len(f.pages) == 0 {
+	}{{"main", fixed}, {"products", products}, {"collections", collections}, {"galleries", shown}, {"blog", posts}} {
+		if (f.kind == "collections" || f.kind == "galleries") && len(f.pages) == 0 {
 			continue
 		}
 		urls := make([]SitemapURL, len(f.pages))
@@ -170,13 +182,69 @@ func junk(name, slug string) bool {
 	})
 }
 
+// whileSelling leaves out the pages that a store has only while it sells (Selling).
+const whileSelling = ` and exists (select 1 from store where id = $1 and config->'selling' is distinct from 'false') `
+
 const (
-	productEntries    = `select slug, name, updated_at from product where store_id = $1 and status = 'active' and deleted_at is null order by slug`
-	collectionEntries = `select slug, name, updated_at from collection where store_id = $1 and published = true order by slug`
-	postEntries       = `select slug, title, updated_at from blog_post where store_id = $1 and is_published = true and (publish_date is null or publish_date <= now()) order by slug`
+	productEntries = "select slug, name, updated_at from product where store_id = $1 and status = 'active' and deleted_at is null" + whileSelling + "order by slug"
+	// A collection that holds pictures and no product has its page among the galleries.
+	collectionEntries = "with recursive " + holdingPictures + ` select slug, name, updated_at from collection where store_id = $1 and published = true
+		and (rules is not null or exists (select 1 from collection_product cp where cp.collection_id = collection.id) or id not in (select id from holding))` + whileSelling + "order by slug"
+	postEntries = `select slug, title, updated_at from blog_post where store_id = $1 and is_published = true and (publish_date is null or publish_date <= now()) order by slug`
 )
 
-// Sitemap is GET /v1/shop/seo/sitemap.xml. The collection sitemap is listed only when there are collections to list.
+// shownCollections is a table of the published collections; an unpublished one hides those inside it.
+const shownCollections = `shown as (select id, slug, parent_id, updated_at from collection where store_id = $1 and published and parent_id is null
+	union select c.id, c.slug, c.parent_id, c.updated_at from shown join collection c on c.parent_id = shown.id where c.store_id = $1 and c.published)`
+
+// holdingPictures adds a table of those with pictures, in themselves or in one inside.
+const holdingPictures = shownCollections + `, holding as (select id, parent_id from shown where exists (select 1 from collection_asset ca where ca.store_id = $1 and ca.collection_id = shown.id)
+	union select s.id, s.parent_id from holding join shown s on s.id = holding.parent_id)`
+
+// galleries are the pages of the collections that hold pictures, in themselves or in one inside, each with its first 1,000
+// pictures, the most a search engine reads for a page.
+func galleries(ctx context.Context, tx *tenancy.Tx) (out []page, err error) {
+	rows, err := tx.Query(ctx, "with recursive "+holdingPictures+`
+		select slug, updated_at, array(select a.path from collection_asset ca join asset a on a.id = ca.asset_id where ca.store_id = $1 and ca.collection_id = shown.id order by ca.position, ca.asset_id limit 1000)
+		from shown where id in (select id from holding) order by slug`, tx.StoreID())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var slug string
+		var updated time.Time
+		var pictures []string
+		if err := rows.Scan(&slug, &updated, &pictures); err != nil {
+			return nil, err
+		}
+		out = append(out, page{GalleryPath(slug), jsval.ISO(updated), pictures})
+	}
+	return out, rows.Err()
+}
+
+func (s *Service) galleries(ctx context.Context, st *Store) (out []page, err error) {
+	err = s.DB.WithStore(ctx, st.ID, func(ctx context.Context, tx *tenancy.Tx) (err error) {
+		out, err = galleries(ctx, tx)
+		return err
+	})
+	return out, err
+}
+
+// SitemapGalleries is GET /v1/shop/seo/sitemap-galleries.xml.
+func (s *Service) SitemapGalleries(w http.ResponseWriter, r *http.Request) error {
+	st, c, err := s.site(r)
+	if err != nil {
+		return err
+	}
+	pages, err := s.galleries(r.Context(), st)
+	if err != nil {
+		return err
+	}
+	return writeURLs(w, c.siteURL, pages)
+}
+
+// Sitemap is GET /v1/shop/seo/sitemap.xml. The sitemaps of collections and galleries are listed only when they have pages.
 func (s *Service) Sitemap(w http.ResponseWriter, r *http.Request) error {
 	st, c, err := s.site(r)
 	if err != nil {
@@ -189,6 +257,13 @@ func (s *Service) Sitemap(w http.ResponseWriter, r *http.Request) error {
 	names := []string{"sitemap-main.xml", "sitemap-products.xml", "sitemap-blog.xml"}
 	if len(collections) > 0 {
 		names = slices.Insert(names, 2, "sitemap-collections.xml")
+	}
+	shown, err := s.galleries(r.Context(), st)
+	if err != nil {
+		return err
+	}
+	if len(shown) > 0 {
+		names = slices.Insert(names, len(names)-1, "sitemap-galleries.xml")
 	}
 	body := xmlHeader + `<sitemapindex xmlns="` + sitemapNS + `">`
 	for _, n := range names {

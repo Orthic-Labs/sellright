@@ -272,7 +272,10 @@ export interface CustomerDetail {
 }
 
 export interface CollectionRow { id: string; slug: string; name: string; parentId: string | null; products: number; }
-export interface CollectionDetail { id: string; slug: string; name: string; description: string | null; parentId: string | null; products: { id: string; name: string; status: string; position: number }[]; }
+export interface CollectionDetail { id: string; slug: string; name: string; description: string | null; parentId: string | null; published: boolean; products: { id: string; name: string; status: string; position: number }[]; }
+/** #578: a picture of a collection's gallery. `coverAssetId` of the list is null until one is chosen. */
+export interface GalleryPicture { assetId: string; path: string; url: string; position: number; width: number | null; height: number | null; alt: string | null; }
+export interface GalleryPage { items: GalleryPicture[]; total: number; coverAssetId: string | null; }
 export interface InventoryRow { variantId: string; sku: string; name: string; productName: string; onHand: number; allocated: number; available: number;
   /** #446: units not in the warehouse yet, their ship label, and what ships now. */
   incoming?: number; backorderLabel?: string | null; shipsNow?: number; }
@@ -299,6 +302,9 @@ export function assetUrl(path: string | null): string | null {
   if (!path) return null;
   return path.startsWith('http') ? path : `/assets/${path.replace(/^\/+/, '')}`;
 }
+
+/** The small version of a stored picture, for a grid; the picture itself where there is none. */
+export const thumbUrl = (path: string): string => (path.startsWith('http') ? path : `${assetUrl(path)}?preset=small`);
 
 /** GET a non-JSON body (e.g. the invoice's ?format=html) with the session cookie + active-store header. */
 export async function apiText(path: string): Promise<string> {

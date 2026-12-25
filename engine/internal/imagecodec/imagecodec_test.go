@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"image"
 	"image/color"
@@ -12,6 +13,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"math"
+	"slices"
 	"strings"
 	"testing"
 
@@ -180,3 +182,56 @@ bwAAAAxhdjFDgSACAAAAABRpc3BlAAAAAAAAACAAAAAYAAAAEHBpeGkAAAAAAwgICAAAAAxhdjFDgQAc
 cDpzeXN0ZW1zOmF1eGlsaWFyeTphbHBoYQAAAAAdaXBtYQAAAAAAAAACAAEDgQIDAAIEhAIFhgAAABppcmVmAAAAAAAAAA5hdXhsAAIAAQABAAAAUW1kYXQSAAoIOBE/dpAQ0GkyJkRA
 iNSgADyAAQDO5uSz6PwU292YBGzETSxICcVImth85BFK8SWAEgAKBRgRP3YVMgoQwAABAAA32mzA
 `
+
+// A picture gets the versions that are smaller than itself, upright and in its own proportions, behind it in the answer.
+func TestSmallerVersions(t *testing.T) {
+	ask := func(in []byte) (sizes map[string]image.Point, original image.Point) {
+		t.Helper()
+		var out bytes.Buffer
+		if err := Main(bytes.NewReader(in), &out); err != nil {
+			t.Fatal(err)
+		}
+		line, data, _ := bytes.Cut(out.Bytes(), []byte("\n"))
+		var head struct {
+			Width, Height int
+			Sizes         []struct {
+				Preset string
+				Bytes  int
+			}
+		}
+		if err := json.Unmarshal(line, &head); err != nil {
+			t.Fatal(err)
+		}
+		sizes = map[string]image.Point{}
+		for _, s := range slices.Backward(head.Sizes) {
+			m, err := webp.Decode(bytes.NewReader(data[len(data)-s.Bytes:]), nil)
+			if err != nil {
+				t.Fatal(s.Preset, err)
+			}
+			sizes[s.Preset], data = m.Bounds().Size(), data[:len(data)-s.Bytes]
+			if r, g, _, _ := m.At(m.Bounds().Dx()/2, m.Bounds().Dy()/4).RGBA(); r < 2*g {
+				t.Errorf("%s: the top is not red", s.Preset)
+			}
+		}
+		if c, err := webp.DecodeConfig(bytes.NewReader(data), nil); err != nil || c.Width != head.Width || c.Height != head.Height {
+			t.Errorf("the picture itself: %v %v", c, err)
+		}
+		return sizes, image.Pt(head.Width, head.Height)
+	}
+	got, size := ask(jpegOf(t, flag(3000, 2000)))
+	want := map[string]image.Point{"xxl": {2048, 1365}, "xl": {1600, 1066}, "medium": {1024, 683}, "small": {640, 427}, "card": {400, 267}, "thumb": {160, 107}}
+	if size != image.Pt(3000, 2000) || len(got) != len(want) {
+		t.Errorf("sizes %v of %v", got, size)
+	}
+	for preset, p := range want {
+		if d := got[preset].Sub(p); got[preset].X != p.X || d.Y < -1 || d.Y > 1 {
+			t.Errorf("%s: %v, want %v", preset, got[preset], p)
+		}
+	}
+	if got, _ := ask(jpegOf(t, flag(300, 640))); len(got) != 2 || got["card"].Y != 400 || got["thumb"].Y != 160 {
+		t.Errorf("a small upright picture: %v", got)
+	}
+	if got, _ := ask(jpegOf(t, flag(100, 80))); len(got) != 0 {
+		t.Errorf("a tiny picture: %v", got)
+	}
+}

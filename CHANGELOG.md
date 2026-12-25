@@ -12,12 +12,34 @@ must update the matching changelog in the same push.
 
 - Added: taps and form submits made before the storefront's script has loaded run afterwards, in the order they were made. If the script
   never loads, the page says so and offers a reload.
-
 - Fixed: a storefront form that is sent while no script runs no longer puts its fields in the page's address.
-
 - Changed: the storefront loads the framework's script after the page's main image (or on the first interaction). Largest Contentful
   Paint on a slow phone is 0.1 to 0.4 s earlier; live prices and stock appear 0.2 to 0.3 s later there.
 - Fixed: taps, typed text and form submits made before that script has run are kept and carried out once.
+
+## 0.2.0 - 2026-12-25
+
+- Added: a brand's own header (`shell.header`) is told whether the store shows galleries (`hasGalleries`) and whether it sells
+  (`selling`), so its links can follow the store's settings.
+
+- Added: a store can stop selling (Settings, "This site sells products", or at the first setup). Its home page then shows the
+  galleries, there is no shop, cart, checkout or product page, and it can be published without a payment method. Orders taken
+  before can still be read, paid and refunded.
+
+- Added: photo galleries on the storefront. `/galleries/` lists them and `/galleries/<slug>/` shows the pictures, 60 to a page,
+  with a viewer for keyboard, touch and mouse; without scripts a picture opens by itself. The menu links to them once a shop
+  has one. They have a sitemap that names their pictures (`sitemap-galleries.xml`), and a change purges the pages it shows on.
+- Changed: a collection that has pictures and no products is listed in the gallery sitemap instead of the collection sitemap.
+
+- Changed: an uploaded picture also gets smaller versions, and the built-in web server sends the one a page asks for
+  (`?preset=`). Pictures uploaded earlier are served as before.
+
+- Added: the admin's collection page has the collection's pictures: upload several at once, order them, choose the cover, remove.
+  A collection can be renamed, described, put inside another and hidden from the shop there.
+
+- Added: collections can hold pictures that are not products, in an order (`/v1/admin/collections/:id/assets`), and the shop API
+  answers with galleries (`/v1/shop/galleries`, `/v1/shop/galleries/:slug`): the pictures, the galleries inside and a cover. The
+  admin and storefront pages follow.
 
 - Changed: dependencies are at their latest releases: Go 1.27.5 (0.1.2 was built with 1.27.0), Node 26.15.1, pnpm 12.30.1
   and the packages. `pnpm audit` reports nothing.

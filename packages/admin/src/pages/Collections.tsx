@@ -24,7 +24,7 @@ export default function Collections() {
 
   return (
     <>
-      <PageHeader title="Collections" subtitle="Group products into categories for navigation." actions={
+      <PageHeader title="Collections" subtitle="Groups of products for navigation, and galleries of pictures." actions={
         <button className="btn-primary" onClick={() => setCreating((v) => !v)}><Plus size={16} /> New collection</button>
       } />
 
@@ -39,7 +39,7 @@ export default function Collections() {
 
       <div className="card overflow-hidden">
         {isLoading ? <Loading /> : error ? <ErrorNote message={(error as Error).message} /> : !data || data.items.length === 0 ? (
-          <EmptyState title="No collections yet" hint="Create one to group products." />
+          <EmptyState title="No collections yet" hint="Create one to group products or show pictures." />
         ) : (
           <table className="w-full">
             <thead><tr><th className="th">Collection</th><th className="th">Handle</th><th className="th text-right">Products</th></tr></thead>

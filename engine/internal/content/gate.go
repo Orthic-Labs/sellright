@@ -28,6 +28,9 @@ func Published(config json.RawMessage) bool {
 	return jsval.Get(jsval.Parse(config), "published") != false
 }
 
+// Selling reports whether the store sells. Only an explicit false says that it does not.
+func Selling(config json.RawMessage) bool { return jsval.Get(jsval.Parse(config), "selling") != false }
+
 // CanView reports whether a request may see the store: it is published, or token is its preview token. Only the token's
 // SHA-256 is stored.
 func CanView(config json.RawMessage, token string) bool {

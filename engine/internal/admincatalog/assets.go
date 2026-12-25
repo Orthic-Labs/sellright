@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -23,6 +24,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog/jsval"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
+	"github.com/Orthic-Labs/sellright/engine/internal/pictures"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
@@ -37,6 +39,7 @@ const (
 type WebP struct {
 	Data          []byte
 	Width, Height int64
+	Smaller       map[string][]byte // by preset (package pictures)
 }
 
 // ImageError refuses an image with a status of its own: 413 too large, 415 not an image we take.
@@ -55,7 +58,8 @@ type ImageCodec interface {
 }
 
 // ExecCodec runs a program per image, so that a decoder crash or a decompression bomb ends that process and not the engine. The
-// program reads the image from standard input and writes one line of JSON, {"width":w,"height":h} followed by the WebP bytes or
+// program reads the image from standard input and writes one line of JSON, {"width":w,"height":h} followed by the WebP bytes, with
+// "sizes" [{"preset":p,"bytes":n}] the bytes of each smaller version after them, or
 // {"status":415,"message":"..."}.
 type ExecCodec struct {
 	Command []string
@@ -77,6 +81,10 @@ func (x ExecCodec) Reencode(ctx context.Context, image []byte) (WebP, error) {
 		Width, Height int64
 		Status        int
 		Message       string
+		Sizes         []struct {
+			Preset string
+			Bytes  int
+		}
 	}
 	if err := json.Unmarshal(line, &head); err != nil {
 		return WebP{}, fmt.Errorf("image codec: %w", err)
@@ -84,10 +92,18 @@ func (x ExecCodec) Reencode(ctx context.Context, image []byte) (WebP, error) {
 	if head.Status != 0 {
 		return WebP{}, &ImageError{head.Status, head.Message}
 	}
+	smaller := map[string][]byte{}
+	for _, s := range slices.Backward(head.Sizes) {
+		at := len(data) - s.Bytes
+		if s.Bytes <= 0 || at <= 0 {
+			return WebP{}, errors.New("image codec: a size is cut short")
+		}
+		smaller[s.Preset], data = data[at:], data[:at]
+	}
 	if len(data) == 0 {
 		return WebP{}, errors.New("image codec: no image")
 	}
-	return WebP{data, head.Width, head.Height}, nil
+	return WebP{data, head.Width, head.Height, smaller}, nil
 }
 
 var (
@@ -245,28 +261,42 @@ func (s *Service) Upload() Handler {
 			return err
 		}
 		key := st.Slug + "/" + s.nowMS().Format("2006-01") + "/" + newUUID() + ".webp"
-		file := filepath.Join(s.AssetDir, key)
-		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-			return err
+		files := map[string][]byte{key: image.Data}
+		for preset, data := range image.Smaller {
+			files[pictures.File(key, preset)] = data
 		}
 		var described *string
 		if alt = jsval.Slice(jsnum.Trim(alt), 1000); alt != "" {
 			described = &alt
 		}
 		id := newUUID()
-		err = os.WriteFile(file, image.Data, 0o644)
-		if err == nil {
+		if err = s.store(files); err == nil {
 			err = s.DB.WithStore(r.Context(), st.StoreID, func(ctx context.Context, tx *tenancy.Tx) error {
 				_, err := tx.Exec(ctx, "insert into asset (id, store_id, type, path, width, height, alt) values ($1, $2, 'image', $3, $4, $5, $6)", id, tx.StoreID(), key, image.Width, image.Height, described)
 				return err
 			})
 		}
 		if err != nil {
-			_ = os.Remove(file) // the first error is the one to report
+			for name := range files {
+				_ = os.Remove(filepath.Join(s.AssetDir, name)) // the first error is the one to report
+			}
 			return err
 		}
 		return httpx.WriteJSON(w, http.StatusCreated, obj{kv("id", id), kv("path", key), kv("url", "/assets/"+key), kv("width", image.Width), kv("height", image.Height), kv("alt", described)})
 	}
+}
+
+func (s *Service) store(files map[string][]byte) error {
+	for name, data := range files {
+		file := filepath.Join(s.AssetDir, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			return err
+		}
+		if err := os.WriteFile(file, data, 0o644); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Assets is GET /v1/admin/assets.
@@ -309,7 +339,7 @@ func (s *Service) DeleteAsset() Handler {
 			var path string
 			var uses int64
 			err := tx.QueryRow(ctx, `select path, (select count(*) from product where featured_asset_id = $1) + (select count(*) from product_asset where asset_id = $1)
-				+ (select count(*) from variant_asset where asset_id = $1) + (select count(*) from collection where image_asset_id = $1)
+				+ (select count(*) from variant_asset where asset_id = $1) + (select count(*) from collection where image_asset_id = $1) + (select count(*) from collection_asset where asset_id = $1)
 				+ (select count(*) from blog_post where featured_asset_id = $1) from asset where id = $1`, c.id).Scan(&path, &uses)
 			if tenancy.NoRows(err) {
 				return errMissing
@@ -325,7 +355,9 @@ func (s *Service) DeleteAsset() Handler {
 			}
 			tx.AfterCommit(func() {
 				if filepath.IsLocal(path) { // an imported path must not reach outside the folder
-					_ = os.Remove(filepath.Join(s.AssetDir, path))
+					for _, name := range append(pictures.All(path), path) {
+						_ = os.Remove(filepath.Join(s.AssetDir, name))
+					}
 				}
 			})
 			return nil

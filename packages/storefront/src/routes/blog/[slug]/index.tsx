@@ -8,6 +8,8 @@ import { useBlogPost, useRelatedPosts } from '~/platform/blog';
 import { buildBlogBody, stripTags } from '~/platform/blog-content';
 import { BrandBlogPostMount } from '~/platform/controllers/content';
 import { hasView } from '~/platform/gateway';
+import { useStoreIdentityLoader } from '~/routes/layout';
+import { sells } from '~/utils/selling';
 
 // Heuristically derive FAQ Q&A pairs from the body so we can emit FAQPage schema.
 // Looks for an <h2> labelled FAQ / "frequently asked", then pairs each following
@@ -100,6 +102,7 @@ const BaseBlogPostPage = component$(() => {
     const postSignal = useBlogPost();
     const related = useRelatedPosts();
     const post = postSignal.value as BlogPostFull | null;
+    const selling = sells(useStoreIdentityLoader().value.identity);
 
     const fmtDate = (d: string | null) => {
         if (!d) return '';
@@ -167,20 +170,24 @@ const BaseBlogPostPage = component$(() => {
                                     <p>{r.excerpt}</p>
                                 </Link>
                             ))}
-                            <Link href="/shop/" class="sr-post__related-card">
-                                <h3>Shop the Collection</h3>
-                                <p>See the products behind the writing.</p>
-                            </Link>
+                            {selling && (
+                                <Link href="/shop/" class="sr-post__related-card">
+                                    <h3>Shop the Collection</h3>
+                                    <p>See the products behind the writing.</p>
+                                </Link>
+                            )}
                         </div>
                     </div>
                 )}
 
-                <div class="sr-post__cta">
-                    <p style={{ fontFamily: 'var(--font-body)', fontSize: '15px', color: '#6B6560', margin: 0 }}>
-                        Browse the shop.
-                    </p>
-                    <Link href="/shop/" class="sr-post__cta-link">Shop the Collection</Link>
-                </div>
+                {selling && (
+                    <div class="sr-post__cta">
+                        <p style={{ fontFamily: 'var(--font-body)', fontSize: '15px', color: '#6B6560', margin: 0 }}>
+                            Browse the shop.
+                        </p>
+                        <Link href="/shop/" class="sr-post__cta-link">Shop the Collection</Link>
+                    </div>
+                )}
             </div>
         </div>
     );

@@ -4,11 +4,15 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +24,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/imagecodec"
 	"github.com/Orthic-Labs/sellright/engine/internal/locks"
 	"github.com/Orthic-Labs/sellright/engine/internal/loyalty"
+	"github.com/Orthic-Labs/sellright/engine/internal/pictures"
 	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 	"github.com/Orthic-Labs/sellright/engine/internal/testdb"
@@ -55,7 +60,7 @@ func (r recorded) Reencode(_ context.Context, image []byte) (WebP, error) {
 	if x.Status != 0 {
 		return WebP{}, &ImageError{x.Status, x.Message}
 	}
-	return WebP{x.Data, x.Width, x.Height}, nil
+	return WebP{Data: x.Data, Width: x.Width, Height: x.Height}, nil
 }
 
 func service(t *testing.T, db *tenancy.DB, w *replay.World) (*Service, *auth.Service) {
@@ -112,6 +117,13 @@ func TestExecCodec(t *testing.T) {
 		if got, err := run(script); err == nil || errors.As(err, &refused) {
 			t.Errorf("%s: got %+v, %v", script, got, err)
 		}
+	}
+	got, err := run(`printf '{"width":3,"height":4,"sizes":[{"preset":"card","bytes":3},{"preset":"thumb","bytes":2}]}\nPICTUREcccTT'`)
+	if err != nil || string(got.Data) != "PICTURE" || string(got.Smaller["card"]) != "ccc" || string(got.Smaller["thumb"]) != "TT" || len(got.Smaller) != 2 {
+		t.Errorf("smaller versions: %+v, %v", got, err)
+	}
+	if got, err := run(`printf '{"width":3,"height":4,"sizes":[{"preset":"card","bytes":9}]}\nshort'`); err == nil {
+		t.Errorf("a version cut short was taken: %+v", got)
 	}
 	t.Setenv("SYNTHETIC_SECRET", "leak")
 	if got, err := run(`printf '{}\n'; env`); err != nil || strings.Contains(string(got.Data), "leak") {
@@ -224,5 +236,41 @@ func TestStaleStockWritesLose(t *testing.T) {
 	}
 	if won != 1 || count != 1 || onHand != 100+moved {
 		t.Errorf("%d writes won, %d movements of %d, on hand %d", won, count, moved, onHand)
+	}
+}
+
+type sized struct{}
+
+func (sized) Reencode(context.Context, []byte) (WebP, error) {
+	return WebP{Data: []byte("whole"), Width: 3000, Height: 2000, Smaller: map[string][]byte{"card": []byte("card"), "xl": []byte("xl")}}, nil
+}
+
+func TestSmallerPicturesComeAndGoWithTheirPicture(t *testing.T) {
+	s, send := staffed(t, testdb.Open(t, "4"), "admin-sizes")
+	s.Images = sized{}
+	w := send("POST", "/v1/admin/assets", "multipart/form-data; boundary=b", "--b\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a\"\r\n\r\nx\r\n--b--\r\n")
+	var up struct{ ID, Path string }
+	if err := json.Unmarshal(w.Body.Bytes(), &up); w.Code != http.StatusCreated || err != nil {
+		t.Fatal(w.Code, w.Body, err)
+	}
+	other := filepath.Join(s.AssetDir, "_derived", up.Path+".__card.avif") // from a shop's own job
+	if err := os.WriteFile(other, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]string{up.Path: "whole", pictures.File(up.Path, "card"): "card", pictures.File(up.Path, "xl"): "xl"} {
+		if got, err := os.ReadFile(filepath.Join(s.AssetDir, file)); err != nil || string(got) != want {
+			t.Errorf("%s: %q %v", file, got, err)
+		}
+	}
+	if w := send("DELETE", "/v1/admin/assets/"+up.ID, "application/json", ""); w.Code != http.StatusOK {
+		t.Fatal(w.Code, w.Body)
+	}
+	if err := filepath.WalkDir(s.AssetDir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			t.Errorf("%s stayed", p)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

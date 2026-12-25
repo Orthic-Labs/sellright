@@ -169,6 +169,10 @@ export const srErrorBody = <T = unknown>(e: unknown): T | undefined =>
 // ─────────────────────────────────────────────────────────────────────────────
 
 export interface SrStoreIdentity {
+  /** There are pictures to show under /galleries/; absent otherwise. */
+  galleries?: boolean;
+  /** False for a site without cart, checkout and products; absent otherwise. */
+  selling?: boolean;
   storeName: string;
   legalName: string;
   tagline: string;

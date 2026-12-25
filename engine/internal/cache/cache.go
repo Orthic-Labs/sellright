@@ -413,6 +413,22 @@ func (s *Service) QueueCollections(ctx context.Context, tx *tenancy.Tx, slug str
 	s.queue(ctx, tx, Collection, slug, spec{URLs: urls})
 }
 
+// QueueGalleries purges the pages of galleries and their list; no slug, no purge.
+func (s *Service) QueueGalleries(ctx context.Context, tx *tenancy.Tx, slug string, galleries ...string) {
+	if galleries = distinct(galleries); len(galleries) == 0 {
+		return
+	}
+	o := s.origin(slug)
+	what := spec{URLs: []string{o + "/", o + "/galleries/", o + "/sitemap-galleries.xml", o + "/sitemap.xml"}}
+	for _, g := range galleries {
+		what.URLs = append(what.URLs, o+content.GalleryPath(g))
+	}
+	if len(galleries) > 100 {
+		what = spec{Everything: true}
+	}
+	s.queue(ctx, tx, Collection, slug, what)
+}
+
 func (s *Service) QueueStoreConfig(ctx context.Context, tx *tenancy.Tx, slug string) {
 	s.queue(ctx, tx, StoreConfig, slug, spec{Everything: true})
 }

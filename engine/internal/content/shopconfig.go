@@ -1,6 +1,7 @@
 package content
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -14,6 +15,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
 	"github.com/Orthic-Labs/sellright/engine/internal/money"
+	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
 type loyaltyTerms struct {
@@ -225,6 +227,8 @@ type identity struct {
 	SiteOrigin   string   `json:"siteOrigin"`
 	Published    bool     `json:"published"`
 	Policies     policies `json:"policies"`
+	Galleries    bool     `json:"galleries,omitempty"` // there are pictures to show under /galleries/
+	Selling      *bool    `json:"selling,omitempty"`   // false for a site without cart, checkout and products; else absent
 }
 
 // identityFor builds the public brand block. A store that never set one gets neutral values.
@@ -289,5 +293,15 @@ func (s *Service) Identity(w http.ResponseWriter, r *http.Request) error {
 	if !CanView(st.Config, linkToken(r)) {
 		return errNotPublished
 	}
-	return httpx.WriteJSON(w, http.StatusOK, identityFor(st))
+	out := identityFor(st)
+	if sells := Selling(st.Config); !sells {
+		out.Selling = &sells
+	}
+	err = s.DB.WithStore(r.Context(), st.ID, func(ctx context.Context, tx *tenancy.Tx) error {
+		return tx.QueryRow(ctx, "with recursive "+shownCollections+` select exists (select 1 from shown join collection_asset ca on ca.collection_id = shown.id where ca.store_id = $1)`, tx.StoreID()).Scan(&out.Galleries)
+	})
+	if err != nil {
+		return err
+	}
+	return httpx.WriteJSON(w, http.StatusOK, out)
 }

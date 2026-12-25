@@ -125,7 +125,13 @@ func (r Readiness) facts(c *adminreq.Call) (f facts, err error) {
 }
 
 // Checks answers for the store of the call.
-func (r Readiness) Checks(c *adminreq.Call) ([]Check, error) {
+func (r Readiness) Checks(c *adminreq.Call) ([]Check, error) { return r.checks(c, false) }
+
+// sells reports whether a store sells. One that does not is a site without cart, checkout and products.
+func sells(cfg obj) bool { return adminreq.Value(cfg, "selling") != false }
+
+// checks answers as if the store sold when selling is true.
+func (r Readiness) checks(c *adminreq.Call, selling bool) ([]Check, error) {
 	f, err := r.facts(c)
 	if err != nil {
 		return nil, err
@@ -135,6 +141,12 @@ func (r Readiness) Checks(c *adminreq.Call) ([]Check, error) {
 		return nil, err
 	}
 	cfg := adminreq.Object(v)
+	if !selling && !sells(cfg) {
+		idle := func(key string) Check {
+			return Check{Key: key, Requirement: NotApplicable, State: Configured, Done: true, Detail: "This site does not sell anything"}
+		}
+		return []Check{idle("products"), f.domain(cfg), idle("payments"), r.email(f, cfg), idle("shipping"), idle("tax"), recoveryKit(c.Admin.IsInstallationAdmin, f.kit), offSiteBackup(cfg)}, nil
+	}
 	payments, err := r.payments(c.Context(), c.Store.StoreID, f, cfg)
 	if err != nil {
 		return nil, err

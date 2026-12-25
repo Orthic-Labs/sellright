@@ -4,6 +4,8 @@ import type { BlogPostSummary } from '~/providers/shop/blog/blog';
 import { useBlogPosts, head } from '~/platform/blog';
 import { BrandBlogMount } from '~/platform/controllers/content';
 import { hasView } from '~/platform/gateway';
+import { useStoreIdentityLoader } from '~/routes/layout';
+import { sells } from '~/utils/selling';
 
 export { useBlogPosts, head };
 
@@ -38,6 +40,7 @@ const BaseBlogPage = component$(() => {
     useStyles$(STYLES);
     const blogData = useBlogPosts();
     const posts = blogData.value.items;
+    const selling = sells(useStoreIdentityLoader().value.identity);
 
     const fmtDate = (d: string | null) => {
         if (!d) return '';
@@ -74,11 +77,13 @@ const BaseBlogPage = component$(() => {
                     </div>
                 )}
 
-                <div class="sr-blog__cta">
-                    <h3 class="sr-blog__cta-title">Browse the shop</h3>
-                    <p class="sr-blog__cta-text">Every piece is made to be used. Browse the full collection.</p>
-                    <Link href="/shop/" class="sr-blog__cta-link">Shop the Collection</Link>
-                </div>
+                {selling && (
+                    <div class="sr-blog__cta">
+                        <h3 class="sr-blog__cta-title">Browse the shop</h3>
+                        <p class="sr-blog__cta-text">Every piece is made to be used. Browse the full collection.</p>
+                        <Link href="/shop/" class="sr-blog__cta-link">Shop the Collection</Link>
+                    </div>
+                )}
             </div>
         </div>
     );
