@@ -257,6 +257,8 @@ export const SHELL_HEADER_DATA = obj({
 	cartQuantity: num,
 	cartOpen: bool,
 	account: obj({ signedIn: bool, displayName: nul(str) }),
+	hasGalleries: bool,
+	selling: bool,
 });
 export const ShellHeaderView = /*#__PURE__*/ slotGate('shell.header', {
 	data: SHELL_HEADER_DATA,

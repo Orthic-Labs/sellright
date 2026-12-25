@@ -56,6 +56,10 @@ export interface ShellViewProps {
 	cartQuantity: number;
 	cartOpen: boolean;
 	account: { signedIn: boolean; displayName: string | null };
+	/** The store shows at least one gallery, so a link to /galleries/ leads somewhere. */
+	hasGalleries: boolean;
+	/** False for a site without cart, checkout and products. */
+	selling: boolean;
 	/** useCartToggle: opening the cart always runs the live stock refresh. */
 	onCartToggle$: Action;
 	onLogin$: Action;
