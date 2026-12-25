@@ -25,12 +25,16 @@ import (
 	"github.com/kovidgoyal/imaging/exif"
 	"github.com/kovidgoyal/imaging/prism/meta"
 	"github.com/kovidgoyal/imaging/prism/meta/icc"
+
+	"github.com/Orthic-Labs/sellright/engine/internal/pictures"
 )
 
 const (
 	maxPixels = 64_000_000
 	maxEdge   = 16_383 // what WebP can hold
 	quality   = 85
+
+	smallQuality = 80
 )
 
 // Refusal is why a picture is not taken: 413 too large, 415 not one of the formats, or broken.
@@ -50,15 +54,49 @@ var (
 // Convert returns the picture as WebP at quality 85: upright, in sRGB, first frame only, without its metadata. The size is
 // judged from the header, before anything is decoded.
 func Convert(data []byte) (out []byte, size image.Point, err error) {
-	config, kind, err := header(data)
+	pixels, err := decode(data)
 	if err != nil {
 		return nil, size, err
 	}
+	out, err = encode(pixels, quality)
+	return out, pixels.Rect.Size(), err
+}
+
+// Version is a smaller version of a picture.
+type Version struct {
+	Preset string `json:"preset"`
+	Bytes  int    `json:"bytes"`
+	data   []byte
+}
+
+// versions makes the smaller ones. All but the largest are made from that one: the large picture is read only once.
+func versions(pixels *image.NRGBA) (out []Version, err error) {
+	for _, s := range pictures.Made {
+		if size := pixels.Rect.Size(); max(size.X, size.Y) <= s.Edge {
+			continue
+		}
+		small := plain(imaging.Fit(pixels, s.Edge, s.Edge, imaging.Lanczos))
+		data, err := encode(small, smallQuality)
+		if err != nil {
+			return nil, err
+		}
+		if out = append(out, Version{s.Preset, len(data), data}); len(out) == 1 {
+			pixels = small
+		}
+	}
+	return out, nil
+}
+
+func decode(data []byte) (*image.NRGBA, error) {
+	config, kind, err := header(data)
+	if err != nil {
+		return nil, err
+	}
 	if config.Width < 1 || config.Height < 1 {
-		return nil, size, &Refusal{415, "invalid image dimensions"}
+		return nil, &Refusal{415, "invalid image dimensions"}
 	}
 	if config.Width > maxEdge || config.Height > maxEdge || config.Width*config.Height > maxPixels {
-		return nil, size, errSize
+		return nil, errSize
 	}
 	var img image.Image
 	switch kind {
@@ -70,23 +108,31 @@ func Convert(data []byte) (out []byte, size image.Point, err error) {
 		img, err = imaging.Decode(bytes.NewReader(data), imaging.Backends(imaging.GO_IMAGE)) // never the ImageMagick one
 	}
 	if err != nil {
-		return nil, size, errBroken
+		return nil, errBroken
 	}
-	// One pixel layout for the encoder: it reads planes as limited-range, and JPEG's are full-range.
+	return plain(img), nil
+}
+
+// plain is the one pixel layout for the encoder: it reads planes as limited-range, and JPEG's are full-range.
+func plain(img image.Image) *image.NRGBA {
 	pixels, ok := img.(*image.NRGBA)
 	if !ok || pixels.Rect.Min != (image.Point{}) {
 		pixels = image.NewNRGBA(image.Rectangle{Max: img.Bounds().Size()})
 		draw.Draw(pixels, pixels.Rect, img, img.Bounds().Min, draw.Src)
 	}
+	return pixels
+}
+
+func encode(pixels *image.NRGBA, quality float32) ([]byte, error) {
 	options, err := encoder.NewLossyEncoderOptions(encoder.PresetDefault, quality)
 	if err != nil {
-		return nil, size, err
+		return nil, err
 	}
 	var b bytes.Buffer
 	if err := webp.Encode(&b, pixels, options); err != nil {
-		return nil, size, err
+		return nil, err
 	}
-	return b.Bytes(), pixels.Rect.Size(), nil
+	return b.Bytes(), nil
 }
 
 // fromWebP does for WebP what imaging does for the other formats. Its own decoder returns planes whose range it gets wrong.
@@ -216,14 +262,15 @@ func Child() {
 	os.Exit(0)
 }
 
-// Main reads one picture and writes one line of JSON, {"width":w,"height":h} and then the WebP bytes, or
+// Main reads one picture and writes one line of JSON, {"width":w,"height":h,"sizes":[{"preset":p,"bytes":n}]}, then the WebP bytes
+// of the picture and those of each size, or
 // {"status":415,"message":"..."}.
 func Main(in io.Reader, out io.Writer) error {
 	data, err := io.ReadAll(in)
 	if err != nil {
 		return err
 	}
-	picture, size, err := Convert(data)
+	pixels, err := decode(data)
 	var refused *Refusal
 	if errors.As(err, &refused) {
 		return json.NewEncoder(out).Encode(refused)
@@ -231,12 +278,28 @@ func Main(in io.Reader, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if err := json.NewEncoder(out).Encode(struct {
-		Width  int `json:"width"`
-		Height int `json:"height"`
-	}{size.X, size.Y}); err != nil {
+	picture, err := encode(pixels, quality)
+	if err != nil {
 		return err
 	}
-	_, err = out.Write(picture)
-	return err
+	sizes, err := versions(pixels)
+	if err != nil {
+		return err
+	}
+	if err := json.NewEncoder(out).Encode(struct {
+		Width  int       `json:"width"`
+		Height int       `json:"height"`
+		Sizes  []Version `json:"sizes,omitempty"`
+	}{pixels.Rect.Dx(), pixels.Rect.Dy(), sizes}); err != nil {
+		return err
+	}
+	if _, err := out.Write(picture); err != nil {
+		return err
+	}
+	for _, v := range sizes {
+		if _, err := out.Write(v.data); err != nil {
+			return err
+		}
+	}
+	return nil
 }

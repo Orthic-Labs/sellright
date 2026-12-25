@@ -303,6 +303,9 @@ export function assetUrl(path: string | null): string | null {
   return path.startsWith('http') ? path : `/assets/${path.replace(/^\/+/, '')}`;
 }
 
+/** The small version of a stored picture, for a grid; the picture itself where there is none. */
+export const thumbUrl = (path: string): string => (path.startsWith('http') ? path : `${assetUrl(path)}?preset=small`);
+
 /** GET a non-JSON body (e.g. the invoice's ?format=html) with the session cookie + active-store header. */
 export async function apiText(path: string): Promise<string> {
   const headers: Record<string, string> = {};

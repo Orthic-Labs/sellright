@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, X } from 'lucide-react';
-import { api, assetUrl, uploadAsset, type GalleryPage, type GalleryPicture } from '../api';
+import { api, thumbUrl, uploadAsset, type GalleryPage, type GalleryPicture } from '../api';
 import { RowMenu } from '../redesign/product/RowMenu';
 import { ErrorNote, Loading } from './ui';
 import { useToast } from './Toast';
@@ -97,7 +97,7 @@ export function GalleryCard({ collectionId, storeSlug }: { collectionId: string;
         <ul className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2" aria-busy={busy}>
           {items.map((p, i) => (
             <li key={p.assetId} className="relative aspect-square rounded-md overflow-hidden bg-gray-100">
-              <img src={assetUrl(p.path) ?? p.url} alt={p.alt || `Picture ${i + 1}`} loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover" />
+              <img src={thumbUrl(p.path)} alt={p.alt || `Picture ${i + 1}`} loading="lazy" decoding="async" className="absolute inset-0 w-full h-full object-cover" />
               {p.assetId === cover && <span className="absolute left-1.5 top-1.5 text-xs font-semibold px-1.5 rounded bg-white text-ink">Cover</span>}
               <span className="rd">{/* the menu's styles live in this scope */}
               <RowMenu label={`Actions for picture ${i + 1}`} style={{ position: 'absolute', right: 4, top: 4, width: 28, height: 28, background: 'rgb(var(--surface))', border: '1px solid rgb(var(--text-subtle))' }} items={[

@@ -10,6 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Changed: an uploaded picture also gets smaller versions, and the built-in web server sends the one a page asks for
+  (`?preset=`). Pictures uploaded earlier are served as before.
+
 - Added: the admin's collection page has the collection's pictures: upload several at once, order them, choose the cover, remove.
   A collection can be renamed, described, put inside another and hidden from the shop there.
 
