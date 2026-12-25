@@ -10,6 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Added: a brand's own header (`shell.header`) is told whether the store shows galleries (`hasGalleries`) and whether it sells
+  (`selling`), so its links can follow the store's settings.
+
 - Added: a store can stop selling (Settings, "This site sells products", or at the first setup). Its home page then shows the
   galleries, there is no shop, cart, checkout or product page, and it can be published without a payment method. Orders taken
   before can still be read, paid and refunded.
