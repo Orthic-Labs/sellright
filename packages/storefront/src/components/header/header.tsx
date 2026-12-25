@@ -6,6 +6,7 @@ import { APP_STATE, CUSTOMER_NOT_DEFINED_ID } from '~/constants';
 import { useStoreIdentityLoader } from '~/routes/layout';
 import { logout as logoutAccount } from '~/providers/shop/account/account';
 import { isCheckoutPage } from '~/utils/route-helpers';
+import { sells } from '~/utils/selling';
 import LogoImage from '~/media/logo.svg?jsx';
 import { useLoginModalActions } from '~/contexts/LoginModalContext';
 import { warmLoginModal, warmMenu } from '~/utils/warm-chunks';
@@ -17,6 +18,7 @@ export default component$(() => {
 	// WS-C: runtime identity (resolved per-request by the root layout's
 	// routeLoader$ — callable from any component rendered for this route).
 	const identity = useStoreIdentityLoader().value.identity;
+	const selling = sells(identity);
 	const location = useLocation();
 	const isScrolledFallback = useSignal(false);
 	const { openLoginModal } = useLoginModalActions();
@@ -61,7 +63,7 @@ export default component$(() => {
 
 	// CSS animation-timeline: scroll() handles transparent→solid on compositor (zero latency).
 	// JS fallback only fires on browsers without support.
-	const headerClass = !isHomePage
+	const headerClass = !isHomePage || !selling
 		? 'header-scrolled'
 		: isScrolledFallback.value
 			? 'header-scrolled'
@@ -86,14 +88,16 @@ export default component$(() => {
 
 					{/* CENTER: Nav links — absolutely centered */}
 					<nav class="hidden md:flex absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 items-center gap-10">
-						<Link
-							href="/shop"
-							// Bundles only: data prefetch ran every route loader (layout identity/maintenance/auth + page data) per visible link (#362).
-							prefetch="js"
-							class={`header-nav-link ${location.url.pathname.startsWith('/shop') ? 'active' : ''}`}
-						>
-							Shop
-						</Link>
+						{selling && (
+							<Link
+								href="/shop"
+								// Bundles only: data prefetch ran every route loader (layout identity/maintenance/auth + page data) per visible link (#362).
+								prefetch="js"
+								class={`header-nav-link ${location.url.pathname.startsWith('/shop') ? 'active' : ''}`}
+							>
+								Shop
+							</Link>
+						)}
 						<Link
 							href="/about"
 							class={`header-nav-link ${location.url.pathname.startsWith('/about') ? 'active' : ''}`}
@@ -123,7 +127,7 @@ export default component$(() => {
 					<div class="flex items-center gap-1 flex-shrink-0">
 
 						{/* Cart icon */}
-						{!(isOnCheckoutPage || isOnConfirmationPage) && (
+						{selling && !(isOnCheckoutPage || isOnConfirmationPage) && (
 							<button
 								type="button"
 								class="header-icon-btn cursor-pointer"
@@ -151,52 +155,54 @@ export default component$(() => {
 						)}
 
 						{/* Account icon — desktop only */}
-						<div class="hidden md:flex header-icon-btn" ref={userMenuRef} data-user-menu>
-							<svg
-								onPointerDown$={warmLogin$}
-								onMouseEnter$={warmLogin$}
-								onClick$={() => {
-									if (appState.customer.id !== CUSTOMER_NOT_DEFINED_ID) {
-										appState.showUserMenu = !appState.showUserMenu;
-									} else {
-										openLoginModal();
-									}
-								}}
-								class="header-icon cursor-pointer"
-								width="20"
-								height="20"
-								viewBox="0 0 24 24"
-								fill="none"
-								stroke="currentColor"
-								stroke-width="1.5"
-								aria-label={appState.customer.id !== CUSTOMER_NOT_DEFINED_ID ? 'Account menu' : 'Sign in'}
-							>
-								<path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/>
-								<circle cx="12" cy="7" r="4"/>
-							</svg>
-
-							{/* User dropdown */}
-							{appState.showUserMenu && appState.customer.id !== CUSTOMER_NOT_DEFINED_ID && (
-								<div
-									class="header-user-dropdown absolute right-0 top-full mt-2 w-44 rounded-lg shadow-2xl z-10 overflow-hidden"
+						{selling && (
+							<div class="hidden md:flex header-icon-btn" ref={userMenuRef} data-user-menu>
+								<svg
+									onPointerDown$={warmLogin$}
+									onMouseEnter$={warmLogin$}
+									onClick$={() => {
+										if (appState.customer.id !== CUSTOMER_NOT_DEFINED_ID) {
+											appState.showUserMenu = !appState.showUserMenu;
+										} else {
+											openLoginModal();
+										}
+									}}
+									class="header-icon cursor-pointer"
+									width="20"
+									height="20"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.5"
+									aria-label={appState.customer.id !== CUSTOMER_NOT_DEFINED_ID ? 'Account menu' : 'Sign in'}
 								>
-									<div class="py-1">
-										<button
-											onClick$={() => { nav('/account'); appState.showUserMenu = false; }}
-											class="block px-4 py-2.5 w-full text-left cursor-pointer"
-										>
-											Account
-										</button>
-										<button
-											onClick$={logout}
-											class="block w-full text-left px-4 py-2.5 cursor-pointer"
-										>
-											Logout
-										</button>
+									<path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/>
+									<circle cx="12" cy="7" r="4"/>
+								</svg>
+
+								{/* User dropdown */}
+								{appState.showUserMenu && appState.customer.id !== CUSTOMER_NOT_DEFINED_ID && (
+									<div
+										class="header-user-dropdown absolute right-0 top-full mt-2 w-44 rounded-lg shadow-2xl z-10 overflow-hidden"
+									>
+										<div class="py-1">
+											<button
+												onClick$={() => { nav('/account'); appState.showUserMenu = false; }}
+												class="block px-4 py-2.5 w-full text-left cursor-pointer"
+											>
+												Account
+											</button>
+											<button
+												onClick$={logout}
+												class="block w-full text-left px-4 py-2.5 cursor-pointer"
+											>
+												Logout
+											</button>
+										</div>
 									</div>
-								</div>
-							)}
-						</div>
+								)}
+							</div>
+						)}
 
 						{/* Mobile burger */}
 						<button
@@ -241,13 +247,15 @@ export default component$(() => {
 					</button>
 
 					<nav class="flex flex-col gap-4 w-full max-w-sm">
-						<Link
-							href="/shop"
-							class={`mobile-nav-link ${location.url.pathname.startsWith('/shop') ? 'active' : ''}`}
-							onClick$={() => { setTimeout(() => { appState.showMenu = false; }, 0); }}
-						>
-							Shop
-						</Link>
+						{selling && (
+							<Link
+								href="/shop"
+								class={`mobile-nav-link ${location.url.pathname.startsWith('/shop') ? 'active' : ''}`}
+								onClick$={() => { setTimeout(() => { appState.showMenu = false; }, 0); }}
+							>
+								Shop
+							</Link>
+						)}
 						<Link
 							href="/about"
 							class={`mobile-nav-link ${location.url.pathname.startsWith('/about') ? 'active' : ''}`}
@@ -279,28 +287,32 @@ export default component$(() => {
 							Contact
 						</Link>
 
-						<div class="w-16 h-px mx-auto my-2" style={{ background: '#2A2A28' }}></div>
+						{selling && (
+							<div class="w-16 h-px mx-auto my-2" style={{ background: '#2A2A28' }}></div>
+						)}
 
-						<button
-							class={`mobile-nav-link w-full ${
-								location.url.pathname.startsWith('/account') || location.url.pathname.startsWith('/sign-in')
-									? 'active' : ''
-							}`}
-							onPointerDown$={warmLogin$}
-							onFocus$={warmLogin$}
-							onClick$={() => {
-								if (appState.customer.id !== CUSTOMER_NOT_DEFINED_ID) {
-									appState.showMobileUserMenu = !appState.showMobileUserMenu;
-								} else {
-									openLoginModal();
-									appState.showMenu = false;
-								}
-							}}
-						>
-							{appState.customer.id !== CUSTOMER_NOT_DEFINED_ID ? 'Account' : 'Sign In'}
-						</button>
+						{selling && (
+							<button
+								class={`mobile-nav-link w-full ${
+									location.url.pathname.startsWith('/account') || location.url.pathname.startsWith('/sign-in')
+										? 'active' : ''
+								}`}
+								onPointerDown$={warmLogin$}
+								onFocus$={warmLogin$}
+								onClick$={() => {
+									if (appState.customer.id !== CUSTOMER_NOT_DEFINED_ID) {
+										appState.showMobileUserMenu = !appState.showMobileUserMenu;
+									} else {
+										openLoginModal();
+										appState.showMenu = false;
+									}
+								}}
+							>
+								{appState.customer.id !== CUSTOMER_NOT_DEFINED_ID ? 'Account' : 'Sign In'}
+							</button>
+						)}
 
-						{appState.showMobileUserMenu && appState.customer.id !== CUSTOMER_NOT_DEFINED_ID && (
+						{selling && appState.showMobileUserMenu && appState.customer.id !== CUSTOMER_NOT_DEFINED_ID && (
 							<div class="w-full rounded-lg overflow-hidden" style={{ background: '#1A1A1A', border: '1px solid #2A2A28' }}>
 								<button
 									onClick$={() => {

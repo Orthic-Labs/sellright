@@ -228,6 +228,7 @@ type identity struct {
 	Published    bool     `json:"published"`
 	Policies     policies `json:"policies"`
 	Galleries    bool     `json:"galleries,omitempty"` // there are pictures to show under /galleries/
+	Selling      *bool    `json:"selling,omitempty"`   // false for a site without cart, checkout and products; else absent
 }
 
 // identityFor builds the public brand block. A store that never set one gets neutral values.
@@ -293,6 +294,9 @@ func (s *Service) Identity(w http.ResponseWriter, r *http.Request) error {
 		return errNotPublished
 	}
 	out := identityFor(st)
+	if sells := Selling(st.Config); !sells {
+		out.Selling = &sells
+	}
 	err = s.DB.WithStore(r.Context(), st.ID, func(ctx context.Context, tx *tenancy.Tx) error {
 		return tx.QueryRow(ctx, "with recursive "+shownCollections+` select exists (select 1 from shown join collection_asset ca on ca.collection_id = shown.id where ca.store_id = $1)`, tx.StoreID()).Scan(&out.Galleries)
 	})

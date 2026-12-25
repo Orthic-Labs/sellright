@@ -10075,6 +10075,13 @@
                     "galleries": {
                       "type": "boolean",
                       "description": "True when there are pictures to show under /galleries/; absent otherwise."
+                    },
+                    "selling": {
+                      "type": "boolean",
+                      "enum": [
+                        false
+                      ],
+                      "description": "False for a site without cart, checkout and products; absent otherwise."
                     }
                   },
                   "required": [
@@ -29904,6 +29911,86 @@
                   },
                   "required": [
                     "published"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Readiness checks not met",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/ApiError"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "failing": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "failing"
+                      ]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/settings/selling": {
+      "patch": {
+        "summary": "Say whether the site sells: without it there is no cart, checkout or product page",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "selling": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "selling"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "selling": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "selling"
                   ]
                 }
               }

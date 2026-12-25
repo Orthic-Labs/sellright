@@ -10,6 +10,10 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Added: a store can stop selling (Settings, "This site sells products", or at the first setup). Its home page then shows the
+  galleries, there is no shop, cart, checkout or product page, and it can be published without a payment method. Orders taken
+  before can still be read, paid and refunded.
+
 - Added: photo galleries on the storefront. `/galleries/` lists them and `/galleries/<slug>/` shows the pictures, 60 to a page,
   with a viewer for keyboard, touch and mouse; without scripts a picture opens by itself. The menu links to them once a shop
   has one. They have a sitemap that names their pictures (`sitemap-galleries.xml`), and a change purges the pages it shows on.
