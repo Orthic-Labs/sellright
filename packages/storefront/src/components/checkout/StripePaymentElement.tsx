@@ -93,7 +93,10 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 			paymentElementRef.value = element as unknown;
 			// Loading failures after mount arrive asynchronously as `loaderror`; readiness is Stripe's `ready`, not the mount call.
 			element.on('loaderror', (event) => {
-				if (disposed.value) return;
+				// Once: Stripe can report a failure again (leaving the page aborts its frames) and throws when a destroyed element is touched.
+				if (disposed.value || !paymentElement) return;
+				paymentElement = null;
+				paymentElementRef.value = null;
 				ready.value = false;
 				element.destroy();
 				void reportInitError(event.error?.message || 'Stripe payment form failed to load.');
