@@ -206,6 +206,9 @@ func TestAgentToken(t *testing.T) {
 	if !auth.IsAgentToken(created.out) || w.query("SELECT count(*) FROM admin_api_token WHERE revoked_at IS NULL AND expires_at > now() + interval '89 days'") != "1" {
 		t.Fatalf("%+v", created)
 	}
+	if link := w.run(nil, "setup-link"); link.code != 0 {
+		t.Fatalf("an agent seat is not an owner: %+v", link)
+	}
 	rotated := w.run(nil, "agent-token", "acme", "bot", "manager")
 	expect(t, rotated, 0, "*", "[agent-token] rotated \"bot\" on acme\n")
 	if rotated.out == created.out {

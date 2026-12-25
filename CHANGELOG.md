@@ -10,6 +10,11 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.3.2 - 2026-12-25
+
+- Fixed: an agent seat made before the store has an owner no longer counts as one. The setup link works, and the claim hands over the prepared
+  store instead of making a new, empty one (#607).
+
 ## 0.3.1 - 2026-12-25
 
 - Changed: on a slow phone the shop page shows prices as soon as the live listing has been read, before the page's scripts have loaded (0.45 s instead of 3.6 s in a test at 150 ms, 1.6 Mbps and a CPU slowed four times). Cards with a sale or pre-order price, and availability, appear as before (#601).

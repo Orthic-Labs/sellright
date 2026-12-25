@@ -22,7 +22,7 @@ const notFound = "not found"
 
 func (s *Service) anyAdmin(ctx context.Context) (found bool, err error) {
 	err = s.DB.WithoutStore(ctx, func(ctx context.Context, tx *tenancy.Tx) (err error) {
-		found, err = adminreq.Exists(ctx, tx, "select 1 from admin_user limit 1")
+		found, err = adminreq.Exists(ctx, tx, auth.ClaimedSQL)
 		return err
 	})
 	return found, err
@@ -77,7 +77,7 @@ func (s *Service) SetupClaim() adminreq.Handler {
 			if _, err := tx.Exec(ctx, "select pg_advisory_xact_lock(hashtextextended('setup-claim', 0))"); err != nil {
 				return err
 			}
-			if taken, err := adminreq.Exists(ctx, tx, "select 1 from admin_user limit 1"); err != nil || taken {
+			if taken, err := adminreq.Exists(ctx, tx, auth.ClaimedSQL); err != nil || taken {
 				return adminreq.OrElse(err, refuse(http.StatusNotFound, notFound))
 			}
 			claimed, err := tx.Exec(ctx, "update setup_claim_token set used_at = $2 where token_hash = $1 and used_at is null and expires_at > $2", claimHash(b.Text("token")), s.nowMS())
@@ -88,8 +88,8 @@ func (s *Service) SetupClaim() adminreq.Handler {
 				return refuse(http.StatusNotFound, notFound)
 			}
 			var storeID string
-			err = tx.QueryRow(ctx, `select store.id::text, store.slug from store left join admin_user_store on admin_user_store.store_id = store.id
-				where admin_user_store.store_id is null order by store.slug limit 1 for update of store skip locked`).Scan(&storeID, &slug)
+			err = tx.QueryRow(ctx, `select store.id::text, store.slug from store where not exists (select 1 from admin_user_store m join admin_user u on u.id = m.admin_user_id
+				where m.store_id = store.id and u.kind <> 'agent') order by store.slug limit 1 for update of store skip locked`).Scan(&storeID, &slug)
 			switch {
 			case err == nil:
 				if _, err := tx.Exec(ctx, `update store set config = coalesce(config, '{}'::jsonb) || '{"published": false}'::jsonb where id = $1`, storeID); err != nil {
