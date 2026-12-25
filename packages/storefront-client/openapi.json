@@ -21101,11 +21101,16 @@
                     },
                     "total": {
                       "type": "integer"
+                    },
+                    "coverAssetId": {
+                      "type": "string",
+                      "nullable": true
                     }
                   },
                   "required": [
                     "items",
-                    "total"
+                    "total",
+                    "coverAssetId"
                   ]
                 }
               }

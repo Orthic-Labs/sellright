@@ -33,7 +33,7 @@ func (s *Service) changeGallery(c *call, edit func(ctx context.Context, tx *tena
 	}), noCollection)
 }
 
-// Pictures is GET /v1/admin/collections/{id}/assets: the gallery of a collection, in its order.
+// Pictures is GET /v1/admin/collections/{id}/assets: the gallery of a collection, in its order. coverAssetId is null until one is chosen.
 func (s *Service) Pictures() Handler {
 	type picture struct {
 		image
@@ -44,8 +44,13 @@ func (s *Service) Pictures() Handler {
 	return s.route(input{param: "id", query: page(100)}, func(c *call) error {
 		var items []picture
 		var total int64
+		var cover *string
 		if err := s.tx(c, func(ctx context.Context, tx *tenancy.Tx) (err error) {
-			if err := requireRow(ctx, tx, "select 1 from collection where id = $1", c.id); err != nil {
+			err = tx.QueryRow(ctx, "select image_asset_id::text from collection where id = $1", c.id).Scan(&cover)
+			if tenancy.NoRows(err) {
+				return errMissing
+			}
+			if err != nil {
 				return err
 			}
 			limit, offset := c.window()
@@ -60,7 +65,7 @@ func (s *Service) Pictures() Handler {
 		}); err != nil {
 			return found(err, noCollection)
 		}
-		return c.ok(obj{kv("items", items), kv("total", total)})
+		return c.ok(obj{kv("items", items), kv("total", total), kv("coverAssetId", cover)})
 	})
 }
 

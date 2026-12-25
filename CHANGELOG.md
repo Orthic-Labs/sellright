@@ -10,6 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Added: the admin's collection page has the collection's pictures: upload several at once, order them, choose the cover, remove.
+  A collection can be renamed, described, put inside another and hidden from the shop there.
+
 - Added: collections can hold pictures that are not products, in an order (`/v1/admin/collections/:id/assets`), and the shop API
   answers with galleries (`/v1/shop/galleries`, `/v1/shop/galleries/:slug`): the pictures, the galleries inside and a cover. The
   admin and storefront pages follow.

@@ -2905,6 +2905,7 @@ export interface paths {
                     };
                     content: {
                         "application/json": {
+                            coverAssetId: string | null;
                             items: {
                                 alt: string | null;
                                 assetId: string;

@@ -97,6 +97,14 @@ func TestGalleryPictures(t *testing.T) {
 		}
 	}
 
+	if got := call(200, "GET", base, ""); !strings.HasSuffix(strings.TrimSpace(got), `"coverAssetId":null}`) {
+		t.Errorf("cover before one is chosen: %s", got)
+	}
+	call(200, "PATCH", "/v1/admin/collections/"+id, `{"imageAssetId":"`+pictureID(1)+`"}`)
+	if got := call(200, "GET", base, ""); !strings.Contains(got, `"coverAssetId":"`+pictureID(1)+`"`) {
+		t.Errorf("chosen cover: %s", got)
+	}
+
 	picture := "/v1/admin/assets/0a11e000-0000-4000-8000-000000000003"
 	call(409, "DELETE", picture, "") // in use
 	call(200, "DELETE", base+"/0a11e000-0000-4000-8000-000000000003", "")
