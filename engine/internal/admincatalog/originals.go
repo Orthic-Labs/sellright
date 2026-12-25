@@ -13,8 +13,10 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -36,18 +38,26 @@ const (
 	downloadLife = 5 * time.Minute
 	finishTime   = 90 * time.Second // a proxy in front gives up at about 100 s
 	sweepBatch   = 200
+	checkBatch   = 100
 )
 
 var (
 	originalEnding = regexp.MustCompile(`^\.[a-z0-9]{1,5}$`)
 
 	errExpired = coded(http.StatusConflict, "UPLOAD_EXPIRED", "", "this upload has expired; send the file again")
+	errTaken   = coded(http.StatusConflict, "ORIGINAL_IN_USE", "key", "this file is the original of another picture, or is about to be removed")
 	errStorage = coded(http.StatusBadGateway, "STORAGE_UNAVAILABLE", "", "the picture storage did not answer as expected; try again, or test the connection in the storage settings")
 	errPartial = coded(http.StatusConflict, "UPLOAD_INCOMPLETE", "", "the file did not arrive completely; send it again")
 )
 
 // original is a file in the bucket that becomes the original of a picture.
-type original struct{ id, key, sha256 string }
+type original struct {
+	id, key, sha256 string
+
+	// Of a file that was in the bucket before: it has no row yet.
+	place, name string
+	bytes       int64
+}
 
 // bucketOf is the store's bucket, or nil: then uploads work without one.
 func (s *Service) bucketOf(ctx context.Context, storeID string) (*bucket.Bucket, error) {
@@ -144,13 +154,7 @@ func (s *Service) FinishUpload() Handler {
 		if !open || b == nil || b.Place() != place {
 			return errExpired
 		}
-		web := Web{Edge: webEdge}
-		if c.body.Flag("watermark") {
-			if web.Mark, err = s.watermark(ctx, c.st.StoreID); err != nil {
-				return err
-			}
-		}
-		image, err := s.fetch(ctx, b, &o, size, web)
+		image, err := s.fetch(ctx, c, b, &o, size)
 		if err != nil {
 			return err
 		}
@@ -158,6 +162,131 @@ func (s *Service) FinishUpload() Handler {
 			return err
 		}
 		return c.ok(made.answer())
+	})
+}
+
+// ImportOriginal is POST /v1/admin/assets/import: a picture of a file that is in the bucket already. The file stays where it is and becomes
+// the original. The same file again gives the same picture, and a failure leaves nothing behind. It answers only behind AdmitUpload.
+func (s *Service) ImportOriginal() Handler {
+	in := writing("", reqin.Shape(field("key", reqin.String(reqin.Min(1), reqin.Max(1024))), field("alt", reqin.Optional(reqin.String(reqin.Max(1000)))), field("watermark", reqin.Optional(reqin.Bool()))))
+	in.may = append(in.may, auth.RequireManage)
+	return s.route(in, func(c *call) error {
+		if c.Request.Context().Value(admitted{}) == nil {
+			return errors.New("an original is imported without AdmitUpload")
+		}
+		ctx, cancel := context.WithTimeout(c.Context(), finishTime)
+		defer cancel()
+		b, err := s.bucketOf(ctx, c.st.StoreID)
+		if err != nil {
+			return err
+		}
+		if b == nil {
+			return coded(http.StatusConflict, "NO_STORAGE", "", "connect and test a bucket first")
+		}
+		o := original{id: newUUID(), key: c.body.Text("key"), place: b.Place()}
+		o.name = jsval.Slice(path.Base(o.key), 200)
+		made := &asset{}
+		err = s.DB.WithStore(ctx, c.st.StoreID, func(ctx context.Context, tx *tenancy.Tx) error {
+			return tx.QueryRow(ctx, "select a.id::text, a.path, a.width, a.height, a.alt from asset_original o join asset a on a.id = o.asset_id where o.place = $1 and o.object_key = $2", o.place, o.key).
+				Scan(&made.id, &made.path, &made.width, &made.height, &made.alt)
+		})
+		if err == nil {
+			return c.ok(made.answer())
+		}
+		if !tenancy.NoRows(err) {
+			return err
+		}
+		switch about, err := b.Head(ctx, o.key); {
+		case errors.Is(err, bucket.ErrMissing):
+			return refuse(http.StatusNotFound, "there is no such file in the bucket")
+		case err != nil:
+			s.Log.Error("an original could not be looked up", "err", err)
+			return errStorage
+		case about.Size > maxOriginal:
+			return refuse(http.StatusRequestEntityTooLarge, "max 100MB")
+		default:
+			o.bytes = about.Size
+		}
+		image, err := s.fetch(ctx, c, b, &o, o.bytes)
+		if err != nil {
+			return err
+		}
+		if made, err = s.publish(ctx, c.st, image, c.body.Text("alt"), &o); err != nil {
+			return err
+		}
+		return c.ok(made.answer())
+	})
+}
+
+// CheckOriginals is POST /v1/admin/assets/originals/check. It looks for the originals of up to checkBatch pictures, by id from after on, and
+// names those that are not in the bucket or have another size. next is where to go on, or null.
+func (s *Service) CheckOriginals() Handler {
+	type picture struct {
+		AssetID string `json:"assetId"`
+		Path    string `json:"path"`
+		Name    string `json:"name"`
+		Reason  string `json:"reason"` // missing, size or other-bucket
+
+		place, key string
+		bytes      int64
+	}
+	in := writing("", reqin.Shape(field("after", reqin.Nullish(reqin.String(reqin.UUID())))))
+	in.may = append(in.may, auth.RequireManage)
+	return s.route(in, func(c *call) error {
+		b, err := s.bucketOf(c.Context(), c.st.StoreID)
+		if err != nil {
+			return err
+		}
+		if b == nil {
+			return coded(http.StatusConflict, "NO_STORAGE", "", "connect and test a bucket first")
+		}
+		after := c.body.Text("after")
+		if after == "" {
+			after = "00000000-0000-0000-0000-000000000000"
+		}
+		var list []picture
+		if err := s.tx(c, func(ctx context.Context, tx *tenancy.Tx) (err error) {
+			list, err = scan(ctx, tx, func(p *picture) []any { return []any{&p.AssetID, &p.Path, &p.Name, &p.place, &p.key, &p.bytes} },
+				"select a.id::text, a.path, o.name, o.place, o.object_key, o.bytes from asset_original o join asset a on a.id = o.asset_id where a.id > $1 order by a.id limit $2", after, checkBatch)
+			return err
+		}); err != nil {
+			return err
+		}
+		ctx, cancel := context.WithTimeout(c.Context(), finishTime)
+		defer cancel()
+		failed := make([]error, len(list))
+		slots := make(chan struct{}, 8)
+		var all sync.WaitGroup
+		for i := range list {
+			p := &list[i]
+			if p.place != b.Place() {
+				p.Reason = "other-bucket"
+				continue
+			}
+			slots <- struct{}{}
+			all.Go(func() {
+				defer func() { <-slots }()
+				about, err := b.Head(ctx, p.key)
+				switch {
+				case errors.Is(err, bucket.ErrMissing):
+					p.Reason = "missing"
+				case err != nil:
+					failed[i] = err
+				case about.Size != p.bytes:
+					p.Reason = "size"
+				}
+			})
+		}
+		all.Wait()
+		if err := errors.Join(failed...); err != nil { // no answer says nothing about a file
+			s.Log.Error("originals could not be checked", "err", err)
+			return errStorage
+		}
+		var next *string
+		if len(list) == checkBatch {
+			next = &list[len(list)-1].AssetID
+		}
+		return c.ok(obj{kv("checked", len(list)), kv("wrong", slices.DeleteFunc(slices.Clone(list), func(p picture) bool { return p.Reason == "" })), kv("next", next)})
 	})
 }
 
@@ -216,7 +345,13 @@ type counter int64
 func (n *counter) Write(p []byte) (int, error) { *n += counter(len(p)); return len(p), nil }
 
 // fetch makes the web versions of an object while it arrives: the engine never holds the whole file.
-func (s *Service) fetch(ctx context.Context, b *bucket.Bucket, o *original, size int64, web Web) (WebP, error) {
+func (s *Service) fetch(ctx context.Context, c *call, b *bucket.Bucket, o *original, size int64) (_ WebP, err error) {
+	web := Web{Edge: webEdge}
+	if c.body.Flag("watermark") {
+		if web.Mark, err = s.watermark(ctx, c.st.StoreID); err != nil {
+			return WebP{}, err
+		}
+	}
 	in, out := io.Pipe()
 	sum, arrived := sha256.New(), counter(0)
 	copied := make(chan error, 1)
@@ -263,6 +398,15 @@ func (s *Service) keep(ctx context.Context, st *auth.StoreAccess, b *bucket.Buck
 
 // attach makes o the original of a picture, in the transaction that creates the picture.
 func (o *original) attach(ctx context.Context, tx *tenancy.Tx, asset string) error {
+	if o.place != "" { // it may be the original of a picture that was deleted a while ago
+		n, err := tx.Exec(ctx, `insert into asset_original as o (id, store_id, asset_id, place, object_key, name, bytes, sha256) values ($1, $2, $3, $4, $5, $6, $7, $8)
+			on conflict (place, object_key) do update set asset_id = excluded.asset_id, sha256 = excluded.sha256, bytes = excluded.bytes, delete_after = null where o.asset_id is null and o.delete_after > now()`,
+			o.id, tx.StoreID(), asset, o.place, o.key, o.name, o.bytes, o.sha256)
+		if err == nil && n != 1 {
+			return errTaken
+		}
+		return err
+	}
 	n, err := tx.Exec(ctx, "update asset_original set asset_id = $1, sha256 = $2, delete_after = null where id = $3 and asset_id is null and delete_after > now()", asset, o.sha256, o.id)
 	if err == nil && n != 1 {
 		return errExpired

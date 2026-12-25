@@ -54,3 +54,24 @@ it('keeps the saved key unless one is typed, and tests only what is saved', asyn
   expect(sent[1]!.slice(0, 2)).toEqual(['POST', expect.stringContaining('/v1/admin/storage/settings/test')]);
   expect(document.body.textContent).toContain('This bucket does not exist');
 });
+
+it('checks every original, page by page, and names what is wrong', async () => {
+  const config = { endpoint: 'https://a.example.com', region: 'auto', bucket: 'originals', accessKeyId: 'AKIDEXAMPLE1', verifiedAt: '2026-01-01T00:00:00.000Z' };
+  const asked: unknown[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (url: RequestInfo | URL, init?: RequestInit) => {
+    let answer: unknown = { config, secretConfigured: true, watermark: null };
+    if (String(url).endsWith('/assets/originals/check')) {
+      const { after } = JSON.parse(String(init!.body)); asked.push(after);
+      answer = after ? { checked: 1, wrong: [{ assetId: 'b', path: 's/b.webp', name: 'DSC 2.jpg', reason: 'missing' }], next: null } : { checked: 100, wrong: [], next: 'a' };
+    }
+    return { ok: true, status: 200, text: async () => JSON.stringify(answer) };
+  }));
+  const element = document.createElement('div'); document.body.appendChild(element);
+  client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  root = createRoot(element);
+  await act(async () => { root.render(<QueryClientProvider client={client}><ToastProvider><MemoryRouter><StorageSettings /></MemoryRouter></ToastProvider></QueryClientProvider>); }); await flush();
+  await act(async () => button('Check now').click()); await flush();
+  expect(asked).toEqual([null, 'a']);
+  expect(document.body.textContent).toContain('1 of 101 originals need a look');
+  expect(document.body.textContent).toContain('DSC 2.jpg: not in the bucket');
+});

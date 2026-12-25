@@ -45,6 +45,8 @@ func (s *Service) Routes() map[string]Handler {
 		"PUT /v1/admin/collections/{id}/assets/reorder":          s.OrderPictures(),
 		"DELETE /v1/admin/collections/{id}/assets/{assetId}":     s.RemovePicture(),
 		"POST /v1/admin/assets":                                  s.Upload(),
+		"POST /v1/admin/assets/import":                           s.ImportOriginal(),
+		"POST /v1/admin/assets/originals/check":                  s.CheckOriginals(),
 		"POST /v1/admin/assets/uploads":                          s.StartUpload(),
 		"POST /v1/admin/assets/uploads/{id}/finish":              s.FinishUpload(),
 		"GET /v1/admin/assets":                                   s.Assets(),

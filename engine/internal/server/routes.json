@@ -385,6 +385,8 @@
 {"method":"PATCH","path":"/v1/admin/blog/:id","openapi":true},
 {"method":"DELETE","path":"/v1/admin/blog/:id","openapi":true},
 {"method":"POST","path":"/v1/admin/assets","openapi":true},
+{"method":"POST","path":"/v1/admin/assets/import","openapi":true},
+{"method":"POST","path":"/v1/admin/assets/originals/check","openapi":true},
 {"method":"POST","path":"/v1/admin/assets/uploads","openapi":true},
 {"method":"POST","path":"/v1/admin/assets/uploads/:id/finish","openapi":true},
 {"method":"GET","path":"/v1/admin/assets","openapi":true},
