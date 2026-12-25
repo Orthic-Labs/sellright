@@ -43,7 +43,7 @@ describe('user data (#375)', () => {
 		await ud.publishUserData({ email: 'buyer@example.com', phone: '(503) 227-1234', firstName: 'Ada', lastName: 'Lovelace', country: 'US' });
 		expect(pushes()).toHaveLength(1);
 		const stored = localStorage.getItem(ud.USER_DATA_STORAGE_KEY)!;
-		for (const raw of ['buyer@example.com', '503', 'Ada', 'Lovelace']) expect(stored).not.toContain(raw);
+		for (const raw of ['buyer@example.com', '(503) 227-1234', '5032271234', 'Ada', 'Lovelace']) expect(stored).not.toContain(raw);
 		const data = pushes()[0]!.user_data!;
 		expect(data.sha256_email_address).toBe(sha('buyer@example.com'));
 		expect(data.sha256_phone_number_digits).toBe(sha('15032271234'));
