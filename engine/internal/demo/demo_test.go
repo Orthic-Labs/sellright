@@ -472,6 +472,15 @@ func TestPortfolioVisitor(t *testing.T) {
 		t.Fatal(got)
 	}
 	a.want(403, "POST", "/v1/shop/cart", `{"items":[{"sku":"DEMO-TOTE","quantity":1}]}`) // it sells nothing
+	// What the pages ask first: without it they show a shop under the storefront's built-in name.
+	if site := a.want(200, "GET", "/v1/shop/identity", ""); get(site, "selling") != false || get(site, "galleries") != true || get(site, "storeName") != "Northlight Studio" {
+		t.Fatal(string(stringify(site)))
+	}
+	shop := &client{t: t, d: d, host: shopHost, cookies: map[string]string{}}
+	shop.send("GET", "/shop", "")
+	if site := shop.want(200, "GET", "/v1/shop/identity", ""); get(site, "selling") != (absent{}) || get(site, "storeName") != sampleName(shopHost) {
+		t.Fatal(string(stringify(site)))
+	}
 	stores := get(a.want(200, "POST", "/v1/admin/login", `{"email":"admin","password":"admin"}`), "stores").([]any)
 	if get(stores[0], "selling") != false || get(stores[0], "name") != "Northlight Studio" {
 		t.Fatal(string(stringify(stores[0])))
