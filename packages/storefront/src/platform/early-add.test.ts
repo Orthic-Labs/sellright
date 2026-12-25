@@ -155,6 +155,26 @@ describe('#617: the first add, sent before Qwik has loaded', () => {
 		expect(posts.map((p) => p.body)).toEqual([{ items: [{ sku: 'RED-S', quantity: 1 }], shipCountry: 'US' }]);
 	});
 
+	it.each([['1', 'RED-S RED-M', 's'], ['0', 'RED-S', null]])('a swatch without SKUs tapped first: the button (%s) still names the old colour, so the page decides', async (n, skus, size) => {
+		start({ html: `<div><button id="blue" class="swatch">Blue</button></div><div><button id="s" data-live-sku="RED-S">S</button></div><button id="add" data-early-add="${n}" data-live-sku="${skus}">Add</button>` });
+		await settle(); document.getElementById('blue')!.click();
+		if (size) { document.getElementById(size)!.click(); hold(size); }
+		await tap();
+		expect(posts).toEqual([]);
+		expect(tappedSku(add() as unknown as Event)).toBeUndefined();
+		expect(add().hasAttribute('data-adding')).toBe(false);
+	});
+
+	it('an option tapped on a page whose button names one SKU, or a select changed: the page decides', async () => {
+		const html = '<div><button id="m" data-live-sku="RED-M">M</button></div><select id="q"><option>1</option></select><button id="add" data-early-add="0" data-live-sku="RED-S">Add</button>';
+		for (const other of [() => document.getElementById('m')!.click(), () => document.getElementById('q')!.dispatchEvent(new Event('change', { bubbles: true }))]) {
+			for (const [t, type, fn, o] of added.splice(0)) t.removeEventListener(type, fn, o);
+			start({ html }); await settle(); other(); await tap();
+			expect(posts).toEqual([]);
+			expect(tappedSku(add() as unknown as Event)).toBeUndefined();
+		}
+	});
+
 	it('is planned for the renders with stock marks, with the values read of a cached product page', () => {
 		const ctx = { productPrefix: 'products', shell: true, brandHome: false, brandShop: false, brandProduct: false, homeSpotlightSlug: null, detailSlugs: [], shopLiveListing: false } as EarlyReadsContext;
 		expect(buildEarlyReadsPlan('/products/oni/', ctx).add).toEqual({ s: [STOCK], v: VALUES });

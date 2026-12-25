@@ -141,3 +141,18 @@ test('add tapped before a choice, then the choice, then add again: one item', as
 	await expect.poll(() => lines(page)).toEqual([[p.here, 1]]);
 	expect(writes).toEqual(['POST /v1/shop/cart']);
 });
+
+test('a control that names no item, used first: nothing is sent early, and the page adds the choice once', async ({ page, api }) => {
+	const p = await product(api);
+	const { writes, release } = await open(page, p.slug);
+	await expect(option(page, p.here)).toHaveAttribute('data-s', 'in');
+	await page.evaluate(() => { const b = document.createElement('button'); b.type = 'button'; document.body.append(b); b.click(); b.remove(); });
+	await option(page, p.here).click();
+	await addButton(page).click();
+	await page.waitForTimeout(500);
+	expect(writes).toEqual([]);
+	release();
+	await expect(page.getByRole('dialog', { name: 'Shopping cart' })).toBeVisible();
+	await expect.poll(() => lines(page)).toEqual([[p.here, 1]]);
+	expect(writes).toEqual(['POST /v1/shop/cart']);
+});

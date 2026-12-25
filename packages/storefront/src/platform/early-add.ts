@@ -56,12 +56,16 @@ const BODY =
 	"body:JSON.stringify({items:[{sku:sku,quantity:1}],shipCountry:co})}).then(function(r){return r.ok?r.json():null;}).catch(function(){return null;});return a;}" +
 	// On window, in the first script of the page: before the deferred loader's own listener, which keeps the tap with its `srAdd`.
 	// T: the option groups tapped so far. Fewer than the button needs: the choice was incomplete, whatever is chosen later (null).
-	"var T=[];w.addEventListener('click',function(e){try{var t=e.target,b=t&&t.closest&&t.closest('button');if(!b||live())return;" +
-	"if(!b.hasAttribute('data-early-add')){if(b.hasAttribute('data-live-sku')&&T.indexOf(b.parentNode)<0)T.push(b.parentNode);return;}" +
-	"var n=+b.getAttribute('data-early-add'),l=skus(b,n);b.srAdd=T.length<n?null:void 0;if(!l||l.length!==1)return;b.srAdd=l[0];b.setAttribute('data-adding','1');" +
+	// More than it asks for (a size on a page whose button names one SKU), or H: a control that names no SKU was used (a brand's colour swatch that
+	// is a plain button, a quantity step, a select). Either may change what the button's SKU should be, and the page has not redrawn it yet:
+	// nothing is sent, and the page decides, in the order of the taps.
+	"var T=[],H=0;w.addEventListener('click',function(e){try{var t=e.target,b=t&&t.closest&&t.closest('button,[role=button],a[href=\"#\"],input,select,textarea,label');if(!b||live())return;" +
+	"if(!b.hasAttribute('data-early-add')){if(!b.hasAttribute('data-live-sku'))H=1;else if(T.indexOf(b.parentNode)<0)T.push(b.parentNode);return;}" +
+	"var n=+b.getAttribute('data-early-add');if(H||T.length>n){b.srAdd=void 0;return;}var l=skus(b,n);b.srAdd=T.length<n?null:void 0;if(!l||l.length!==1)return;b.srAdd=l[0];b.setAttribute('data-adding','1');" +
 	"if(!ok[l[0]]||!pre||pre[l[0]])return;var a=send(l[0]);if(!a)return;a.p.then(function(j){" +
 	"var x=j&&j.token&&(j.lines||[]).filter(function(v){return v.sku===l[0]&&v.available===true;})[0];if(!x)return;" +
 	"a.t=j.token;if(b.hasAttribute('data-adding'))b.setAttribute('data-adding','done');});}catch(x){}},true);" +
+	"w.addEventListener('change',function(){if(!live())H=1;},true);" +
 	// Left before the page took the add over: it was shown as added, so the next page has to find it.
 	"w.addEventListener('pagehide',function(){var a=S.add;if(a&&a.t&&!/(?:^|;\\s*)sr_cart=[^;]/.test(d.cookie)){a.left=true;" +
 	"d.cookie='sr_cart='+encodeURIComponent(a.t)+'; Path=/; Max-Age=2592000; SameSite=Lax'+(location.protocol==='https:'?'; Secure':'');}});" +
