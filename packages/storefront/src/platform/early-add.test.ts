@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { LEGACY_CART_KEY } from '~/services/CartService';
 import { clearEarlyAdding, earlyAddScriptSource, takeEarlyAdd, tappedSku } from './early-add';
 import { buildEarlyReadsPlan, earlyReadsScriptTag, type EarlyReadsContext } from './early-reads';
 
@@ -88,7 +89,7 @@ describe('#617: the first add, sent before Qwik has loaded', () => {
 
 	it.each([
 		['a cart', () => { document.cookie = 'sr_cart=tok_old; Path=/'; }],
-		['a saved cart', () => localStorage.setItem('vendure_local_cart', '{}')],
+		['a saved cart', () => localStorage.setItem(LEGACY_CART_KEY, '{}')],
 		['a cart with codes', () => localStorage.setItem('sr_cart_intent', '{}')],
 		['no Web Locks', () => Object.defineProperty(navigator, 'locks', { value: undefined, configurable: true })],
 		['Qwik already live', () => { w._qwikEv = { roots: new Set() }; }],
