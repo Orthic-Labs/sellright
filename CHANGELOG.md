@@ -10,6 +10,12 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Added: the first setup asks whether the site is an online shop or a portfolio. A portfolio is not asked for a currency, and its admin shows
+  Galleries instead of Collections and leaves out orders, products and other pages that only a shop needs. A site that sold before keeps
+  its orders in the menu. `stores[].selling` is `false` in the admin's sign-in answers for such a site.
+- Fixed: in the admin, "Test connection", "Cancel" in the identity check and other secondary buttons looked like plain text, and the cards
+  of the Email and Picture storage pages touched each other.
+
 - Added: a store can keep the untouched file of every new picture in a private S3-compatible bucket of its own (Settings, Picture
   storage). The browser sends files of up to 100 MB straight there, and visitors get versions of up to 2048 pixels. Files of unfinished
   uploads are removed after a day, those of deleted pictures after 30 days. An owner can download the original from the gallery. New

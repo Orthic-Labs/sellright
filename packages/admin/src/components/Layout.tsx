@@ -10,6 +10,7 @@ import { useAuth } from '../auth';
 import { api, hub } from '../api';
 import { pageKey } from '../lib/base-path';
 import { initials } from '../lib/format';
+import { galleryWords, inPortfolio, isPortfolio } from '../lib/portfolio';
 import { ThemeMenu } from '../theme';
 import { AppErrorBoundary } from './ErrorBoundary';
 import { Loading } from './ui';
@@ -230,6 +231,7 @@ function NavItems() {
   const loc = useLocation();
   const { store } = useAuth();
   const canManage = canManageRole(store?.role);
+  const portfolio = isPortfolio(store);
   // Group open/closed is remembered per browser profile (per user); the group holding the current page always opens.
   const [openIds, setOpenIds] = useState<Record<string, boolean>>(() => {
     const init: Record<string, boolean> = {};
@@ -261,20 +263,20 @@ function NavItems() {
   return (
     <nav ref={navRef} className="navscroll" aria-label="Primary">
       {GROUPS.map((g) => {
-        const items = g.items.filter((i) => !i.manage || canManage);
+        const items = g.items.filter((i) => (!i.manage || canManage) && (!portfolio || inPortfolio(i.to, (counts?.all ?? 0) > 0)));
         if (items.length === 0) return null;
         const open = openIds[g.id] || groupContainsPath(g, loc.pathname);
         return (
           <div key={g.id}>
             <button className="grp" aria-expanded={open} onClick={() => toggle(g.id, open)}>
-              {g.label}<ChevronDown size={12} aria-hidden="true" />
+              {portfolio && g.id === 'run' ? 'Your site' : portfolio && g.id === 'catalog' ? 'Pictures' : g.label}<ChevronDown size={12} aria-hidden="true" />
             </button>
             <div className="gi">
               {items.map(({ to, label, icon: Icon, count }) => {
                 const n = count ? counts?.[count] : undefined;
                 return (
                   <Link key={to} to={to} className="nav" aria-current={activeTo === to ? 'page' : undefined}>
-                    <Icon size={15} aria-hidden="true" />{label}
+                    <Icon size={15} aria-hidden="true" />{to === '/collections' ? galleryWords(store).Many : label}
                     {n != null && n > 0 && <span className="ct hot" aria-label={`${n} to fulfil`}>{n}</span>}
                   </Link>
                 );
@@ -288,6 +290,7 @@ function NavItems() {
 }
 
 export default function Layout() {
+  const { store } = useAuth();
   const loc = useLocation();
   const navigate = useNavigate();
   useLeaveGuardRoot(navigate);
@@ -330,7 +333,7 @@ export default function Layout() {
               <Menu size={18} aria-hidden="true" />
             </button>
             <button className="search" onClick={() => window.dispatchEvent(new Event(OPEN_PALETTE_EVENT))} aria-keyshortcuts="Control+K Meta+K">
-              <Search size={14} aria-hidden="true" /><span className="stxt">Search orders, products, customers</span><span className="kbd">Ctrl K</span>
+              <Search size={14} aria-hidden="true" /><span className="stxt">{isPortfolio(store) ? 'Search or go to a page' : 'Search orders, products, customers'}</span><span className="kbd">Ctrl K</span>
             </button>
             <span className="sp" />
             <ThemeMenu />

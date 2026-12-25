@@ -8,7 +8,7 @@ import { useToast } from './Toast';
 
 /** Whether the site is a shop. Off, it has no cart, checkout or product page, and opens without a payment method. */
 export function SellingSetting({ canManage }: { canManage: boolean }) {
-  const { store } = useAuth();
+  const { store, refresh } = useAuth();
   const qc = useQueryClient();
   const toast = useToast();
   const { confirm, dialog } = useConfirmDialog();
@@ -19,6 +19,7 @@ export function SellingSetting({ canManage }: { canManage: boolean }) {
     onSuccess: async (r) => {
       toast.success(r.selling ? 'The site sells again' : 'The site no longer sells');
       await qc.invalidateQueries({ queryKey: key });
+      await refresh(); // the menu follows
     },
   });
   const change = async (selling: boolean) => {

@@ -15859,6 +15859,10 @@
                           },
                           "role": {
                             "type": "string"
+                          },
+                          "selling": {
+                            "type": "boolean",
+                            "description": "false for a site that sells nothing; absent otherwise"
                           }
                         },
                         "required": [
@@ -15996,6 +16000,10 @@
                           },
                           "role": {
                             "type": "string"
+                          },
+                          "selling": {
+                            "type": "boolean",
+                            "description": "false for a site that sells nothing; absent otherwise"
                           }
                         },
                         "required": [
@@ -16428,6 +16436,10 @@
                           },
                           "role": {
                             "type": "string"
+                          },
+                          "selling": {
+                            "type": "boolean",
+                            "description": "false for a site that sells nothing; absent otherwise"
                           }
                         },
                         "required": [

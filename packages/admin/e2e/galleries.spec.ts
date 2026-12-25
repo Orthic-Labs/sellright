@@ -61,13 +61,13 @@ test.describe('galleries', () => {
 		await expect(settings.getByLabel('Inside').getByRole('option', { name: `Day ${tag}` })).toHaveCount(0); // not inside itself
 		await settings.getByLabel('Inside').selectOption(festival.id);
 		await settings.getByLabel('Description').fill('Sunday');
-		await settings.getByLabel('Visible in the shop').uncheck();
+		await settings.getByLabel('Visible on the site').uncheck();
 		await settings.getByRole('button', { name: 'Save' }).click();
 		await expect(toast(page, 'Collection saved')).toBeVisible();
 		await page.reload();
 		await expect(settings.getByLabel('Inside')).toHaveValue(festival.id);
 		await expect(settings.getByLabel('Description')).toHaveValue('Sunday');
-		await expect(settings.getByLabel('Visible in the shop')).not.toBeChecked();
+		await expect(settings.getByLabel('Visible on the site')).not.toBeChecked();
 		await expect(card.getByRole('listitem')).toHaveCount(2);
 	});
 });

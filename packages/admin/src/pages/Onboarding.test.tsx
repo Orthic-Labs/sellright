@@ -40,9 +40,10 @@ describe('the store', () => {
 
   it('a portfolio is told not to sell; a shop is left as it is', async () => {
     const { container, done } = await open({ 'PATCH /settings/selling': () => json({ selling: false }) });
-    await click(container.querySelector('input[name=portfolio]'));
+    await click(container.querySelector('input[value=portfolio]'));
+    expect(container.textContent).not.toContain('Currency');
     await submit(container);
-    expect(sent.filter((x) => x.method === 'PATCH').map((x) => [x.path, x.body])).toEqual([['/settings/store', { name: 'My Store', currency: 'EUR' }], ['/settings/selling', { selling: false }]]);
+    expect(sent.filter((x) => x.method === 'PATCH').map((x) => [x.path, x.body])).toEqual([['/settings/store', { name: 'My Store' }], ['/settings/selling', { selling: false }]]);
     done();
   });
 

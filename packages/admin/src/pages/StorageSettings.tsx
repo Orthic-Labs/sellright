@@ -67,6 +67,7 @@ export default function StorageSettingsPage() {
   return (
     <>
       <PageHeader title="Picture storage" subtitle="A private bucket for the original files of your pictures: Cloudflare R2, Amazon S3 or another S3-compatible service." />
+      <div className="stack-y-4">
       <FormSection title="Bucket" description="Use a bucket of its own, with public access switched off, and an access key that may read, write and delete objects in that bucket only.">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Endpoint" hint="Cloudflare R2: https://<account ID>.r2.cloudflarestorage.com"><input className="input" value={form.endpoint} onChange={set('endpoint')} autoComplete="off" /></Field>
@@ -117,6 +118,7 @@ export default function StorageSettingsPage() {
           )}
         </FormSection>
       )}
+      </div>
     </>
   );
 }

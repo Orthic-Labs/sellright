@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Package, CreditCard, Mail, ArrowRight, Truck, AlertTriangle, Users, CheckCircle2, TrendingUp, Warehouse } from 'lucide-react';
+import { HardDrive, Images, Package, CreditCard, Mail, ArrowRight, Truck, AlertTriangle, Users, CheckCircle2, TrendingUp, Warehouse } from 'lucide-react';
 import { api, type Dashboard } from '../api';
 import { useAuth } from '../auth';
 import { money, dateTime } from '../lib/format';
+import { isPortfolio } from '../lib/portfolio';
 import { halfPeriodDelta, periodWindows, sparkHeights, totals, trendDeltaLabel, type TrendSeries } from '../lib/report-deltas';
 import { Badge, Loading, ErrorState, PageHeader, KpiCard, EmptyStateActionPanel, InlineAlert } from '../components/ui';
 import SetupChecklist from '../components/SetupChecklist';
@@ -65,6 +66,7 @@ export default function Dashboard() {
   if (!data) return null;
   const cur = data.store.currency;
   const fresh = data.orders === 0;
+  const portfolio = isPortfolio(store);
 
   // Trend computation is local — never invent deltas.
   const series = fresh ? [] : (trend.data?.series ?? []);
@@ -82,14 +84,18 @@ export default function Dashboard() {
 
       {fresh ? (
         <div className="panel p-6 mb-6">
-          <h2 className="text-sm font-semibold">Get your store ready</h2>
-          <p className="mt-0.5 text-sm text-gray-500">A few steps to start taking orders.</p>
+          <h2 className="text-sm font-semibold">{portfolio ? 'Get your site ready' : 'Get your store ready'}</h2>
+          <p className="mt-0.5 text-sm text-gray-500">{portfolio ? 'A few steps to show your work.' : 'A few steps to start taking orders.'}</p>
           <div className="mt-4 grid gap-2 sm:grid-cols-3">
-            {[
+            {(portfolio ? [
+              { icon: <Images size={16} />, title: 'Add a gallery', desc: 'Show your pictures', to: '/collections' },
+              { icon: <HardDrive size={16} />, title: 'Keep your originals', desc: 'Connect a private bucket', to: '/settings/storage' },
+              { icon: <Mail size={16} />, title: 'Set up email', desc: 'Get messages from visitors', to: '/settings/email' },
+            ] : [
               { icon: <Package size={16} />, title: 'Add a product', desc: 'Build your catalog', to: '/products/new' },
               { icon: <CreditCard size={16} />, title: 'Set up payments', desc: 'Connect a provider', to: '/settings/payments' },
               { icon: <Mail size={16} />, title: 'Connect marketing', desc: 'Sync your audience', to: '/marketing' },
-            ].map((s) => (
+            ]).map((s) => (
               <Link key={s.title} to={s.to} className="panel border p-4 hover:border-gray-300 transition-colors">
                 <div className="grid h-9 w-9 place-items-center rounded-lg bg-brand-light text-brand">{s.icon}</div>
                 <div className="mt-3 text-sm font-medium">{s.title}</div>
@@ -149,7 +155,7 @@ export default function Dashboard() {
         </>
       )}
 
-      <div className="card overflow-hidden">
+      {!(portfolio && fresh) && <div className="card overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
           <h2 className="text-sm font-semibold">Recent orders</h2>
           <Link to="/orders" className="text-sm text-brand hover:underline">View all</Link>
@@ -174,7 +180,7 @@ export default function Dashboard() {
             </tbody>
           </table>
         )}
-      </div>
+      </div>}
     </>
   );
 }
