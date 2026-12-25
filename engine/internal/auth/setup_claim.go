@@ -28,13 +28,17 @@ type unscoped interface {
 	WithoutStore(context.Context, func(context.Context, *tenancy.Tx) error) error
 }
 
+// ClaimedSQL finds a row when a person has an account here. An agent seat may exist before the owner does (the store is being
+// prepared for them) and owns nothing.
+const ClaimedSQL = "SELECT 1 FROM admin_user WHERE kind <> 'agent' LIMIT 1"
+
 // IssueSetupClaimToken deletes every unused claim token and stores a new one, so at most one link is live. The raw token
 // is returned once; only its hash is stored.
 func IssueSetupClaimToken(ctx context.Context, db unscoped, now time.Time) (token string, expiresAt time.Time, err error) {
 	var claimed bool
 	err = db.WithoutStore(ctx, func(ctx context.Context, tx *tenancy.Tx) error {
 		var one int
-		err := tx.QueryRow(ctx, "SELECT 1 FROM admin_user LIMIT 1").Scan(&one)
+		err := tx.QueryRow(ctx, ClaimedSQL).Scan(&one)
 		if tenancy.NoRows(err) {
 			return nil
 		}

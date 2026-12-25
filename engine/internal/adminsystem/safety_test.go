@@ -141,6 +141,28 @@ func TestSetupClaimRedeemsOnce(t *testing.T) {
 	}
 }
 
+// Whoever prepares a store may work through an agent seat. It owns nothing: the link still works and hands over that store, not a new one.
+func TestAnAgentSeatDoesNotClaim(t *testing.T) {
+	f := fixtureFor(t, "05")
+	f.exec("DELETE FROM admin_user_store; DELETE FROM session; DELETE FROM admin_recovery_code; DELETE FROM admin_passkey_credential; DELETE FROM admin_user")
+	f.exec(`WITH a AS (INSERT INTO admin_user (email, password_hash, name, kind) VALUES ('agent@agents.invalid', '', 'Agent: setup', 'agent') RETURNING id)
+		INSERT INTO admin_user_store (admin_user_id, store_id, role) SELECT a.id, store.id, 'manager' FROM a, store`)
+	stores := f.texts("SELECT count(*)::text FROM store")[0]
+	f.exec(fmt.Sprintf(`INSERT INTO setup_claim_token (token_hash, expires_at) VALUES ('%s', '2099-01-01')`, digest("link-token")))
+	if got := f.do("GET", "/v1/setup/status", "", ""); got.Code != 200 {
+		t.Fatalf("status %d %s", got.Code, got.Body)
+	}
+	if got := f.do("POST", "/v1/setup/claim", `{"token":"link-token","email":"owner@example.com","name":"N","password":"correct horse battery"}`, ""); got.Code != 200 {
+		t.Fatalf("claim %d %s", got.Code, got.Body)
+	}
+	if got := f.texts("SELECT count(*)::text FROM store")[0]; got != stores {
+		t.Fatalf("%s stores, there were %s", got, stores)
+	}
+	if got := f.do("GET", "/v1/setup/status", "", ""); got.Code != 404 {
+		t.Fatalf("status after the claim: %d", got.Code)
+	}
+}
+
 // The master key is in one answer and nowhere else: not in a log line, not in an audit row, not in the error of a refused request.
 func TestRecoveryKitKeepsTheKeyOut(t *testing.T) {
 	f := fixtureFor(t, "03")
