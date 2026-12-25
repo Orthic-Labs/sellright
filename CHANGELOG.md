@@ -10,6 +10,8 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.2.0 - 2026-12-25
+
 - Added: a brand's own header (`shell.header`) is told whether the store shows galleries (`hasGalleries`) and whether it sells
   (`selling`), so its links can follow the store's settings.
 

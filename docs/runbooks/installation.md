@@ -56,7 +56,7 @@ The installer checks the signature of the release, installs PostgreSQL 17 from t
 Piped into `sudo sh`, the script itself is protected by HTTPS from GitHub only; it then checks the signature of the program before it runs it. To check the script too, download one version of it, verify and read it, then run it. This needs [cosign](https://docs.sigstore.dev/cosign/system_config/installation/).
 
 ```bash
-v=0.1.2   # the version you want, from the releases page
+v=0.2.0   # the version you want, from the releases page
 base=https://github.com/Orthic-Labs/sellright/releases/download/v$v
 curl -fsSL -O "$base/install.sh" -O "$base/SHA256SUMS" -O "$base/SHA256SUMS.sigstore.json"
 cosign verify-blob --bundle SHA256SUMS.sigstore.json \
@@ -138,10 +138,10 @@ Log in as the same user that runs `docker compose` (with `sudo` if you use it th
 
 What you need: Docker Engine with the Compose plugin, on x86-64 or ARM64; a domain for the admin, and another for the shop if you want the storefront, pointing at the server; and for HTTPS either your own web server holding ports 80 and 443, or those two ports free for the Caddy in the example. SellRight itself listens on `127.0.0.1:3300` only, and PostgreSQL publishes no port.
 
-Use a new, empty folder, and name the version. The [Caddy in the example](#https-with-the-caddy-in-the-example) needs a release newer than 0.1.2, so choose one here if you want it.
+Use a new, empty folder, and name the version. The [Caddy in the example](#https-with-the-caddy-in-the-example) needs 0.2.0 or newer.
 
 ```bash
-v=0.1.2   # the version you want, from the releases page; for the Caddy in the example, one newer than 0.1.2
+v=0.2.0   # the version you want, from the releases page; for the Caddy in the example, 0.2.0 or newer
 mkdir sellright && cd sellright
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" ghcr.io/orthic-labs/sellright:$v container init --domain admin.example.com --storefront shop.example.com
 docker compose up -d --wait
@@ -179,7 +179,7 @@ Sign-in and claiming need HTTPS: the cookies are not sent over plain HTTP. Check
 
 ### HTTPS with the Caddy in the example
 
-For a Linux server whose ports 80 and 443 are free and open, with the domains pointing straight at it. It needs a release newer than 0.1.2: the `compose.yaml` written by releases up to 0.1.2 does not have it.
+For a Linux server whose ports 80 and 443 are free and open, with the domains pointing straight at it. It needs 0.2.0 or newer: the `compose.yaml` written by releases up to 0.1.2 does not have it.
 
 An existing folder keeps its old `compose.yaml`, so replace that first. [Update](#update) to the newer release, then, in the Compose folder, let `container init` of that release write its files into an empty folder and copy only its `compose.yaml` over yours (the domain given here goes into files that you do not copy):
 
