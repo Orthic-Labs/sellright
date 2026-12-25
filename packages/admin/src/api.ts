@@ -153,6 +153,13 @@ export async function uploadAsset(file: File, alt?: string): Promise<AssetRow> {
   return api.post<AssetRow>(`/assets/uploads/${start.id}/finish`, { alt: alt || undefined });
 }
 
+/** Download the untouched file of a picture from the store's bucket. */
+export async function downloadOriginal(assetId: string): Promise<void> {
+  const { url, name } = await api.post<{ url: string; name: string }>(`/assets/${assetId}/original-link`);
+  const a = document.createElement('a');
+  a.href = url; a.download = name; a.rel = 'noreferrer'; document.body.appendChild(a); a.click(); a.remove();
+}
+
 /** The browser sets the multipart boundary, so content-type must not be set here (unlike the JSON `req`). WP8c. */
 async function uploadThroughServer(file: File, alt?: string): Promise<AssetRow> {
   const headers: Record<string, string> = {};
@@ -287,7 +294,9 @@ export interface CustomerDetail {
 export interface CollectionRow { id: string; slug: string; name: string; parentId: string | null; products: number; }
 export interface CollectionDetail { id: string; slug: string; name: string; description: string | null; parentId: string | null; published: boolean; products: { id: string; name: string; status: string; position: number }[]; }
 /** #578: a picture of a collection's gallery. `coverAssetId` of the list is null until one is chosen. */
-export interface GalleryPicture { assetId: string; path: string; url: string; position: number; width: number | null; height: number | null; alt: string | null; }
+export interface GalleryPicture { assetId: string; path: string; url: string; position: number; width: number | null; height: number | null; alt: string | null;
+  /** The untouched file is in the store's bucket, and you may download it. */
+  original?: boolean; }
 export interface GalleryPage { items: GalleryPicture[]; total: number; coverAssetId: string | null; }
 export interface InventoryRow { variantId: string; sku: string; name: string; productName: string; onHand: number; allocated: number; available: number;
   /** #446: units not in the warehouse yet, their ship label, and what ships now. */
