@@ -10,6 +10,18 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.3.6 - 2026-12-25
+
+- Fixed: an "Add to cart" tapped before a product page's scripts had loaded could be lost, most often when the shopper had a cart already. The add
+  ran a moment before the page had taken in the options tapped with it. A tap now also keeps what it was for: another option tapped after it no
+  longer changes which item is added (#621).
+- Changed: the first such add of a shopper without a cart is sent at once by the page's small early script, which shows "Adding…" and then
+  "Added". The page takes that same request over, so the item is in the cart once. The server and the page's live stock read decide as before;
+  pre-orders, backorders and existing carts wait for the page. The cart itself still opens when the page's scripts have loaded (#617).
+- Added: a brand's own view can use both: `data-early-add` on its add button, and `onAddToCart$(tappedSku(event))` (#617).
+- Fixed: with the edge reads Worker, a page could take a live answer (price, stock, checkout summary) before the browser had received all of it.
+  The answer was then unreadable, and the page showed it seconds later or reported a failed check. It now waits until the answer is whole (#622).
+
 ## 0.3.5 - 2026-12-25
 
 - Changed: a brand's own product page shows its price before the page's scripts have loaded, like its shop page: the page marks the empty price with

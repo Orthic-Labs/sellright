@@ -5,7 +5,7 @@
 // so it survives SSR and resumption without any in-memory registry; `gateway-action-literal` (scripts/check-gateway.mjs) keeps this
 // file its only constructor.
 import type { QRL } from '@qwik.dev/core';
-import { GatewayError, VOID, anyOf, bool, detachValue, lit, nul, num, obj, str, type Infer, type Schema } from './schema';
+import { GatewayError, VOID, anyOf, bool, detachValue, lit, nul, num, obj, opt, str, type Infer, type OptionalField, type Schema } from './schema';
 
 export const ACTION_RESULT = anyOf(obj({ ok: lit(true) }), obj({ ok: lit(false), reason: lit('invalid', 'busy', 'disposed', 'error') }));
 export const FORM_RESULT = anyOf(obj({ ok: lit(true) }), obj({ ok: lit(false), reason: lit('invalid', 'busy', 'turnstile', 'server', 'disposed') }));
@@ -21,8 +21,8 @@ export const ADD_RESULT = anyOf(
 );
 
 interface ActionSpec {
-	/** 'event': a DOM handler; the framework-delivered arguments are not forwarded. Otherwise one schema per argument. */
-	readonly args: 'event' | readonly Schema[];
+	/** 'event': a DOM handler; the framework-delivered arguments are not forwarded. Otherwise one schema per argument (a sole one may be `opt`). */
+	readonly args: 'event' | readonly Schema[] | readonly [OptionalField];
 	readonly result: Schema;
 	/** What presentation gets when the platform function throws or rejects: a member of `result` (void: nothing). */
 	readonly failure?: { readonly ok: false; readonly reason: string } | { readonly status: 'rejected'; readonly reason: string; readonly message: null };
@@ -52,13 +52,14 @@ export const ACTIONS = {
 	'configurator.quantity': { args: [num], result: ACTION_RESULT, failure: ACTION_FAILED },
 	'configurator.consent': { args: [bool], result: ACTION_RESULT, failure: ACTION_FAILED },
 	'configurator.retry-stock': { args: [], result: ACTION_RESULT, failure: ACTION_FAILED },
-	'configurator.add': { args: [], result: ADD_RESULT, failure: ADD_FAILED },
+	// #617: what a tap from before the page was live was for (`tappedSku`); left out, the current selection is added.
+	'configurator.add': { args: [opt(nul(str))], result: ADD_RESULT, failure: ADD_FAILED },
 	'shop.in-stock': { args: [bool], result: ACTION_RESULT, failure: ACTION_FAILED },
 } as const satisfies Record<string, ActionSpec>;
 
 export type ActionName = keyof typeof ACTIONS;
 
-type InferArgs<T> = T extends readonly Schema[] ? { -readonly [I in keyof T]: Infer<T[I]> } : [];
+type InferArgs<T> = T extends readonly [OptionalField] ? [arg?: Infer<T[0]['of']>] : T extends readonly Schema[] ? { -readonly [I in keyof T]: Infer<T[I]> } : [];
 type ArgsOf<N extends ActionName> = InferArgs<(typeof ACTIONS)[N]['args']>;
 type ResultOf<N extends ActionName> = Infer<(typeof ACTIONS)[N]['result']>;
 
@@ -106,7 +107,7 @@ export async function invokeAction(name: ActionName, run: QRL<(...args: never[])
 	let callArgs: unknown[] = [];
 	if (spec.args !== 'event') {
 		if (args.length > spec.args.length) throw new GatewayError(`${name}(…)`, `expected ${spec.args.length} argument(s), got ${args.length}`);
-		callArgs = spec.args.map((s, i) => detachValue(s, args[i], `${name} argument ${i + 1}`));
+		callArgs = spec.args.map((s, i) => (s.t !== 'optional' ? detachValue(s, args[i], `${name} argument ${i + 1}`) : args[i] === undefined ? undefined : detachValue(s.of, args[i], `${name} argument ${i + 1}`)));
 	}
 	let value: unknown;
 	try {

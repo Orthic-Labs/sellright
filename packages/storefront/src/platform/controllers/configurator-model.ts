@@ -49,6 +49,15 @@ export function initialFocus(source: ConfiguratorSource, query: { get(name: stri
 
 export const focused = (ctl: ConfiguratorCtl, source: ConfiguratorSource): ModelProduct | null => source.products.find((p) => p.key === ctl.productKey) ?? null;
 
+/** #617: the state as it was for a tap that named this SKU: its product and options, one unit, no consent given. `null`: not sold here. */
+export function stateForSku(ctl: ConfiguratorCtl, source: ConfiguratorSource, sku: string): ConfiguratorCtl | null {
+	for (const model of source.products) {
+		const variant = model.variants.find((v) => v.sku === sku);
+		if (variant) return { ...ctl, productKey: model.key, selected: model.groups.map((g) => variant.options.find((o) => o.group === g.code)?.value ?? null), quantity: 1, consent: false };
+	}
+	return null;
+}
+
 /** Units per SKU in the cart mirror (display and the cap; the server decides the add). */
 const inCartOf = (lines: readonly { sku: string; quantity: number }[]): Record<string, number> => {
 	const out: Record<string, number> = {};

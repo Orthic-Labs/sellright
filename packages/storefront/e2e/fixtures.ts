@@ -15,9 +15,9 @@ import { AdminApi, clientIp } from './support/api';
  * checkout / payment rate limit stays ON while one suite places many orders — and so two shoppers in one spec are
  * two clients.
  */
-async function installApiProxy(page: Page): Promise<void> {
+async function installApiProxy(page: Page, storeUrl = STORE_URL): Promise<void> {
 	const ip = clientIp();
-	const origin = new URL(STORE_URL).origin;
+	const origin = new URL(storeUrl).origin;
 	await page.route((url) => url.origin === origin && url.pathname.startsWith('/v1/'), async (route) => {
 		const req = route.request();
 		const url = new URL(req.url());
@@ -77,11 +77,11 @@ async function stubCollectJs(page: Page): Promise<void> {
 /** The card token the next NMI "Pay" produces: `tok_visa` approves, `tok_decline` is declined by the mock gateway. */
 export const setCardToken = (page: Page, token: string) => page.evaluate((t) => { (window as unknown as { __E2E_CARD_TOKEN?: string }).__E2E_CARD_TOKEN = t; }, token);
 
-/** Give any page (e.g. a second shopper's browser context) the same wiring `apiProxyPage` has. */
-export async function prepareShopperPage(page: Page): Promise<Page> {
+/** Give any page (e.g. a second shopper's browser context, or a store a spec serves itself) the same wiring `apiProxyPage` has. */
+export async function prepareShopperPage(page: Page, storeUrl = STORE_URL): Promise<Page> {
 	await blockExternal(page);
 	await stubCollectJs(page);
-	await installApiProxy(page);
+	await installApiProxy(page, storeUrl);
 	return page;
 }
 

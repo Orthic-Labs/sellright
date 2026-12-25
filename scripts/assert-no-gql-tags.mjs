@@ -38,6 +38,9 @@ const COMPATIBILITY = {
   'packages/storefront/src/utils/session-customer.server.ts': { strings: ['__vendure_session'] },
   'packages/storefront/src/utils/session-customer.server.test.ts': { strings: ['__vendure_session'] },
   'packages/storefront/src/utils/root-layout-per-visitor.test.ts': { regexes: ['/bootstrapCustomer|AUTH_TOKEN|__vendure_session/'] },
+  'packages/storefront/src/platform/early-add.ts': {
+    strings: ["if(L.getItem('vendure_local_cart')!==null||L.getItem('sr_cart_intent')!==null)return null;"],
+  },
   'packages/storefront/src/platform/early-reads.test.ts': { strings: ['vendure_local_cart'] },
   'packages/storefront/src/platform/early-reads.ts': {
     strings: ["try{if(L.getItem('vendure_local_cart')!==null)ok=0;var it=JSON.parse(L.getItem('sr_cart_intent')||'null');"],

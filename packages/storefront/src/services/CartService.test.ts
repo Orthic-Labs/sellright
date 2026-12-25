@@ -162,6 +162,81 @@ describe('addLine — blind append', () => {
 		expect(res.dropped).toEqual([]);
 	});
 
+	describe('#617: an add the early script already sent', () => {
+		const early = (over: Record<string, unknown> = {}) => { (window as unknown as Record<string, unknown>).__srEarly = { h: '/', r: {}, add: { sku: 'SKU1', quantity: 1, country: 'US', p: Promise.resolve(serverCart()), ...over } }; };
+		const left = () => (window as unknown as { __srEarly?: { add?: unknown } }).__srEarly?.add;
+		afterEach(() => { delete (window as unknown as Record<string, unknown>).__srEarly; });
+
+		it('is adopted: no request of its own, the cookie names its cart, the line shows once', async () => {
+			early();
+			const res = await CartService.addLine('SKU1', 1);
+			expect(calls).toHaveLength(0);
+			expect(cookieValue()).toBe('tok_srv');
+			expect(res.applied).toBe(true);
+			expect(res.cart.lines.map((l) => [l.sku, l.quantity])).toEqual([['SKU1', 1]]);
+			expect(left()).toBeUndefined();
+		});
+
+		it('is used once: the next add of the same item is an ordinary append', async () => {
+			early();
+			await CartService.addLine('SKU1', 1);
+			enqueue(respond(200, serverCart({ revision: 2 })));
+			await CartService.addLine('SKU1', 1);
+			expect(calls.map((c) => [c.init.method, c.url.split('?')[0]!.replace(/^https?:\/\/[^/]+/, '')])).toEqual([['PATCH', '/v1/shop/cart/tok_srv/lines']]);
+		});
+
+		it.each([
+			['failed', { p: Promise.resolve(null) }],
+			['another item', { sku: 'SKU2' }],
+			['another quantity', { quantity: 2 }],
+			['an answer without the line', { p: Promise.resolve({ ...serverCart(), lines: [] }) }],
+		])('is left (%s): exactly one ordinary add, and the abandoned cart is never named', async (_name, over) => {
+			early(over);
+			enqueue(respond(201, serverCart({ token: 'tok_own' })));
+			await CartService.addLine('SKU1', 1);
+			expect(calls).toHaveLength(1);
+			expect(JSON.parse(calls[0]!.init.body!)).toMatchObject({ items: [{ sku: 'SKU1', quantity: 1 }] });
+			expect(cookieValue()).toBe('tok_own');
+			expect(left()).toBeUndefined();
+		});
+
+		it('is left when another tab made a cart meanwhile: the item goes to that cart', async () => {
+			early();
+			setCookie('tok_other');
+			enqueue(respond(200, serverCart({ token: 'tok_other' })));
+			await CartService.addLine('SKU1', 1);
+			expect(calls.map((c) => c.init.method)).toEqual(['PATCH']);
+			expect(calls[0]!.url).toContain('/tok_other/lines');
+			expect(cookieValue()).toBe('tok_other');
+		});
+
+		it('that the page did not carry out is kept and shown once it was called "added"; never beside another cart', async () => {
+			early({ t: 'tok_srv' });
+			enqueue(respond(200, serverCart()));
+			expect((await CartService.keepEarlyAdd())!.cart.lines.map((l) => [l.sku, l.quantity])).toEqual([['SKU1', 1]]);
+			expect(cookieValue()).toBe('tok_srv');
+			expect(calls.map((c) => c.init.method ?? 'GET')).toEqual(['GET']);
+			expect(await CartService.keepEarlyAdd()).toBeNull();
+			clearCookie(); resetService(); early();
+			expect(await CartService.keepEarlyAdd()).toBeNull(); // no answer yet, so nothing was said
+			setCookie('tok_other'); early({ t: 'tok_srv' });
+			expect(await CartService.keepEarlyAdd()).toBeNull();
+			expect(cookieValue()).toBe('tok_other');
+		});
+
+		it('is read again, not added again, when its price was for another country or the visitor had left and come back', async () => {
+			for (const over of [{ country: 'DE' }, { left: true }]) {
+				calls.length = 0; clearCookie(); resetService(); early(over);
+				if ('left' in over) setCookie('tok_srv');
+				enqueue(respond(200, serverCart()));
+				await CartService.addLine('SKU1', 1);
+				expect(calls.map((c) => c.init.method ?? 'GET')).toEqual(['GET']);
+				expect(calls[0]!.url).toContain('shipCountry=US');
+				expect(cookieValue()).toBe('tok_srv');
+			}
+		});
+	});
+
 	it('the first add announces the added line, never the empty cart it created for it', async () => {
 		enqueue(respond(200, serverCart())); // POST /cart seeded with the line (#425): the cart is never announced empty
 		const seen: number[] = [];

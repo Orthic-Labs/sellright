@@ -2,7 +2,7 @@ import { $, component$, useComputed$, useContext, useOnDocument, useSignal, useS
 import { APP_STATE } from '~/constants';
 import { getProductStock } from '~/providers/shop/products/products';
 import { mergeProductStock, withUncheckedStock } from '~/sellright/types/catalog';
-import { useCart, addToCartWithOutcome, showAddedLine, ADD_FAILED_MESSAGE } from '~/contexts/CartContext';
+import { useCart, addToCartWithOutcome, keepEarlyAdd, showAddedLine, ADD_FAILED_MESSAGE } from '~/contexts/CartContext';
 import { loadCountryOnDemand } from '~/utils/addressStorage';
 import { usePreloadCartDrawer } from '~/platform/controllers/cart-preload';
 import { useImageGalleryTouchHandling } from '~/utils/optimized-touch-handling';
@@ -13,10 +13,11 @@ import { toCartEnrichment } from '~/platform/controllers/product-model';
 import { useBfcacheStockRefresh, usePdpStockTrigger } from '~/platform/stock-triggers';
 import { applyVariantPrices, useLiveRead } from '~/platform/live-values';
 import { readProductValues, type ProductLiveValues } from '~/platform/product';
+import { clearEarlyAdding, tappedSku } from '~/platform/early-add';
 import { earlyJsonOr, liveReadUrl } from '~/platform/early-reads';
 import { fillLiveOffers } from '~/platform/controllers/jsonld-offers';
 import { pdpBackorderNotice } from '~/utils/backorder';
-import { availableForGroup, findVariant, getOptionGroups, isPaintedSoldOut, paintStockHint, isPreOrderPresented, isSelectionOutOfStock, isStockHintPending, isVariantPurchasable, selectOptionValue } from './product-options';
+import { availableForGroup, findVariant, getOptionGroups, isPaintedSoldOut, paintStockHint, isPreOrderPresented, isSelectionOutOfStock, isStockHintPending, isTapReplaced, isVariantPurchasable, selectOptionValue } from './product-options';
 import type { ProductLoaderResult } from './index';
 
 /** One gallery image — native shape (no legacy `Asset` object, no `id`;
@@ -184,9 +185,11 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
   /** Options chosen that early and still waiting for the live read. */
   const choosing = useSignal(0);
   /** The add button is judged after the options tapped before it. */
-  const choicesSettled = $(async () => {
+  const choicesSettled = $(async (known = false) => {
     if (!liveStockLoaded.value) await stockSettled();
-    for (let i = 0; i < 100 && choosing.value > 0; i++) await new Promise((r) => setTimeout(r, 50));
+    // #617: a tap kept from before Qwik (`data-held`) can still be on its way: each handler loads by itself, so the add's may run first.
+    for (let i = 0; !known && i < 100 && (choosing.value > 0 || document.querySelector('.sr-pdp [data-held]')); i++) await new Promise((r) => setTimeout(r, 50));
+    clearEarlyAdding();
   });
   const handleGroupSelect$ = $(async (e: Event) => {
     const btn = (e.target as HTMLElement).closest('[data-group-name]') as HTMLElement;
@@ -194,14 +197,16 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
     const name = btn.dataset.groupName!;
     const val = btn.dataset.val!;
     const idx = groups.value.findIndex(g => g.groupName === name);
+    if (isTapReplaced(btn)) return;
     if (!liveStockLoaded.value) {
       choosing.value++;
       const known = await stockSettled();
       choosing.value--;
-      if (!known || !availableForGroup(product.variants, groups.value, idx, []).has(val)) return;
+      if (!known || !availableForGroup(product.variants, groups.value, idx, []).has(val)) return btn.removeAttribute('data-held');
     }
     // #408: any order; choices the new value cannot pair with are cleared (it used to clear every later group on a first-group pick).
     selectedValues.value = selectOptionValue(product.variants, groups.value, selectedValues.value, idx, val);
+    btn.removeAttribute('data-held');
     if (idx === 0 && hasVariantAssets) {
       const firstGroupName = groups.value[0]?.groupName;
       const firstSel = val;
@@ -232,12 +237,14 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-variant-sku]');
     if (!btn || btn.disabled) return;
     const sku = btn.dataset.variantSku;
+    if (isTapReplaced(btn)) return;
     if (!liveStockLoaded.value) {
       choosing.value++;
       const known = await stockSettled();
       choosing.value--;
-      if (!known) return;
+      if (!known) return btn.removeAttribute('data-held');
     }
+    btn.removeAttribute('data-held');
     const variant = product.variants.find(v => v.sku === sku);
     if (!isVariantPurchasable(variant) || !variant) return;
     selectedValues.value = [variant.sku];
@@ -323,10 +330,9 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
     track(() => resolvedVariant.value);
     selectedVariantIdSignal.value = resolvedVariant.value?.sku;
   });
-  const availableVariants = useComputed$(() => product.variants);
-  const selectedVariant = useComputed$(() =>
-    availableVariants.value.find((v) => v.sku === selectedVariantIdSignal.value)
-  );
+  // #617: computed from the choices themselves. It went through `selectedVariantIdSignal`, which a task sets a moment after a choice: an add in
+  // that moment (a tap kept from before Qwik) found nothing selected, asked for a choice and was lost.
+  const selectedVariant = useComputed$(() => resolvedVariant.value);
   const isPreOrder = useComputed$(() => {
     // Live stock wins: a pre-order flag only presents while the live read is in stock.
     return isPreOrderPresented(selectedVariant.value, product.variants);
@@ -352,14 +358,14 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
   const addItemToOrderErrorSignal = useSignal('');
   const isAddingToCart = useSignal(false);
   const quantitySignal = useSignal<Record<string, number>>({});
-  const handleAddToCart = $(async () => {
-    if (!isOutOfStock.value) {
+  const handleAddToCart = $(async (sku?: string) => {
+    if (sku || !isOutOfStock.value) {
       try {
         isAddingToCart.value = true;
         addItemToOrderErrorSignal.value = '';
         // The paint may still be on the manifest hint: take the live read first, then judge (a failed read stays fail-closed).
         if (isStockHintPending(stockHint, liveStockLoaded.value)) await refreshLiveStock();
-        const selectedVar = selectedVariant.value;
+        const selectedVar = sku ? product.variants.find((v) => v.sku === sku) : selectedVariant.value;
         if (!selectedVar) throw new Error('No variant selected');
         // Fail closed on the live read, independent of the pre-order flag.
         if (!isVariantPurchasable(selectedVar)) throw new Error('Variant is out of stock');
@@ -416,6 +422,24 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
   const ctaDisabled = useComputed$(() =>
     !selectedVariant.value || (isPreOrder.value && !preOrderConsent.value)
   );
+  /** Both add buttons. A tap kept from before Qwik (#617) adds what it was for, not what has been chosen since. */
+  const addFromButton = $(async (e: Event) => {
+    const tapped = tappedSku(e);
+    await choicesSettled(tapped !== undefined);
+    const tappedVariant = tapped ? product.variants.find((v) => v.sku === tapped) : undefined;
+    if (tappedVariant && isVariantPurchasable(tappedVariant) && !isPreOrderPresented(tappedVariant, product.variants)) await handleAddToCart(tappedVariant.sku);
+    // Shown as added, and not carried out here after all: it stays, and shows.
+    if (tapped) return keepEarlyAdd(cart);
+    if (isOutOfStock.value) return;
+    if (ctaDisabled.value) {
+      showCtaTooltip.value = true;
+      ctaTooltipFading.value = false;
+      setTimeout(() => { ctaTooltipFading.value = true; }, 1700);
+      setTimeout(() => { showCtaTooltip.value = false; ctaTooltipFading.value = false; }, 2000);
+      return;
+    }
+    if (tapped === undefined) await handleAddToCart();
+  });
   const ctaClass = useComputed$(() => {
     if (isOutOfStock.value && selectedVariant.value) return 'sr-cta-btn oos';
     if (ctaDisabled.value) return 'sr-cta-btn disabled';
@@ -446,7 +470,6 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
       displayPrice={displayPrice}
       galleryRef={galleryRef}
       groups={groups}
-      handleAddToCart={handleAddToCart}
       handleGroupSelect$={handleGroupSelect$}
       handleNamedVariantSelect$={handleNamedVariantSelect$}
       handleDotClick$={handleDotClick$}
@@ -463,8 +486,9 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
       isPreOrder={isPreOrder}
       liveStockReady={liveStockReady}
       liveStockLoaded={liveStockLoaded}
-      choicesSettled={choicesSettled}
+      addFromButton={addFromButton}
       earlyMarks={valuesPending}
+      selectionSize={selectionSize}
       modalImageIndex={modalImageIndex}
       modalImageSrc={modalImageSrc}
       navigateModal={navigateModal}

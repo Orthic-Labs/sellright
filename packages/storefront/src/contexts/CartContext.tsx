@@ -358,6 +358,17 @@ export const addToCartWithOutcome = $(async (cartState: CartContextState, sku: s
   }
 });
 
+/** #617: an add handler that ends without adding calls this: an item the early script already added, and said so, is kept and shown. */
+export const keepEarlyAdd = $(async (cartState: CartContextState): Promise<void> => {
+  try {
+    await loadCartIfNeeded(cartState);
+    const res = await CartService.keepEarlyAdd();
+    if (res) applyResult(cartState, res);
+  } catch (error) {
+    reportError(cartState, error, ADD_FAILED_MESSAGE);
+  }
+});
+
 /** #425: how long Checkout waits for a cart write that is still running before it gives up (the client's own request bound is 8 s). */
 const CART_WRITES_WAIT_MS = 20_000;
 

@@ -24,6 +24,7 @@ import { activationGate } from '~/utils/prerender';
 import { CountryPreferenceService } from './CountryPreferenceService';
 import { classifyOrderState } from './order-state';
 import { theme } from '~/theme/theme.config';
+import { takeEarlyAdd, type EarlyAdd } from '~/platform/early-add';
 import { earlyFetch } from '~/platform/early-reads';
 import {
   EMPTY_CART,
@@ -43,6 +44,8 @@ export const TOKEN_COOKIE = 'sr_cart';
 export const LEGACY_CART_KEY = 'vendure_local_cart';
 const LEGACY_CLAIM_KEY = 'sr_legacy_cart_claim';
 const CART_INTENT_KEY = 'sr_cart_intent';
+/** #617: how long an add waits for the request the early script already sent for it, before it sends its own. */
+const EARLY_ADD_WAIT_MS = 8000;
 /**
  * Last known item count of this browser's cart, written on every mirror install (`{ token, count }`). Two jobs: the header badge
  * paints it before the bootstrap read returns, and a change to it is the cross-tab signal (the `storage` event fires only when the
@@ -623,6 +626,47 @@ export class CartService {
     return { token: data.token, data };
   }
 
+  /** #617: the cart the page's early script created for this add (platform/early-add.ts), or `null`: none was sent, it failed, it
+   *  was for something else, or this browser has another cart by now. Taken once, inside the lock. Until its token is in the cookie nothing refers
+   *  to that cart, so leaving it and adding the ordinary way can never add the item twice. */
+  private static async adoptEarlyAdd(sku: string, quantity: number): Promise<{ token: string; data: ServerCart } | null> {
+    this.assertHeld();
+    const add: EarlyAdd | null = takeEarlyAdd();
+    if (!add || add.sku !== sku || add.quantity !== quantity) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((done) => { timer = setTimeout(done, EARLY_ADD_WAIT_MS, null); });
+    const made = (await Promise.race([add.p, late])) as ServerCart | null;
+    clearTimeout(timer);
+    if (!made?.token || !made.lines?.some((l) => l.sku === sku)) return null;
+    const cookie = this.readTokenCookie();
+    if (cookie && cookie !== made.token) return null;
+    if (!cookie && localStorage.getItem(LEGACY_CART_KEY) !== null) return null; // a saved cart is transferred the ordinary way
+    if (!cookie) this.writeTokenCookie(made.token);
+    // Priced for the destination of that moment, without this page's quote context: read it again when either differs.
+    if (!add.left && add.country === this.quoteCountry() && !Object.values(this.quoteContext).some((v) => v !== undefined)) return { token: made.token, data: made };
+    const { data } = await sellright().GET('/v1/shop/cart/{token}', {
+      params: { path: { token: made.token }, query: { ...this.couponQuery(), shipCountry: this.quoteCountry() } },
+    });
+    if (!data) throw emptyCartResponse();
+    return { token: made.token, data };
+  }
+
+  /** #617: an early add that the button called "added" but the page did not carry out (its handler ended before adding): its cart becomes
+   *  this browser's cart, so the item shows. `null` when there is none, or this browser has a cart already. */
+  static keepEarlyAdd(): Promise<CartMutationResult | null> {
+    return this.exclusive(async () => {
+      const add = takeEarlyAdd();
+      if (!add?.t || this.readTokenCookie() || localStorage.getItem(LEGACY_CART_KEY) !== null) return null;
+      this.writeTokenCookie(add.t);
+      const { data } = await sellright().GET('/v1/shop/cart/{token}', {
+        params: { path: { token: add.t }, query: { ...this.couponQuery(), shipCountry: this.quoteCountry() } },
+      });
+      if (!data) throw emptyCartResponse();
+      const dropped = this.install(data, add.t);
+      return { cart: this.cart, dropped: dropped ?? [], applied: dropped !== null };
+    });
+  }
+
   /** Ensure the mirror's revision is live (cold start reads it via GET). */
   private static async ensureRevision(token: string): Promise<number> {
     if (this.cart.token === token && this.cart.revision) return this.cart.revision;
@@ -730,7 +774,9 @@ export class CartService {
         // #425: a browser with no cart yet creates it WITH this line in one POST (the cart API seeds a new cart exactly as the
         // lines PATCH would answer), not create-then-append: one round trip fewer on the first add. A saved legacy cart is
         // transferred first (as `createCart` does); then the cookie names a cart and the ordinary append below runs.
-        const seeded = this.readTokenCookie() ? null : await this.createSeeded(sku, quantity);
+        // #617: this very add may already be under way, sent from the page's early script: then its cart is adopted instead.
+        const early = await this.adoptEarlyAdd(sku, quantity);
+        const seeded = early ?? (this.readTokenCookie() ? null : await this.createSeeded(sku, quantity));
         const token = seeded?.token ?? (await this.ensureCart());
         try {
           let data: ServerCart | undefined = seeded?.data;

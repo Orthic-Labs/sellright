@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CatalogProduct } from '~/sellright/types/catalog';
 import { buildModelProduct } from './product-model';
-import { changeConsent, changeQuantity, productKeyFromQuery, projectConfigurator, selectOption, selectProduct, type ConfiguratorCtl, type ConfiguratorSource } from './configurator-model';
+import { changeConsent, changeQuantity, productKeyFromQuery, projectConfigurator, selectOption, selectProduct, stateForSku, type ConfiguratorCtl, type ConfiguratorSource } from './configurator-model';
 import { initialStockCtl } from './stock-read';
 
 const product = (slug: string, preOrder = false) =>
@@ -41,6 +41,17 @@ describe('configurator methods', () => {
 		expect(ctl.selected).toEqual(['small']);
 		expect(selectOption(ctl, source, 'size', null)).toEqual({ ok: true });
 		expect(ctl.selected).toEqual([null]);
+	});
+
+	it('#617: a tap that named a SKU is judged by that item, whatever is chosen now; one unit, no consent', () => {
+		const ready = { status: 'ready' as const, bySku: { 'shortsleeveshirt-0': { inStock: true, availableQuantity: 3 }, 'shortsleeveshirt-1': { inStock: false, availableQuantity: 0 }, 'longsleeveshirt-0': { inStock: true, availableQuantity: 3 } } };
+		const ctl = ctlOf({ productKey: 'short', selected: ['medium'], quantity: 2, consent: true, stock: { shortsleeveshirt: ready, longsleeveshirt: ready } });
+		const at = (sku: string) => { const s = stateForSku(ctl, source, sku)!; const v = projectConfigurator(s, source, []); return [v.selection.variantSku, v.selection.quantity, v.purchase.reason]; };
+		expect(at('shortsleeveshirt-0')).toEqual(['shortsleeveshirt-0', 1, null]);
+		expect(at('shortsleeveshirt-1')).toEqual(['shortsleeveshirt-1', 1, 'out-of-stock']);
+		expect(at('longsleeveshirt-0')).toEqual(['longsleeveshirt-0', 1, 'consent-required']);
+		expect(stateForSku(ctl, source, 'other')).toBeNull();
+		expect(ctl.selected).toEqual(['medium']);
 	});
 
 	it('quantity: 0, 11, 1.5, NaN, a string and anything above maxQuantity are invalid', () => {

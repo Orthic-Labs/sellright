@@ -227,3 +227,8 @@ export function optionAriaLabel(val: string, purchasable: boolean, availableWith
   if (!availableWithOthers) return `${val}, unavailable with your other choice`;
   return undefined;
 }
+
+/** #617: a tap kept from before Qwik, on an option whose neighbour was tapped after it (`data-held` is on the last one): it no longer counts,
+ *  whatever order the replayed handlers run in. */
+export const isTapReplaced = (btn: Element): boolean =>
+  !btn.hasAttribute('data-held') && !!btn.parentElement && [...btn.parentElement.children].some((el) => el.hasAttribute('data-held'));

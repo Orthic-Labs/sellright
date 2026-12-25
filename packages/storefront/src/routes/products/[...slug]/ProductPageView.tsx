@@ -23,10 +23,12 @@ const hasWaitlist = hasView('pdp.waitlist');
 const hasGuaranteeModal = hasView('pdp.guarantee-modal');
 
 export const ProductPageView = component$((props: Record<string, any>) => {
-  const { liveStockLoaded, choicesSettled, earlyMarks, backorderNotice, pricesPending, relatedPrices, addItemToOrderErrorSignal, catalogInStock, enhancementError, isEnhancing, refreshLiveStock, allVariantsSoldOut, changeImage, closeImageModal, ctaClass, ctaDisabled, ctaTooltipFading, currentImageIndex, currentImageSig, displayPrice, galleryRef, groups, handleAddToCart, handleDotClick$, handleGalleryItemClick$, handleGalleryScroll, handleGroupSelect$, handleNamedVariantSelect$, handleThumbClick$, handleTouchEnd$, handleTouchMove$, handleTouchStart$, hasSale, isAddingToCart, isImageLoading, isOutOfStock, isPreOrder, liveStockReady, modalImageIndex, modalImageSrc, navigateModal, openImageModal, orderedAssets, preOrderConsent, product, productId, quantitySignal, rating, selectedValues, selectedVariant, selectedVariantIdSignal, showCtaTooltip, showFromPrefix, showImageModal } = props;
+  const { liveStockLoaded, addFromButton, earlyMarks, selectionSize, backorderNotice, pricesPending, relatedPrices, addItemToOrderErrorSignal, catalogInStock, enhancementError, isEnhancing, refreshLiveStock, allVariantsSoldOut, changeImage, closeImageModal, ctaClass, ctaDisabled, ctaTooltipFading, currentImageIndex, currentImageSig, displayPrice, galleryRef, groups, handleDotClick$, handleGalleryItemClick$, handleGalleryScroll, handleGroupSelect$, handleNamedVariantSelect$, handleThumbClick$, handleTouchEnd$, handleTouchMove$, handleTouchStart$, hasSale, isAddingToCart, isImageLoading, isOutOfStock, isPreOrder, liveStockReady, modalImageIndex, modalImageSrc, navigateModal, openImageModal, orderedAssets, preOrderConsent, product, productId, quantitySignal, rating, selectedValues, selectedVariant, selectedVariantIdSignal, showCtaTooltip, showFromPrefix, showImageModal } = props;
   // #615: on a cached page (the only render with the early script), until this view's live read is applied, its options are inert
   // (aria-disabled, greyed) unless that script marks them available. Every other render keeps them `disabled`, as before.
   const stockKnown = !earlyMarks || liveStockLoaded.value === true || !!enhancementError.value;
+  // #617: on that render the early script may send the first add itself: how many options it needs. Never for a product with a pre-order (consent).
+  const earlyAdd = stockKnown || product.variants.some((v: { isPreOrder?: boolean }) => v.isPreOrder) ? undefined : selectionSize.value;
   // Price the payment-widget slot shows (same selection the inline widget used: pre-order price, else sale price, else display price).
   // ADR-0001 DP-1: while the shell's prices are pending nothing shows a price (placeholders hold their space).
   const pricePending = pricesPending?.value === true;
@@ -400,20 +402,10 @@ export const ProductPageView = component$((props: Record<string, any>) => {
               )}
               <button
                 class={ctaClass.value}
+                data-early-add={earlyAdd}
                 title=""
                 disabled={isAddingToCart.value || isOutOfStock.value}
-                onClick$={async () => {
-                  await choicesSettled();
-                  if (isOutOfStock.value) return;
-                  if (ctaDisabled.value) {
-                    showCtaTooltip.value = true;
-                    ctaTooltipFading.value = false;
-                    setTimeout(() => { ctaTooltipFading.value = true; }, 1700);
-                    setTimeout(() => { showCtaTooltip.value = false; ctaTooltipFading.value = false; }, 2000);
-                    return;
-                  }
-                  handleAddToCart();
-                }}
+                onClick$={addFromButton}
               >
                 {isAddingToCart.value ? (
                   <>
@@ -523,18 +515,16 @@ export const ProductPageView = component$((props: Record<string, any>) => {
         allVariantsSoldOut={allVariantsSoldOut}
         backorderNotice={backorderNotice}
         ctaClass={ctaClass}
-        choicesSettled={choicesSettled}
+        addFromButton={addFromButton}
+        earlyAdd={earlyAdd}
         ctaDisabled={ctaDisabled}
-        ctaTooltipFading={ctaTooltipFading}
         displayPrice={displayPrice}
         pricesPending={pricesPending}
-        handleAddToCart={handleAddToCart}
         isAddingToCart={isAddingToCart}
         isOutOfStock={isOutOfStock}
         isPreOrder={isPreOrder}
         product={product}
         selectedVariant={selectedVariant}
-        showCtaTooltip={showCtaTooltip}
         showFromPrefix={showFromPrefix}
         waitlistAvailable={waitlistAvailable}
       />
