@@ -10,6 +10,12 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.3.5 - 2026-12-25
+
+- Changed: a brand's own product page shows its price before the page's scripts have loaded, like its shop page: the page marks the empty price with
+  `data-price-pending` and `data-price-key`. Cached pages only; a sale or pre-order price is left to the page (#619).
+- Fixed: `/galleries/` of a store that is not published yet shows the closed-shop page (404) like every other page. It answered 500 (#618).
+
 ## 0.3.4 - 2026-12-25
 
 - Changed: on cached pages price and availability show as soon as the page's live answers are in, before its scripts have loaded: sold-out

@@ -11,7 +11,7 @@ import { test, expect } from '@playwright/test';
 import { STOREFRONT_DIR } from './support/env.mjs';
 
 const PREVIEW = 'let-me-in';
-const PAGES = ['/', '/products/anything/', '/shop/', '/collections/anything/', '/checkout/', '/checkout/confirmation/ABC/', '/blog/', '/blog/anything/', '/search/?q=a', '/sign-in/', '/contact/', '/no-such-page/'];
+const PAGES = ['/', '/products/anything/', '/shop/', '/collections/anything/', '/checkout/', '/checkout/confirmation/ABC/', '/blog/', '/blog/anything/', '/galleries/', '/galleries/anything/', '/search/?q=a', '/sign-in/', '/contact/', '/no-such-page/'];
 const policy = { label: 'Label', sub: 'Sub' };
 const IDENTITY = {
 	storeName: 'Stub Shop', legalName: 'Stub Shop', tagline: 'A stub.', supportEmail: 'help@example.test', logoText: 'Stub', logoImageUrl: null, ogImageUrl: '/og.jpg', address: null, social: {},
@@ -99,8 +99,8 @@ test('a shop that is not open yet answers every page with the closed shell', asy
 test('maintenance answers every page with the back-soon shell', async () => {
 	maintenance = true;
 	log = '';
-	// The stub has no product, collection or post, and a page that looks one up and finds none answers its own 404.
-	for (const path of PAGES.filter((p) => !p.includes('anything'))) {
+	// The stub has no product, collection, post or gallery, and a page that looks one up and finds none answers its own 404.
+	for (const path of PAGES.filter((p) => !/anything|galleries/.test(p))) {
 		const page = await shell(path);
 		expect(page.status, path).toBe(503);
 		expect(page.cache, path).toContain('no-store');

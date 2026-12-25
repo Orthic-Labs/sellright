@@ -56,6 +56,8 @@ describe('plan: which render gets a paint script', () => {
 		expect(buildEarlyReadsPlan('/checkout/', { ...damned, shell: false }).paint).toBeUndefined();
 		expect(buildEarlyReadsPlan('/shop/', rotten).paint).toEqual({ kind: 'brand-shop-prices', k: '/api/live/shop-configurator/' });
 		expect(buildEarlyReadsPlan('/shop/', { ...rotten, shell: false }).paint).toBeUndefined();
+		expect(buildEarlyReadsPlan('/shop/oni/', rotten).paint).toEqual({ kind: 'brand-shop-prices', k: '/api/live/product-live/?slug=oni' });
+		expect(buildEarlyReadsPlan('/shop/oni/', { ...rotten, shell: false }).paint).toBeUndefined();
 		expect(buildEarlyReadsPlan('/checkout/', { ...damned, license: true }).paint).toBeUndefined();
 		expect(buildEarlyReadsPlan('/products/oni/', damned).paint).toEqual({ kind: 'product-price', k: '/api/live/product-values/?slug=oni' });
 		for (const p of ['/', '/blog/', '/shop/oni/']) expect(buildEarlyReadsPlan(p, damned).paint, p).toBeUndefined();
@@ -310,6 +312,14 @@ describe("a brand's own shop page: prices before hydration, by data-price-key", 
 		await tick();
 		expect(shown()).toEqual({ 'short|color=red': '$75', 'short|color=blue': '$80', 'short|color=pink': null, long: null, 'long|color=red': '\u20ac80.50', 'long|color=blue': null, 'long|color=green': null });
 		expect(document.body.textContent).toBe(text);
+	});
+	it("a brand's own product page: from its live product read, one product instead of a list", async () => {
+		page();
+		window.history.replaceState(null, '', '/shop/oni/');
+		(window as unknown as W)[EARLY_READS_GLOBAL] = { h: '/shop/oni/', r: { '/api/live/product-live/?slug=oni': Promise.resolve(json({ detail: { state: 'found', product: detail[0], siblings: [{ key: 'long' }] }, offers: [] })) } };
+		window.eval(earlyPaintScriptSource(buildEarlyReadsPlan('/shop/oni/', rotten))!);
+		await tick();
+		expect(shown()).toMatchObject({ 'short|color=red': '$75', 'short|color=blue': '$80', 'short|color=pink': null, 'long|color=red': null });
 	});
 	it('the page still takes the original answer; a failed or empty read shows nothing', async () => {
 		page();

@@ -20,6 +20,7 @@ import {
   fetchProductDetailWithStock,
   fetchCollectionList,
   fetchCollectionDetail,
+  fetchGalleries,
   searchCatalog,
 } from './catalog';
 
@@ -154,5 +155,15 @@ describe('searchCatalog', () => {
   it('throws rather than silently truncating an incomplete page', async () => {
     state.getMock.mockResolvedValueOnce({ data: { items: [], total: 150 }, error: undefined });
     await expect(searchCatalog({ term: 'x', take: 150 })).rejects.toThrow('Incomplete catalog page');
+  });
+});
+
+describe('fetchGalleries', () => {
+  it('has no galleries while the shop is not open yet (404), and reports any other failure (#618)', async () => {
+    state.getMock.mockRejectedValueOnce(new SellRightError(404, { error: { code: 'NOT_FOUND', message: 'store not found' } }));
+    await expect(fetchGalleries()).resolves.toEqual([]);
+    const outage = new SellRightError(500, { error: { code: 'UNKNOWN_ERROR', message: 'boom' } });
+    state.getMock.mockRejectedValueOnce(outage);
+    await expect(fetchGalleries()).rejects.toBe(outage);
   });
 });
