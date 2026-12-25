@@ -9,7 +9,9 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -105,7 +107,7 @@ func (s *Service) StartUpload() Handler {
 
 // FinishUpload is POST /v1/admin/assets/uploads/{id}/finish. It answers only behind AdmitUpload. Asked again it gives the same picture.
 func (s *Service) FinishUpload() Handler {
-	in := writing("id", reqin.Shape(field("alt", reqin.Optional(reqin.String(reqin.Max(1000))))))
+	in := writing("id", reqin.Shape(field("alt", reqin.Optional(reqin.String(reqin.Max(1000)))), field("watermark", reqin.Optional(reqin.Bool()))))
 	in.id = uuidParam
 	return s.route(in, func(c *call) error {
 		if c.Request.Context().Value(admitted{}) == nil {
@@ -142,7 +144,13 @@ func (s *Service) FinishUpload() Handler {
 		if !open || b == nil || b.Place() != place {
 			return errExpired
 		}
-		image, err := s.fetch(ctx, b, &o, size)
+		web := Web{Edge: webEdge}
+		if c.body.Flag("watermark") {
+			if web.Mark, err = s.watermark(ctx, c.st.StoreID); err != nil {
+				return err
+			}
+		}
+		image, err := s.fetch(ctx, b, &o, size, web)
 		if err != nil {
 			return err
 		}
@@ -186,12 +194,29 @@ func (s *Service) OriginalLink() Handler {
 	})
 }
 
+// watermark reads the picture that the store chose as its mark; nil without one. One that is gone is an error: nobody wants to find out
+// later that a gallery went public without it.
+func (s *Service) watermark(ctx context.Context, storeID string) ([]byte, error) {
+	var chosen, at *string
+	if err := s.DB.WithStore(ctx, storeID, func(ctx context.Context, tx *tenancy.Tx) error {
+		return tx.QueryRow(ctx, "select config->'watermark'->>'assetId', (select path from asset where id::text = config->'watermark'->>'assetId') from store where id = $1", tx.StoreID()).Scan(&chosen, &at)
+	}); err != nil || chosen == nil {
+		return nil, err
+	}
+	if at != nil && filepath.IsLocal(*at) {
+		if data, err := os.ReadFile(filepath.Join(s.AssetDir, *at)); err == nil && len(data) > 0 {
+			return data, nil
+		}
+	}
+	return nil, coded(http.StatusConflict, "WATERMARK_MISSING", "", "the watermark's file is missing; choose it again in the storage settings")
+}
+
 type counter int64
 
 func (n *counter) Write(p []byte) (int, error) { *n += counter(len(p)); return len(p), nil }
 
 // fetch makes the web versions of an object while it arrives: the engine never holds the whole file.
-func (s *Service) fetch(ctx context.Context, b *bucket.Bucket, o *original, size int64) (WebP, error) {
+func (s *Service) fetch(ctx context.Context, b *bucket.Bucket, o *original, size int64, web Web) (WebP, error) {
 	in, out := io.Pipe()
 	sum, arrived := sha256.New(), counter(0)
 	copied := make(chan error, 1)
@@ -200,7 +225,7 @@ func (s *Service) fetch(ctx context.Context, b *bucket.Bucket, o *original, size
 		_ = out.CloseWithError(err)
 		copied <- err
 	}()
-	image, err := s.Images.Reencode(ctx, in, webEdge)
+	image, err := s.Images.Reencode(ctx, in, web)
 	_ = in.Close() // the converter may have ended early; the copy ends with it
 	switch copyErr := <-copied; {
 	case errors.Is(copyErr, bucket.ErrMissing):

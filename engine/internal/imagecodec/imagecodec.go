@@ -36,6 +36,8 @@ const (
 	quality   = 85
 
 	smallQuality = 80
+
+	unmarked = 640 // the longest edge that gets no watermark
 )
 
 // Refusal is why a picture is not taken: 413 too large, 415 not one of the formats, or broken.
@@ -71,13 +73,13 @@ type Version struct {
 }
 
 // versions makes the smaller ones. All but the largest are made from that one: the large picture is read only once.
-func versions(pixels *image.NRGBA) (out []Version, err error) {
+func versions(pixels, mark *image.NRGBA) (out []Version, err error) {
 	for _, s := range pictures.Made {
 		if size := pixels.Rect.Size(); max(size.X, size.Y) <= s.Edge {
 			continue
 		}
 		small := plain(imaging.Fit(pixels, s.Edge, s.Edge, imaging.Lanczos))
-		data, err := encode(small, smallQuality)
+		data, err := encode(stamp(small, mark), smallQuality)
 		if err != nil {
 			return nil, err
 		}
@@ -86,6 +88,24 @@ func versions(pixels *image.NRGBA) (out []Version, err error) {
 		}
 	}
 	return out, nil
+}
+
+// stamp puts mark on a copy of a picture: in the middle, a little above the lower edge, a quarter of the picture wide unless mark is smaller.
+// A small picture stays as it is; there a mark only spoils the view.
+func stamp(pixels, mark *image.NRGBA) *image.NRGBA {
+	size := pixels.Rect.Size()
+	if mark == nil || max(size.X, size.Y) <= unmarked {
+		return pixels
+	}
+	if m := mark.Rect.Size(); m.X > size.X/4 || m.Y > size.Y*2/5 {
+		mark = plain(imaging.Fit(mark, size.X/4, size.Y*2/5, imaging.Lanczos))
+	}
+	m := mark.Rect.Size()
+	at := image.Pt((size.X-m.X)/2, size.Y-m.Y-size.Y*8/100)
+	out := image.NewNRGBA(pixels.Rect)
+	copy(out.Pix, pixels.Pix)
+	draw.Draw(out, image.Rectangle{Min: at, Max: at.Add(m)}, mark, image.Point{}, draw.Over)
+	return out
 }
 
 func decode(data []byte) (*image.NRGBA, error) {
@@ -256,15 +276,16 @@ func Child() {
 	if len(os.Args) < 2 || os.Args[1] != Command {
 		return
 	}
-	edge := 0
-	if len(os.Args) > 2 {
-		var err error
-		if edge, err = strconv.Atoi(os.Args[2]); err != nil || edge < 1 {
-			fmt.Fprintln(os.Stderr, "the longest edge is not a number")
+	var numbers [2]int // the longest edge, and the length of the watermark in front of the picture
+	for i, arg := range os.Args[2:] {
+		n, err := strconv.Atoi(arg)
+		if err != nil || n < 0 || i >= len(numbers) {
+			fmt.Fprintln(os.Stderr, "usage: image-codec [longest edge [bytes of the watermark]]")
 			os.Exit(2)
 		}
+		numbers[i] = n
 	}
-	if err := Main(os.Stdin, os.Stdout, edge); err != nil {
+	if err := Main(os.Stdin, os.Stdout, numbers[0], numbers[1]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
@@ -274,7 +295,19 @@ func Child() {
 // Main reads one picture and writes one line of JSON, {"width":w,"height":h,"sizes":[{"preset":p,"bytes":n}]}, then the WebP bytes
 // of the picture and those of each size, or
 // {"status":415,"message":"..."}. A picture with a longer edge than edge is made smaller first; 0 keeps every size.
-func Main(in io.Reader, out io.Writer, edge int) error {
+// The first mark bytes of the input are a watermark for it.
+func Main(in io.Reader, out io.Writer, edge, mark int) error {
+	var over *image.NRGBA
+	if mark > 0 {
+		data := make([]byte, mark)
+		if _, err := io.ReadFull(in, data); err != nil {
+			return err
+		}
+		var err error
+		if over, err = decode(data); err != nil {
+			return fmt.Errorf("the watermark: %w", err)
+		}
+	}
 	data, err := io.ReadAll(in)
 	if err != nil {
 		return err
@@ -290,11 +323,11 @@ func Main(in io.Reader, out io.Writer, edge int) error {
 	if size := pixels.Rect.Size(); edge > 0 && max(size.X, size.Y) > edge {
 		pixels = plain(imaging.Fit(pixels, edge, edge, imaging.Lanczos))
 	}
-	picture, err := encode(pixels, quality)
+	picture, err := encode(stamp(pixels, over), quality)
 	if err != nil {
 		return err
 	}
-	sizes, err := versions(pixels)
+	sizes, err := versions(pixels, over)
 	if err != nil {
 		return err
 	}

@@ -139,8 +139,8 @@ export async function downloadExport(path: string): Promise<{ filename: string; 
 export interface AssetRow { id: string; path: string; url: string; width: number | null; height: number | null; alt: string | null }
 
 /** Upload an image. With a private bucket (Settings > Picture storage) the file goes straight there and the server makes the web versions
- *  of it; without one it goes through the server. */
-export async function uploadAsset(file: File, alt?: string): Promise<AssetRow> {
+ *  of it, with the store's watermark if asked; without one it goes through the server. */
+export async function uploadAsset(file: File, alt?: string, watermark = false): Promise<AssetRow> {
   const start = await api.post<{ direct: boolean; id?: string; url?: string; contentType?: string }>('/assets/uploads', { name: file.name, size: file.size });
   if (!start.direct) return uploadThroughServer(file, alt);
   let sent: Response;
@@ -150,7 +150,7 @@ export async function uploadAsset(file: File, alt?: string): Promise<AssetRow> {
     throw new Error('the picture storage could not be reached. Check the connection, and the CORS rule of the bucket (Settings > Picture storage)');
   }
   if (!sent.ok) throw new Error(`the picture storage refused the file (${sent.status})`);
-  return api.post<AssetRow>(`/assets/uploads/${start.id}/finish`, { alt: alt || undefined });
+  return api.post<AssetRow>(`/assets/uploads/${start.id}/finish`, { alt: alt || undefined, watermark: watermark || undefined });
 }
 
 /** Download the untouched file of a picture from the store's bucket. */

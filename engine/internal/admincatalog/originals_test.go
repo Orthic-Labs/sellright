@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -53,11 +54,14 @@ func (b *shelf) Do(_ context.Context, r outbound.Request) (*outbound.Response, e
 	return &outbound.Response{Status: 200}, nil
 }
 
-// webbed takes any picture but "no picture", and notes the edge it was asked for.
-type webbed struct{ edge *int }
+// webbed takes any picture but "no picture", and notes what it was asked for.
+type webbed struct {
+	edge *int
+	mark *string
+}
 
-func (c webbed) Reencode(_ context.Context, in io.Reader, edge int) (WebP, error) {
-	*c.edge = edge
+func (c webbed) Reencode(_ context.Context, in io.Reader, web Web) (WebP, error) {
+	*c.edge, *c.mark = web.Edge, string(web.Mark)
 	data, err := io.ReadAll(in)
 	if err != nil {
 		return WebP{}, err
@@ -76,8 +80,9 @@ func TestOriginalsStayInTheBucket(t *testing.T) {
 	if err := own.QueryRow(t.Context(), "SELECT id::text FROM store WHERE slug = 'admin-originals'").Scan(&store); err != nil {
 		t.Fatal(err)
 	}
+	mark := ""
 	edge, objects := -1, &shelf{objects: map[string][]byte{}}
-	s.Images = webbed{&edge}
+	s.Images = webbed{&edge, &mark}
 	connected, name := false, "originals-bucket"
 	s.Bucket = func(context.Context, string) (*bucket.Bucket, error) {
 		if !connected {
@@ -155,6 +160,34 @@ func TestOriginalsStayInTheBucket(t *testing.T) {
 	}
 	if r := row("id = '" + up.ID + "'"); r != "DSC 1.JPG 20 "+sumOf("the whole photograph")+" t f" {
 		t.Error("row:", r)
+	}
+
+	// A watermark goes where it is asked for, cannot be deleted while it is chosen, and never goes missing silently.
+	ask(200, "POST", finish(start("b.jpg", "unmarked").ID), `{"watermark":true}`)
+	if mark != "" {
+		t.Error("a mark that nobody chose")
+	}
+	if _, err := own.Exec(t.Context(), "UPDATE store SET config = jsonb_set(config, '{watermark}', jsonb_build_object('assetId', $1::text)) WHERE id = $2", got.ID, store); err != nil {
+		t.Fatal(err)
+	}
+	ask(200, "POST", finish(start("b.jpg", "with a mark").ID), `{"watermark":true}`)
+	if mark != "web" {
+		t.Errorf("mark %q", mark)
+	}
+	ask(200, "POST", finish(start("b.jpg", "not asked").ID), `{}`)
+	if mark != "" {
+		t.Errorf("mark %q without asking", mark)
+	}
+	ask(409, "DELETE", "/v1/admin/assets/"+got.ID, "")
+	if err := os.Rename(filepath.Join(s.AssetDir, got.Path), filepath.Join(s.AssetDir, "away")); err != nil {
+		t.Fatal(err)
+	}
+	ask(409, "POST", finish(start("b.jpg", "no mark").ID), `{"watermark":true}`)
+	if err := os.Rename(filepath.Join(s.AssetDir, "away"), filepath.Join(s.AssetDir, got.Path)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := own.Exec(t.Context(), "UPDATE store SET config = config - 'watermark' WHERE id = $1", store); err != nil {
+		t.Fatal(err)
 	}
 
 	// Only an owner downloads the original, under its own name.
@@ -238,8 +271,8 @@ func TestOriginalsStayInTheBucket(t *testing.T) {
 	objects.broken, name = false, "another-bucket"
 	sweep(0)
 	name = "originals-bucket"
-	sweep(5) // the deleted picture's, the refused, the missing, the short one and the failed form's
-	if len(objects.objects) != 2 || row("true") == "" || strings.Count(row("true"), ";") != 1 {
+	sweep(6) // the deleted picture's, the unmarked, the refused, the missing, the short one and the failed form's
+	if len(objects.objects) != 5 || row("true") == "" || strings.Count(row("true"), ";") != 4 {
 		t.Errorf("%d objects and rows %q are left", len(objects.objects), row("true"))
 	}
 	sweep(0)

@@ -193,6 +193,7 @@ func (s *Service) Routes() map[string]adminreq.Handler {
 		"POST /v1/admin/email/settings/test-send":                               s.TestEmail(),
 		"GET /v1/admin/storage/settings":                                        s.StorageSettings(),
 		"PUT /v1/admin/storage/settings":                                        s.SetStorageSettings(),
+		"PUT /v1/admin/storage/watermark":                                       s.SetWatermark(),
 		"POST /v1/admin/storage/settings/test":                                  s.TestStorage(),
 		"GET /v1/admin/preferences/{key}":                                       s.Preference(),
 		"PUT /v1/admin/preferences/{key}":                                       s.SetPreference(),

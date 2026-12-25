@@ -44,7 +44,7 @@ type nothing struct{}
 
 func (nothing) StockChanged(string, ...string)                        {}
 func (nothing) ContentChanged(string, []string, *manifest.PurgeScope) {}
-func (nothing) Reencode(context.Context, io.Reader, int) (w admincatalog.WebP, err error) {
+func (nothing) Reencode(context.Context, io.Reader, admincatalog.Web) (w admincatalog.WebP, err error) {
 	return w, errors.New("no images here")
 }
 

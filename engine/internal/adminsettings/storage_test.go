@@ -48,7 +48,7 @@ const bucketBody = `{"endpoint":"https://Storage.example.com/","bucket":"origina
 func TestStorage(t *testing.T) {
 	x := newShop(t, "storage-settings", `{}`)
 	const at, test = "/v1/admin/storage/settings", "/v1/admin/storage/settings/test"
-	x.want(200, `{"config":null,"secretConfigured":false}`, "GET", at, "")
+	x.want(200, `{"config":null,"secretConfigured":false,"watermark":null}`, "GET", at, "")
 	x.want(200, `No storage settings saved yet`, "POST", test, "")
 
 	for _, wrong := range []string{`"endpoint":"http://storage.example.com"`, `"endpoint":"https://storage.example.com:9000"`, `"endpoint":"https://storage.example.com/x"`, `"endpoint":"https://10.0.0.1"`,
@@ -115,4 +115,13 @@ func TestStorage(t *testing.T) {
 	if strings.Contains(x.want(200, `"bucket":"originals"`, "GET", at, ""), "verifiedAt") {
 		t.Error("a test of other settings counts for the ones saved meanwhile")
 	}
+
+	const mark, picture = "/v1/admin/storage/watermark", "adac0000-0000-4000-8000-0000000000aa"
+	x.want(404, "asset not found", "PUT", mark, `{"assetId":"`+picture+`"}`)
+	x.texts("insert into asset (id, store_id, type, path) values ('" + picture + "', $store, 'image', 's/mark.webp') returning id::text")
+	x.want(200, "", "PUT", mark, `{"assetId":"`+picture+`"}`)
+	x.want(200, `"watermark":{"assetId":"`+picture+`","path":"s/mark.webp"}`, "GET", at, "")
+	x.want(200, `"bucket":"originals"`, "GET", at, "")
+	x.want(200, "", "PUT", mark, `{"assetId":null}`)
+	x.want(200, `"watermark":null`, "GET", at, "")
 }

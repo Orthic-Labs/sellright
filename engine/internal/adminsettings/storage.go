@@ -53,14 +53,54 @@ func (s *Service) StorageSettings() adminreq.Handler {
 			return err
 		}
 		var configured bool
+		var mark any
 		if err := c.Tx(func(ctx context.Context, tx *tenancy.Tx) (err error) {
 			configured, err = adminreq.Exists(ctx, tx, "select 1 from store_secret where store_id = $1 and provider = $2 and mode = $3 and field = $4 and last4 <> ''",
 				tx.StoreID(), string(storageProvider), storageMode, storageField)
+			if err != nil {
+				return err
+			}
+			var id, path string
+			err = tx.QueryRow(ctx, "select a.id::text, a.path from store s join asset a on a.store_id = s.id and a.id::text = s.config->'watermark'->>'assetId' where s.id = $1", tx.StoreID()).Scan(&id, &path)
+			if tenancy.NoRows(err) {
+				return nil
+			}
+			mark = obj{kv("assetId", id), kv("path", path)}
 			return err
 		}); err != nil {
 			return err
 		}
-		return c.OK(obj{kv("config", savedStorage(cfg)), kv("secretConfigured", configured)})
+		return c.OK(obj{kv("config", savedStorage(cfg)), kv("secretConfigured", configured), kv("watermark", mark)})
+	})
+}
+
+// SetWatermark is PUT /v1/admin/storage/watermark: the picture that is put on new gallery pictures, or null for none. Pictures that are
+// already there keep what they have.
+func (s *Service) SetWatermark() adminreq.Handler {
+	return s.desk.Route(managing("", reqin.Shape(field("assetId", reqin.Nullable(reqin.String(reqin.UUID()))))), func(c *call) error {
+		id := strings.ToLower(c.Body.Text("assetId"))
+		if _, err := s.configs.Edit(c.Context(), c.Store.StoreID, adminreq.Edit{
+			Before: func(ctx context.Context, tx *tenancy.Tx) error {
+				if id == "" {
+					return nil
+				}
+				there, err := adminreq.Exists(ctx, tx, "select 1 from asset where id = $1 for key share", id) // it cannot be deleted before this commits
+				if err == nil && !there {
+					return refuse(http.StatusNotFound, "asset not found")
+				}
+				return err
+			},
+			Change: func(cfg obj) obj {
+				if id == "" {
+					return adminreq.Set(cfg, "watermark", nil)
+				}
+				return adminreq.Set(cfg, "watermark", obj{kv("assetId", id)})
+			},
+			Record: record(c, "settings_update", func(_, _ obj) obj { return obj{kv("section", "watermark"), kv("assetId", id)} }),
+		}); err != nil {
+			return err
+		}
+		return c.OK(done())
 	})
 }
 

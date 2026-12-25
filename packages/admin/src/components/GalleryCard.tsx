@@ -56,7 +56,7 @@ export function GalleryCard({ collectionId, storeSlug }: { collectionId: string;
     for (const [i, file] of files.entries()) {
       setProgress({ done: i, of: files.length });
       try {
-        const a = await uploadAsset(file);
+        const a = await uploadAsset(file, undefined, true);
         await api.post(base, { assetIds: [a.id] });
       } catch (e) { missed.push({ key: `${Date.now()}-${i}`, file, reason: (e as Error).message }); }
     }

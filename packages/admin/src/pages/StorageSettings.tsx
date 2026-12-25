@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '../api';
+import { api, assetUrl, uploadAsset } from '../api';
 import { useToast } from '../components/Toast';
 import { ErrorState, Field, FormSection, InlineAlert, Loading, PageHeader, Spinner } from '../components/ui';
 
 type Config = { endpoint: string; region: string; bucket: string; accessKeyId: string; verifiedAt?: string };
-type Status = { config: Config | null; secretConfigured: boolean };
+type Status = { config: Config | null; secretConfigured: boolean; watermark: { assetId: string; path: string } | null };
 
 /** What lets a browser on this admin's address send files to the bucket. */
 const corsRule = () => JSON.stringify([{ AllowedOrigins: [window.location.origin], AllowedMethods: ['PUT'], AllowedHeaders: ['content-type'], MaxAgeSeconds: 3600 }], null, 2);
@@ -34,6 +34,12 @@ export default function StorageSettingsPage() {
     mutationFn: () => api.post<{ working: boolean; error?: string }>('/storage/settings/test', {}),
     onSuccess: (r) => { qc.invalidateQueries({ queryKey: key }); if (r.working) toast.success('The connection works'); else toast.error('The connection does not work', r.error ?? ''); },
     onError: (e) => toast.error('The test could not run', (e as Error).message),
+  });
+
+  const mark = useMutation({
+    mutationFn: async (file: File | null) => api.put('/storage/watermark', { assetId: file ? (await uploadAsset(file, 'Watermark')).id : null }),
+    onSuccess: (_, file) => { qc.invalidateQueries({ queryKey: key }); toast.success(file ? 'Watermark saved' : 'Watermark removed'); },
+    onError: (e) => toast.error('The watermark was not changed', (e as Error).message),
   });
 
   if (isLoading) return <Loading />;
@@ -69,6 +75,18 @@ export default function StorageSettingsPage() {
       <FormSection title="Uploads from the browser" description="Pictures up to 100 MB go from your browser straight to the bucket, and visitors only get versions of up to 2048 pixels. For that the bucket needs this CORS rule. Cloudflare: the bucket, Settings, CORS policy.">
         <pre className="input overflow-x-auto text-xs" style={{ height: 'auto', whiteSpace: 'pre' }}>{corsRule()}</pre>
       </FormSection>
+      {data.config?.verifiedAt && (
+        <FormSection title="Watermark" description="Put on new gallery pictures, low in the middle. Originals and versions of up to 640 pixels stay clean, and pictures that are already there do not change. Use a PNG or WebP with a transparent background.">
+          {data.watermark && <img src={assetUrl(data.watermark.path) ?? undefined} alt="Your watermark" className="mb-3 max-h-24 max-w-full rounded-md bg-gray-500 p-3" />}
+          <div className="flex items-center gap-2">
+            <label className="btn-secondary cursor-pointer focus-within:ring-2">
+              {mark.isPending ? <Spinner /> : data.watermark ? 'Replace' : 'Choose a file'}
+              <input type="file" accept="image/png,image/webp" className="sr-only" disabled={mark.isPending} aria-label="Choose a watermark" onChange={(e) => { const file = e.target.files?.[0]; e.currentTarget.value = ''; if (file) mark.mutate(file); }} />
+            </label>
+            {data.watermark && <button type="button" className="btn-ghost" disabled={mark.isPending} onClick={() => mark.mutate(null)}>Remove</button>}
+          </div>
+        </FormSection>
+      )}
     </>
   );
 }
