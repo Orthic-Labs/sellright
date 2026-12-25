@@ -14,8 +14,8 @@ must update the matching changelog in the same push.
 
 - Changed: on cached pages price and availability show as soon as the page's live answers are in, before its scripts have loaded: sold-out
   cards on the shop page; the price, the options and the Sold Out state of a product page. An option or "Add to cart" tapped that early shows
-  at once, is kept, and is judged by the page's own live stock read. A brand's own view can use it with `data-live-sku`. Nothing is stored,
-  and a failed read still says nothing (#615).
+  at once, is kept, and is judged by the page's own live stock read. A brand's own view can use it with `data-live-sku`, on pages that are not
+  cached too. Nothing is stored, and a failed read still says nothing (#615).
 - Fixed: a long option name wraps. It made the product page wider than a phone, which pushed the menu button off the screen (#615).
 
 ## 0.3.3 - 2026-12-25

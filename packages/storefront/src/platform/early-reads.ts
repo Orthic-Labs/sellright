@@ -87,7 +87,7 @@ export interface EarlyReadsPlan {
 	page: EarlyPageType;
 	get: [string, 0 | 1][];
 	checkout: boolean;
-	/** A shell render only: the live stock reads whose answer marks `[data-live-sku]` elements before Qwik loads (#615). Absent: none. */
+	/** The live stock reads whose answer marks `[data-live-sku]` elements before Qwik loads (#615): a shell render, or a brand's own view. */
 	stock?: string[];
 	/** A shell render only: the paint script this page gets after the reads script (early-paint.ts). Absent: none. */
 	paint?: { kind: 'checkout'; k: string; dm: string; rev: number } | { kind: 'shop-prices'; k: string; rg: 0 | 1 } | { kind: 'brand-shop-prices'; k: string } | { kind: 'product-price'; k: string };
@@ -154,7 +154,10 @@ export function buildEarlyReadsPlan(pathname: string, ctx: EarlyReadsContext): E
 	if (ctx.shell && page === 'shop' && !ctx.brandShop) paint = { kind: 'shop-prices', k: liveReadUrl('shop-catalog'), rg: ctx.shopPriceRange ? 1 : 0 };
 	if (ctx.shell && page === 'shop' && ctx.brandShop) paint = { kind: 'brand-shop-prices', k: liveReadUrl('shop-configurator') };
 	if (ctx.shell && page === 'product' && slug && !ctx.brandProduct) paint = { kind: 'product-price', k: liveReadUrl('product-values', slug) };
-	return { page, get, checkout: page === 'checkout', ...(paint ? { paint } : {}), ...(ctx.shell && page !== 'home' && stockReads.length ? { stock: stockReads } : {}) };
+	// #615: a brand's own view is unchecked in its HTML on every render, so a page with a choice in its address (`?color=`, never cached) gets
+	// the marks too. The standard views name SKUs on the cached page only.
+	const marks = page !== 'home' && stockReads.length > 0 && (ctx.shell || (page === 'shop' ? ctx.brandShop : ctx.brandProduct));
+	return { page, get, checkout: page === 'checkout', ...(paint ? { paint } : {}), ...(marks ? { stock: stockReads } : {}) };
 }
 
 // ---------------------------------------------------------------------------------------------------- pure: the Link header

@@ -339,6 +339,12 @@ describe('#615 availability: marked from the live answer before hydration', () =
 		expect(buildEarlyReadsPlan('/shop/', rotten).stock!.length).toBeGreaterThan(0);
 		for (const p of ['/', '/shop/', '/checkout/', '/blog/']) expect(buildEarlyReadsPlan(p, damned).stock, p).toBeUndefined();
 		expect(buildEarlyReadsPlan('/products/oni/', { ...damned, shell: false }).stock).toBeUndefined();
+		// a brand's own view: also when the page is not cached (a choice in the address); its script carries the render's nonce
+		const dynamic = buildEarlyReadsPlan('/shop/', { ...rotten, shell: false });
+		expect(dynamic.stock).toEqual(buildEarlyReadsPlan('/shop/', rotten).stock);
+		expect(dynamic.paint).toBeUndefined();
+		expect(earlyReadsScriptTag(dynamic, 'abc').match(/<script nonce="abc">/g)).toHaveLength(2);
+		expect(buildEarlyReadsPlan('/products/oni/', { ...damned, brandProduct: true, shell: false }).stock).toEqual([STOCK]);
 		expect(buildEarlyReadsPlan('/products/oni/', { ...damned, license: true }).stock).toBeUndefined();
 	});
 	it('product page: in when any SKU is in stock, out when all are sold out, nothing for a SKU the answer does not name', async () => {
