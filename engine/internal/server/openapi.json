@@ -34046,6 +34046,224 @@
         }
       }
     },
+    "/v1/admin/cloudflare/settings": {
+      "get": {
+        "summary": "The store's Cloudflare connection (the key is never returned)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "address": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "The store's address now"
+                    },
+                    "reason": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Why there is no address"
+                    },
+                    "managedByServer": {
+                      "type": "boolean",
+                      "description": "The server's configuration names a zone; it wins and cannot be changed here"
+                    },
+                    "connection": {
+                      "type": "object",
+                      "properties": {
+                        "zone": {
+                          "type": "string"
+                        },
+                        "address": {
+                          "type": "string",
+                          "description": "The store's address when the connection was made"
+                        },
+                        "proxied": {
+                          "type": "boolean",
+                          "description": "Whether that address goes through Cloudflare"
+                        },
+                        "checkedAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "zone",
+                        "address",
+                        "proxied",
+                        "checkedAt"
+                      ],
+                      "nullable": true
+                    }
+                  },
+                  "required": [
+                    "address",
+                    "reason",
+                    "managedByServer",
+                    "connection"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "summary": "Test a Cloudflare key and connect the zone of the store's address (owner only)",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "A key that may read the zone and its DNS records and clear its cache. Left out: tests the saved key again"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "connection": {
+                      "type": "object",
+                      "properties": {
+                        "zone": {
+                          "type": "string"
+                        },
+                        "address": {
+                          "type": "string",
+                          "description": "The store's address when the connection was made"
+                        },
+                        "proxied": {
+                          "type": "boolean",
+                          "description": "Whether that address goes through Cloudflare"
+                        },
+                        "checkedAt": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "zone",
+                        "address",
+                        "proxied",
+                        "checkedAt"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "connection"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not the address of a public storage service, or not a bucket name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Remove the Cloudflare connection and its key (owner only)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not the address of a public storage service, or not a bucket name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/admin/storage/settings": {
       "get": {
         "summary": "The store's bucket for private originals (the secret key is never returned)",

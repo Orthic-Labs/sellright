@@ -36,7 +36,7 @@ func (s *Service) PurgeCache() Handler {
 			return refuse(http.StatusUnauthorized, "invalid or missing cache admin token")
 		}
 		slug := b.Text("storeSlug")
-		if !s.Cache.Configured(slug) {
+		if !s.Cache.Configured(r.Context(), slug) {
 			return httpx.WriteJSON(w, http.StatusOK, obj{kv("ok", true), kv("purged", false), kv("reason", "no Cloudflare zone/token configured for this store")})
 		}
 		urls := texts(b.List("urls"))

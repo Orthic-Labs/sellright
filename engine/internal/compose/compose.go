@@ -297,7 +297,7 @@ func (b *build) settings() error {
 // publishing announces stock changes in the published catalogue, at once and only after their commit.
 func (b *build) publishing(base context.Context) (*manifest.Trigger, error) {
 	var err error
-	if b.edge, err = cache.New(base, b.db, cache.ConfigFromLookup(b.cfg.Lookup), b.log, cache.Options{}); err != nil {
+	if b.edge, err = cache.New(base, b.db, cache.ConfigFromLookup(b.cfg.Lookup), b.log, cache.Options{Key: b.key, Contain: b.contained}); err != nil {
 		return nil, err
 	}
 	pub := &manifest.Publisher{DB: b.db, Stores: b.stores, Now: time.Now, Purge: b.edge}

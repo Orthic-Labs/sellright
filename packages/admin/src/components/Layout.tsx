@@ -2,7 +2,7 @@ import { Suspense, useCallback, useEffect, useRef, useState, type ComponentType,
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, ShoppingBag, Package, Layers, Boxes, Users, Settings, ChevronDown,
-  LogOut, Percent, HardDrive, Mail, BarChart3, Activity, Search, HandCoins, FileText, FileUp, ListChecks, Download,
+  LogOut, Percent, Cloud, HardDrive, Mail, BarChart3, Activity, Search, HandCoins, FileText, FileUp, ListChecks, Download,
   RotateCcw, Gift, Award, Webhook, Warehouse, Receipt, Coins, Shield, CreditCard, Star, BellRing, Globe, MoreHorizontal, Check, Menu, X,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -64,6 +64,7 @@ const GROUPS: NavGroup[] = [
     { to: '/settings/payments', label: 'Payments', icon: HandCoins, manage: true },
     { to: '/settings/email', label: 'Email', icon: Mail },
     { to: '/settings/storage', label: 'Picture storage', icon: HardDrive },
+    { to: '/settings/cloudflare', label: 'Cloudflare', icon: Cloud },
     { to: '/settings/sheerid', label: 'SheerID', icon: Shield },
     { to: '/settings/seo', label: 'SEO', icon: Globe },
     { to: '/staff', label: 'Staff', icon: Shield, manage: true },
@@ -112,6 +113,7 @@ const SECTION_PREFIXES: ReadonlyArray<readonly [string, string]> = [
   ['/settings/payments', 'Payments'],
   ['/settings/email', 'Email'],
   ['/settings/storage', 'Picture storage'],
+  ['/settings/cloudflare', 'Cloudflare'],
   ['/settings/sheerid', 'SheerID'],
   ['/settings/seo', 'SEO'],
   ['/waitlist', 'Waitlist'],

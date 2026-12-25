@@ -26,6 +26,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/maintenance"
 	"github.com/Orthic-Labs/sellright/engine/internal/migrations"
 	"github.com/Orthic-Labs/sellright/engine/internal/migrator"
+	"github.com/Orthic-Labs/sellright/engine/internal/secrets"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
@@ -254,7 +255,13 @@ func (r *run) purge(c config.Config, on bool) cache.Outcome {
 	db, err := r.open(c)
 	var edge *cache.Service
 	if err == nil {
-		edge, err = cache.New(r.ctx, db, cache.ConfigFromLookup(c.Lookup), r.log, cache.Options{})
+		var key secrets.Key
+		if key, err = secrets.ParseKey(c.MasterKey); errors.Is(err, secrets.ErrNoMasterKey) {
+			err = nil
+		}
+		if err == nil {
+			edge, err = cache.New(r.ctx, db, cache.ConfigFromLookup(c.Lookup), r.log, cache.Options{Key: key})
+		}
 	}
 	if err != nil {
 		r.log.Error("maintenance edge purge crashed", "err", err, "alert", "cache_purge_failed", "event", "maintenance", "storeSlug", c.StoreSlug)

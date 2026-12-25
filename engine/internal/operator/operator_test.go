@@ -368,9 +368,17 @@ func TestMaintenance(t *testing.T) {
 	w.env["DATABASE_URL"] = "" // the flag must not need a database
 	expect(t, w.run(nil, "maintenance"), 1, "", "usage: sellright-engine maintenance <on|off|status> [reason]\n")
 	expect(t, w.run(nil, "maintenance", "status"), 0, "{\"maintenance\":false}\n", "")
-	r := w.run(map[string]string{"STORE_SLUG": "acme"}, "maintenance", "on")
-	expect(t, r, 0, "maintenance: on\nmaintenance: edge purge skipped\n", "")
-	if r = w.run(nil, "maintenance", "status"); !strings.HasSuffix(r.out, "\",\"reason\":\"update\"}\n") || !strings.HasPrefix(r.out, `{"maintenance":true,"since":"`) {
+	// Only the database knows whether an owner connected Cloudflare, so the purge is skipped with a warning.
+	skipped := func(turn string) {
+		t.Helper()
+		r := w.run(map[string]string{"STORE_SLUG": "acme"}, "maintenance", turn)
+		if r.code != 0 || r.err != "" || !strings.HasSuffix(r.out, "maintenance: "+turn+"\nmaintenance: edge purge skipped\n") || !strings.Contains(r.out, "the edge cache was not cleared") || strings.Contains(r.out, "cache_purge_failed") {
+			t.Fatalf("%+v", r)
+		}
+	}
+	skipped("on")
+	var r = w.run(nil, "maintenance", "status")
+	if !strings.HasSuffix(r.out, "\",\"reason\":\"update\"}\n") || !strings.HasPrefix(r.out, `{"maintenance":true,"since":"`) {
 		t.Fatalf("%+v", r)
 	}
 	r = w.run(nil, "maintenance", "on", `db "work" <x>`)
@@ -381,7 +389,7 @@ func TestMaintenance(t *testing.T) {
 		t.Fatalf("%s %v", raw, err)
 	}
 	for range 2 {
-		expect(t, w.run(map[string]string{"STORE_SLUG": "acme"}, "maintenance", "off"), 0, "maintenance: off\nmaintenance: edge purge skipped\n", "")
+		skipped("off")
 	}
 }
 

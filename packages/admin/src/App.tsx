@@ -53,6 +53,7 @@ const SettingsPage = lazy(() => import('./pages/Settings'));
 const PaymentsSettings = lazy(() => import('./pages/PaymentsSettings'));
 const EmailSettings = lazy(() => import('./pages/EmailSettings'));
 const StorageSettings = lazy(() => import('./pages/StorageSettings'));
+const CloudflareSettings = lazy(() => import('./pages/CloudflareSettings'));
 const Returns = lazy(() => import('./pages/Returns'));
 const GiftCards = lazy(() => import('./pages/GiftCards'));
 const Loyalty = lazy(() => import('./pages/Loyalty'));
@@ -161,6 +162,7 @@ export default function App() {
         <Route path="/settings/payments" element={<PaymentsSettings />} />
         <Route path="/settings/email" element={<EmailSettings />} />
         <Route path="/settings/storage" element={<StorageSettings />} />
+        <Route path="/settings/cloudflare" element={<CloudflareSettings />} />
         <Route path="/settings/sheerid" element={<SheerIdSettings />} />
         <Route path="/settings/seo" element={<Seo />} />
         <Route path="/settings/taxes" element={<Navigate to="/tax-zones" replace />} />

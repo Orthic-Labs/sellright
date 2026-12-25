@@ -315,7 +315,7 @@ func (s *Service) Sitemaps() Handler {
 			return err
 		}
 		site := seo.SiteURL()
-		flags := obj{kv("indexNowConfigured", seo.IndexNowKey() != ""), kv("cloudflareConfigured", s.Cache.Configured(c.st.Slug))}
+		flags := obj{kv("indexNowConfigured", seo.IndexNowKey() != ""), kv("cloudflareConfigured", s.Cache.Configured(c.Context(), c.st.Slug))}
 		if site == "" {
 			return c.ok(append(obj{kv("configured", false), kv("siteUrl", nil), kv("indexUrl", nil), kv("totalUrls", 0), kv("files", []any{})}, flags...))
 		}
@@ -363,7 +363,7 @@ func (s *Service) RefreshSitemaps() Handler {
 		for _, name := range []string{"", "-main", "-products", "-collections", "-blog"} {
 			purge = append(purge, site+"/sitemap"+name+".xml")
 		}
-		configured := s.Cache.Configured(c.st.Slug)
+		configured := s.Cache.Configured(c.Context(), c.st.Slug)
 		purged := configured && s.Cache.PurgeURLs(c.Context(), c.st.Slug, purge)
 		var out told
 		if c.body.Flag("indexNow") {

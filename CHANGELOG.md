@@ -10,6 +10,11 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Added: an owner can connect Cloudflare in the admin (Settings, Cloudflare). A link opens Cloudflare's page for a new key with the three
+  permissions filled in: read the zone, read DNS, clear the cache. SellRight finds the zone of the store's address, tries the key and only
+  then saves it, encrypted. From then on a change in the store clears the changed pages at Cloudflare. A zone in the server's
+  configuration still wins, and nothing changes for stores that use one. `GET`, `PUT` and `DELETE /v1/admin/cloudflare/settings`;
+  migration 0131 allows the new kind of key.
 - Changed: the home page of a site that does not sell opens with the first gallery's picture across the whole width; the other galleries
   follow as a wall, and it ends with a link to the contact page. The owner chooses the opening picture by the order of the galleries. Without a
   tagline of its own such a site says "Galleries and pictures." instead of "Quality products, delivered."
