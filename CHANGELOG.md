@@ -10,21 +10,13 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
-- Fixed: a storefront form that is sent while no script runs no longer puts its fields in the page's address.
-- Fixed: a store behind HTTPS refused forms sent without scripts and its own shopping events with 403, unless it ran with
-  `SELLRIGHT_TRUST_FORWARDED_HOST=1`. It now accepts what the shop's configured address sends.
-- Changed: the storefront loads the framework's script after the page's main image (or on the first interaction). Largest Contentful
-  Paint on a phone is 0.1 to 0.4 s earlier, and live prices and stock on a slow phone appear 0.1 to 0.35 s earlier.
-- Fixed: taps, typed text and form submits made before that script has run are kept and carried out once, in
-  the order they were made. If the script never loads, the page says so and offers a reload.
+## 0.3.0 - 2026-12-25
+
 - Added: an owner can connect Cloudflare in the admin (Settings, Cloudflare). A link opens Cloudflare's page for a new key with the three
   permissions filled in: read the zone, read DNS, clear the cache. SellRight finds the zone of the store's address, tries the key and only
   then saves it, encrypted. From then on a change in the store clears the changed pages at Cloudflare. A zone in the server's
   configuration still wins, and nothing changes for stores that use one. `GET`, `PUT` and `DELETE /v1/admin/cloudflare/settings`;
   migration 0131 allows the new kind of key.
-- Changed: the home page of a site that does not sell opens with the first gallery's picture across the whole width; the other galleries
-  follow as a wall, and it ends with a link to the contact page. The owner chooses the opening picture by the order of the galleries. Without a
-  tagline of its own such a site says "Galleries and pictures." instead of "Quality products, delivered."
 - Added: the demo serves a portfolio at a second address, `portfolio.sellright.cc`, with drawn landscapes. Visitors of both demos can
   rename, hide, nest and order collections and choose covers.
 - Added: collections and galleries have an order of their own. The admin lists each one under its parent and can move it, or sort by name or by
@@ -33,15 +25,24 @@ must update the matching changelog in the same push.
 - Added: the first setup asks whether the site is an online shop or a portfolio. A portfolio is not asked for a currency, and its admin shows
   Galleries instead of Collections and leaves out orders, products and other pages that only a shop needs. A site that sold before keeps
   its orders in the menu. `stores[].selling` is `false` in the admin's sign-in answers for such a site.
-- Fixed: in the admin, "Test connection", "Cancel" in the identity check and other secondary buttons looked like plain text, and the cards
-  of the Email and Picture storage pages touched each other.
-
 - Added: a store can keep the untouched file of every new picture in a private S3-compatible bucket of its own (Settings, Picture
   storage). The browser sends files of up to 100 MB straight there, and visitors get versions of up to 2048 pixels. Files of unfinished
   uploads are removed after a day, those of deleted pictures after 30 days. An owner can download the original from the gallery. New
   gallery pictures can get a watermark. Files that are in the bucket already can be imported, and a check lists missing originals. Without a
   bucket nothing changes. Guide: `docs/guides/picture-storage.md`. Migrations 0127 to 0129.
+- Changed: the storefront loads the framework's script after the page's main image (or on the first interaction). Largest Contentful
+  Paint on a phone is 0.1 to 0.4 s earlier, and live prices and stock on a slow phone appear at the same time or up to 0.5 s earlier.
+- Changed: the home page of a site that does not sell opens with the first gallery's picture across the whole width; the other galleries
+  follow as a wall, and it ends with a link to the contact page. The owner chooses the opening picture by the order of the galleries. Without a
+  tagline of its own such a site says "Galleries and pictures." instead of "Quality products, delivered."
 - Changed: the storefront is on Qwik 2.0.0-rc.6 (was rc.3).
+- Fixed: a storefront form that is sent while no script runs no longer puts its fields in the page's address.
+- Fixed: a store behind HTTPS refused forms sent without scripts and its own shopping events with 403, unless it ran with
+  `SELLRIGHT_TRUST_FORWARDED_HOST=1`. It now accepts what the shop's configured address sends.
+- Fixed: taps, typed text and form submits made before that script has run are kept and carried out once, in
+  the order they were made. If the script never loads, the page says so and offers a reload.
+- Fixed: in the admin, "Test connection", "Cancel" in the identity check and other secondary buttons looked like plain text, and the cards
+  of the Email and Picture storage pages touched each other.
 
 ## 0.2.0 - 2026-12-25
 

@@ -130,6 +130,8 @@ test('a site that does not sell shows its galleries at home and has nothing to b
 		expect([refused.status, (await refused.json()).error.code]).toEqual([403, 'NOT_SELLING']);
 	} finally {
 		await writeSetup(api, `UPDATE store SET config = config - 'selling' WHERE id = current_setting('app.current_store')::uuid`);
+		// A write past the API is not announced to the servers; saving the store's settings is.
+		await api.patch('/settings/store', { name: (await api.get<{ name: string }>('/settings/store')).name });
 	}
-	await expect.poll(async () => (await page.request.get(`${STORE_URL}/shop/`)).status(), { timeout: 60_000 }).toBe(200);
+	await expect.poll(async () => (await page.request.get(`${STORE_URL}/shop/`, { maxRedirects: 0 })).status(), { timeout: 60_000 }).toBe(200);
 });
