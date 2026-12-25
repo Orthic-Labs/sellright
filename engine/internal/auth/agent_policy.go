@@ -61,6 +61,7 @@ var agentDeniedRoutes = denyMap(map[DenyGroup][]string{
 		"DELETE /v1/admin/blog/:id",
 		"DELETE /v1/admin/collections/:id",
 		"DELETE /v1/admin/collections/:id/products/:productId",
+		"DELETE /v1/admin/collections/:id/assets/:assetId",
 		"DELETE /v1/admin/devices/:token",
 		"DELETE /v1/admin/discounts/:id",
 		"DELETE /v1/admin/products/:id",

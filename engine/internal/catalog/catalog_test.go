@@ -37,7 +37,7 @@ func handler(t *testing.T) http.Handler {
 	return replay.Stack(replay.Routes{
 		"/v1/shop/catalog/products": s.Products, "/v1/shop/catalog/products/{slug}": s.Product, "/v1/shop/catalog/products/{slug}/stock": s.Stock,
 		"/v1/shop/catalog/products/{slug}/reviews": s.Reviews, "/v1/shop/catalog/search": s.Search, "/v1/shop/catalog/collections": s.Collections,
-		"/v1/shop/collections/{slug}": s.Collection, "/v1/shop/currencies": s.Currencies, "/v1/shop/feeds/{channel}": s.Feed,
+		"/v1/shop/collections/{slug}": s.Collection, "/v1/shop/galleries": s.Galleries, "/v1/shop/galleries/{slug}": s.Gallery, "/v1/shop/currencies": s.Currencies, "/v1/shop/feeds/{channel}": s.Feed,
 	}, content.PublishGate(storeFor))
 }
 
