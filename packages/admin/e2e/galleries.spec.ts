@@ -24,7 +24,7 @@ test.describe('galleries', () => {
 		const stored = () => api.get<{ items: { assetId: string; width: number }[]; total: number; coverAssetId: string | null }>(`/collections/${id}/assets`);
 
 		// The installation's web server hands out the pictures; this suite runs the API alone.
-		await page.route(/\.webp$/, (r) => r.fulfill({ contentType: 'image/png', body: png(150) }));
+		await page.route(/\.webp\?preset=/, (r) => r.fulfill({ contentType: 'image/png', body: png(150) }));
 		await page.goto(`/collections/${id}`);
 		const card = page.getByRole('region', { name: 'Pictures' });
 		await expect(card.getByText('No pictures yet.')).toBeVisible();
@@ -40,7 +40,7 @@ test.describe('galleries', () => {
 		const first = await stored();
 		expect(first.items.map((p) => p.width)).toEqual([100, 80, 60]); // a1, b2, b10
 		await expect(card.getByRole('listitem').first()).toContainText('Cover');
-		await expect(card.getByRole('img', { name: 'Picture 1' })).toHaveAttribute('src', /^\/assets\/.+\.webp$/);
+		await expect(card.getByRole('img', { name: 'Picture 1' })).toHaveAttribute('src', /^\/assets\/.+\.webp\?preset=small$/);
 
 		const act = async (n: number, name: string) => {
 			await page.getByRole('button', { name: `Actions for picture ${n}`, exact: true }).click();

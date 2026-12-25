@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Orthic-Labs/sellright/engine/internal/pictures"
 )
 
 // adminCSP is CSP_PROD of packages/admin/src/lib/csp.ts; a test compares them.
@@ -119,7 +121,7 @@ func (a adminPages) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// assets serves the uploaded pictures below dir. Every upload gets a new name, so they never change.
+// assets serves the uploaded pictures below dir, smaller ones for ?preset=. Every upload gets a new name, so they never change.
 func assets(dir string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		missing := func() { http.Error(w, "Not found", http.StatusNotFound) }
@@ -138,6 +140,10 @@ func assets(dir string) http.Handler {
 			return
 		}
 		defer root.Close()
+		name = pictures.Choose(name, r.URL.Query().Get("preset"), func(file string) bool {
+			_, err := root.Stat(file)
+			return err == nil
+		})
 		f, err := root.Open(name)
 		if err != nil {
 			missing()
