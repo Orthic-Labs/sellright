@@ -1,6 +1,7 @@
 import { component$ } from '@qwik.dev/core';
 import { Link } from '@qwik.dev/router';
 import { useStoreIdentityLoader } from '~/routes/layout';
+import { sells } from '~/utils/selling';
 import { footerViewModel } from './footer-view-model';
 import { PaymentBadgesView, hasView } from '~/platform/gateway';
 
@@ -12,6 +13,7 @@ export default component$(() => {
 	// routeLoader$ — see routes/layout.tsx useStoreIdentityLoader.
 	const identity = useStoreIdentityLoader().value.identity;
 	const footer = footerViewModel(identity);
+	const selling = sells(identity);
 	return (
 		<footer
 			role="contentinfo"
@@ -41,8 +43,7 @@ export default component$(() => {
 						{ href: '/contact/', label: 'Contact & About' },
 						{ href: '/blog/', label: 'Blog' },
 						{ href: '/press/', label: 'Press' },
-						{ href: '/returns/', label: 'Returns & Refunds' },
-						{ href: '/track-order/', label: 'Track Order' },
+						...(selling ? [{ href: '/returns/', label: 'Returns & Refunds' }, { href: '/track-order/', label: 'Track Order' }] : []),
 						{ href: '/privacy/', label: 'Privacy' },
 						{ href: '/terms/', label: 'Terms' },
 					].map((link) => (
@@ -150,7 +151,7 @@ export default component$(() => {
 				</div>
 
 				{/* Payment icons */}
-				<div style={{
+				{selling && <div style={{
 					display: 'flex',
 					flexWrap: 'wrap',
 					justifyContent: 'center',
@@ -170,7 +171,7 @@ export default component$(() => {
 					<svg width="38" height="24" viewBox="0 0 38 24"><rect width="38" height="24" rx="3" fill="#252525" stroke="#333" stroke-width="0.5"/><rect x="8" y="6" width="7" height="12" rx="1.5" fill="#0B7BC0"/><rect x="16" y="6" width="7" height="12" rx="1.5" fill="#E4001B"/><rect x="24" y="6" width="7" height="12" rx="1.5" fill="#00A650"/></svg>
 					{/* Extra provider badges — slot `payment.badges` */}
 					{hasPaymentBadges && <PaymentBadgesView placement="footer" />}
-				</div>
+				</div>}
 
 				{/* Copyright */}
 				<p style={{

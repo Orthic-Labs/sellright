@@ -182,11 +182,14 @@ func junk(name, slug string) bool {
 	})
 }
 
+// whileSelling leaves out the pages that a store has only while it sells (Selling).
+const whileSelling = ` and exists (select 1 from store where id = $1 and config->'selling' is distinct from 'false') `
+
 const (
-	productEntries = `select slug, name, updated_at from product where store_id = $1 and status = 'active' and deleted_at is null order by slug`
+	productEntries = "select slug, name, updated_at from product where store_id = $1 and status = 'active' and deleted_at is null" + whileSelling + "order by slug"
 	// A collection that holds pictures and no product has its page among the galleries.
 	collectionEntries = "with recursive " + holdingPictures + ` select slug, name, updated_at from collection where store_id = $1 and published = true
-		and (rules is not null or exists (select 1 from collection_product cp where cp.collection_id = collection.id) or id not in (select id from holding)) order by slug`
+		and (rules is not null or exists (select 1 from collection_product cp where cp.collection_id = collection.id) or id not in (select id from holding))` + whileSelling + "order by slug"
 	postEntries = `select slug, title, updated_at from blog_post where store_id = $1 and is_published = true and (publish_date is null or publish_date <= now()) order by slug`
 )
 

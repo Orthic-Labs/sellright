@@ -40,6 +40,20 @@ export const GalleryList = component$<{ galleries: Tile[] }>(({ galleries }) => 
 	);
 });
 
+/** The home page of a site that does not sell. */
+export const PortfolioHome = component$<{ name: string; tagline: string; galleries: Tile[] }>(({ name, tagline, galleries }) => {
+	useStyles$(GALLERY_STYLES);
+	return (
+		<div class="sr-gal">
+			<header class="sr-gal-head">
+				<h1>{name}</h1>
+				{tagline && <p class="sr-gal-text">{tagline}</p>}
+			</header>
+			{galleries.length > 0 && <Tiles tiles={galleries} />}
+		</div>
+	);
+});
+
 export const GalleryPage = component$<{ gallery: GalleryView | null }>(({ gallery: g }) => {
 	useStyles$(GALLERY_STYLES);
 	if (!g) {

@@ -27,11 +27,12 @@ import { LocalAddressService } from '~/services/LocalAddressService';
 import { CountryPreferenceService } from '~/services/CountryPreferenceService';
 import { CACHE_POLICY_VERSION, markMaintenanceResponse, resolveRouteCacheProfile, vetoEdgeCache } from '~/config/route-cache-policy';
 import { sellright } from '~/sellright/client';
-import { srShopIdentity, srErrorStatus, type SrMaintenanceStatus } from '~/utils/sellright';
+import { srShopIdentity, srErrorStatus, type SrMaintenanceStatus, type SrStoreIdentity } from '~/utils/sellright';
 import { identityFromStaticTheme } from '~/theme/theme.config';
 import { normalizeIdentity } from '~/utils/normalize-identity';
 import { AnalyticsMount } from '~/platform/controllers/analytics-mount';
 import { BRAND_HEAD } from '~/platform/brand-data';
+import { isSellingPage, sells } from '~/utils/selling';
 import { closedReason, type ClosedReason } from '~/utils/closed-shop';
 import { canRestorePreferredCountry } from '~/components/checkout/checkout-country';
 import { anonymousCustomer, fetchSessionCustomer, nextCustomer } from '~/utils/session-customer';
@@ -51,6 +52,9 @@ const PREVIEW_TOKEN_COOKIE = 'sr_preview_token';
 /** Set by GET /api/session/ while HttpOnly legacy transport exists (see ~/utils/session-customer.server.ts). */
 const LEGACY_HINT = /(?:^|;\s*)sr_legacy_cart=1(?:;|$)/;
 
+/** Request-wide note: this page is one that a store has only while it sells. */
+const SELLING_PAGE = 'sr.selling-page';
+
 /**
  * Runtime store identity/theme (plan §1.9): fetched fresh per request from
  * the API, resolved by the request's own Host — this is what makes one built
@@ -64,7 +68,7 @@ const LEGACY_HINT = /(?:^|;\s*)sr_legacy_cart=1(?:;|$)/;
  * "coming soon" page instead of the real storefront chrome (plan §1.5): an
  * unpublished store, viewed by someone without a valid preview token.
  */
-export const useStoreIdentityLoader = routeLoader$(async ({ cookie, query, status, headers }) => {
+export const useStoreIdentityLoader = routeLoader$(async ({ cookie, query, status, headers, sharedMap, redirect }) => {
 	const queryToken = query.get('preview_token') ?? undefined;
 	if (queryToken) {
 		vetoEdgeCache(headers, 'preview');
@@ -77,9 +81,9 @@ export const useStoreIdentityLoader = routeLoader$(async ({ cookie, query, statu
 	// ADR-0001: a preview request is `dynamic`. The remembered cookie unlocks an unpublished store just like the query
 	// parameter, so its render must never be shared either (I-2).
 	if (previewToken && !queryToken) vetoEdgeCache(headers, 'preview');
+	let identity: SrStoreIdentity;
 	try {
-		const identity = await srShopIdentity(previewToken);
-		return { identity: normalizeIdentity(identity), notPublished: false };
+		identity = normalizeIdentity(await srShopIdentity(previewToken));
 	} catch (e) {
 		if (srErrorStatus(e) === 404) {
 			status(404);
@@ -92,6 +96,9 @@ export const useStoreIdentityLoader = routeLoader$(async ({ cookie, query, statu
 		vetoEdgeCache(headers, 'identity-fallback');
 		return { identity: identityFromStaticTheme(), notPublished: false };
 	}
+	// Before anything renders: a shop page would run its cart code. Set by onRequest, as a layout's loader is given the layout's own path.
+	if (!sells(identity) && sharedMap.get(SELLING_PAGE)) throw redirect(302, '/');
+	return { identity, notPublished: false };
 }, {
 	// Qwik Router 2.0.0-rc: loaders are strict by default and see no search
 	// params unless allow-listed, so the preview token must be declared.
@@ -110,6 +117,7 @@ export const onRequest: RequestHandler = async ({ url, headers, sharedMap }) => 
 	headers.set('x-route-class', profile.routeClass);
 	headers.set('x-cache-policy-version', CACHE_POLICY_VERSION);
 	headers.set('Cache-Control', profile.responseCacheControl);
+	sharedMap.set(SELLING_PAGE, isSellingPage(url.pathname));
 };
 
 /**
@@ -314,15 +322,19 @@ export default component$(() => {
 	const closed = closedReason(inMaintenance.value, identityData.value.notPublished);
 	if (closed) return <ClosedShop reason={closed} storeName={identityData.value.identity.storeName} />;
 
+	// The home page of a site that does not sell starts below the header.
+	const selling = sells(identityData.value.identity);
+	const underHeader = isHomePage && (selling || hasView('route.home'));
+
 	return (
 		<CartProvider>
 		<LoginModalProvider>
 			<div>
 				{!isAffiliateSurface && (hasView('shell.header') ? <BrandHeaderMount /> : <Header />)}
 				{state.showCart && <ConditionalCart isHomePage={isHomePage} showCart={state.showCart} />}
-				{!isAffiliateSurface && state.showMenu && <Menu />}
+				{!isAffiliateSurface && selling && state.showMenu && <Menu />}
 				<div style={{ position: 'relative', minHeight: '100vh', backgroundColor: 'var(--color-parchment)' }}>
-					<main id="main-content" class={`flex-1 bg-[var(--color-page)] ${isHomePage || isAffiliateSurface ? '' : 'pt-[var(--header-offset)]'}`}>
+					<main id="main-content" class={`flex-1 bg-[var(--color-page)] ${underHeader || isAffiliateSurface ? '' : 'pt-[var(--header-offset)]'}`}>
 						<Slot />
 					</main>
 					{!isAffiliateSurface && (hasView('shell.footer') ? <BrandFooterMount /> : <Footer />)}

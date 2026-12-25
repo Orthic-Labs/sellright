@@ -32,6 +32,7 @@ export default function Onboarding() {
   const [name, setName] = useState(store?.name ?? '');
   const [currency, setCurrency] = useState(store?.currency ?? 'USD');
   const [country, setCountry] = useState('');
+  const [selling, setSelling] = useState(true);
   const [errors, setErrors] = useState<Errors>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -56,6 +57,7 @@ export default function Onboarding() {
     setSaving(true);
     try {
       await api.patch('/settings/store', { name: name.trim(), currency });
+      if (!selling) await api.patch('/settings/selling', { selling });
       await refresh();
       setStep('preview');
     } catch (err) {
@@ -101,6 +103,10 @@ export default function Onboarding() {
         <Field label="Currency" required error={errors.currency} hint="Prices, payments and refunds are in this currency.">
           <input className="input" name="currency" autoComplete="off" autoCapitalize="characters" spellCheck={false} value={currency} onChange={(e) => setCurrency(e.target.value.toUpperCase())} maxLength={3} />
         </Field>
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5" name="portfolio" checked={!selling} onChange={(e) => setSelling(!e.target.checked)} />
+          <span>This is a portfolio: I have nothing to sell yet<span className="block text-gray-500">No shop, cart or checkout. You can start to sell later in Settings.</span></span>
+        </label>
         <button className="btn-primary w-full" disabled={saving}>
           {saving ? <><Spinner className="text-white" /> Saving…</> : 'Continue'}
         </button>

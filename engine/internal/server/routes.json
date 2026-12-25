@@ -297,6 +297,7 @@
 {"method":"GET","path":"/v1/admin/settings/identity","openapi":true},
 {"method":"PATCH","path":"/v1/admin/settings/identity","openapi":true},
 {"method":"PATCH","path":"/v1/admin/settings/publish","openapi":true},
+{"method":"PATCH","path":"/v1/admin/settings/selling","openapi":true},
 {"method":"POST","path":"/v1/admin/settings/preview-token","openapi":true},
 {"method":"GET","path":"/v1/admin/2fa","openapi":true},
 {"method":"POST","path":"/v1/admin/2fa/setup","openapi":true},

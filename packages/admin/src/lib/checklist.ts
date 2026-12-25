@@ -20,6 +20,8 @@ const SETTINGS: Array<{ key: ChecklistKey; label: string; action?: { to: string;
   { key: 'offSiteBackup', label: 'Off-site backup', older: 'manual' },
 ];
 
+export const checklistLabel = (key: string): string => SETTINGS.find((x) => x.key === key)?.label ?? key;
+
 export const GROUPS: Array<{ requirement: Requirement; title: string }> = [
   { requirement: 'required', title: 'Required to publish' },
   { requirement: 'recommended', title: 'Recommended' },

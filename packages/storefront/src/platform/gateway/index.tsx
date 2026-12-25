@@ -35,7 +35,7 @@ import RawPrice from '~/components/products/Price';
 import { HomeHero as RawHomeHero } from '~/components/home/HomeHero';
 import { HomeServiceSection as RawHomeServiceSection, HomeTrustBar as RawHomeTrustBar } from '~/components/home/HomeSocialSections';
 import { HomeTeeSection as RawHomeTeeSection } from '~/components/home/HomeTeeSection';
-import { GalleryList as RawGalleryList, GalleryPage as RawGalleryPage } from '~/components/gallery/GalleryPages';
+import { GalleryList as RawGalleryList, GalleryPage as RawGalleryPage, PortfolioHome as RawPortfolioHome } from '~/components/gallery/GalleryPages';
 import RawShopFilters from '~/components/Filters';
 import RawSearchFilters from '~/components/facet-filter-controls/Filters';
 import RawFiltersButton from '~/components/filters-button/FiltersButton';
@@ -201,6 +201,7 @@ export const Price = /*#__PURE__*/ gate('Price', RawPrice, {
 const PICTURE = obj({ path: str, width: nul(num), height: nul(num), alt: nul(str) });
 const GALLERY_TILES = arr(obj({ slug: str, name: str, pictures: num, cover: nul(PICTURE) }));
 export const GalleryList = /*#__PURE__*/ gate('GalleryList', RawGalleryList, { data: obj({ galleries: GALLERY_TILES }) });
+export const PortfolioHome = /*#__PURE__*/ gate('PortfolioHome', RawPortfolioHome, { data: obj({ name: str, tagline: str, galleries: GALLERY_TILES }) });
 export const GalleryPage = /*#__PURE__*/ gate('GalleryPage', RawGalleryPage, {
 	data: obj({
 		gallery: nul(obj({

@@ -12,6 +12,7 @@ import { PasskeysSection } from '../components/PasskeysSection';
 import { StepUpDialog } from '../components/StepUpDialog';
 import { isStepUpRequired } from '../lib/passkeys';
 import { OrderNumbering } from '../components/OrderNumbering';
+import { SellingSetting } from '../components/SellingSetting';
 
 type SectionId = 'store' | 'shipping' | 'orders' | 'sign-in' | 'security' | 'account';
 // One entry per setting: payments, taxes and staff have their own pages and their own entries in the main navigation.
@@ -142,6 +143,7 @@ function SettingsSection({ section }: { section: SectionId }) {
               {!store2 && canManage && <button className="btn-ghost btn-sm" onClick={() => setStore2({ name: cfg.name, storefrontUrl: cfg.storefrontUrl ?? '' })}>Edit profile</button>}
             </FormSection>
           )}
+          {section === 'store' && <SellingSetting canManage={canManage} />}
 
           {section === 'shipping' && <ShippingMethods canManage={canManage} />}
 

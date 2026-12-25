@@ -29,6 +29,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/nmi"
 	sezzlegate "github.com/Orthic-Labs/sellright/engine/internal/gateway/sezzle"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway/stripe"
+	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jobs"
 	"github.com/Orthic-Labs/sellright/engine/internal/licensing"
 	"github.com/Orthic-Labs/sellright/engine/internal/locks"
@@ -445,7 +446,7 @@ func (b *build) money() error {
 		"POST /v1/webhooks/nmi/{storeId}/{accountId}":                              disputed.NMIWebhook,
 		"POST /v1/webhooks/sezzle/{storeId}/{accountId}":                           b.hosted.Webhook,
 		"POST /v1/webhooks/stripe":                                                 events.StripeWebhook,
-		"POST /v1/shop/subscribe":                                                  billing.Subscribe,
+		"POST /v1/shop/subscribe":                                                  b.whileSelling(billing.Subscribe),
 		"POST /v1/shop/account/billing-portal":                                     billing.BillingPortal,
 		"GET /v1/admin/subscriptions":                                              billing.List,
 		"GET /v1/admin/orders/{code}/edit/context":                                 edits.Context,
@@ -489,20 +490,30 @@ func (b *build) purchase() error {
 		return err
 	}
 	return b.add(map[string]server.Handler{
-		"POST /v1/shop/cart":                       carts.Create,
-		"POST /v1/shop/cart/estimate":              carts.Estimate,
-		"POST /v1/shop/cart/legacy-migration":      carts.MigrateLegacy,
+		"POST /v1/shop/cart":                       b.whileSelling(carts.Create),
+		"POST /v1/shop/cart/estimate":              b.whileSelling(carts.Estimate),
+		"POST /v1/shop/cart/legacy-migration":      b.whileSelling(carts.MigrateLegacy),
 		"GET /v1/shop/cart/{token}":                carts.Get,
 		"PATCH /v1/shop/cart/{token}":              carts.Identify,
-		"PATCH /v1/shop/cart/{token}/lines":        carts.UpdateLines,
-		"POST /v1/shop/cart/{token}/express-quote": carts.ExpressQuote,
-		"POST /v1/shop/cart/{token}/reopen":        carts.Reopen,
-		"POST /v1/shop/cart/{token}/merge":         carts.Merge,
-		"POST /v1/shop/checkout":                   placing.Checkout,
+		"PATCH /v1/shop/cart/{token}/lines":        b.whileSelling(carts.UpdateLines),
+		"POST /v1/shop/cart/{token}/express-quote": b.whileSelling(carts.ExpressQuote),
+		"POST /v1/shop/cart/{token}/reopen":        b.whileSelling(carts.Reopen),
+		"POST /v1/shop/cart/{token}/merge":         b.whileSelling(carts.Merge),
+		"POST /v1/shop/checkout":                   b.whileSelling(placing.Checkout),
 		"GET /v1/shop/cart/{token}/checkout":       placing.Recover,
 		"GET /v1/shop/orders/{code}":               placed.Get,
 		"GET /v1/shop/orders/{code}/state":         placed.GetState,
 	})
+}
+
+// whileSelling refuses new carts and orders of a store that does not sell. Orders that exist are still shown, paid and refunded.
+func (b *build) whileSelling(next server.Handler) server.Handler {
+	return func(w http.ResponseWriter, r *http.Request) error {
+		if st, err := b.storeFor(r); err == nil && !content.Selling(st.Config) {
+			return httpx.NewError(http.StatusForbidden, "NOT_SELLING", "This site does not sell anything")
+		}
+		return next(w, r)
+	}
 }
 
 // shop mounts the public reads.

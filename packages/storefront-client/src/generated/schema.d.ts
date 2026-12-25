@@ -13260,6 +13260,70 @@ export interface paths {
         };
         trace?: never;
     };
+    "/v1/admin/settings/selling": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Say whether the site sells: without it there is no cart, checkout or product page */
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        selling: boolean;
+                    };
+                };
+            };
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            selling: boolean;
+                        };
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Readiness checks not met */
+                409: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"] & {
+                            failing: string[];
+                        };
+                    };
+                };
+            };
+        };
+        trace?: never;
+    };
     "/v1/admin/settings/store": {
         parameters: {
             query?: never;
@@ -24181,6 +24245,11 @@ export interface paths {
                                 };
                             };
                             published: boolean;
+                            /**
+                             * @description False for a site without cart, checkout and products; absent otherwise.
+                             * @enum {boolean}
+                             */
+                            selling?: false;
                             siteOrigin: string;
                             social: {
                                 facebook?: string;

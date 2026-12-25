@@ -15,6 +15,7 @@ import { BrandContentMount } from '~/platform/controllers/content';
 import { hasContentViewFor } from '~/platform/content-view';
 import { useContentReviewSummary } from '~/platform/content-review-summary';
 import { useStoreIdentityLoader } from '~/routes/layout';
+import { sells } from '~/utils/selling';
 import { head as catchAllHead, notFoundMarkup } from '../[...catchall]/index';
 
 export { useContentReviewSummary } from '~/platform/content-review-summary';
@@ -53,5 +54,6 @@ export const head: DocumentHead = (props) => {
 export default component$(() => {
 	const location = useLocation();
 	const reviewSummary = useContentReviewSummary();
-	return declared(location.url.pathname) ? <BrandContentMount reviewSummary={reviewSummary.value} /> : notFoundMarkup(location.url.pathname);
+	const selling = sells(useStoreIdentityLoader().value.identity);
+	return declared(location.url.pathname) ? <BrandContentMount reviewSummary={reviewSummary.value} /> : notFoundMarkup(location.url.pathname, selling);
 });

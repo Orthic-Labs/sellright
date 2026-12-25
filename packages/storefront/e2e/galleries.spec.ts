@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect, skipExternal } from './fixtures';
 import { uniq, writeSetup, type AdminApi } from './support/api';
-import { STORE_URL } from './support/env.mjs';
+import { SHOP_API_URL, STORE_URL } from './support/env.mjs';
 
 /** Galleries: pictures added to a collection appear under /galleries/, open in a viewer, and are in the sitemap. */
 skipExternal();
@@ -86,4 +86,30 @@ test('pages work without scripts, name themselves to search engines, and end whe
 	expect(await status(`/galleries/${inner}/`)).toBe(404);
 	expect(await status(`/galleries/${outer}/`)).toBe(404); // nothing left to show in it
 	await context.close();
+});
+
+test('a site that does not sell shows its galleries at home and has nothing to buy with', async ({ apiProxyPage: page, api }) => {
+	const { outer } = await festival(api, 3);
+	await stubPictures(page);
+	await api.patch('/settings/selling', { selling: false });
+	try {
+		for (const path of ['/shop/', '/shop/?q=x', '/products/a-shirt/', '/collections/all/', '/search/', '/checkout/']) {
+			const answer = await page.request.get(STORE_URL + path, { maxRedirects: 0 });
+			expect([answer.status(), answer.headers().location], path).toEqual([302, '/']);
+		}
+		await page.goto('/shop/');
+		await page.waitForURL(`${STORE_URL}/`);
+		await expect(page.locator(`a[href="/galleries/${outer}/"]`)).toBeVisible();
+		await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+		for (const path of ['/', '/blog/', '/contact/', '/no-such-page/']) {
+			await page.goto(path);
+			await expect(page.getByRole('contentinfo')).toBeVisible();
+			await expect(page.locator('a[href^="/shop"], a[href^="/returns"], a[href^="/track-order"], button[title="View cart"], [aria-label="Sign in"]')).toHaveCount(0);
+		}
+		const refused = await fetch(`${SHOP_API_URL}/v1/shop/cart`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-store-slug': api.slug }, body: '{}' });
+		expect([refused.status, (await refused.json()).error.code]).toEqual([403, 'NOT_SELLING']);
+	} finally {
+		await writeSetup(api, `UPDATE store SET config = config - 'selling' WHERE id = current_setting('app.current_store')::uuid`);
+	}
+	await expect.poll(async () => (await page.request.get(`${STORE_URL}/shop/`)).status(), { timeout: 60_000 }).toBe(200);
 });

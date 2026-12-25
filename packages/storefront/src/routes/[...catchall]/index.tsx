@@ -8,6 +8,7 @@ import { contentHead } from '~/platform/head-resolve';
 import { BrandContentMount } from '~/platform/controllers/content';
 import { hasContentViewFor } from '~/platform/content-view';
 import { useContentReviewSummary } from '~/platform/content-review-summary';
+import { sells } from '~/utils/selling';
 import { PRODUCT_PREFIX } from '~/platform/product-path';
 
 export { useContentReviewSummary } from '~/platform/content-review-summary';
@@ -71,6 +72,7 @@ export const head: DocumentHead = ({ resolveValue, url }) => {
 };
 
 export default component$(() => {
+	const selling = sells(useStoreIdentityLoader().value.identity);
         useLegacyRedirects();
         const reviewSummary = useContentReviewSummary();
         const location = useLocation();
@@ -79,14 +81,14 @@ export default component$(() => {
 	// A declared content path renders `route.content` instead of the 404 page (one component either way: the 404 markup is untouched).
 	if (hasContentViewFor(currentPath) && matchDeclaredPath(DECLARED_CONTENT, currentPath)) return <BrandContentMount reviewSummary={reviewSummary.value} />;
 
-	return notFoundMarkup(currentPath);
+	return notFoundMarkup(currentPath, selling);
 });
 
 /**
  * Today's 404 page markup as a plain function (no component boundary, so the rendered bytes are what this route always rendered),
  * loader-free, so the single-segment `[key]` route can render it without exporting this route's loader.
  */
-export function notFoundMarkup(currentPath: string) {
+export function notFoundMarkup(currentPath: string, selling = true) {
 	return (
 		<div class="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
 			<div class="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
@@ -123,12 +125,14 @@ export function notFoundMarkup(currentPath: string) {
 								Return to Home
 							</Link>
 							
-							<Link
-								href="/shop"
-								class="w-full flex justify-center py-2 px-4 border border-gray-300 rounded-md shadow-xs text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-black"
-							>
-								Browse Products
-							</Link>
+							{selling && (
+								<Link
+									href="/shop"
+									class="w-full flex justify-center py-2 px-4 border border-gray-300 rounded-md shadow-xs text-sm font-medium text-gray-700 bg-white hover:bg-gray-50 focus:outline-hidden focus:ring-2 focus:ring-offset-2 focus:ring-black"
+								>
+									Browse Products
+								</Link>
+							)}
 						</div>
 
 						{/* Path Information for debugging */}
