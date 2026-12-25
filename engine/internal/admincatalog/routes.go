@@ -35,6 +35,7 @@ func (s *Service) Routes() map[string]Handler {
 		"POST /v1/admin/locations":                               s.CreateLocation(),
 		"GET /v1/admin/collections":                              s.Collections(),
 		"POST /v1/admin/collections":                             s.CreateCollection(),
+		"PUT /v1/admin/collections/reorder":                      s.OrderCollections(),
 		"GET /v1/admin/collections/{id}":                         s.Collection(),
 		"PATCH /v1/admin/collections/{id}":                       s.UpdateCollection(),
 		"DELETE /v1/admin/collections/{id}":                      s.DeleteCollection(),

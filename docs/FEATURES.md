@@ -25,7 +25,7 @@ SellRight is a commerce backend for operators who want ownership, multi-store co
 | Webhooks | Built | Outbound webhooks plus inbound Stripe webhook route. |
 | Affiliates | Built | Affiliate tracking and admin surfaces. |
 | Blog/content | Built | Blog CMS routes and admin surface. |
-| Photo galleries | Built | Pictures of a collection, ordered in the admin; galleries inside galleries; storefront pages at `/galleries/` with a viewer; picture sitemap. |
+| Photo galleries | Built | Pictures of a collection, ordered in the admin; galleries inside galleries, in an order of their own; storefront pages at `/galleries/` with a viewer; picture sitemap. |
 | Private originals | Built | Optional: a store keeps the untouched file of every new picture in its own private S3-compatible bucket (Cloudflare R2, Amazon S3), up to 100 MB each; visitors get versions of up to 2048 pixels. An owner can download them, and gallery pictures can carry a watermark. The bucket is not part of the store's backup. [Guide](guides/picture-storage.md) |
 | Sites without a shop | Built | A store setting turns selling off: the home page shows the galleries, and there is no shop, cart, checkout or product page. Orders taken before keep working. The first setup asks for shop or portfolio, and the admin of a portfolio shows only what it needs. |
 | App/software licensing | Built | License issuance, device activation, update manifests, licensed downloads. |

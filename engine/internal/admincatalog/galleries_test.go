@@ -134,3 +134,71 @@ func TestGalleryPictures(t *testing.T) {
 		t.Errorf("after the gallery is deleted: %d places, %d pictures", lists, pictures)
 	}
 }
+
+func TestOrderOfCollections(t *testing.T) {
+	db := testdb.Open(t, "8")
+	_, send := staffed(t, db, "order-admin")
+	_, stranger := staffed(t, db, "order-stranger")
+	c := testdb.Owner(t)
+	const path = "/v1/admin/collections/reorder"
+	id := func(n int) string { return fmt.Sprintf("0a11e000-0000-4000-a000-%012d", n) }
+	list := func(ns ...int) string {
+		out := make([]string, len(ns))
+		for i, n := range ns {
+			out[i] = id(n)
+		}
+		b, _ := json.Marshal(map[string]any{"collectionIds": out})
+		return string(b)
+	}
+	// 1, 2 and 3 are at the top; 4 and 5 are inside 1.
+	if _, err := c.Exec(t.Context(), `INSERT INTO collection (id, store_id, slug, name, parent_id) SELECT ('0a11e000-0000-4000-a000-' || lpad(n::text, 12, '0'))::uuid, s.id, 'c' || n, 'C' || n,
+		CASE WHEN n > 3 THEN '0a11e000-0000-4000-a000-000000000001'::uuid END FROM store s, generate_series(1, 5) n WHERE s.slug = 'order-admin'`); err != nil {
+		t.Fatal(err)
+	}
+	call := func(want int, method, path, body string) string {
+		t.Helper()
+		w := send(method, path, "application/json", body)
+		if w.Code != want {
+			t.Fatalf("%s %s %s: %d %s, want %d", method, path, body, w.Code, w.Body, want)
+		}
+		return w.Body.String()
+	}
+	is := func(want string) {
+		t.Helper()
+		var got struct {
+			Items []struct {
+				Slug     string
+				Position *int
+			}
+		}
+		if err := json.Unmarshal([]byte(call(200, "GET", "/v1/admin/collections", "")), &got); err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, x := range got.Items {
+			if x.Position != nil {
+				out = append(out, fmt.Sprintf("%s:%d", x.Slug, *x.Position))
+			}
+		}
+		if s := strings.Join(out, " "); s != want {
+			t.Errorf("places %q, want %q", s, want)
+		}
+	}
+	is("")
+	call(200, "PUT", path, list(3, 1, 2))
+	call(200, "PUT", path, list(5, 4))
+	is("c1:1 c2:2 c3:0 c4:1 c5:0")
+	for _, wrong := range []string{list(3, 1), list(3, 1, 1), list(3, 1, 4), list(3, 1, 2, 4), list(9), list(), `{"collectionIds":["x"]}`, `{}`} {
+		call(400, "PUT", path, wrong)
+	}
+	if w := stranger("PUT", path, "application/json", list(3, 1, 2)); w.Code != http.StatusBadRequest {
+		t.Errorf("another store: %d %s", w.Code, w.Body)
+	}
+	is("c1:1 c2:2 c3:0 c4:1 c5:0")
+	call(200, "PATCH", "/v1/admin/collections/"+id(5), `{"name":"C5","parentId":"`+id(1)+`"}`) // saved where it is
+	call(200, "PATCH", "/v1/admin/collections/"+id(2), `{"name":"C2","parentId":null}`)
+	is("c1:1 c2:2 c3:0 c4:1 c5:0")
+	call(200, "PATCH", "/v1/admin/collections/"+id(5), `{"parentId":"`+id(2)+`"}`) // moved
+	call(200, "PATCH", "/v1/admin/collections/"+id(4), `{"parentId":null}`)
+	is("c1:1 c2:2 c3:0")
+}

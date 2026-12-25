@@ -841,6 +841,13 @@
       "when": 1790000031000,
       "tag": "0129_asset_original_once",
       "breakpoints": true
+    },
+    {
+      "idx": 120,
+      "version": "7",
+      "when": 1790000032000,
+      "tag": "0130_collection_position",
+      "breakpoints": true
     }
   ]
 }

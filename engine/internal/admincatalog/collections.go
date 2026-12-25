@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account/reqin"
@@ -28,12 +29,13 @@ func (s *Service) Collections() Handler {
 		Name     string  `json:"name"`
 		ParentID *string `json:"parentId"`
 		Products int64   `json:"products"`
+		Position *int64  `json:"position,omitempty"` // among those with the same parent; none: after them, by name
 	}
 	return s.route(input{}, func(c *call) error {
 		var items []row
 		if err := s.tx(c, func(ctx context.Context, tx *tenancy.Tx) (err error) {
-			items, err = scan(ctx, tx, func(r *row) []any { return []any{&r.ID, &r.Slug, &r.Name, &r.ParentID, &r.Products} },
-				"select id::text, slug, name, parent_id::text, (select count(*) from collection_product cp where cp.collection_id = collection.id)::int from collection order by name, id")
+			items, err = scan(ctx, tx, func(r *row) []any { return []any{&r.ID, &r.Slug, &r.Name, &r.ParentID, &r.Products, &r.Position} },
+				"select id::text, slug, name, parent_id::text, (select count(*) from collection_product cp where cp.collection_id = collection.id)::int, position from collection order by name, id")
 			return err
 		}); err != nil {
 			return err
@@ -260,6 +262,9 @@ func galleryPages(ctx context.Context, tx *tenancy.Tx, id string) ([]string, err
 var collectionColumns = []column{{"name", "name", ""}, {"description", "description", ""}, {"parentId", "parent_id", ""}, {"rules", "rules", "::text::jsonb"}, {"published", "published", ""},
 	{"seoTitle", "seo_title", ""}, {"seoDescription", "seo_description", ""}, {"imageAssetId", "image_asset_id", ""}}
 
+// maxOrdered bounds one request to order collections.
+const maxOrdered = 2000
+
 const noParent = "parent collection not found"
 
 // newParent checks that a collection can move under another: it must be in the store and not inside the one that moves. Moves in
@@ -310,12 +315,54 @@ func (s *Service) UpdateCollection() Handler {
 			if err != nil {
 				return err
 			}
+			if c.body.Has("parentId") { // its place was among the others of the old parent
+				args = append(args, c.body.Ptr("parentId"))
+				sets = append(sets, "position = case when parent_id is not distinct from $"+strconv.Itoa(len(args))+"::text::uuid then position end")
+			}
 			_, err = tx.Exec(ctx, "update collection set "+strings.Join(sets, ", ")+" where id = $1", args...)
 			return err
 		}); err != nil {
 			return found(err, noCollection)
 		}
 		return c.ok(obj{kv("id", c.id)})
+	})
+}
+
+// OrderCollections is PUT /v1/admin/collections/reorder. The list must name each collection of one parent, or of the top, once.
+func (s *Service) OrderCollections() Handler {
+	body := reqin.Shape(field("collectionIds", reqin.Array(reqin.String(reqin.GUID()), reqin.Min(1), reqin.Max(maxOrdered))))
+	return s.route(writing("", body), func(c *call) error {
+		order := texts(c.body.List("collectionIds"))
+		for i := range order {
+			order[i] = strings.ToLower(order[i])
+		}
+		if err := s.tx(c, func(ctx context.Context, tx *tenancy.Tx) error {
+			// Locked, so that two orders sent at once do not mix.
+			current, err := scan(ctx, tx, func(id *string) []any { return []any{id} }, `select id::text from collection where store_id = $2
+				and parent_id is not distinct from (select parent_id from collection where id = $1 and store_id = $2) order by id for update`, order[0], tx.StoreID())
+			if err != nil {
+				return err
+			}
+			slices.Sort(current)
+			if !slices.Equal(current, slices.Sorted(slices.Values(order))) {
+				return refuse(http.StatusBadRequest, "collectionIds must name every collection of one parent once")
+			}
+			if _, err := tx.Exec(ctx, `update collection c set position = u.at - 1 from unnest($1::text[]::uuid[]) with ordinality u(id, at)
+				where c.id = u.id and c.store_id = $2`, order, tx.StoreID()); err != nil {
+				return err
+			}
+			// The pages around them show the order, and the first picture inside as their cover.
+			around, err := scan(ctx, tx, func(s *string) []any { return []any{s} }, `with recursive up as (select id, slug, parent_id from collection where id = $1 and store_id = $2
+				union select p.id, p.slug, p.parent_id from up join collection p on p.id = up.parent_id where p.store_id = $2) select slug from up order by slug`, order[0], tx.StoreID())
+			if err != nil {
+				return err
+			}
+			s.Cache.QueueGalleries(ctx, tx, c.st.Slug, around...)
+			return nil
+		}); err != nil {
+			return err
+		}
+		return c.ok(done)
 	})
 }
 
