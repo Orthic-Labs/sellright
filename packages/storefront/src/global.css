@@ -166,6 +166,17 @@
   .text-brand-red-hover {
     color: var(--color-accent-hover);
   }
+  /* #601: a price the early script has read (platform/early-paint.ts), shown in the placeholder's place until Qwik renders it. */
+  [data-price-pending] > [data-p] {
+    position: relative;
+  }
+  [data-price-pending] > [data-p]::before {
+    content: attr(data-p);
+    position: absolute;
+    inset: 0 auto auto 0;
+    white-space: nowrap;
+    visibility: visible;
+  }
 }
 
 @layer utilities {

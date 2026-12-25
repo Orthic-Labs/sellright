@@ -90,7 +90,7 @@ export default component$(() => {
  */
 export function notFoundMarkup(currentPath: string, selling = true) {
 	return (
-		<div class="min-h-screen bg-gray-50 flex flex-col justify-center py-12 sm:px-6 lg:px-8">
+		<div class="min-h-screen bg-[var(--color-page)] flex flex-col justify-center py-12 sm:px-6 lg:px-8">
 			<div class="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
 				<div class="bg-white py-8 px-4 shadow-sm sm:rounded-lg sm:px-10">
 					{/* 404 Icon */}

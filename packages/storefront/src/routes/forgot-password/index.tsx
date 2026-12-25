@@ -38,7 +38,7 @@ export default component$(() => {
 		else error.value = passwordResetFailureMessage(result);
 	});
 	return (
-		<div class="flex flex-col justify-center py-12 sm:px-6 lg:px-8 bg-white">
+		<div class="flex flex-col justify-center py-12 sm:px-6 lg:px-8 bg-[var(--color-page)]">
 			<div class="sm:mx-auto sm:w-full sm:max-w-md">
 				<h2 class="font-heading mt-6 text-center text-lg sm:text-xl font-semibold text-[var(--color-ink)] whitespace-nowrap">Forgot password</h2>
 			</div>
