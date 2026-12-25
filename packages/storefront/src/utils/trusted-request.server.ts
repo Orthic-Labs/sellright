@@ -5,6 +5,7 @@
  * Nothing else may read a forwarded header. SERVER-ONLY.
  */
 import { newsletterRequestHost } from '~/services/listmonk.server';
+import { siteUrl } from '~/theme/theme.config';
 
 type HeaderValue = string | string[] | undefined;
 type NodeHeaders = Record<string, HeaderValue>;
@@ -25,15 +26,20 @@ const hostWithPort = (v: HeaderValue): string => {
 /**
  * The origin the framework should treat as this request's own (its form-POST check compares the browser's `Origin`
  * header with it). Behind an HTTPS-terminating proxy the socket is plain http and the Host may be internal, so the
- * default origin never matches the browser's. Returns undefined (framework default: the socket + Host) unless the
- * deployment declares a trusted proxy; then the forwarded protocol (http|https only) and forwarded host win, each
- * falling back to the socket/Host when absent or malformed.
+ * default origin never matches the browser's. When the deployment declares a trusted proxy, the forwarded protocol
+ * (http|https only) and forwarded host win, each falling back to the socket/Host when absent or malformed. Otherwise
+ * the shop's configured address counts when the request's own Host is that address and the browser names it as the
+ * sender; no forwarded header is read for it. Returns undefined (framework default: the socket + Host) for every other request.
  */
 export function trustedRequestOrigin(
 	req: { headers: NodeHeaders; socket?: object },
 	env: Record<string, string | undefined> = process.env,
+	site: string = siteUrl,
 ): string | undefined {
-	if (env.SELLRIGHT_TRUST_FORWARDED_HOST !== '1') return undefined;
+	if (env.SELLRIGHT_TRUST_FORWARDED_HOST !== '1') {
+		const own = URL.canParse(site) ? new URL(site) : undefined;
+		return own && hostWithPort(req.headers.host) === own.host && first(req.headers.origin) === own.origin ? own.origin : undefined;
+	}
 	const proto = first(req.headers['x-forwarded-proto']).toLowerCase();
 	const forwardedProto = proto === 'https' || proto === 'http' ? proto : '';
 	const forwardedHost = hostWithPort(req.headers['x-forwarded-host']);

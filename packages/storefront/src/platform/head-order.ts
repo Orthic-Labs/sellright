@@ -87,6 +87,14 @@ export function reorderHead(head: string): string {
 	return `${open[0]}${out.join('')}${middle}${displaced.map(prefetch).join('')}</head>`;
 }
 
+/**
+ * Qwik's own `<link rel="modulepreload">` of the core chunk, held back (deferred-loader.server.ts). The element stays, with a rel the
+ * browser ignores: resume counts the head's `:`-marked elements, so removing it breaks every listener on the page.
+ */
+export function holdCorePreload(head: string): string {
+	return head.replace(/(<link\b[^>]*?\s)rel="modulepreload"(?=\shref="\/build\/q-[^"]*"\s:)/g, '$1rel="sr-held"');
+}
+
 /** The writer Qwik's renderToStream writes to (StreamWriter in @qwik.dev/core). */
 export interface HeadStreamWriter {
 	write(chunk: string): void | Promise<void>;
@@ -116,7 +124,7 @@ export function headOrderWriter(stream: HeadStreamWriter): HeadStreamWriter & { 
 			const close = end + '</head>'.length;
 			const start = buffer.search(/<head\b/);
 			if (start === -1 || start > end) return release(buffer);
-			return release(buffer.slice(0, start) + reorderHead(buffer.slice(start, close)) + buffer.slice(close));
+			return release(buffer.slice(0, start) + holdCorePreload(reorderHead(buffer.slice(start, close))) + buffer.slice(close));
 		},
 		flush() {
 			return done ? undefined : release(buffer);

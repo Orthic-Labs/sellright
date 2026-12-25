@@ -30,6 +30,19 @@ describe('trustedRequestOrigin (framework form-POST origin check behind a TLS-te
 		expect(trustedRequestOrigin(req, { SELLRIGHT_TRUST_FORWARDED_HOST: '0' })).toBeUndefined();
 		expect(trustedRequestOrigin(req, { SELLRIGHT_TRUST_FORWARDED_HOST: 'true' })).toBeUndefined();
 	});
+
+	it('untrusted peer: a request for the shop\'s configured address has that address, whatever is forwarded', () => {
+		const site = 'https://www.shop.example';
+		const at = (host: string, more = {}) => trustedRequestOrigin({ headers: { host, origin: site, ...more }, socket: plainSocket }, {}, site);
+		expect(at('WWW.shop.example')).toBe(site);
+		expect(at('www.shop.example', { 'x-forwarded-host': 'evil.example', 'x-forwarded-proto': 'http' })).toBe(site);
+		expect(at('www.shop.example', { origin: 'http://www.shop.example' })).toBeUndefined(); // served without TLS: the framework's own origin fits
+		expect(at('www.shop.example', { origin: undefined })).toBeUndefined();
+		expect(at('shop.example')).toBeUndefined();
+		expect(at('www.shop.example:8080')).toBeUndefined();
+		expect(at('evil.example', { 'x-forwarded-host': 'www.shop.example' })).toBeUndefined();
+		expect(trustedRequestOrigin({ headers: { host: 'www.shop.example', origin: site }, socket: plainSocket }, {}, '')).toBeUndefined();
+	});
 });
 
 describe('validatedRequestHost', () => {
@@ -84,6 +97,16 @@ describe('form POST through an HTTPS-terminating proxy, driven through the real 
 	it('is rejected without the trust declaration (an untrusted forwarded header is not honoured)', async () => {
 		vi.stubEnv('SELLRIGHT_TRUST_FORWARDED_HOST', '');
 		expect(await post(viaProxy)).toBe(403);
+	});
+
+	it('succeeds on the shop\'s configured address without the declaration, and only from that address', async () => {
+		vi.stubEnv('SELLRIGHT_TRUST_FORWARDED_HOST', '');
+		const { siteUrl } = await import('~/theme/theme.config');
+		const { host, origin } = new URL(siteUrl);
+		expect(await post({ host, origin })).toBe(404);
+		expect(await post({ host, origin: 'https://evil.example' })).toBe(403);
+		expect(await post({ host, origin: 'null' })).toBe(403);
+		expect(await post({ host, origin: origin.replace('https:', 'http:') })).toBe(404); // no TLS: as before
 	});
 
 	it('a cross-site Origin is still rejected through a trusted proxy', async () => {

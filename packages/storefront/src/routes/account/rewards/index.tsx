@@ -92,7 +92,7 @@ export default component$(() => {
 						))}
 					</ul>
 					{d.program.birthdayBonusPoints > 0 && !d.birthday && (
-						<form class="mt-4 flex flex-wrap items-end gap-3" preventdefault:submit onSubmit$={saveBirthday$}>
+						<form method="post" class="mt-4 flex flex-wrap items-end gap-3" preventdefault:submit onSubmit$={saveBirthday$}>
 							<label class="text-sm text-gray-700">
 								<span class="block mb-1">Birthday month</span>
 								<select

@@ -41,7 +41,7 @@ export const RestockForm = component$<RestockFormProps>((props) => {
 			{status.value === 'success' ? (
 				<p role="status">We'll email you when <strong>{props.productName}</strong> is back in stock.</p>
 			) : (
-				<form preventdefault:submit onSubmit$={submit}>
+				<form method="post" preventdefault:submit onSubmit$={submit}>
 					<div class="sr-restock-fields">
 						<input type="email" required maxLength={320} autoComplete="email" class="sr-restock-input" aria-label="Email for back-in-stock alert" placeholder="you@email.com" value={email.value} onInput$={(_, el) => { email.value = el.value; }} />
 						<input type="text" class="sr-restock-hp" tabIndex={-1} autoComplete="off" aria-hidden="true" value={honeypot.value} onInput$={(_, el) => { honeypot.value = el.value; }} />

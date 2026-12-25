@@ -7,7 +7,7 @@
 	"type": "module",
 	"_comments": {
 		"zod": "v4 with classic compat layer — drop-in replacement for v3, zero code changes needed",
-		"qwik": "Qwik core/router/eslint-plugin-qwik aligned on 2.0.0-rc.3 with Vite 8/Rolldown"
+		"qwik": "Qwik core/router/eslint-plugin-qwik aligned on 2.0.0-rc.6 with Vite 8/Rolldown"
 	},
 	"engines": {
 		"node": ">=26.15.1"
@@ -54,8 +54,8 @@
 	"devDependencies": {
 		"@eslint/js": "^10.0.1",
 		"@playwright/test": "^1.66.1",
-		"@qwik.dev/core": "2.0.0-rc.3",
-		"@qwik.dev/router": "2.0.0-rc.3",
+		"@qwik.dev/core": "2.0.0-rc.6",
+		"@qwik.dev/router": "2.0.0-rc.6",
 		"@tailwindcss/forms": "^0.5.11",
 		"@tailwindcss/postcss": "^4.3.5",
 		"@types/eslint": "^9.6.1",
@@ -68,7 +68,7 @@
 		"@typescript-eslint/parser": "^8.77.0",
 		"@typescript/native": "npm:typescript@^7.1.2",
 		"eslint": "^10.17.0",
-		"eslint-plugin-qwik": "2.0.0-rc.3",
+		"eslint-plugin-qwik": "2.0.0-rc.6",
 		"globals": "^17.15.1",
 		"pg": "^8.23.1",
 		"postcss": "^8.5.35",

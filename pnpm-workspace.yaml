@@ -33,8 +33,8 @@ onlyBuiltDependencies:
   - sharp
 
 overrides:
-  # GHSA-mrhx-c7xc-m3w5: rc.3 includes Qwik #8898 Zod 4 compatibility.
-  '@qwik.dev/router@2.0.0-rc.3>zod': 4.6.7
+  # GHSA-mrhx-c7xc-m3w5: rc.3 and later include Qwik #8898 Zod 4 compatibility.
+  '@qwik.dev/router@2.0.0-rc.6>zod': 4.6.7
   # GHSA-82fw-gwwq-j7x9: keep the test runner and its mocker on the patched release.
   vitest: 5.1.2
   '@vitest/mocker': 5.1.2

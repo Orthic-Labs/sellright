@@ -217,7 +217,7 @@ const ShopHomePage = component$(() => {
             <div class="nl-label">Stay in the loop</div>
             <div class="nl-title">New arrivals. Restocks. No spam.</div>
             <div class="nl-sub">Be the first to know about new arrivals and restocks. One email, no fluff.</div>
-            <form
+            <form method="post"
               class="nl-form"
               preventdefault:submit
               onSubmit$={handleNewsletterSubmit}

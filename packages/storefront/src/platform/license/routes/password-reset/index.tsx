@@ -42,7 +42,7 @@ export default component$(() => {
       {token && !st.done && (
         <div class="card" style="max-width:420px;margin-top:24px">
           <p class="lead" style="margin-top:0">Set a new password for your {store.value.name} account (8+ characters).</p>
-          <form preventdefault:submit onSubmit$={save}>
+          <form method="post" preventdefault:submit onSubmit$={save}>
             <div class="field"><label for="reset-password">New password</label>
               <input id="reset-password" name="password" type="password" autocomplete="new-password" minLength={8} required
                 value={st.password} onInput$={(e) => (st.password = (e.target as HTMLInputElement).value)} /></div>

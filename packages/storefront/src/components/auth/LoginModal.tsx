@@ -70,14 +70,6 @@ export default component$<LoginModalProps>(({
     });
   });
 
-  useOnWindow('keydown', $(async (event: Event) => {
-    if (!isOpen) return;
-    if ((event as KeyboardEvent).key === 'Escape') {
-      resetAndClose();
-      await onClose$();
-    }
-  }));
-
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
   const resetAndClose = $(() => {
@@ -89,6 +81,15 @@ export default component$<LoginModalProps>(({
     error.value = '';
     step.value = 'email';
   });
+
+  // Below resetAndClose: a handler captures its variables where it stands, and one that is not defined yet throws (Qwik rc.6).
+  useOnWindow('keydown', $(async (event: Event) => {
+    if (!isOpen) return;
+    if ((event as KeyboardEvent).key === 'Escape') {
+      resetAndClose();
+      await onClose$();
+    }
+  }));
 
   const handleEmailContinue = $(async () => {
     error.value = '';
