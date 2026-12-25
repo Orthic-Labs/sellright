@@ -3,7 +3,7 @@
 // head-order writer so the head is reordered first and the script lands right after `<head><meta charset>`, before the stylesheet and
 // every Qwik loader tag).
 import { hasView } from '~/platform/gateway';
-import { DETAIL_PRODUCTS, HOME_SPOTLIGHT } from '~/platform/brand-data';
+import { DETAIL_PRODUCTS, HOME_SPOTLIGHT, SHOP_PRICE_RANGE } from '~/platform/brand-data';
 import { PRODUCT_PREFIX } from '~/platform/product-path';
 import { SHOP_STOCK_ON_LOAD } from '~/platform/stock-triggers';
 import { shellRender } from '~/platform/shell-render';
@@ -28,6 +28,7 @@ export function earlyReadsContext(shell = shellRender()): EarlyReadsContext {
 		license: COMMERCE_FLOW === 'license',
 		assetDomain: theme.domain,
 		assetRev: ASSET_VARIANT_REV,
+		shopPriceRange: SHOP_PRICE_RANGE,
 	};
 }
 

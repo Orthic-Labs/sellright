@@ -10,6 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Shop page on a slow phone: prices show as soon as the live listing has been read, before the page's scripts have loaded (0.45 s instead of 3.6 s in a test at 150 ms, 1.6 Mbps and a CPU slowed four times). Cards with a sale or pre-order price, and availability, appear as before (#601).
+- The "page not found" and "forgot password" pages use the store's own page colour (#601).
+
 ## 0.3.0 - 2026-12-25
 
 - Added: an owner can connect Cloudflare in the admin (Settings, Cloudflare). A link opens Cloudflare's page for a new key with the three

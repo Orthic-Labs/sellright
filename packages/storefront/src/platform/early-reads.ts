@@ -19,7 +19,7 @@
 //
 // DP-5/DP-6: on the /shop/ and /checkout/ shells a second inline script (early-paint.ts) consumes a CLONE of the same in-flight read to
 // reveal the shop grid (stock-confirmed cards only) and to paint the checkout order summary before hydration.
-import { checkoutPaintScriptSource } from './early-paint';
+import { checkoutPaintScriptSource, shopPricePaintScriptSource } from './early-paint';
 
 /** The window property holding this document's early reads. */
 export const EARLY_READS_GLOBAL = '__srEarly';
@@ -76,6 +76,8 @@ export interface EarlyReadsContext {
 	/** theme.domain and the asset variant revision (the painter's image URLs must equal OptimizedImage's). */
 	assetDomain?: string;
 	assetRev?: number;
+	/** routes.json shop.priceDisplay = range. */
+	shopPriceRange?: boolean;
 }
 
 export type EarlyPageType = 'home' | 'shop' | 'product' | 'checkout' | 'other';
@@ -86,7 +88,7 @@ export interface EarlyReadsPlan {
 	get: [string, 0 | 1][];
 	checkout: boolean;
 	/** A shell render only: the paint script this page gets after the reads script (early-paint.ts). Absent: none. */
-	paint?: { kind: 'checkout'; k: string; dm: string; rev: number };
+	paint?: { kind: 'checkout'; k: string; dm: string; rev: number } | { kind: 'shop-prices'; k: string; rg: 0 | 1 };
 }
 
 const strip = (p: string) => (p.length > 1 && p.endsWith('/') ? p.slice(0, -1) : p);
@@ -144,8 +146,9 @@ export function buildEarlyReadsPlan(pathname: string, ctx: EarlyReadsContext): E
 	}
 	// DP-5/DP-6: only a shell render paints from its early reads (a dynamic or excluded render is today's server-rendered page).
 	let paint: EarlyReadsPlan['paint'];
-	// #425: no shop paint script: the shell's grid is visible from its HTML; Qwik applies availability from the same live read.
+	// #425: the shop's grid is visible from its HTML and Qwik applies availability from the live read. #601: its prices do not wait for Qwik.
 	if (ctx.shell && page === 'checkout') paint = { kind: 'checkout', k: CHECKOUT_SUMMARY_URL, dm: ctx.assetDomain ?? '', rev: ctx.assetRev ?? 3 };
+	if (ctx.shell && page === 'shop' && !ctx.brandShop) paint = { kind: 'shop-prices', k: liveReadUrl('shop-catalog'), rg: ctx.shopPriceRange ? 1 : 0 };
 	return { page, get, checkout: page === 'checkout', ...(paint ? { paint } : {}) };
 }
 
@@ -237,9 +240,10 @@ export function earlyReadsScriptSource(plan: EarlyReadsPlan): string {
 
 const escapeAttr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
 
-/** The paint script text for a plan (shop reveal / checkout summary, early-paint.ts), or null when the page has none. Pure. */
+/** The paint script text for a plan (shop prices / checkout summary, early-paint.ts), or null when the page has none. Pure. */
 export function earlyPaintScriptSource(plan: EarlyReadsPlan): string | null {
 	if (!plan.paint) return null;
+	if (plan.paint.kind === 'shop-prices') return shopPricePaintScriptSource({ k: plan.paint.k, rg: plan.paint.rg });
 	return checkoutPaintScriptSource({ k: plan.paint.k, dm: plan.paint.dm, rev: plan.paint.rev });
 }
 

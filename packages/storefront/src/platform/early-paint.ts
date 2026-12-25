@@ -103,3 +103,32 @@ const CHECKOUT_BODY =
 	"}catch(e){}})(window,document,";
 
 export const checkoutPaintScriptSource = (p: CheckoutPaintParams): string => `${CHECKOUT_BODY}${scriptJson(p)});`;
+
+// ---------------------------------------------------------------------------------------------------- shop prices (#601)
+
+export interface ShopPricePaintParams {
+	/** The request key of the live listing read (early-reads.ts liveReadUrl('shop-catalog')). */
+	k: string;
+	/** routes.json shop.priceDisplay = range: the card shows `min - max`. */
+	rg: 0 | 1;
+}
+
+/** The live listing's prices on the shell's pending cards, before Qwik has loaded. The text goes into an attribute (`data-p`) on the
+ *  card's invisible price placeholder and global.css shows it, so no node Qwik owns is changed; the rule needs `data-price-pending`,
+ *  which Qwik removes when it renders the same price itself. Prices only: availability is not read here. A card with a sale or a
+ *  pre-order price is left to Qwik (two prices, or a label). It reads a CLONE: the Qwik consumer takes the original. */
+const SHOP_PRICE_BODY =
+	"(function(w,d,P){try{var S=w.__srEarly,p=S&&S.r&&S.r[P.k];if(!p)return;var m=null,mo=null;" +
+	// as utils/price-format.ts formatPrice; the listing card shows USD (ProductCard)
+	"function money(v){var a=v/100,h=a%1!==0;return new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:h?2:0,maximumFractionDigits:h?2:0}).format(a);}" +
+	"function go(){if(!m)return;var c=d.querySelectorAll('[data-listing-pending] [data-slug]');for(var i=0;i<c.length;i++){" +
+	"var t=m[c[i].getAttribute('data-slug')],x=t&&c[i].querySelector('[data-price-pending]>[aria-hidden]');if(x)x.setAttribute('data-p',t);}}" +
+	"p.then(function(r){return r.ok?r.clone().json():null;}).then(function(j){var l=j&&j.products,n=Object.create(null);if(!l)return;" +
+	"for(var i=0;i<l.length;i++){var o=l[i],q=o.pricingVariant||{};if(q.isPreOrder||q.salePrice>0)continue;" +
+	"var v=q.price==null?o.minPrice:q.price;if(v>0)n[o.slug]=money(v)+(P.rg&&o.maxPrice>v?' - '+money(o.maxPrice):'');}" +
+	// the answer is usually here before the cards are: fill them as they are parsed, up to the end of the document
+	"m=n;go();if(d.readyState==='loading'){mo=new MutationObserver(go);mo.observe(d.documentElement,{childList:true,subtree:true});}},function(){});" +
+	"d.addEventListener('DOMContentLoaded',function(){if(mo)mo.disconnect();go();});" +
+	"}catch(e){}})(window,document,";
+
+export const shopPricePaintScriptSource = (p: ShopPricePaintParams): string => `${SHOP_PRICE_BODY}${scriptJson(p)});`;

@@ -47,8 +47,10 @@ afterEach(() => {
 });
 
 describe('plan: which render gets a paint script', () => {
-	it('shell /checkout/ only; the shop (#425: its grid is visible from the HTML), dynamic, excluded, license and the opt-out get none', () => {
-		expect(buildEarlyReadsPlan('/shop/', damned).paint).toBeUndefined();
+	it('shell /checkout/ and the shell grid of /shop/ (#601: prices); dynamic, excluded and license renders get none', () => {
+		expect(buildEarlyReadsPlan('/shop/', damned).paint).toEqual({ kind: 'shop-prices', k: '/api/live/shop-catalog/', rg: 0 });
+		expect(buildEarlyReadsPlan('/shop/', { ...damned, shopPriceRange: true }).paint).toMatchObject({ rg: 1 });
+		expect(buildEarlyReadsPlan('/shop/', { ...damned, license: true }).paint).toBeUndefined();
 		expect(buildEarlyReadsPlan('/checkout/', damned).paint).toMatchObject({ kind: 'checkout' });
 		expect(buildEarlyReadsPlan('/shop/', { ...damned, shell: false }).paint).toBeUndefined();
 		expect(buildEarlyReadsPlan('/checkout/', { ...damned, shell: false }).paint).toBeUndefined();
@@ -63,7 +65,7 @@ describe('plan: which render gets a paint script', () => {
 	});
 	it('a shell render allows both scripts by sha256; a nonce render nonces both (CSP)', () => {
 		const sha = (t: string) => createHash('sha256').update(t, 'utf8').digest('base64');
-		for (const path of ['/checkout/']) {
+		for (const path of ['/checkout/', '/shop/']) {
 			const plan = buildEarlyReadsPlan(path, damned);
 			const csp = withScriptHashes(buildCsp({ nonce: undefined }), inlineScriptHashSources(earlyReadsScriptTag(plan), sha));
 			for (const src of [earlyReadsScriptSource(plan), earlyPaintScriptSource(plan)!]) expect(csp, path).toContain(`'sha256-${sha(src)}'`);
@@ -73,7 +75,7 @@ describe('plan: which render gets a paint script', () => {
 		}
 	});
 	it('the paint scripts carry no price, stock value or visitor value (the shell is identical for every visitor) and are safe inside <script>', () => {
-		for (const path of ['/checkout/']) {
+		for (const path of ['/checkout/', '/shop/']) {
 			const src = earlyPaintScriptSource(buildEarlyReadsPlan(path, damned))!;
 			expect(src).not.toContain('</script');
 			expect(src).not.toMatch(/[$€£₹]\s?\d/); // edge-conformance's currency scan
@@ -81,6 +83,73 @@ describe('plan: which render gets a paint script', () => {
 			expect(src).not.toMatch(/"inStock"\s*:\s*true/);
 			expect(src).not.toMatch(/sessionStorage|localStorage\.setItem|document\.cookie\s*=/); // LOCKED: nothing stock-like is stored
 		}
+	});
+});
+
+// ---------------------------------------------------------------------------------------------------- shop prices
+
+describe('#601 shop prices: before hydration, in an attribute', () => {
+	const KEY = '/api/live/shop-catalog/';
+	const card = (slug: string) => `<div data-slug="${slug}"><div data-price-pending=""><div aria-hidden="true" style="visibility: hidden">    </div></div></div>`;
+	const grid = (...slugs: string[]) => { document.body.innerHTML = `<div data-listing-pending="">${slugs.map(card).join('')}</div>`; };
+	const shown = () => Object.fromEntries([...document.querySelectorAll('[data-slug]')].map((c) => [c.getAttribute('data-slug'), c.querySelector('[data-p]')?.getAttribute('data-p') ?? null]));
+	const products = [
+		{ slug: 'plain', minPrice: 2500, maxPrice: 4000, inStock: true, pricingVariant: null },
+		{ slug: 'cents', minPrice: 1, maxPrice: 1, inStock: false, pricingVariant: { price: 123450, salePrice: null, preOrderPrice: null, isPreOrder: false } },
+		{ slug: 'sale', minPrice: 2500, maxPrice: 2500, inStock: true, pricingVariant: { price: 2500, salePrice: 2000, preOrderPrice: null, isPreOrder: false } },
+		{ slug: 'pre', minPrice: 2500, maxPrice: 2500, inStock: true, pricingVariant: { price: 2500, salePrice: null, preOrderPrice: 2000, isPreOrder: true } },
+		{ slug: 'none', minPrice: null, maxPrice: null, inStock: false, pricingVariant: null },
+	];
+	const run = (res: Promise<Response>, over: Partial<EarlyReadsContext> = {}) => {
+		window.history.replaceState(null, '', '/shop/');
+		(window as unknown as W)[EARLY_READS_GLOBAL] = { h: '/shop/', r: { [KEY]: res } };
+		window.eval(earlyPaintScriptSource(buildEarlyReadsPlan('/shop/', { ...damned, ...over }))!);
+	};
+
+	it('shows plain prices as the card will, leaves sale, pre-order and unpriced cards alone, and changes no text', async () => {
+		grid('plain', 'cents', 'sale', 'pre', 'none', 'unknown');
+		const text = document.body.textContent;
+		run(Promise.resolve(json({ products })));
+		await tick();
+		expect(shown()).toEqual({ plain: '$25', cents: '$1,234.50', sale: null, pre: null, none: null, unknown: null });
+		expect(document.body.textContent).toBe(text);
+		expect(document.body.innerHTML).not.toMatch(/stock/i);
+	});
+	it('cards parsed after the answer are filled as they arrive, without waiting for the end of the document', async () => {
+		Object.defineProperty(document, 'readyState', { configurable: true, value: 'loading' });
+		run(Promise.resolve(json({ products })));
+		await tick();
+		grid('plain');
+		await tick();
+		expect(shown()).toEqual({ plain: '$25' });
+		document.dispatchEvent(new Event('DOMContentLoaded'));
+		grid('plain');
+		await tick();
+		expect(shown()).toEqual({ plain: null }); // the page is complete: it no longer watches
+	});
+	it('a range shop shows the range, also for cards that are only there at the end of the document', async () => {
+		run(Promise.resolve(json({ products })), { shopPriceRange: true });
+		await tick();
+		grid('plain', 'cents');
+		document.dispatchEvent(new Event('DOMContentLoaded'));
+		expect(shown()).toEqual({ plain: '$25 - $40', cents: '$1,234.50' });
+	});
+	it('the page still takes the original answer; a failed read shows nothing', async () => {
+		grid('plain');
+		run(Promise.resolve(json({ products })));
+		await tick();
+		expect(((await (await takeEarlyRead(KEY)!).json()) as { products: unknown[] }).products).toHaveLength(5);
+		grid('plain');
+		run(Promise.resolve(json({}, 500)));
+		run(Promise.reject(new Error('offline')));
+		await tick();
+		expect(shown()).toEqual({ plain: null });
+	});
+	it('does nothing outside the pending grid: a card the framework has filled keeps its price', async () => {
+		document.body.innerHTML = card('plain');
+		run(Promise.resolve(json({ products })));
+		await tick();
+		expect(shown()).toEqual({ plain: null });
 	});
 });
 
