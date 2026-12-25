@@ -129,7 +129,7 @@ func AccessLog(log *slog.Logger) func(http.Handler) http.Handler {
 const NoStore = "private, no-store"
 
 var staticCacheable = []*regexp.Regexp{
-	regexp.MustCompile(`^/v1/shop/seo/sitemap(-(main|products|collections|blog))?\.xml$`),
+	regexp.MustCompile(`^/v1/shop/seo/sitemap(-(main|products|collections|galleries|blog))?\.xml$`),
 	regexp.MustCompile(`^/v1/shop/seo/robots\.txt$`),
 	regexp.MustCompile(`^/v1/shop/seo/jsonld/organization$`),
 	regexp.MustCompile(`^/v1/shop/seo/indexnow-key\.txt$`),

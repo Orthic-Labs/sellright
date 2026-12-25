@@ -10,6 +10,11 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Added: photo galleries on the storefront. `/galleries/` lists them and `/galleries/<slug>/` shows the pictures, 60 to a page,
+  with a viewer for keyboard, touch and mouse; without scripts a picture opens by itself. The menu links to them once a shop
+  has one. They have a sitemap that names their pictures (`sitemap-galleries.xml`), and a change purges the pages it shows on.
+- Changed: a collection that has pictures and no products is listed in the gallery sitemap instead of the collection sitemap.
+
 - Changed: an uploaded picture also gets smaller versions, and the built-in web server sends the one a page asks for
   (`?preset=`). Pictures uploaded earlier are served as before.
 

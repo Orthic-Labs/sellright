@@ -1,8 +1,8 @@
 import { component$, type QRL } from '@qwik.dev/core';
 import { theme } from '~/theme/theme.config';
+import { ASSET_VARIANT_REV } from '~/utils/asset-variants';
 
-/** Revision of the pre-generated asset variants (#425): bump when variants are re-encoded so cached URLs change. */
-export const ASSET_VARIANT_REV = 3;
+export { ASSET_VARIANT_REV };
 
 // Helper function to generate responsive srcset for hosted image assets
 export const generateResponsiveSources = (src: string, widths: number[] = [320, 640, 1024, 1280]) => {

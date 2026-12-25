@@ -10071,6 +10071,10 @@
                         "returns",
                         "payment"
                       ]
+                    },
+                    "galleries": {
+                      "type": "boolean",
+                      "description": "True when there are pictures to show under /galleries/; absent otherwise."
                     }
                   },
                   "required": [
@@ -15432,6 +15436,33 @@
     "/v1/shop/seo/sitemap-collections.xml": {
       "get": {
         "summary": "Collection sitemap",
+        "responses": {
+          "200": {
+            "description": "XML",
+            "content": {
+              "application/xml": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "siteUrl not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/shop/seo/sitemap-galleries.xml": {
+      "get": {
+        "summary": "Gallery sitemap, with pictures",
         "responses": {
           "200": {
             "description": "XML",

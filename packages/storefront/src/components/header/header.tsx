@@ -100,6 +100,11 @@ export default component$(() => {
 						>
 							About
 						</Link>
+						{identity.galleries && (
+							<Link href="/galleries/" class={`header-nav-link ${location.url.pathname.startsWith('/galleries') ? 'active' : ''}`}>
+								Galleries
+							</Link>
+						)}
 						<Link
 							href="/blog/"
 							class={`header-nav-link ${location.url.pathname.startsWith('/blog') ? 'active' : ''}`}
@@ -250,6 +255,15 @@ export default component$(() => {
 						>
 							About
 						</Link>
+						{identity.galleries && (
+							<Link
+								href="/galleries/"
+								class={`mobile-nav-link ${location.url.pathname.startsWith('/galleries') ? 'active' : ''}`}
+								onClick$={() => { setTimeout(() => { appState.showMenu = false; }, 0); }}
+							>
+								Galleries
+							</Link>
+						)}
 						<Link
 							href="/blog/"
 							class={`mobile-nav-link ${location.url.pathname.startsWith('/blog') ? 'active' : ''}`}

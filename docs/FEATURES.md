@@ -25,6 +25,7 @@ SellRight is a commerce backend for operators who want ownership, multi-store co
 | Webhooks | Built | Outbound webhooks plus inbound Stripe webhook route. |
 | Affiliates | Built | Affiliate tracking and admin surfaces. |
 | Blog/content | Built | Blog CMS routes and admin surface. |
+| Photo galleries | Built | Pictures of a collection, ordered in the admin; galleries inside galleries; storefront pages at `/galleries/` with a viewer; picture sitemap. |
 | App/software licensing | Built | License issuance, device activation, update manifests, licensed downloads. |
 | Subscriptions / recurring billing | Built | Stripe Billing; backing order → first invoice issues the license, renewals extend the entitlement; admin list + per-customer view + hosted Customer Portal. |
 | Order bulk ops | Built | Bulk cancel / trash (soft-delete) / restore / gated purge (cascade). |

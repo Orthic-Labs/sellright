@@ -128,6 +128,7 @@
 {"method":"GET","path":"/v1/shop/seo/sitemap-main.xml","openapi":true},
 {"method":"GET","path":"/v1/shop/seo/sitemap-products.xml","openapi":true},
 {"method":"GET","path":"/v1/shop/seo/sitemap-collections.xml","openapi":true},
+{"method":"GET","path":"/v1/shop/seo/sitemap-galleries.xml","openapi":true},
 {"method":"GET","path":"/v1/shop/seo/sitemap-blog.xml","openapi":true},
 {"method":"GET","path":"/v1/shop/seo/robots.txt","openapi":true},
 {"method":"GET","path":"/v1/shop/seo/jsonld/organization","openapi":true},
