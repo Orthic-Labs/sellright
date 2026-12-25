@@ -16,7 +16,7 @@ import { readProductValues, type ProductLiveValues } from '~/platform/product';
 import { earlyJsonOr, liveReadUrl } from '~/platform/early-reads';
 import { fillLiveOffers } from '~/platform/controllers/jsonld-offers';
 import { pdpBackorderNotice } from '~/utils/backorder';
-import { findVariant, getOptionGroups, isPaintedSoldOut, paintStockHint, isPreOrderPresented, isSelectionOutOfStock, isStockHintPending, isVariantPurchasable, selectOptionValue } from './product-options';
+import { availableForGroup, findVariant, getOptionGroups, isPaintedSoldOut, paintStockHint, isPreOrderPresented, isSelectionOutOfStock, isStockHintPending, isVariantPurchasable, selectOptionValue } from './product-options';
 import type { ProductLoaderResult } from './index';
 
 /** One gallery image — native shape (no legacy `Asset` object, no `id`;
@@ -174,12 +174,32 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
     setTimeout(() => { isImageLoading.value = false; }, 150);
     currentImageSig.value = newAsset;
   });
-  const handleGroupSelect$ = $((e: Event) => {
+  // #615: an option marked available by the early script can be chosen before this view has applied its live read. The choice waits for that
+  // read and is judged by it (a failed read chooses nothing: fail closed).
+  const stockSettled = $(async (): Promise<boolean> => {
+    if (!liveStockLoaded.value && !isEnhancing.value) void refreshLiveStock();
+    for (let i = 0; i < 100 && !liveStockLoaded.value && (isEnhancing.value || !enhancementError.value); i++) await new Promise((r) => setTimeout(r, 100));
+    return liveStockLoaded.value;
+  });
+  /** Options chosen that early and still waiting for the live read. */
+  const choosing = useSignal(0);
+  /** The add button is judged after the options tapped before it. */
+  const choicesSettled = $(async () => {
+    if (!liveStockLoaded.value) await stockSettled();
+    for (let i = 0; i < 100 && choosing.value > 0; i++) await new Promise((r) => setTimeout(r, 50));
+  });
+  const handleGroupSelect$ = $(async (e: Event) => {
     const btn = (e.target as HTMLElement).closest('[data-group-name]') as HTMLElement;
     if (!btn) return;
     const name = btn.dataset.groupName!;
     const val = btn.dataset.val!;
     const idx = groups.value.findIndex(g => g.groupName === name);
+    if (!liveStockLoaded.value) {
+      choosing.value++;
+      const known = await stockSettled();
+      choosing.value--;
+      if (!known || !availableForGroup(product.variants, groups.value, idx, []).has(val)) return;
+    }
     // #408: any order; choices the new value cannot pair with are cleared (it used to clear every later group on a first-group pick).
     selectedValues.value = selectOptionValue(product.variants, groups.value, selectedValues.value, idx, val);
     if (idx === 0 && hasVariantAssets) {
@@ -208,10 +228,17 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
       currentImageIndex.value = 0;
     }
   });
-  const handleNamedVariantSelect$ = $((e: Event) => {
+  const handleNamedVariantSelect$ = $(async (e: Event) => {
     const btn = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-variant-sku]');
     if (!btn || btn.disabled) return;
-    const variant = product.variants.find(v => v.sku === btn.dataset.variantSku);
+    const sku = btn.dataset.variantSku;
+    if (!liveStockLoaded.value) {
+      choosing.value++;
+      const known = await stockSettled();
+      choosing.value--;
+      if (!known) return;
+    }
+    const variant = product.variants.find(v => v.sku === sku);
     if (!isVariantPurchasable(variant) || !variant) return;
     selectedValues.value = [variant.sku];
     preOrderConsent.value = false;
@@ -435,6 +462,9 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
       isOutOfStock={isOutOfStock}
       isPreOrder={isPreOrder}
       liveStockReady={liveStockReady}
+      liveStockLoaded={liveStockLoaded}
+      choicesSettled={choicesSettled}
+      earlyMarks={valuesPending}
       modalImageIndex={modalImageIndex}
       modalImageSrc={modalImageSrc}
       navigateModal={navigateModal}

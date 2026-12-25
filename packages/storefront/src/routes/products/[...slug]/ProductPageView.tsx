@@ -3,7 +3,7 @@ import { component$, useSignal, useVisibleTask$ } from '@qwik.dev/core';
 import { OptimizedImage } from '~/components/ui/LazyImage';
 import { Alert, CheckIcon, GuaranteeModalView, PaymentWidgetView, WaitlistView, hasView } from '~/platform/gateway';
 import { sanitizeProductDescription } from '~/utils/sanitize';
-import { availableForGroup, enhanceDescription, isVariantPurchasable, liveUnitPrice, optionAriaLabel, optionPriceFor, priceDeltaLabel, swatchColor } from './product-options';
+import { availableForGroup, enhanceDescription, isVariantPurchasable, liveUnitPrice, optionAriaLabel, liveSkus, optionPriceFor, priceDeltaLabel, swatchColor } from './product-options';
 import { ProductImageModal } from './ProductImageModal';import { ProductMobileBar } from './ProductMobileBar';
 import { ProductTrustBar } from './ProductTrustBar';
 import { effectiveVariantPrice, type CatalogVariant } from '~/sellright/types/catalog';
@@ -23,7 +23,10 @@ const hasWaitlist = hasView('pdp.waitlist');
 const hasGuaranteeModal = hasView('pdp.guarantee-modal');
 
 export const ProductPageView = component$((props: Record<string, any>) => {
-  const { backorderNotice, pricesPending, relatedPrices, addItemToOrderErrorSignal, catalogInStock, enhancementError, isEnhancing, refreshLiveStock, allVariantsSoldOut, changeImage, closeImageModal, ctaClass, ctaDisabled, ctaTooltipFading, currentImageIndex, currentImageSig, displayPrice, galleryRef, groups, handleAddToCart, handleDotClick$, handleGalleryItemClick$, handleGalleryScroll, handleGroupSelect$, handleNamedVariantSelect$, handleThumbClick$, handleTouchEnd$, handleTouchMove$, handleTouchStart$, hasSale, isAddingToCart, isImageLoading, isOutOfStock, isPreOrder, liveStockReady, modalImageIndex, modalImageSrc, navigateModal, openImageModal, orderedAssets, preOrderConsent, product, productId, quantitySignal, rating, selectedValues, selectedVariant, selectedVariantIdSignal, showCtaTooltip, showFromPrefix, showImageModal } = props;
+  const { liveStockLoaded, choicesSettled, earlyMarks, backorderNotice, pricesPending, relatedPrices, addItemToOrderErrorSignal, catalogInStock, enhancementError, isEnhancing, refreshLiveStock, allVariantsSoldOut, changeImage, closeImageModal, ctaClass, ctaDisabled, ctaTooltipFading, currentImageIndex, currentImageSig, displayPrice, galleryRef, groups, handleAddToCart, handleDotClick$, handleGalleryItemClick$, handleGalleryScroll, handleGroupSelect$, handleNamedVariantSelect$, handleThumbClick$, handleTouchEnd$, handleTouchMove$, handleTouchStart$, hasSale, isAddingToCart, isImageLoading, isOutOfStock, isPreOrder, liveStockReady, modalImageIndex, modalImageSrc, navigateModal, openImageModal, orderedAssets, preOrderConsent, product, productId, quantitySignal, rating, selectedValues, selectedVariant, selectedVariantIdSignal, showCtaTooltip, showFromPrefix, showImageModal } = props;
+  // #615: on a cached page (the only render with the early script), until this view's live read is applied, its options are inert
+  // (aria-disabled, greyed) unless that script marks them available. Every other render keeps them `disabled`, as before.
+  const stockKnown = !earlyMarks || liveStockLoaded.value === true || !!enhancementError.value;
   // Price the payment-widget slot shows (same selection the inline widget used: pre-order price, else sale price, else display price).
   // ADR-0001 DP-1: while the shell's prices are pending nothing shows a price (placeholders hold their space).
   const pricePending = pricesPending?.value === true;
@@ -50,7 +53,7 @@ export const ProductPageView = component$((props: Record<string, any>) => {
   const waitlistAvailable = hasWaitlist && allVariantsSoldOut.value && (liveStockReady.value || catalogInStock === false) && product.variants.some((v: CatalogVariant) => v.enabled !== false);
   const namedVariantPricesVary = !pricePending && groups.value.length === 0 && new Set(product.variants.map((v: CatalogVariant) => effectiveVariantPrice(v))).size > 1;
   return (
-    <div class="sr-pdp">
+    <div class="sr-pdp" data-live-sku={liveSkus(stockKnown, product.variants)}>
       <div class="sr-layout">
         <div class="sr-left-col">
         <div class="sr-thumb-sidebar">
@@ -86,6 +89,7 @@ export const ProductPageView = component$((props: Record<string, any>) => {
               onClick$={handleGalleryItemClick$}
             >
               {i === 0 && allVariantsSoldOut.value && <div class="sr-badge sr-badge-soldout">Sold Out</div>}
+              {i === 0 && !stockKnown && !allVariantsSoldOut.value && <div class="sr-badge sr-badge-soldout" data-out-badge="" />}
               {i === 0 && isPreOrder.value && !allVariantsSoldOut.value && <div class="sr-badge sr-badge-preorder">Pre-order</div>}
               <OptimizedImage
                 src={asset.preview}
@@ -112,6 +116,7 @@ export const ProductPageView = component$((props: Record<string, any>) => {
           onTouchEnd$={handleTouchEnd$}
         >
           {allVariantsSoldOut.value && <div class="sr-badge sr-badge-soldout">Sold Out</div>}
+          {!stockKnown && !allVariantsSoldOut.value && <div class="sr-badge sr-badge-soldout" data-out-badge="" />}
           {isPreOrder.value && !allVariantsSoldOut.value && <div class="sr-badge sr-badge-preorder">Pre-order</div>}
           <button
             type="button"
@@ -188,7 +193,8 @@ export const ProductPageView = component$((props: Record<string, any>) => {
             </a>
           )}
           {pricePending ? (
-            <div class="sr-price-row" data-price-pending="">
+            <div class="sr-price-row" data-price-pending="" data-price-key="product" data-price-currency={product.currency || undefined}>
+              {showFromPrefix.value && <span class="sr-price-from sr-price-early">From</span>}
               <span class="sr-price" aria-hidden="true" style={{ visibility: 'hidden' }}>{PRICE_PLACEHOLDER}</span>
             </div>
           ) : (() => {
@@ -248,7 +254,9 @@ export const ProductPageView = component$((props: Record<string, any>) => {
                   return (
                     <button key={variant.sku}
                       class={`sr-pill${chosen ? ' active' : ''}${!available ? ' oos' : ''}`}
-                      disabled={!available}
+                      disabled={stockKnown && !available}
+                      aria-disabled={stockKnown ? undefined : 'true'}
+                      data-live-sku={stockKnown || variant.enabled === false ? undefined : variant.sku}
                       aria-pressed={chosen}
                       data-variant-sku={variant.sku}
                       onClick$={handleNamedVariantSelect$}
@@ -288,7 +296,9 @@ export const ProductPageView = component$((props: Record<string, any>) => {
                         return (
                           <button key={val}
                             class={`sr-blade-card${chosenVal === val ? ' active' : ''}${!purchasable.has(val) ? ' oos' : ''}`}
-                            disabled={!purchasable.has(val)}
+                            disabled={stockKnown && !purchasable.has(val)}
+                            aria-disabled={stockKnown ? undefined : 'true'}
+                            data-live-sku={liveSkus(stockKnown, product.variants, group.groupName, val)}
                             aria-label={optionAriaLabel(val, purchasable.has(val), isAvail, liveStockReady.value === true)}
                             data-group-name={group.groupName}
                             data-val={val}
@@ -309,7 +319,9 @@ export const ProductPageView = component$((props: Record<string, any>) => {
                         return (
                           <button key={val}
                             class={`sr-swatch-btn${chosenVal === val ? ' active' : ''}${!purchasable.has(val) ? ' oos' : ''}`}
-                            disabled={!purchasable.has(val)}
+                            disabled={stockKnown && !purchasable.has(val)}
+                            aria-disabled={stockKnown ? undefined : 'true'}
+                            data-live-sku={liveSkus(stockKnown, product.variants, group.groupName, val)}
                             aria-label={optionAriaLabel(val, purchasable.has(val), isAvail, liveStockReady.value === true)}
                             data-group-name={group.groupName}
                             data-val={val}
@@ -342,7 +354,9 @@ export const ProductPageView = component$((props: Record<string, any>) => {
                         return (
                           <button key={val}
                             class={`sr-pill${chosenVal === val ? ' active' : ''}${!purchasable.has(val) ? ' oos' : ''}`}
-                            disabled={!purchasable.has(val)}
+                            disabled={stockKnown && !purchasable.has(val)}
+                            aria-disabled={stockKnown ? undefined : 'true'}
+                            data-live-sku={liveSkus(stockKnown, product.variants, group.groupName, val)}
                             aria-label={optionAriaLabel(val, purchasable.has(val), isAvail, liveStockReady.value === true)}
                             data-group-name={group.groupName}
                             data-val={val}
@@ -388,7 +402,8 @@ export const ProductPageView = component$((props: Record<string, any>) => {
                 class={ctaClass.value}
                 title=""
                 disabled={isAddingToCart.value || isOutOfStock.value}
-                onClick$={() => {
+                onClick$={async () => {
+                  await choicesSettled();
                   if (isOutOfStock.value) return;
                   if (ctaDisabled.value) {
                     showCtaTooltip.value = true;
@@ -508,6 +523,7 @@ export const ProductPageView = component$((props: Record<string, any>) => {
         allVariantsSoldOut={allVariantsSoldOut}
         backorderNotice={backorderNotice}
         ctaClass={ctaClass}
+        choicesSettled={choicesSettled}
         ctaDisabled={ctaDisabled}
         ctaTooltipFading={ctaTooltipFading}
         displayPrice={displayPrice}

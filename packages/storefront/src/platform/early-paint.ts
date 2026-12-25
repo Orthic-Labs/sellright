@@ -115,16 +115,17 @@ export interface ShopPricePaintParams {
 
 /** The live listing's prices on the shell's pending cards, before Qwik has loaded. The text goes into an attribute (`data-p`) on the
  *  card's invisible price placeholder and global.css shows it, so no node Qwik owns is changed; the rule needs `data-price-pending`,
- *  which Qwik removes when it renders the same price itself. Prices only: availability is not read here. A card with a sale or a
+ *  which Qwik removes when it renders the same price itself. #615: a product the same live answer says is sold out gets `data-s="out"` on its
+ *  card wrapper (global.css draws the badge while the grid is pending). A card with a sale or a
  *  pre-order price is left to Qwik (two prices, or a label). It reads a CLONE: the Qwik consumer takes the original. */
 const SHOP_PRICE_BODY =
-	"(function(w,d,P){try{var S=w.__srEarly,p=S&&S.r&&S.r[P.k];if(!p)return;var m=null,mo=null;" +
+	"(function(w,d,P){try{var S=w.__srEarly,p=S&&S.r&&S.r[P.k];if(!p)return;var m=null,mo=null,u=Object.create(null);" +
 	// as utils/price-format.ts formatPrice; the listing card shows USD (ProductCard)
 	"function money(v){var a=v/100,h=a%1!==0;return new Intl.NumberFormat('en-US',{style:'currency',currency:'USD',minimumFractionDigits:h?2:0,maximumFractionDigits:h?2:0}).format(a);}" +
 	"function go(){if(!m)return;var c=d.querySelectorAll('[data-listing-pending] [data-slug]');for(var i=0;i<c.length;i++){" +
-	"var t=m[c[i].getAttribute('data-slug')],x=t&&c[i].querySelector('[data-price-pending]>[aria-hidden]');if(x)x.setAttribute('data-p',t);}}" +
+	"var t=m[c[i].getAttribute('data-slug')],x=t&&c[i].querySelector('[data-price-pending]>[aria-hidden]');if(x)x.setAttribute('data-p',t);if(u[c[i].getAttribute('data-slug')])c[i].setAttribute('data-s','out');}}" +
 	"p.then(function(r){return r.ok?r.clone().json():null;}).then(function(j){var l=j&&j.products,n=Object.create(null);if(!l)return;" +
-	"for(var i=0;i<l.length;i++){var o=l[i],q=o.pricingVariant||{};if(q.isPreOrder||q.salePrice>0)continue;" +
+	"for(var i=0;i<l.length;i++){var o=l[i],q=o.pricingVariant||{};if(o.inStock===false)u[o.slug]=1;if(q.isPreOrder||q.salePrice>0)continue;" +
 	"var v=q.price==null?o.minPrice:q.price;if(v>0)n[o.slug]=money(v)+(P.rg&&o.maxPrice>v?' - '+money(o.maxPrice):'');}" +
 	// the answer is usually here before the cards are: fill them as they are parsed, up to the end of the document
 	"m=n;go();if(d.readyState==='loading'){mo=new MutationObserver(go);mo.observe(d.documentElement,{childList:true,subtree:true});}},function(){});" +
@@ -154,3 +155,44 @@ const BRAND_SHOP_PRICE_BODY =
 	"}catch(e){}})(window,document,";
 
 export const brandShopPricePaintScriptSource = (p: { k: string }): string => `${BRAND_SHOP_PRICE_BODY}${scriptJson(p)});`;
+
+// ------------------------------------------------------------------------------------------------- product page price (#615)
+
+/** The same for the standard product page: the lowest live variant price, on the wrappers marked `data-price-key="product"` (with the page's
+ *  currency and, for the phone bar, its `From ` prefix). A product with any sale or pre-order price is left to Qwik. Prices only. */
+const PRODUCT_PRICE_BODY =
+	"(function(w,d,P){try{var S=w.__srEarly,p=S&&S.r&&S.r[P.k];if(!p)return;var v=0,mo=null;" +
+	"function go(){if(!v)return;var c=d.querySelectorAll('[data-price-pending][data-price-key=\"product\"]');for(var i=0;i<c.length;i++){var x=c[i].querySelector('[aria-hidden]');" +
+	"if(!x||x.hasAttribute('data-p'))continue;var a=v/100,h=a%1!==0;x.setAttribute('data-p',(c[i].getAttribute('data-price-prefix')||'')+new Intl.NumberFormat('en-US',{style:'currency',currency:c[i].getAttribute('data-price-currency')||'USD',minimumFractionDigits:h?2:0,maximumFractionDigits:h?2:0}).format(a));}}" +
+	"p.then(function(r){return r.ok?r.clone().json():null;}).then(function(j){var l=j&&j.variants,m=0;if(!l||!l.length)return;" +
+	"for(var i=0;i<l.length;i++){if(l[i].salePrice>0||l[i].preOrderPrice>0||!(l[i].price>0))return;if(!m||l[i].price<m)m=l[i].price;}" +
+	"v=m;go();if(d.readyState==='loading'){mo=new MutationObserver(go);mo.observe(d.documentElement,{childList:true,subtree:true});}}).catch(function(){});" +
+	"d.addEventListener('DOMContentLoaded',function(){if(mo)mo.disconnect();go();});" +
+	"}catch(e){}})(window,document,";
+
+export const productPricePaintScriptSource = (p: { k: string }): string => `${PRODUCT_PRICE_BODY}${scriptJson(p)});`;
+
+// ------------------------------------------------------------------------------------------------- live availability (#615)
+
+/** Marks what this page load's live stock answer says, before Qwik has loaded. A view names the SKUs an element stands for in
+ *  `data-live-sku` (space-separated) for as long as its own stock is unchecked; once every read it needs has answered the element gets
+ *  `data-s`: `in` when any of them is in stock, `out` when all are sold out. The view's CSS shows it. An element with a SKU no answer
+ *  names, and every element after a failed read, stays unmarked: the page says nothing about stock, as before. A tap on a button marked
+ *  `in` (which also stops saying it is disabled) gets `data-held` (alone among its siblings), so the choice shows at once.
+ *  LOCKED stock rules: only the live, no-store reads this document started, held in this function's scope; nothing is stored, and a mark
+ *  never makes anything purchasable (the page's own handlers wait for their live read). It reads CLONES; Qwik takes the originals. */
+const LIVE_STOCK_BODY =
+	"(function(w,d,P){try{var S=w.__srEarly,m=Object.create(null),n=0,mo=null;if(!S||!S.r)return;" +
+	"function go(){if(!n)return;var c=d.querySelectorAll('[data-live-sku]');for(var i=0;i<c.length;i++){" +
+	"var k=c[i].getAttribute('data-live-sku').split(' '),s='out',j=0,v;for(;j<k.length;j++){v=m[k[j]];if(v===1){s='in';break;}if(v!==0)s='';}" +
+	"if(s&&c[i].getAttribute('data-s')!==s){c[i].setAttribute('data-s',s);if(s==='in')c[i].removeAttribute('aria-disabled');}}}" +
+	"P.forEach(function(q){var p=S.r[q];if(!p)return;p.then(function(r){return r.ok?r.clone().json():null;}).then(function(j){" +
+	"var l=j&&j.variants;if(!l||!l.length)return;for(var i=0;i<l.length;i++)if(typeof l[i].inStock==='boolean')m[l[i].sku]=l[i].inStock?1:0;n=1;go();" +
+	"if(!mo&&d.readyState==='loading'){mo=new MutationObserver(go);mo.observe(d.documentElement,{childList:true,subtree:true});}}).catch(function(){});});" +
+	"d.addEventListener('DOMContentLoaded',function(){if(mo)mo.disconnect();go();});" +
+	// the tap itself is kept and replayed by the deferred loader; this only answers it at once
+	"d.addEventListener('click',function(e){var t=e.target,b=t&&t.closest&&t.closest('button[data-live-sku][data-s=\"in\"]');if(!b)return;var p=b.parentNode.children;" +
+	"for(var i=0;i<p.length;i++)p[i].removeAttribute('data-held');b.setAttribute('data-held','');},true);" +
+	"}catch(e){}})(window,document,";
+
+export const liveStockPaintScriptSource = (urls: string[]): string => `${LIVE_STOCK_BODY}${scriptJson(urls)});`;

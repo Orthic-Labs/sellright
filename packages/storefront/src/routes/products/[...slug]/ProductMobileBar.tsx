@@ -45,7 +45,9 @@ export const ProductMobileBar = component$((props: Record<string, any>) => {
         <div class="sr-mobile-bar-price">
           {props.pricesPending?.value ? (
             // ADR-0001 DP-1: the shell holds the price's place until the live read lands.
-            <span aria-hidden="true" style={{ visibility: 'hidden' }} data-price-pending="">{PRICE_PLACEHOLDER}</span>
+            <span data-price-pending="" data-price-key="product" data-price-currency={product.currency || undefined} data-price-prefix={showFromPrefix.value ? 'From ' : undefined}>
+              <span aria-hidden="true" style={{ visibility: 'hidden' }}>{PRICE_PLACEHOLDER}</span>
+            </span>
           ) : (() => {
             const sv: CatalogVariant | undefined = selectedVariant.value;
             const sale = typeof sv?.salePrice === 'number' && sv.salePrice > 0 ? sv.salePrice : null;
@@ -70,7 +72,8 @@ export const ProductMobileBar = component$((props: Record<string, any>) => {
           class={ctaClass.value}
           title=""
           disabled={isAddingToCart.value || isOutOfStock.value}
-          onClick$={() => {
+          onClick$={async () => {
+            await props.choicesSettled?.();
             if (isOutOfStock.value) return;
             if (ctaDisabled.value) {
               showCtaTooltip.value = true;
