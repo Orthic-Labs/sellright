@@ -57,7 +57,8 @@ describe('plan: which render gets a paint script', () => {
 		expect(buildEarlyReadsPlan('/shop/', rotten).paint).toEqual({ kind: 'brand-shop-prices', k: '/api/live/shop-configurator/' });
 		expect(buildEarlyReadsPlan('/shop/', { ...rotten, shell: false }).paint).toBeUndefined();
 		expect(buildEarlyReadsPlan('/checkout/', { ...damned, license: true }).paint).toBeUndefined();
-		for (const p of ['/', '/products/oni/', '/blog/', '/shop/oni/']) expect(buildEarlyReadsPlan(p, damned).paint, p).toBeUndefined();
+		expect(buildEarlyReadsPlan('/products/oni/', damned).paint).toEqual({ kind: 'product-price', k: '/api/live/product-values/?slug=oni' });
+		for (const p of ['/', '/blog/', '/shop/oni/']) expect(buildEarlyReadsPlan(p, damned).paint, p).toBeUndefined();
 	});
 	it('the tag carries the reads script and then the paint script; a plan without paint has one script', () => {
 		const plan = buildEarlyReadsPlan('/checkout/', damned);
@@ -317,5 +318,102 @@ describe("a brand's own shop page: prices before hydration, by data-price-key", 
 		await tick();
 		expect((await res).bodyUsed).toBe(false);
 		for (const bad of [json({}, 503), json({}), json(null)]) { page(); run(Promise.resolve(bad)); await tick(); expect(Object.values(shown()).every((v) => v === null)).toBe(true); }
+	});
+});
+
+// --------------------------------------------------------------------------------------------------- live availability (#615)
+
+describe('#615 availability: marked from the live answer before hydration', () => {
+	const CAT = '/api/live/shop-catalog/', STOCK = '/v1/shop/catalog/products/oni/stock';
+	const marks = () => [...document.querySelectorAll('[data-live-sku],[data-slug]')].map((e) => e.getAttribute('data-s'));
+	const load = (path: string, reads: Record<string, Promise<Response>>, ctx: EarlyReadsContext = damned) => {
+		window.history.replaceState(null, '', path);
+		(window as unknown as W)[EARLY_READS_GLOBAL] = { h: path, r: reads };
+		for (const src of executableInlineScripts(earlyReadsScriptTag(buildEarlyReadsPlan(path, ctx))).slice(1)) window.eval(src);
+	};
+	const options = (...skus: string[]) => { document.body.innerHTML = skus.map((s) => `<button data-live-sku="${s}" aria-disabled="true">x</button>`).join(''); };
+	const answer = { variants: [{ sku: 'A', inStock: true }, { sku: 'B', inStock: false }, { sku: 'C', inStock: false }] };
+
+	it('plan: a cached product page and a brand shop page get it; no other page, dynamic render or license flow does', () => {
+		expect(buildEarlyReadsPlan('/products/oni/', damned).stock).toEqual([STOCK]);
+		expect(buildEarlyReadsPlan('/shop/', rotten).stock!.length).toBeGreaterThan(0);
+		for (const p of ['/', '/shop/', '/checkout/', '/blog/']) expect(buildEarlyReadsPlan(p, damned).stock, p).toBeUndefined();
+		expect(buildEarlyReadsPlan('/products/oni/', { ...damned, shell: false }).stock).toBeUndefined();
+		// a brand's own view: also when the page is not cached (a choice in the address); its script carries the render's nonce
+		const dynamic = buildEarlyReadsPlan('/shop/', { ...rotten, shell: false });
+		expect(dynamic.stock).toEqual(buildEarlyReadsPlan('/shop/', rotten).stock);
+		expect(dynamic.paint).toBeUndefined();
+		expect(earlyReadsScriptTag(dynamic, 'abc').match(/<script nonce="abc">/g)).toHaveLength(2);
+		expect(buildEarlyReadsPlan('/products/oni/', { ...damned, brandProduct: true, shell: false }).stock).toEqual([STOCK]);
+		expect(buildEarlyReadsPlan('/products/oni/', { ...damned, license: true }).stock).toBeUndefined();
+	});
+	it('product page: in when any SKU is in stock, out when all are sold out, nothing for a SKU the answer does not name', async () => {
+		options('A', 'B', 'B C', 'B A', 'X', 'B X', 'X A');
+		const res = Promise.resolve(json(answer));
+		load('/products/oni/', { [STOCK]: res });
+		await tick();
+		expect(marks()).toEqual(['in', 'out', 'out', 'in', null, null, 'in']);
+		expect([...document.querySelectorAll('button')].map((b) => b.hasAttribute('aria-disabled'))).toEqual([false, true, true, false, true, true, false]);
+		expect((await res).bodyUsed).toBe(false); // Qwik still takes the original
+	});
+	it('a failed, malformed or rejected read marks nothing', async () => {
+		for (const bad of [Promise.resolve(json(answer, 503)), Promise.resolve(json({})), Promise.resolve(json({ variants: [{ sku: 'A' }] })), null]) {
+			options('A', 'B');
+			load('/products/oni/', { [STOCK]: bad ?? Promise.reject(new Error('offline')) });
+			await tick();
+			expect(marks()).toEqual([null, null]);
+		}
+	});
+	it('options parsed after the answer are marked as they arrive; once the page is complete it stops watching', async () => {
+		Object.defineProperty(document, 'readyState', { configurable: true, value: 'loading' });
+		load('/products/oni/', { [STOCK]: Promise.resolve(json(answer)) });
+		await tick();
+		options('A', 'B');
+		await tick();
+		expect(marks()).toEqual(['in', 'out']);
+		document.dispatchEvent(new Event('DOMContentLoaded'));
+		options('A');
+		await tick();
+		expect(marks()).toEqual([null]);
+	});
+	it('a tap on an option marked in shows at once, one per group; a sold-out or unmarked one does not', async () => {
+		document.body.innerHTML = ['A B X', 'A A'].map((g) => `<div>${g.split(' ').map((s) => `<button data-live-sku="${s}"><b>x</b></button>`).join('')}</div>`).join('');
+		load('/products/oni/', { [STOCK]: Promise.resolve(json(answer)) });
+		await tick();
+		const all = [...document.querySelectorAll('button')];
+		const held = () => all.map((b) => b.hasAttribute('data-held'));
+		for (const b of all.slice(0, 4)) b.querySelector('b')!.click();
+		expect(held()).toEqual([true, false, false, true, false]);
+		all[4]!.click();
+		expect(held()).toEqual([true, false, false, false, true]);
+	});
+	it('product page price: the lowest live price with the page\'s currency and prefix; a sale, pre-order or unpriced variant leaves it to Qwik', async () => {
+		const PRICE = '/api/live/product-values/?slug=oni';
+		const page = () => { document.body.innerHTML = '<div data-price-pending="" data-price-key="product" data-price-currency="EUR"><i>From</i><span aria-hidden="true">  </span></div><span data-price-pending="" data-price-key="product" data-price-prefix="From "><span aria-hidden="true"> </span></span>'; };
+		const shown = () => [...document.querySelectorAll('[aria-hidden]')].map((e) => e.getAttribute('data-p'));
+		const v = (price: number | null, more = {}) => ({ sku: 'A', price, salePrice: null, preOrderPrice: null, ...more });
+		for (const [variants, want] of [
+			[[v(8000), v(7550)], ['\u20ac75.50', 'From $75.50']], [[v(4000)], ['\u20ac40', 'From $40']],
+			[[v(8000), v(7550, { salePrice: 7000 })], [null, null]], [[v(8000, { preOrderPrice: 7000 })], [null, null]], [[v(8000), v(null)], [null, null]], [[], [null, null]],
+		] as const) {
+			page();
+			load('/products/oni/', { [PRICE]: Promise.resolve(json({ variants })) });
+			await tick();
+			expect(shown()).toEqual(want);
+		}
+	});
+	it('shop grid: only a card the live answer says is sold out is marked', async () => {
+		document.body.innerHTML = `<div data-listing-pending="">${['in', 'gone', 'unsaid'].map((s) => `<div data-slug="${s}"></div>`).join('')}</div>`;
+		load('/shop/', { [CAT]: Promise.resolve(json({ products: [{ slug: 'in', minPrice: 1, inStock: true }, { slug: 'gone', minPrice: 1, inStock: false }, { slug: 'unsaid', minPrice: 1 }] })) });
+		await tick();
+		expect(marks()).toEqual([null, 'out', null]);
+	});
+	it('the script stores nothing and is the same for every visitor', () => {
+		const [, ...scripts] = executableInlineScripts(earlyReadsScriptTag(buildEarlyReadsPlan('/products/oni/', damned)));
+		expect(scripts).toHaveLength(2);
+		for (const src of scripts) {
+			expect(src).not.toMatch(/sessionStorage|localStorage|document\.cookie/);
+			expect(src).not.toContain('</script');
+		}
 	});
 });

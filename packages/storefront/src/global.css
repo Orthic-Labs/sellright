@@ -179,6 +179,27 @@
   }
 }
 
+/* #615: a listing card the early script marked sold out from the live answer: the card's own Sold Out look until Qwik renders it.
+   Outside the layers: it has to win over the card's utility classes. */
+[data-out-badge] {
+  display: none;
+}
+[data-s="out"] [data-out-badge] {
+  display: block;
+}
+[data-out-badge]::before {
+  content: 'Sold Out';
+}
+[data-listing-pending] [data-s="out"] [data-card-media] img {
+  opacity: 0.5;
+}
+[data-listing-pending] [data-s="out"] [data-card-name] {
+  color: var(--color-ink-soft);
+}
+[data-listing-pending] [data-s="out"] [data-price-pending] > [data-p] {
+  color: var(--color-ink-muted);
+}
+
 @layer utilities {
   /* ── Neutral demo typography ──
      Single-family (Inter) system: display/body/mono all resolve to sane

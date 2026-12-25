@@ -19,7 +19,7 @@
 //
 // DP-5/DP-6: on the /shop/ and /checkout/ shells a second inline script (early-paint.ts) consumes a CLONE of the same in-flight read to
 // reveal the shop grid (stock-confirmed cards only) and to paint the checkout order summary before hydration.
-import { brandShopPricePaintScriptSource, checkoutPaintScriptSource, shopPricePaintScriptSource } from './early-paint';
+import { brandShopPricePaintScriptSource, checkoutPaintScriptSource, liveStockPaintScriptSource, productPricePaintScriptSource, shopPricePaintScriptSource } from './early-paint';
 
 /** The window property holding this document's early reads. */
 export const EARLY_READS_GLOBAL = '__srEarly';
@@ -87,8 +87,10 @@ export interface EarlyReadsPlan {
 	page: EarlyPageType;
 	get: [string, 0 | 1][];
 	checkout: boolean;
+	/** The live stock reads whose answer marks `[data-live-sku]` elements before Qwik loads (#615): a shell render, or a brand's own view. */
+	stock?: string[];
 	/** A shell render only: the paint script this page gets after the reads script (early-paint.ts). Absent: none. */
-	paint?: { kind: 'checkout'; k: string; dm: string; rev: number } | { kind: 'shop-prices'; k: string; rg: 0 | 1 } | { kind: 'brand-shop-prices'; k: string };
+	paint?: { kind: 'checkout'; k: string; dm: string; rev: number } | { kind: 'shop-prices'; k: string; rg: 0 | 1 } | { kind: 'brand-shop-prices'; k: string } | { kind: 'product-price'; k: string };
 }
 
 const strip = (p: string) => (p.length > 1 && p.endsWith('/') ? p.slice(0, -1) : p);
@@ -116,7 +118,8 @@ export function buildEarlyReadsPlan(pathname: string, ctx: EarlyReadsContext): E
 		return { page, get: page === 'home' && ctx.shell ? [[liveReadUrl('license-catalog'), 1]] : [], checkout: false };
 	}
 	const get: [string, 0 | 1][] = [];
-	const stock = (s: string) => { if (SAFE_SLUG.test(s)) get.push([stockReadUrl(s), 0]); };
+	const stockReads: string[] = [];
+	const stock = (s: string) => { if (SAFE_SLUG.test(s)) { get.push([stockReadUrl(s), 0]); stockReads.push(stockReadUrl(s)); } };
 	const live = (read: LiveReadName, s?: string) => { if (ctx.shell) get.push([liveReadUrl(read, s), 1]); };
 	if (page === 'home') {
 		if (ctx.brandHome && ctx.homeSpotlightSlug) {
@@ -150,7 +153,11 @@ export function buildEarlyReadsPlan(pathname: string, ctx: EarlyReadsContext): E
 	if (ctx.shell && page === 'checkout') paint = { kind: 'checkout', k: CHECKOUT_SUMMARY_URL, dm: ctx.assetDomain ?? '', rev: ctx.assetRev ?? 3 };
 	if (ctx.shell && page === 'shop' && !ctx.brandShop) paint = { kind: 'shop-prices', k: liveReadUrl('shop-catalog'), rg: ctx.shopPriceRange ? 1 : 0 };
 	if (ctx.shell && page === 'shop' && ctx.brandShop) paint = { kind: 'brand-shop-prices', k: liveReadUrl('shop-configurator') };
-	return { page, get, checkout: page === 'checkout', ...(paint ? { paint } : {}) };
+	if (ctx.shell && page === 'product' && slug && !ctx.brandProduct) paint = { kind: 'product-price', k: liveReadUrl('product-values', slug) };
+	// #615: a brand's own view is unchecked in its HTML on every render, so a page with a choice in its address (`?color=`, never cached) gets
+	// the marks too. The standard views name SKUs on the cached page only.
+	const marks = page !== 'home' && stockReads.length > 0 && (ctx.shell || (page === 'shop' ? ctx.brandShop : ctx.brandProduct));
+	return { page, get, checkout: page === 'checkout', ...(paint ? { paint } : {}), ...(marks ? { stock: stockReads } : {}) };
 }
 
 // ---------------------------------------------------------------------------------------------------- pure: the Link header
@@ -246,6 +253,7 @@ export function earlyPaintScriptSource(plan: EarlyReadsPlan): string | null {
 	if (!plan.paint) return null;
 	if (plan.paint.kind === 'shop-prices') return shopPricePaintScriptSource({ k: plan.paint.k, rg: plan.paint.rg });
 	if (plan.paint.kind === 'brand-shop-prices') return brandShopPricePaintScriptSource({ k: plan.paint.k });
+	if (plan.paint.kind === 'product-price') return productPricePaintScriptSource({ k: plan.paint.k });
 	return checkoutPaintScriptSource({ k: plan.paint.k, dm: plan.paint.dm, rev: plan.paint.rev });
 }
 
@@ -254,7 +262,8 @@ export function earlyPaintScriptSource(plan: EarlyReadsPlan): string | null {
 export function earlyReadsScriptTag(plan: EarlyReadsPlan, nonce?: string): string {
 	const open = `<script${nonce ? ` nonce="${escapeAttr(nonce)}"` : ''}>`;
 	const paint = earlyPaintScriptSource(plan);
-	return `${open}${earlyReadsScriptSource(plan)}</script>${paint ? `${open}${paint}</script>` : ''}`;
+	const stock = plan.stock?.length ? liveStockPaintScriptSource(plan.stock) : null;
+	return [earlyReadsScriptSource(plan), paint, stock].map((s) => (s ? `${open}${s}</script>` : '')).join('');
 }
 
 /**

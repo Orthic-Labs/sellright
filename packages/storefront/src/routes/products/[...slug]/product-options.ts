@@ -210,6 +210,14 @@ export function enhanceDescription(name: string, html: string): string {
   return parsed ? `${parsed.intro}${renderSpecBlock(parsed)}` : html;
 }
 
+/** #615: while this view's live stock is unchecked, the SKUs an option (or the whole product) stands for: `data-live-sku`, which the early
+ *  script marks from the page load's own live answer (platform/early-paint.ts). Undefined once the view knows, or without a SKU. */
+export function liveSkus(stockKnown: boolean, variants: CatalogVariant[], groupName?: string, value?: string): string | undefined {
+  if (stockKnown) return undefined;
+  const skus = variants.filter((v) => v.enabled !== false && (!groupName || v.options?.some((o) => o.group?.name === groupName && o.name === value))).map((v) => v.sku);
+  return skus.length && skus.every((s) => s && !/\s/.test(s)) ? skus.join(' ') : undefined;
+}
+
 /** Accessible label of an option pill/card/swatch. Until the live stock read lands (`stockKnown` false: SSR / cached shell, stock
  *  fail-closed '0') the option is shown greyed and disabled like the previous store, but it is NOT announced as sold out:
  *  the label is the variant name only (undefined = the button text). After the read: the real reason. */

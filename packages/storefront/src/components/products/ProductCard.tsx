@@ -81,14 +81,18 @@ export default component$((props: ProductCardProps) => {
 		<div class="overflow-hidden bg-[var(--color-parchment)] border-b border-r border-[var(--color-card-border)] transition-[background-color,box-shadow,border-color] duration-300 group-hover:bg-[var(--color-parchment-hover)] group-hover:shadow-[0_8px_24px_rgba(0,0,0,0.08)] group-hover:border-[var(--color-accent)]/20 flex flex-col">
 
 			{/* Image area — always 3:4 */}
-			<div class="relative overflow-hidden bg-[var(--color-image-bg)] flex-shrink-0 aspect-[3/4] ring-1 ring-inset ring-black/5">
+			<div class="relative overflow-hidden bg-[var(--color-image-bg)] flex-shrink-0 aspect-[3/4] ring-1 ring-inset ring-black/5" data-card-media={pending ? '' : undefined}>
 				{isLoading ? (
 					<div class="w-full h-full animate-pulse" />
 				) : (
 					<>
-						{soldOut && (
-							<div class="absolute top-0 left-0 z-10 bg-[var(--color-ink)] text-white px-3 py-1.5 text-[13px] font-normal uppercase tracking-[2px] font-heading">
-								Sold Out
+						{/* #615: while pending the badge is there without its text and not displayed; global.css shows it on a card marked sold out. */}
+						{(soldOut || pending) && (
+							<div
+								class="absolute top-0 left-0 z-10 bg-[var(--color-ink)] text-white px-3 py-1.5 text-[13px] font-normal uppercase tracking-[2px] font-heading"
+								data-out-badge={pending ? '' : undefined}
+							>
+								{pending ? null : 'Sold Out'}
 							</div>
 						)}
 						{!isPreOrder && salePrice != null && available && (
@@ -132,6 +136,7 @@ export default component$((props: ProductCardProps) => {
 							class={`font-heading font-normal text-[20px] leading-tight tracking-tight ${
 								soldOut ? 'text-[var(--color-ink-soft)]' : 'text-[var(--color-ink)]'
 							}`}
+							data-card-name={pending ? '' : undefined}
 						>
 							{name}
 						</h3>

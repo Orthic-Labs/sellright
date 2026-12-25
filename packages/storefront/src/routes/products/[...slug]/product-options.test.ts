@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import {
+import { liveSkus,
 	areAllVariantsSoldOut,
 	availableForGroup,
 	selectOptionValue,
@@ -413,5 +413,19 @@ describe('optionAriaLabel: no sold-out announcement before the live stock read',
 		expect(optionAriaLabel('Titanium', false, true, true)).toBe('Titanium, sold out');
 		expect(optionAriaLabel('Titanium', true, false, true)).toBe('Titanium, unavailable with your other choice');
 		expect(optionAriaLabel('Titanium', true, true, true)).toBeUndefined();
+	});
+});
+
+describe('#615 liveSkus: what the early script may mark', () => {
+	const option = (name: string) => [{ name, group: { name: 'Blade' } }] as never;
+	const list = [variant({ sku: 'A', enabled: true, options: option('Yokai') }), variant({ sku: 'B', enabled: true, options: option('Fenrir') }), variant({ sku: 'C', enabled: false, options: option('Fenrir') })];
+	it('names the enabled SKUs behind an option, or the whole product, only while stock is unknown', () => {
+		expect(liveSkus(false, list, 'Blade', 'Fenrir')).toBe('B');
+		expect(liveSkus(false, list)).toBe('A B');
+		expect(liveSkus(true, list)).toBeUndefined();
+		expect(liveSkus(false, list, 'Blade', 'None')).toBeUndefined();
+	});
+	it('a SKU with a space cannot be named in a space-separated list: nothing is marked', () => {
+		expect(liveSkus(false, [variant({ sku: 'A 1', enabled: true, options: [] })])).toBeUndefined();
 	});
 });
