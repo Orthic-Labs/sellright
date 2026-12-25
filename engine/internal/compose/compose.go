@@ -564,6 +564,7 @@ func (b *build) people() error {
 		"GET /v1/shop/seo/sitemap-main.xml":           pages.SitemapMain,
 		"GET /v1/shop/seo/sitemap-products.xml":       pages.SitemapProducts,
 		"GET /v1/shop/seo/sitemap-collections.xml":    pages.SitemapCollections,
+		"GET /v1/shop/seo/sitemap-galleries.xml":      pages.SitemapGalleries,
 		"GET /v1/shop/seo/sitemap-blog.xml":           pages.SitemapBlog,
 		"GET /v1/shop/seo/robots.txt":                 pages.Robots,
 		"GET /v1/shop/seo/indexnow-key.txt":           pages.IndexNowKey,

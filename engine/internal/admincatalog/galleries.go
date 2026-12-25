@@ -26,7 +26,7 @@ func (c *call) pictures() []string {
 // changeGallery is changeCollection for one editor at a time, so that two uploads cannot take the same place.
 func (s *Service) changeGallery(c *call, edit func(ctx context.Context, tx *tenancy.Tx) error) error {
 	return found(s.changeCollection(c, func(ctx context.Context, tx *tenancy.Tx) error {
-		if _, err := tx.Exec(ctx, "select 1 from collection where id = $1 for update", c.id); err != nil {
+		if _, err := tx.Exec(ctx, "update collection set updated_at = now() where id = $1", c.id); err != nil { // locks it, and dates the sitemap
 			return err
 		}
 		return edit(ctx, tx)

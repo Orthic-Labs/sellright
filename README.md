@@ -23,7 +23,7 @@ SellRight keeps catalog, carts, checkout, payments and order operations in one P
 | Checkout | Persistent carts separate from orders; server-authoritative prices; stock reserved in the database |
 | Payments | Stripe, NMI and Sezzle; reconciliation, refunds and dispute records. An implemented adapter is not a claim that every merchant deployment has passed acceptance |
 | Orders | Draft orders, order editing with balance payments, partial fulfillment, tracking import, customer returns, abandoned carts, warehouse sync (VeraCore) |
-| Customers and content | Accounts, Google sign-in, product reviews, affiliates, newsletter, blog, SEO and sitemaps, transactional email |
+| Customers and content | Accounts, Google sign-in, product reviews, affiliates, newsletter, blog, photo galleries, SEO and sitemaps, transactional email |
 | Software sales | Licences with device activation, protected updates and downloads, Stripe subscriptions, App Store purchases |
 | Admin | Multiple stores, staff roles and permissions, two-factor and passkeys, reports, API tokens for [AI agents and scripts](docs/ADMIN-AGENTS.md) |
 | Integration | REST with an OpenAPI contract, webhooks, static catalog exports, typed storefront client |

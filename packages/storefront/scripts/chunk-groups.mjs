@@ -33,6 +33,7 @@ const AREAS = [
 	['product', /^(routes\/products\/|routes\/shop\/\[[^/]+\]\/|brand-slots\/(route\.product|pdp\.)|components\/reviews\/|platform\/(product|configurator|stock-read|content-review)|platform\/controllers\/(product|configurator|stock-read)|brand\/configurator\/)/],
 	['home', /^(routes\/index\.tsx|brand-slots\/route\.home|components\/home\/|platform\/(home|home-spotlight)\b|platform\/controllers\/home)/],
 	['shop', /^(routes\/(shop\/index|collections|search)|components\/(Filters|facet-filter-controls|filters-button|products)\b|platform\/shop\b|platform\/controllers\/shop)/],
+	['galleries', /^(routes\/galleries|components\/gallery)\//],
 	['blog', /^(routes\/blog|brand-slots\/route\.blog|platform\/blog\b)/],
 	['account', /^(routes\/(account|sign-in|orders|forgot-password|password-reset|verify|affiliate)|components\/(auth|account|loyalty|order-tracking)\/)/],
 	// Legal, about and story pages (Damned brand/static-pages, Rotten brand/pages: ~64-81 KB of render code): their own bundle, not the shell bundle every page loads.

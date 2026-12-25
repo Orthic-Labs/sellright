@@ -29,7 +29,7 @@ async function proxy(path: string): Promise<{ status: number; body: string; cont
   }
 }
 
-export type SitemapKind = 'index' | 'main' | 'products' | 'blog' | 'collections';
+export type SitemapKind = 'index' | 'main' | 'products' | 'blog' | 'collections' | 'galleries';
 
 const SITEMAP_PATH: Record<SitemapKind, string> = {
   index: '/v1/shop/seo/sitemap.xml',
@@ -37,6 +37,7 @@ const SITEMAP_PATH: Record<SitemapKind, string> = {
   products: '/v1/shop/seo/sitemap-products.xml',
   blog: '/v1/shop/seo/sitemap-blog.xml',
   collections: '/v1/shop/seo/sitemap-collections.xml',
+  galleries: '/v1/shop/seo/sitemap-galleries.xml',
 };
 
 export function sitemapHandler(kind: SitemapKind): RequestHandler {

@@ -59,6 +59,10 @@ export type CatalogCollectionSummary = CatalogCollectionsResponse['items'][numbe
 export type CatalogCollectionDetail = Json<'/v1/shop/collections/{slug}', 'get'>;
 export type CatalogCollectionProduct = CatalogCollectionDetail['products'][number];
 
+export type GalleryTile = Json<'/v1/shop/galleries', 'get'>['items'][number];
+export type Gallery = Json<'/v1/shop/galleries/{slug}', 'get'>;
+export type GalleryPicture = Gallery['pictures'][number];
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Pure helpers (unit-tested in catalog.test.ts) — no network, no legacy shapes
 // ─────────────────────────────────────────────────────────────────────────────

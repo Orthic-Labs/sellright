@@ -24159,6 +24159,8 @@ export interface paths {
                                 display: string;
                                 mono: string;
                             };
+                            /** @description True when there are pictures to show under /galleries/; absent otherwise. */
+                            galleries?: boolean;
                             legalName: string;
                             locale: string;
                             logoImageUrl: string | null;
@@ -25431,6 +25433,51 @@ export interface paths {
             cookie?: never;
         };
         /** Collection sitemap */
+        get: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description XML */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/xml": string;
+                    };
+                };
+                /** @description siteUrl not configured */
+                503: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/shop/seo/sitemap-galleries.xml": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Gallery sitemap, with pictures */
         get: {
             parameters: {
                 query?: never;

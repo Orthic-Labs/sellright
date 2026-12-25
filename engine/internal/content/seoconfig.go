@@ -258,6 +258,9 @@ func (c *SEO) ProductPath(slug string) string {
 // CollectionPath is the path of a collection page, the same on every storefront.
 func CollectionPath(slug string) string { return "/collections/" + jsval.EncodeComponent(slug) + "/" }
 
+// GalleryPath is the path of a collection's pictures, the same on every storefront.
+func GalleryPath(slug string) string { return "/galleries/" + jsval.EncodeComponent(slug) + "/" }
+
 // origin is new URL(v).origin for an http or https address, else "". It is a private copy of the authority rules in package
 // outbound; a host outside ASCII is refused, where a browser would write it in punycode.
 func origin(v any) string {

@@ -1,0 +1,89 @@
+import type { Page } from '@playwright/test';
+import { test, expect, skipExternal } from './fixtures';
+import { uniq, writeSetup, type AdminApi } from './support/api';
+import { STORE_URL } from './support/env.mjs';
+
+/** Galleries: pictures added to a collection appear under /galleries/, open in a viewer, and are in the sitemap. */
+skipExternal();
+test.use({ serviceWorkers: 'block' }); // it would fetch pictures past the stub
+
+const PIXEL = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
+const stubPictures = (page: Page) => page.route((url) => url.pathname.startsWith('/assets/gal-'), (route) => route.fulfill({ status: 200, contentType: 'image/gif', body: PIXEL }));
+
+/** Two galleries, one in the other; the inner one holds `n` pictures, every fifth of them upright, the first two with a text. */
+async function festival(api: AdminApi, n: number) {
+	const outer = uniq('festival-'), inner = uniq('day-');
+	const a = await api.post<{ id: string }>('/collections', { name: 'Festival', slug: outer, published: true });
+	const b = await api.post<{ id: string }>('/collections', { name: 'First day', slug: inner, published: true, parentId: a.id, description: 'From noon to midnight.' });
+	await writeSetup(api, `WITH s AS (SELECT store_id FROM collection WHERE id = $1),
+		p AS (INSERT INTO asset (store_id, path, width, height, alt)
+			SELECT s.store_id, 'gal-' || $2 || '-' || lpad(n::text, 3, '0') || '.webp', CASE WHEN n % 5 = 0 THEN 2000 ELSE 3000 END, CASE WHEN n % 5 = 0 THEN 3000 ELSE 2000 END, CASE WHEN n < 3 THEN 'Dancers ' || n END
+			FROM s, generate_series(1, $3::int) n RETURNING id, store_id, path)
+		INSERT INTO collection_asset (store_id, collection_id, asset_id, position) SELECT store_id, $1, id, row_number() OVER (ORDER BY path) - 1 FROM p`, [b.id, inner, n]);
+	return { outer, inner, innerId: b.id };
+}
+
+test('a visitor goes from the menu to a gallery, looks through its pictures and closes them', async ({ apiProxyPage: page, api }) => {
+	const { outer, inner } = await festival(api, 62);
+	await stubPictures(page);
+	await page.goto('/');
+	await page.getByRole('navigation').getByRole('link', { name: 'Galleries' }).first().click();
+	await page.waitForURL('**/galleries/');
+	await page.locator(`a[href="/galleries/${outer}/"]`).click();
+	await page.waitForURL(`**/galleries/${outer}/`);
+	await expect(page.locator('.sr-gal-count')).toHaveText('62 pictures');
+	await page.getByRole('link', { name: /First day/ }).click();
+	await page.waitForURL(`**/galleries/${inner}/`);
+	await expect(page.getByRole('heading', { level: 1, name: 'First day' })).toBeVisible();
+	await expect(page.getByText('From noon to midnight.')).toBeVisible();
+	const pictures = page.locator('.sr-gal-grid a');
+	await expect(pictures).toHaveCount(60);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
+
+	const viewer = page.getByRole('dialog', { name: 'First day, pictures' });
+	await pictures.first().click();
+	await expect(viewer.getByRole('button', { name: 'Close' })).toBeFocused();
+	await expect(viewer.getByText('1 of 62')).toBeVisible();
+	await page.keyboard.press('ArrowLeft'); // stays at the first
+	await page.keyboard.press('ArrowRight');
+	await expect(viewer.getByText('2 of 62')).toBeVisible();
+	await expect(viewer.getByRole('img', { name: 'Dancers 2' })).toBeVisible();
+	await viewer.getByRole('button', { name: 'Next picture' }).click();
+	await expect(viewer.getByRole('img', { name: 'First day, picture 3 of 62' })).toBeVisible();
+	await page.keyboard.press('Escape');
+	await expect(viewer).toHaveCount(0);
+	await expect(pictures.first()).toBeFocused();
+	await pictures.nth(59).click(); // opens again, at the last of the page
+	await expect(viewer.getByText('60 of 62')).toBeVisible();
+	await expect(viewer.getByRole('button', { name: 'Next picture' })).toHaveAttribute('aria-disabled', 'true');
+	await viewer.getByRole('button', { name: 'Close' }).click();
+	await expect(viewer).toHaveCount(0);
+
+	await page.getByRole('link', { name: 'Next' }).click();
+	await page.waitForURL('**/?page=2');
+	await expect(pictures).toHaveCount(2);
+	await pictures.first().click();
+	await expect(viewer.getByText('61 of 62')).toBeVisible();
+});
+
+test('pages work without scripts, name themselves to search engines, and end where the pictures end', async ({ browser, api }) => {
+	const { outer, inner, innerId } = await festival(api, 3);
+	const context = await browser.newContext({ javaScriptEnabled: false });
+	const page = await context.newPage();
+	await stubPictures(page);
+	await page.goto(`${STORE_URL}/galleries/${inner}/`);
+	await expect(page.locator('.sr-gal-grid a').first()).toHaveAttribute('href', /^\/assets\/gal-.+\?preset=xxl&format=webp/);
+	await expect(page.locator('link[rel=canonical]')).toHaveAttribute('href', new RegExp(`/galleries/${inner}/$`));
+	await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', /preset=xl/);
+	const map = await (await page.request.get(`${STORE_URL}/sitemap-galleries.xml`)).text();
+	expect(map).toContain(`/galleries/${inner}/</loc>`);
+	expect(map).toContain(`/assets/gal-${inner}-001.webp</image:loc>`);
+	const status = async (path: string) => (await page.request.get(STORE_URL + path)).status();
+	expect(await status(`/galleries/${inner}/?page=2`)).toBe(404);
+	expect(await status(`/galleries/${inner}/?page=x`)).toBe(404);
+	expect(await status('/galleries/no-such/')).toBe(404);
+	await api.patch(`/collections/${innerId}`, { published: false });
+	expect(await status(`/galleries/${inner}/`)).toBe(404);
+	expect(await status(`/galleries/${outer}/`)).toBe(404); // nothing left to show in it
+	await context.close();
+});
