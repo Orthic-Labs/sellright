@@ -341,6 +341,7 @@
 {"method":"POST","path":"/v1/admin/email/settings/test-send","openapi":true},
 {"method":"GET","path":"/v1/admin/storage/settings","openapi":true},
 {"method":"PUT","path":"/v1/admin/storage/settings","openapi":true},
+{"method":"PUT","path":"/v1/admin/storage/watermark","openapi":true},
 {"method":"POST","path":"/v1/admin/storage/settings/test","openapi":true},
 {"method":"GET","path":"/v1/admin/webhooks","openapi":true},
 {"method":"POST","path":"/v1/admin/webhooks","openapi":true},

@@ -12,6 +12,9 @@ Any S3-compatible service works. The steps below are for Cloudflare R2.
    passed; after a change of the settings, test again.
 4. **Add the CORS rule** that the same page shows to the bucket (Settings, CORS policy). Without it the browser may not send files there.
 
+5. **Watermark, if you want one:** choose a PNG or WebP with a transparent background on the same page. It goes on new gallery pictures,
+   low in the middle. The original and versions of up to 640 pixels stay clean, and pictures that are already there do not change.
+
 ## Good to know
 
 - One file can be up to 100 MB. JPEG, PNG, WebP, AVIF and GIF are accepted, up to 64 million pixels. RAW files are not.

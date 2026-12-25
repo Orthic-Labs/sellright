@@ -52,25 +52,34 @@ func (e *ImageError) Error() string { return e.Message }
 
 // ImageCodec turns an upload into WebP at quality 85, upright and without its metadata, first page only. It takes jpeg, png, webp, avif and
 // gif up to 16383 px per edge and 64 million pixels, judged from the header before anything is decoded, and refuses the rest,
-// broken files included, with an *ImageError. A longer edge than edge is made smaller; 0 keeps the size.
+// broken files included, with an *ImageError. web says what else happens to it.
 type ImageCodec interface {
-	Reencode(ctx context.Context, image io.Reader, edge int) (WebP, error)
+	Reencode(ctx context.Context, image io.Reader, web Web) (WebP, error)
+}
+
+// Web is how a picture whose original is kept elsewhere goes public. A longer edge than Edge is made smaller; 0 keeps the size. Mark is a
+// picture to put on it.
+type Web struct {
+	Edge int
+	Mark []byte
 }
 
 // ExecCodec runs a program per image, so that a decoder crash or a decompression bomb ends that process and not the engine. The
 // program reads the image from standard input and writes one line of JSON, {"width":w,"height":h} followed by the WebP bytes, with
 // "sizes" [{"preset":p,"bytes":n}] the bytes of each smaller version after them, or
-// {"status":415,"message":"..."}. An edge is its last argument. Arrival is added to Timeout for a picture with an edge, which may
+// {"status":415,"message":"..."}. It gets two arguments for a Web: the edge and the length of the mark, whose bytes come before those of the
+// image. Arrival is added to Timeout for a picture with an edge, which may
 // still be on its way.
 type ExecCodec struct {
 	Command          []string
 	Timeout, Arrival time.Duration
 }
 
-func (x ExecCodec) Reencode(ctx context.Context, image io.Reader, edge int) (WebP, error) {
+func (x ExecCodec) Reencode(ctx context.Context, image io.Reader, web Web) (WebP, error) {
 	args, limit := x.Command[1:], x.Timeout
-	if edge > 0 {
-		args, limit = append(slices.Clone(args), strconv.Itoa(edge)), limit+x.Arrival
+	if web.Edge > 0 {
+		args, limit = append(slices.Clone(args), strconv.Itoa(web.Edge), strconv.Itoa(len(web.Mark))), limit+x.Arrival
+		image = io.MultiReader(bytes.NewReader(web.Mark), image)
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
@@ -262,11 +271,11 @@ func (s *Service) Upload() Handler {
 		if err != nil {
 			return err
 		}
-		edge := 0
+		var web Web
 		if b != nil {
-			edge = webEdge
+			web.Edge = webEdge
 		}
-		image, err := s.Images.Reencode(r.Context(), bytes.NewReader(raw), edge)
+		image, err := s.Images.Reencode(r.Context(), bytes.NewReader(raw), web)
 		if err != nil {
 			return codecRefusal(err)
 		}
@@ -371,7 +380,8 @@ func (s *Service) DeleteAsset() Handler {
 			var uses int64
 			err := tx.QueryRow(ctx, `select path, (select count(*) from product where featured_asset_id = $1) + (select count(*) from product_asset where asset_id = $1)
 				+ (select count(*) from variant_asset where asset_id = $1) + (select count(*) from collection where image_asset_id = $1) + (select count(*) from collection_asset where asset_id = $1)
-				+ (select count(*) from blog_post where featured_asset_id = $1) from asset where id = $1`, c.id).Scan(&path, &uses)
+				+ (select count(*) from blog_post where featured_asset_id = $1)
+				+ (select count(*) from store where id = asset.store_id and config->'watermark'->>'assetId' = asset.id::text) from asset where id = $1`, c.id).Scan(&path, &uses)
 			if tenancy.NoRows(err) {
 				return errMissing
 			}

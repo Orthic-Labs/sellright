@@ -34007,11 +34007,28 @@
                     },
                     "secretConfigured": {
                       "type": "boolean"
+                    },
+                    "watermark": {
+                      "type": "object",
+                      "nullable": true,
+                      "properties": {
+                        "assetId": {
+                          "type": "string"
+                        },
+                        "path": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "assetId",
+                        "path"
+                      ]
                     }
                   },
                   "required": [
                     "config",
-                    "secretConfigured"
+                    "secretConfigured",
+                    "watermark"
                   ]
                 }
               }
@@ -34111,6 +34128,91 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/admin/storage/watermark": {
+      "put": {
+        "summary": "Choose the picture that is put on new gallery pictures",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "assetId": {
+                    "type": "string",
+                    "format": "uuid",
+                    "nullable": true
+                  }
+                },
+                "required": [
+                  "assetId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not the address of a public storage service, or not a bucket name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Picture not found",
             "content": {
               "application/json": {
                 "schema": {
@@ -37158,6 +37260,10 @@
                   "alt": {
                     "type": "string",
                     "maxLength": 1000
+                  },
+                  "watermark": {
+                    "type": "boolean",
+                    "description": "Put the store's watermark on the web versions, if it has one"
                   }
                 }
               }

@@ -21,11 +21,11 @@ it('sends the file through the server when the store has no bucket', async () =>
 
 it('sends the file straight to the bucket, without the session', async () => {
   net.mockResolvedValueOnce(reply(link)).mockResolvedValueOnce(new Response(null)).mockResolvedValueOnce(reply(row));
-  expect(await uploadAsset(file, 'A street')).toEqual(row);
+  expect(await uploadAsset(file, 'A street', true)).toEqual(row);
   expect(asked()).toEqual(['POST /assets/uploads', `PUT ${link.url}`, 'POST /assets/uploads/u1/finish']);
   expect(JSON.parse(net.mock.calls[0]![1].body)).toEqual({ name: 'DSC 1.jpg', size: file.size });
   expect(net.mock.calls[1]![1]).toEqual({ method: 'PUT', headers: { 'content-type': link.contentType }, body: file, credentials: 'omit' });
-  expect(JSON.parse(net.mock.calls[2]![1].body)).toEqual({ alt: 'A street' });
+  expect(JSON.parse(net.mock.calls[2]![1].body)).toEqual({ alt: 'A street', watermark: true });
 });
 
 it('says what went wrong at the bucket and finishes nothing', async () => {
