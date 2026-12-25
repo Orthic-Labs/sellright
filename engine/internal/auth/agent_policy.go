@@ -151,6 +151,8 @@ var agentDeniedRoutes = denyMap(map[DenyGroup][]string{
 		"POST /v1/admin/payments/settings/stripe/:mode/payment-method-domains",
 		"PUT /v1/admin/email/settings",
 		"PUT /v1/admin/storage/settings",
+		"PUT /v1/admin/cloudflare/settings",
+		"DELETE /v1/admin/cloudflare/settings",
 		"POST /v1/admin/assets/:id/original-link",
 		"PATCH /v1/admin/sheerid/config",
 		"PATCH /v1/admin/marketing/config",

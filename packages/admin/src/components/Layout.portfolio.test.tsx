@@ -19,7 +19,7 @@ const menu = async (orders: number) => {
 
 it('shows galleries, and no shop pages', async () => {
   const { container, items, groups, done } = await menu(0);
-  expect(items).toEqual(['Home', 'Galleries', 'Marketing', 'Blog', 'Activity', 'Settings', 'Email', 'Picture storage', 'SEO', 'Staff', 'Webhooks']);
+  expect(items).toEqual(['Home', 'Galleries', 'Marketing', 'Blog', 'Activity', 'Settings', 'Email', 'Picture storage', 'Cloudflare', 'SEO', 'Staff', 'Webhooks']);
   expect(groups).toEqual(['Your site', 'Pictures', 'Grow', 'Insights', 'Configuration']);
   expect(link(container, 'Galleries')!.getAttribute('href')).toBe('/collections');
   done();
