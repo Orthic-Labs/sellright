@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -41,6 +42,8 @@ func (b *shelf) Do(_ context.Context, r outbound.Request) (*outbound.Response, e
 		delete(b.objects, key)
 	case !there:
 		return &outbound.Response{Status: 404}, nil
+	case r.Method == "HEAD":
+		return &outbound.Response{Status: 200, Header: http.Header{"Content-Length": {strconv.Itoa(len(data))}}}, nil
 	case int64(len(data)) > r.Limit:
 		return nil, outbound.ErrLimit
 	case b.cut:
@@ -276,6 +279,58 @@ func TestOriginalsStayInTheBucket(t *testing.T) {
 		t.Errorf("%d objects and rows %q are left", len(objects.objects), row("true"))
 	}
 	sweep(0)
+
+	// A file that was in the bucket before becomes an original where it is, once.
+	const imports, check = "/v1/admin/assets/import", "/v1/admin/assets/originals/check"
+	ask(404, "POST", imports, `{"key":"original/7-street.jpg"}`)
+	objects.objects["original/7-street.jpg"], objects.objects["original/8-text.jpg"] = []byte("an older photograph"), []byte("no picture")
+	files := public()
+	ask(415, "POST", imports, `{"key":"original/8-text.jpg"}`)
+	objects.broken = true
+	ask(502, "POST", imports, `{"key":"original/7-street.jpg"}`)
+	objects.broken = false
+	if public() != files || row("object_key like 'original/%'") != "" || objects.objects["original/8-text.jpg"] == nil {
+		t.Error("a failed import left something, or removed the file")
+	}
+	old := ask(200, "POST", imports, `{"key":"original/7-street.jpg","alt":"Street"}`)
+	if again := ask(200, "POST", imports, `{"key":"original/7-street.jpg"}`); again.ID != old.ID {
+		t.Error("imported twice")
+	}
+	if r := row("object_key = 'original/7-street.jpg'"); r != "7-street.jpg 19 "+sumOf("an older photograph")+" t f" {
+		t.Error("row:", r)
+	}
+	ask(200, "DELETE", "/v1/admin/assets/"+old.ID, "")
+	if again := ask(200, "POST", imports, `{"key":"original/7-street.jpg"}`); again.ID == old.ID || row("object_key = 'original/7-street.jpg'") != "7-street.jpg 19 "+sumOf("an older photograph")+" t f" {
+		t.Error("a deleted picture's file cannot come back")
+	}
+	role("manager")
+	report := func() string {
+		t.Helper()
+		w := send("POST", check, "application/json", `{}`)
+		if w.Code != 200 {
+			t.Fatal(w.Code, w.Body)
+		}
+		return w.Body.String()
+	}
+	if r := report(); r != `{"checked":6,"wrong":[],"next":null}` {
+		t.Error("all there:", r)
+	}
+	objects.objects["original/7-street.jpg"] = []byte("cut")
+	if r := report(); strings.Count(r, `"reason"`) != 1 || !strings.Contains(r, `"name":"7-street.jpg","reason":"size"`) {
+		t.Error("another size:", r)
+	}
+	delete(objects.objects, "original/7-street.jpg")
+	if r := report(); strings.Count(r, `"reason"`) != 1 || !strings.Contains(r, `"reason":"missing"`) {
+		t.Error("missing:", r)
+	}
+	name = "another-bucket"
+	if r := report(); strings.Count(r, `"reason":"other-bucket"`) != 6 {
+		t.Error("another bucket:", r)
+	}
+	name, objects.broken = "originals-bucket", true
+	ask(502, "POST", check, `{}`)
+	role("staff")
+	ask(403, "POST", imports, `{"key":"original/7-street.jpg"}`)
 }
 
 func sumOf(data string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(data)))[:8] }

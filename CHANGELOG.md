@@ -13,7 +13,8 @@ must update the matching changelog in the same push.
 - Added: a store can keep the untouched file of every new picture in a private S3-compatible bucket of its own (Settings, Picture
   storage). The browser sends files of up to 100 MB straight there, and visitors get versions of up to 2048 pixels. Files of unfinished
   uploads are removed after a day, those of deleted pictures after 30 days. An owner can download the original from the gallery. New
-  gallery pictures can get a watermark. Without a bucket nothing changes. Guide: `docs/guides/picture-storage.md`. Migrations 0127 and 0128.
+  gallery pictures can get a watermark. Files that are in the bucket already can be imported, and a check lists missing originals. Without a
+  bucket nothing changes. Guide: `docs/guides/picture-storage.md`. Migrations 0127 to 0129.
 
 ## 0.2.0 - 2026-12-25
 

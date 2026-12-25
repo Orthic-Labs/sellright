@@ -10,6 +10,21 @@ type Status = { config: Config | null; secretConfigured: boolean; watermark: { a
 /** What lets a browser on this admin's address send files to the bucket. */
 const corsRule = () => JSON.stringify([{ AllowedOrigins: [window.location.origin], AllowedMethods: ['PUT'], AllowedHeaders: ['content-type'], MaxAgeSeconds: 3600 }], null, 2);
 
+type Wrong = { assetId: string; path: string; name: string; reason: 'missing' | 'size' | 'other-bucket' };
+const REASON = { missing: 'not in the bucket', size: 'has another size than when it was uploaded', 'other-bucket': 'in a bucket that is no longer connected' };
+
+/** Asks for the originals of all pictures, 100 at a time. */
+async function checkOriginals(): Promise<{ checked: number; wrong: Wrong[] }> {
+  const all = { checked: 0, wrong: [] as Wrong[] };
+  for (let after: string | null = null; ;) {
+    const part: { checked: number; wrong: Wrong[]; next: string | null } = await api.post('/assets/originals/check', { after });
+    all.checked += part.checked;
+    all.wrong.push(...part.wrong);
+    if (!part.next) return all;
+    after = part.next;
+  }
+}
+
 const EMPTY = { endpoint: '', region: 'auto', bucket: '', accessKeyId: '', secret: '' };
 const same = (a: typeof EMPTY, b: Config | null | undefined) => !!b && !a.secret && a.endpoint === b.endpoint && a.region === b.region && a.bucket === b.bucket && a.accessKeyId === b.accessKeyId;
 
@@ -41,6 +56,8 @@ export default function StorageSettingsPage() {
     onSuccess: (_, file) => { qc.invalidateQueries({ queryKey: key }); toast.success(file ? 'Watermark saved' : 'Watermark removed'); },
     onError: (e) => toast.error('The watermark was not changed', (e as Error).message),
   });
+
+  const check = useMutation({ mutationFn: checkOriginals, onError: (e) => toast.error('The check could not finish', (e as Error).message) });
 
   if (isLoading) return <Loading />;
   if (error) return <ErrorState title="Couldn't load storage settings" message={(error as Error).message} onRetry={() => qc.invalidateQueries({ queryKey: key })} />;
@@ -85,6 +102,19 @@ export default function StorageSettingsPage() {
             </label>
             {data.watermark && <button type="button" className="btn-ghost" disabled={mark.isPending} onClick={() => mark.mutate(null)}>Remove</button>}
           </div>
+        </FormSection>
+      )}
+      {data.config?.verifiedAt && (
+        <FormSection title="Check originals" description="Looks up every original in the bucket. Your store's backup does not contain them, so keep a second copy yourself.">
+          <button type="button" className="btn-secondary" disabled={check.isPending} onClick={() => check.mutate()}>{check.isPending ? <Spinner /> : 'Check now'}</button>
+          {check.data && !check.isPending && (
+            <div className="mt-3" role="status">
+              {check.data.wrong.length === 0
+                ? <InlineAlert tone="positive">{check.data.checked === 0 ? 'No picture has an original in the bucket yet.' : `All ${check.data.checked} originals are there.`}</InlineAlert>
+                : <InlineAlert tone="attention">{check.data.wrong.length} of {check.data.checked} originals need a look.</InlineAlert>}
+              <ul className="mt-2 text-sm">{check.data.wrong.slice(0, 100).map((w) => <li key={w.assetId}><b>{w.name || w.path}</b>: {REASON[w.reason]}</li>)}</ul>
+            </div>
+          )}
         </FormSection>
       )}
     </>

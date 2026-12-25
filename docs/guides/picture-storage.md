@@ -20,6 +20,9 @@ Any S3-compatible service works. The steps below are for Cloudflare R2.
 - One file can be up to 100 MB. JPEG, PNG, WebP, AVIF and GIF are accepted, up to 64 million pixels. RAW files are not.
 - An owner downloads the original from the menu of a picture in a gallery. Managers, staff and agents cannot.
 - Pictures from before the bucket was connected have no original there.
+- Files that are in the bucket already can become pictures without another upload: `POST /v1/admin/assets/import` with their `key`. Each
+  file stays where it is and becomes the original of one picture.
+- *Check originals* on the same page lists pictures whose original is missing or has changed its size.
 - If the bucket does not answer, uploads fail and nothing is published. Pages keep working: they do not use the bucket.
 - When you delete a picture, its original stays for 30 days, so that a restored backup still finds it. Files of uploads that were never
   finished are removed after a day.

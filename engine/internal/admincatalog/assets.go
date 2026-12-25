@@ -206,7 +206,7 @@ type admitted struct{}
 func (s *Service) AdmitUpload(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		at := auth.RequestPath(r)
-		if r.Method != http.MethodPost || at != "/v1/admin/assets" && (!strings.HasPrefix(at, "/v1/admin/assets/uploads/") || !strings.HasSuffix(at, "/finish")) {
+		if r.Method != http.MethodPost || at != "/v1/admin/assets" && at != "/v1/admin/assets/import" && (!strings.HasPrefix(at, "/v1/admin/assets/uploads/") || !strings.HasSuffix(at, "/finish")) {
 			next.ServeHTTP(w, r)
 			return
 		}
