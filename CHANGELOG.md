@@ -10,6 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Added: API and admin page (`/settings/storage`) for a store's private S3-compatible bucket, with a connection test. Uploads do not
+  use the bucket yet, so the page is not in the menu. Migration 0127 allows the new kind of key.
+
 ## 0.2.0 - 2026-12-25
 
 - Added: a brand's own header (`shell.header`) is told whether the store shows galleries (`hasGalleries`) and whether it sells
