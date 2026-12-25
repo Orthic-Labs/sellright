@@ -52,6 +52,15 @@ describe('warm graph (#425 step 3)', () => {
 		expect(g.cart).not.toContain('/build/q-g.js');
 	});
 
+	it('the order summary parts (cart-totals) stay out of the cart group: they live in the checkout bundle (#617)', () => {
+		const m = {
+			symbols: { a: sym('components/cart/Cart.tsx'), b: sym('components/cart-totals/CartTotals.tsx') },
+			mapping: { a: 'q-cart.js', b: 'q-checkout.js' },
+			bundles: { 'q-cart.js': {}, 'q-checkout.js': { imports: ['q-payment.js'] }, 'q-payment.js': {} },
+		};
+		expect(warmGroups(m).cart).toEqual(['/build/q-cart.js']);
+	});
+
 	it('emits a script that only warms after load (no work at parse) and respects Save-Data', () => {
 		const s = warmScript(warmGroups(manifest));
 		expect(s).toContain("addEventListener('load',after,{once:true})");
@@ -66,6 +75,8 @@ describe('warm graph (#425 step 3)', () => {
 		// The cart never warms after load; it warms on intent (cart or bag button, a product page's first touch or press).
 		expect(s).not.toContain("w('cart',1)");
 		expect(s).toContain("(e.type==='pointerdown'||e.type==='touchstart')");
+		// #617: that first touch warms the product page's own code too, before window load has.
+		expect(s).toContain(".test(location.pathname)){w('product');w('cart')}");
 		expect(s).toContain("/cart|bag/i.test(");
 		// Save-Data does not stop intent warming; the checkout page warms its own closure after load.
 		expect(s).toContain("function intent(e){if((e.type");

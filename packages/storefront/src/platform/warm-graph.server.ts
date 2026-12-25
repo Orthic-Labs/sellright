@@ -5,6 +5,7 @@
 // closure (home, product). The cart's render path (~45 files; #427: warmed on every page it was most of home's 70 script files and
 // put a product page at 92 against the previous storefront's 79) warms on intent: hover, focus or touch on a button labelled cart
 // or bag (header cart, add to cart), or a product page's first touch or press (an option pick or a scroll comes before the add).
+// That first touch warms the product page's own code too: a tap before window load came before its warm, and cost one more round trip (#617).
 // Checkout's code warms on intent: a link to /checkout or an element marked
 // data-warm="checkout" (the cart's Checkout button; #427: warming it on every page load cost ~100 script files). A product link
 // warms the product page's code the same way (shop -> product ran ~6 serial ~0.3 s fetch waves live). Event handlers
@@ -30,8 +31,9 @@ const GROUPS: Record<WarmGroup, (s: ManifestSymbol, brandHome: boolean) => boole
 	// after the drawer code had warmed on the header cart hover (#427, live 2026-11-01).
 	// Everything the drawer renders, not only components/cart: shared ui and icons (image, quantity, trash, check), the
 	// express buttons, the cart service and the on-demand country read the add path awaits.
+	// Not components/cart-totals: that is the checkout's summary, in the checkout bundle. Naming it fetched 65 KB of checkout code at the first tap.
 	cart: (s) =>
-		(/^(components\/(cart|cart-contents|cart-totals|free-shipping-progress|ui|icons)\/|components\/checkout\/ExpressCheckout|contexts\/CartContext\.tsx|services\/CartService|utils\/addressStorage\.ts|platform\/cart\.ts|platform\/gateway\/gate\.tsx)/.test(
+		(/^(components\/(cart|cart-contents|free-shipping-progress|ui|icons)\/|components\/checkout\/ExpressCheckout|contexts\/CartContext\.tsx|services\/CartService|utils\/addressStorage\.ts|platform\/cart\.ts|platform\/gateway\/gate\.tsx)/.test(
 			s.origin,
 		) &&
 			isRender(s)) ||
@@ -72,7 +74,7 @@ export function warmScript(groups: Record<WarmGroup, string[]>): string {
 		`function sd(){return!!(navigator.connection&&navigator.connection.saveData)}` +
 		`function after(){var f=function(){if(sd())return;var p=location.pathname;if(p==='/')w('home',1);else if(p.indexOf('/checkout')===0)w('checkout',1);else if(/^\\/(products|shop)\\/[^/]+\\/?$/.test(p))w('product',1)};'requestIdleCallback'in window?requestIdleCallback(f,{timeout:2000}):setTimeout(f,200)}` +
 		`document.readyState==='complete'?after():addEventListener('load',after,{once:true});` +
-		`function intent(e){if((e.type==='pointerdown'||e.type==='touchstart')&&/^\\/(products|shop)\\/[^/]+\\/?$/.test(location.pathname))w('cart');var t=e.target,b=t&&t.closest?t.closest('button'):null;if(b&&/cart|bag/i.test((b.getAttribute('aria-label')||'')+' '+b.textContent))w('cart');var a=t&&t.closest?t.closest('a[href],[data-warm]'):null;if(!a)return;var k=a.getAttribute('data-warm');if(k){w(k);return}try{var u=new URL(a.href,location.href);if(u.origin!==location.origin)return;if(u.pathname.indexOf('/checkout')===0)w('checkout');else if(/^\\/(products|shop)\\/[^/]+\\/?$/.test(u.pathname))w('product')}catch(x){}}` +
+		`function intent(e){if((e.type==='pointerdown'||e.type==='touchstart')&&/^\\/(products|shop)\\/[^/]+\\/?$/.test(location.pathname)){w('product');w('cart')}var t=e.target,b=t&&t.closest?t.closest('button'):null;if(b&&/cart|bag/i.test((b.getAttribute('aria-label')||'')+' '+b.textContent))w('cart');var a=t&&t.closest?t.closest('a[href],[data-warm]'):null;if(!a)return;var k=a.getAttribute('data-warm');if(k){w(k);return}try{var u=new URL(a.href,location.href);if(u.origin!==location.origin)return;if(u.pathname.indexOf('/checkout')===0)w('checkout');else if(/^\\/(products|shop)\\/[^/]+\\/?$/.test(u.pathname))w('product')}catch(x){}}` +
 		`['pointerover','focusin','pointerdown','touchstart'].forEach(function(t){document.addEventListener(t,intent,{capture:true,passive:true})})})()`;
 }
 

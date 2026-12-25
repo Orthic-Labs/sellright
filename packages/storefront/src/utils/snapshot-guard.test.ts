@@ -38,9 +38,16 @@ describe('snapshotShape', () => {
 
 	it('the entry mounts the guard before every static handler and the canonical redirect', () => {
 		const src = readFileSync(join(__dirname, '..', 'entry.express.tsx'), 'utf8');
+		// The built files are served first (before the page headers), behind their own mount of the guard; the rest behind the general one.
+		const built = src.indexOf("app.use(['/build', '/assets', '/fonts'], snapshotGuard);");
+		expect(built).toBeGreaterThan(0);
+		for (const handler of ['precompressedStatic(buildDir', 'express.static(buildDir', 'express.static(assetsDir', "express.static(join(distDir, 'fonts')"]) {
+			expect(src.split(handler), handler).toHaveLength(2);
+			expect(built, handler).toBeLessThan(src.indexOf(handler));
+		}
 		const guard = src.indexOf('app.use(snapshotGuard);');
 		expect(guard).toBeGreaterThan(0);
-		expect(guard).toBeLessThan(src.indexOf('app.use(`/build`'));
+		expect(guard).toBeLessThan(src.indexOf('express.static(distDir'));
 		expect(guard).toBeLessThan(src.indexOf('createCanonicalUrlMiddleware(parseCanonicalSections'));
 	});
 });

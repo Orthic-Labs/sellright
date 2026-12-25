@@ -10,6 +10,15 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.3.7 - 2026-12-25
+
+- Fixed: the storefront's server sent scripts and stylesheets uncompressed although the build keeps a compressed copy of each; the build had put
+  the two file handlers in the wrong order. It now sends that copy (brotli or gzip) (#624).
+- Changed: built files (`/build`, `/assets`, `/fonts`) no longer carry the page's security policy and other headers that only a page needs, about
+  1.6 KB on each of some fifty small files. They keep `X-Content-Type-Options: nosniff`; pages and every other answer are unchanged (#624).
+- Changed: the first touch on a product page no longer loads the checkout's code with the cart's, and loads the page's own code with it. On a slow
+  phone the cart opens about 0.8 s sooner after "Add to cart" (#617).
+
 ## 0.3.6 - 2026-12-25
 
 - Fixed: an "Add to cart" tapped before a product page's scripts had loaded could be lost, most often when the shopper had a cart already. The add
