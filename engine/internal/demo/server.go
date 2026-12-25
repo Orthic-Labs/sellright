@@ -243,7 +243,7 @@ func parseBody(data []byte) (any, error) {
 
 func setVisitorCookies(w http.ResponseWriter, v *visitor, hostname string) {
 	flags := "; Path=/; Max-Age=3600; SameSite=Strict"
-	if hostname == "demo.sellright.cc" {
+	if publicHost(hostname) {
 		flags += "; Secure"
 	}
 	w.Header()["Set-Cookie"] = []string{"sr_demo=" + v.token + "; HttpOnly" + flags, "sr_admin=" + v.token + "; HttpOnly" + flags, "sr_csrf=" + v.csrf + flags}
@@ -308,7 +308,7 @@ func (d *Demo) serve(w *tracked, r *http.Request) error {
 	}
 	if u.path == "/demo/session" && method == "POST" {
 		if v == nil {
-			if v, err = d.provision(ctx); err != nil {
+			if v, err = d.provision(ctx, u.hostname); err != nil {
 				return err
 			}
 		}
@@ -403,7 +403,7 @@ func (d *Demo) login(ctx context.Context, w http.ResponseWriter, r *http.Request
 		return fail(w, 403, "Native demo login requires JSON and returnToken: true")
 	}
 	if !same || v == nil {
-		if v, err = d.provision(ctx); err != nil {
+		if v, err = d.provision(ctx, u.hostname); err != nil {
 			return err
 		}
 		if same {
@@ -418,6 +418,10 @@ func (d *Demo) login(ctx context.Context, w http.ResponseWriter, r *http.Request
 		answer.set("csrfToken", v.csrf)
 	}
 	answer.set("admin", newObject("email", "admin"))
-	answer.set("stores", []any{newObject("storeId", v.id, "slug", v.slug, "name", "Everyday Supply", "currency", "USD", "role", "manager")})
+	store := newObject("storeId", v.id, "slug", v.slug, "name", sampleName(u.hostname), "currency", "USD", "role", "manager")
+	if u.hostname == portfolioHost {
+		store.set("selling", false)
+	}
+	answer.set("stores", []any{store})
 	return writeJSON(w, 200, answer)
 }

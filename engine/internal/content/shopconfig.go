@@ -260,7 +260,11 @@ func identityFor(st *Store) identity {
 		name = "Storefront Demo"
 	}
 	name = trimmed("storeName", name)
-	out := identity{StoreName: name, LegalName: trimmed("legalName", name), Tagline: trimmed("tagline", "Quality products, delivered."),
+	tagline := "Quality products, delivered."
+	if !Selling(st.Config) {
+		tagline = "Galleries and pictures."
+	}
+	out := identity{StoreName: name, LegalName: trimmed("legalName", name), Tagline: trimmed("tagline", tagline),
 		SupportEmail: trimmed("supportEmail", "support@example.com"), LogoText: trimmed("logoText", name), LogoImageURL: nonEmpty(trimmed("logoImageUrl", "")),
 		OGImageURL: trimmed("ogImageUrl", "/og-image.jpg"), Social: social{account("instagram"), account("facebook"), account("twitter"), account("tiktok"), account("youtube")},
 		Colors: colors{exact("#18181b", "colors", "primary"), exact("#3f3f46", "colors", "secondary"), exact("#2563eb", "colors", "accent"), exact("#ffffff", "colors", "background"),

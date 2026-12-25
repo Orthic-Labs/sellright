@@ -403,7 +403,7 @@ func TestVisitorCapExpiryAndSafety(t *testing.T) {
 func TestProvisioningLeavesNothingWhenItFails(t *testing.T) {
 	d := newDemo(t)
 	d.api = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) })
-	if _, err := d.provision(t.Context()); err != errSample {
+	if _, err := d.provision(t.Context(), shopHost); err != errSample {
 		t.Fatal(err)
 	}
 	if n := count(t, d, "SELECT count(*) FROM store"); n != 1 {
@@ -451,5 +451,61 @@ func TestConcurrentVisitors(t *testing.T) {
 	slices.Sort(tokens)
 	if len(slices.Compact(tokens)) != 4 || tokens[0] == "" || count(t, d, "SELECT count(*) FROM store") != 5 {
 		t.Error("visitors share or lack a sandbox:", len(tokens))
+	}
+}
+
+// The second address makes a site without a shop, and the visitor may arrange its galleries.
+func TestPortfolioVisitor(t *testing.T) {
+	d := newDemo(t)
+	a := &client{t: t, d: d, host: portfolioHost, cookies: map[string]string{}}
+	if w, _ := a.send("GET", "/", ""); w.Code != 200 || len(w.Result().Cookies()) != 3 || !strings.Contains(w.Header().Values("Set-Cookie")[0], "; Secure") {
+		t.Fatalf("document: %d %v", w.Code, w.Header())
+	}
+	slugs := func() (out []string) {
+		t.Helper()
+		for _, g := range get(a.want(200, "GET", "/v1/shop/galleries", ""), "items").([]any) {
+			out = append(out, get(g, "slug").(string))
+		}
+		return out
+	}
+	if got := slugs(); !slices.Equal(got, []string{"first-light", "dunes", "open-water", "nightfall", "field-notes"}) {
+		t.Fatal(got)
+	}
+	a.want(403, "POST", "/v1/shop/cart", `{"items":[{"sku":"DEMO-TOTE","quantity":1}]}`) // it sells nothing
+	stores := get(a.want(200, "POST", "/v1/admin/login", `{"email":"admin","password":"admin"}`), "stores").([]any)
+	if get(stores[0], "selling") != false || get(stores[0], "name") != "Northlight Studio" {
+		t.Fatal(string(stringify(stores[0])))
+	}
+	if me := string(stringify(a.want(200, "GET", "/v1/admin/me", ""))); !strings.Contains(me, `"selling":false`) {
+		t.Fatal(me)
+	}
+
+	ids := map[string]string{}
+	var top []string
+	for _, c := range get(a.want(200, "GET", "/v1/admin/collections", ""), "items").([]any) {
+		ids[get(c, "slug").(string)] = get(c, "id").(string)
+	}
+	for _, s := range []string{"nightfall", "first-light", "dunes", "open-water", "field-notes"} {
+		top = append(top, `"`+ids[s]+`"`)
+	}
+	a.want(200, "PUT", "/v1/admin/collections/reorder", `{"collectionIds":[`+strings.Join(top, ",")+`]}`)
+	a.want(200, "PATCH", "/v1/admin/collections/"+ids["dunes"], `{"name":"Sand","published":false}`)
+	if got := slugs(); !slices.Equal(got, []string{"nightfall", "first-light", "open-water", "field-notes"}) {
+		t.Fatal(got)
+	}
+	a.want(400, "PATCH", "/v1/admin/collections/"+ids["dunes"], `{"rules":{}}`)
+	a.want(400, "PUT", "/v1/admin/collections/reorder", `{"collectionIds":["x"]}`)
+	a.want(403, "DELETE", "/v1/admin/collections/"+ids["dunes"], "")
+	a.want(403, "PATCH", "/v1/admin/settings/selling", `{"selling":true}`)
+
+	// The shop's address still makes shops.
+	b := &client{t: t, d: d, host: shopHost, cookies: map[string]string{}}
+	b.send("GET", "/shop", "")
+	if !strings.Contains(string(stringify(b.want(200, "GET", "/v1/shop/catalog/products", ""))), "studio-notebook") {
+		t.Fatal("the shop demo has no products")
+	}
+	a.want(200, "POST", "/demo/reset", "{}")
+	if n := count(t, d, "SELECT count(*) FROM asset WHERE path LIKE 'demo-seed/portfolio-%'"); n != 0 {
+		t.Fatal("reset left pictures:", n)
 	}
 }

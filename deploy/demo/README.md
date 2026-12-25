@@ -4,6 +4,10 @@
 its own disposable tenant, catalog, variants, inventory, collections, customers, promotions and sample orders. No real payments,
 shipments or customer information belong here, and it is not merchant acceptance evidence.
 
+The process answers at two addresses. `demo.sellright.cc` makes a shop. `portfolio.sellright.cc` makes a site that sells nothing: seven
+galleries of drawn landscapes (`engine/internal/demo/portfolio.go`), no products, cart or checkout. Both kinds share the limits below. The pictures
+are drawn in the background at the first start and are there within half a minute.
+
 Start at `/shop`. Browse collections and product detail, choose a variant,
 edit the cart, select delivery, apply `WELCOME10` and place a demo order. Checkout
 uses the real server-pricing, stock-reservation and checkout transaction. The
@@ -12,7 +16,7 @@ generic provider registry. The confirmation links to that actual admin order.
 
 The admin can edit product details/prices/availability, create/archive products
 and variants, adjust stock, manage discounts, fulfill/cancel/refund orders and
-inspect the synthetic customers and reports. New variant SKUs must start with
+inspect the synthetic customers and reports, and rename, hide, nest and order collections, order their pictures and choose covers. New variant SKUs must start with
 `DEMO-` and use uppercase letters/hyphens. Media uploads, option editing, staff,
 settings, gateway configuration and external integrations are disabled; order export is allowed (see the owner-features list below).
 This is a product evaluation environment, not gateway acceptance evidence.
@@ -103,7 +107,7 @@ Readiness reports `synthetic:true`, `interactiveAdmin:true`, `isolatedVisitors:t
 
 ## Public edge
 
-Route only `demo.sellright.cc` through a TLS proxy (`nginx.conf.example`). Preserve Host and scheme, lock the origin to Cloudflare
+Route only `demo.sellright.cc` and `portfolio.sellright.cc` through a TLS proxy (`nginx.conf.example`). Preserve Host and scheme, lock the origin to Cloudflare
 when it fronts it, and keep the backend and database ports off the public network. Do not reuse a merchant vhost, customer
 database, gateway account or mail configuration. The apex product domain is deliberately not accepted by the demo.
 

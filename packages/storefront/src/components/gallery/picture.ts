@@ -21,3 +21,12 @@ export function pictureSrcset(p: Picture, largest: Preset): string {
 }
 
 export const galleryUrl = (slug: string, page = 1) => `/galleries/${encodeURIComponent(slug)}/${page > 1 ? `?page=${page}` : ''}`;
+
+/** How wide the `i`th of `n` pictures of the home page's wall is drawn: a row holds 2, 3 or 4, and what is left for the last one shares
+ *  its width. A row is 150vw / its number high, so a landscape picture is drawn wider than its tile and cropped. Phones have pixels to
+ *  spare: there the tile counts. */
+export function wallSizes(p: Picture, i: number, n: number): string {
+	const tile = (inRow: number) => 100 / (i >= n - (n % inRow) ? n % inRow : inRow);
+	const drawn = (inRow: number) => Math.ceil(Math.max(tile(inRow), (150 / inRow) * ratio(p)));
+	return `(max-width: 699px) ${Math.ceil(tile(2))}vw, (max-width: 1099px) ${drawn(3)}vw, ${drawn(4)}vw`;
+}

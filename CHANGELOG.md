@@ -10,6 +10,11 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Changed: the home page of a site that does not sell opens with the first gallery's picture across the whole width; the other galleries
+  follow as a wall, and it ends with a link to the contact page. The owner chooses the opening picture by the order of the galleries. Without a
+  tagline of its own such a site says "Galleries and pictures." instead of "Quality products, delivered."
+- Added: the demo serves a portfolio at a second address, `portfolio.sellright.cc`, with drawn landscapes. Visitors of both demos can
+  rename, hide, nest and order collections and choose covers.
 - Added: collections and galleries have an order of their own. The admin lists each one under its parent and can move it, or sort by name or by
   the date in the names, newest first. `PUT /v1/admin/collections/reorder` takes every collection of one parent. Until ordered, they are
   listed by name as before, and new ones come after the ordered ones. Migration 0130 adds `collection.position`.
