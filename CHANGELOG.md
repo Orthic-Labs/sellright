@@ -40,6 +40,7 @@ must update the matching changelog in the same push.
   uploads are removed after a day, those of deleted pictures after 30 days. An owner can download the original from the gallery. New
   gallery pictures can get a watermark. Files that are in the bucket already can be imported, and a check lists missing originals. Without a
   bucket nothing changes. Guide: `docs/guides/picture-storage.md`. Migrations 0127 to 0129.
+- Changed: the storefront is on Qwik 2.0.0-rc.6 (was rc.3).
 
 ## 0.2.0 - 2026-12-25
 

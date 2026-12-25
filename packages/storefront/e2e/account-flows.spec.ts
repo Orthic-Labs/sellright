@@ -11,6 +11,19 @@ import { linkInMail, mock } from './support/mock';
 skipExternal();
 test.beforeEach(() => mock.reset());
 
+test('the header account icon opens the sign-in window, and Escape closes it', async ({ apiProxyPage: page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.goto('/');
+	const welcome = page.getByRole('heading', { name: 'Welcome', exact: true });
+	await page.locator('[data-user-menu] svg').first().click();
+	await expect(welcome).toBeVisible({ timeout: 15_000 });
+	await page.keyboard.press('Escape');
+	await expect(welcome).toHaveCount(0);
+	expect(errors).toEqual([]);
+});
+
 test.describe.serial('#19 account: register, verify, sign in', () => {
 	let email = ''; // minted by the first test of each run of this group, so --repeat-each never reuses an address
 
