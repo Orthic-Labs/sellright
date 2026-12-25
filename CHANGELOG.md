@@ -10,8 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
-- Added: API and admin page (`/settings/storage`) for a store's private S3-compatible bucket, with a connection test. Uploads do not
-  use the bucket yet, so the page is not in the menu. Migration 0127 allows the new kind of key.
+- Added: a store can keep the untouched file of every new picture in a private S3-compatible bucket of its own (Settings, Picture
+  storage). The browser sends files of up to 100 MB straight there, and visitors get versions of up to 2048 pixels. Files of unfinished
+  uploads are removed after a day, those of deleted pictures after 30 days. Without a bucket nothing changes. Migrations 0127 and 0128.
 
 ## 0.2.0 - 2026-12-25
 

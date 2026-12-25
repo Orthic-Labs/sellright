@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, ArrowRight, ShoppingBag, Package, Users, FileText, Mail, BarChart3, Gift, Award, Settings, Warehouse, HandCoins, Receipt, Webhook, Coins, RotateCcw, Layers, Percent, Boxes, Activity, Shield, Plus, Upload, ShoppingCart, BadgeCheck, Star, BellRing, Globe, CreditCard, Truck, ShieldCheck } from 'lucide-react';
+import { Search, ArrowRight, ShoppingBag, Package, Users, FileText, HardDrive, Mail, BarChart3, Gift, Award, Settings, Warehouse, HandCoins, Receipt, Webhook, Coins, RotateCcw, Layers, Percent, Boxes, Activity, Shield, Plus, Upload, ShoppingCart, BadgeCheck, Star, BellRing, Globe, CreditCard, Truck, ShieldCheck } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { useToast } from './Toast';
@@ -107,6 +107,7 @@ export function CommandPalette() {
     { id: 'go:activity', label: 'Go to Activity', section: 'Navigate', keywords: ['activity','audit log'], to: '/activity', icon: Activity },
     { id: 'go:settings', label: 'Go to Settings', section: 'Navigate', keywords: ['settings','config'], to: '/settings', icon: Settings },
     { id: 'go:payments', label: 'Go to Payments', section: 'Navigate', keywords: ['payments','stripe','nmi','sezzle','apple pay','google pay'], to: '/settings/payments', icon: CreditCard },
+    { id: 'go:storage', label: 'Go to Picture storage', section: 'Navigate', keywords: ['storage','bucket','r2','s3','originals','photos'], to: '/settings/storage', icon: HardDrive },
     { id: 'go:email', label: 'Go to Email', section: 'Navigate', keywords: ['email','smtp','sender'], to: '/settings/email', icon: Mail },
     { id: 'go:shipping', label: 'Go to Shipping methods', section: 'Navigate', keywords: ['shipping','delivery','rates'], to: '/settings/shipping', icon: Truck },
     { id: 'go:security', label: 'Go to Security', section: 'Navigate', keywords: ['security','password','2fa','passkey'], to: '/settings/security', icon: ShieldCheck },

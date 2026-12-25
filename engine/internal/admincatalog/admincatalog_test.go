@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/http"
@@ -52,7 +53,11 @@ func owner(t *testing.T) replay.Owner {
 // recorded answers with what the TypeScript engine's image library made of the same bytes.
 type recorded struct{ world *replay.World }
 
-func (r recorded) Reencode(_ context.Context, image []byte) (WebP, error) {
+func (r recorded) Reencode(_ context.Context, in io.Reader, _ int) (WebP, error) {
+	image, err := io.ReadAll(in)
+	if err != nil {
+		return WebP{}, err
+	}
 	x, ok := r.world.Images[fmt.Sprintf("%x", sha256.Sum256(image))]
 	if !ok {
 		return WebP{}, errors.New("an image the corpus does not hold")
@@ -104,7 +109,7 @@ func TestMatchesTypeScript(t *testing.T) {
 
 func TestExecCodec(t *testing.T) {
 	run := func(script string) (WebP, error) {
-		return ExecCodec{Command: []string{"sh", "-c", script}, Timeout: 2 * time.Second}.Reencode(t.Context(), []byte("image"))
+		return ExecCodec{Command: []string{"sh", "-c", script}, Timeout: 2 * time.Second}.Reencode(t.Context(), strings.NewReader("image"), 0)
 	}
 	if got, err := run(`printf '{"width":3,"height":4}\n'; cat`); err != nil || got.Width != 3 || got.Height != 4 || !bytes.Equal(got.Data, []byte("image")) {
 		t.Errorf("got %+v, %v", got, err)
@@ -151,7 +156,7 @@ func TestImagesAreTakenAsRecorded(t *testing.T) {
 
 type waiting struct{ entered, leave chan struct{} }
 
-func (c waiting) Reencode(context.Context, []byte) (WebP, error) {
+func (c waiting) Reencode(context.Context, io.Reader, int) (WebP, error) {
 	c.entered <- struct{}{}
 	<-c.leave
 	return WebP{}, &ImageError{http.StatusUnsupportedMediaType, "unsupported image format"}
@@ -241,7 +246,7 @@ func TestStaleStockWritesLose(t *testing.T) {
 
 type sized struct{}
 
-func (sized) Reencode(context.Context, []byte) (WebP, error) {
+func (sized) Reencode(context.Context, io.Reader, int) (WebP, error) {
 	return WebP{Data: []byte("whole"), Width: 3000, Height: 2000, Smaller: map[string][]byte{"card": []byte("card"), "xl": []byte("xl")}}, nil
 }
 

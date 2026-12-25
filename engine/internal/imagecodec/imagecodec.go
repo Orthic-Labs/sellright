@@ -17,6 +17,7 @@ import (
 	"io"
 	"iter"
 	"os"
+	"strconv"
 
 	"github.com/gen2brain/gav1d/avif"
 	"github.com/kolesa-team/go-webp/v2/encoder"
@@ -252,10 +253,18 @@ const Command = "image-codec"
 // Child is the first thing the main function of an engine calls. In a process started with Command it converts the picture and
 // ends the process; otherwise it does nothing.
 func Child() {
-	if len(os.Args) != 2 || os.Args[1] != Command {
+	if len(os.Args) < 2 || os.Args[1] != Command {
 		return
 	}
-	if err := Main(os.Stdin, os.Stdout); err != nil {
+	edge := 0
+	if len(os.Args) > 2 {
+		var err error
+		if edge, err = strconv.Atoi(os.Args[2]); err != nil || edge < 1 {
+			fmt.Fprintln(os.Stderr, "the longest edge is not a number")
+			os.Exit(2)
+		}
+	}
+	if err := Main(os.Stdin, os.Stdout, edge); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
@@ -264,8 +273,8 @@ func Child() {
 
 // Main reads one picture and writes one line of JSON, {"width":w,"height":h,"sizes":[{"preset":p,"bytes":n}]}, then the WebP bytes
 // of the picture and those of each size, or
-// {"status":415,"message":"..."}.
-func Main(in io.Reader, out io.Writer) error {
+// {"status":415,"message":"..."}. A picture with a longer edge than edge is made smaller first; 0 keeps every size.
+func Main(in io.Reader, out io.Writer, edge int) error {
 	data, err := io.ReadAll(in)
 	if err != nil {
 		return err
@@ -277,6 +286,9 @@ func Main(in io.Reader, out io.Writer) error {
 	}
 	if err != nil {
 		return err
+	}
+	if size := pixels.Rect.Size(); edge > 0 && max(size.X, size.Y) > edge {
+		pixels = plain(imaging.Fit(pixels, edge, edge, imaging.Lanczos))
 	}
 	picture, err := encode(pixels, quality)
 	if err != nil {

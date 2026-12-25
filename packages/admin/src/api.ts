@@ -138,10 +138,23 @@ export async function downloadExport(path: string): Promise<{ filename: string; 
 
 export interface AssetRow { id: string; path: string; url: string; width: number | null; height: number | null; alt: string | null }
 
-/** Upload an image (multipart). The browser sets the multipart boundary, so we
- *  must NOT set content-type here (unlike the JSON `req`). CSRF + store headers
- *  still apply. WP8c. */
+/** Upload an image. With a private bucket (Settings > Picture storage) the file goes straight there and the server makes the web versions
+ *  of it; without one it goes through the server. */
 export async function uploadAsset(file: File, alt?: string): Promise<AssetRow> {
+  const start = await api.post<{ direct: boolean; id?: string; url?: string; contentType?: string }>('/assets/uploads', { name: file.name, size: file.size });
+  if (!start.direct) return uploadThroughServer(file, alt);
+  let sent: Response;
+  try {
+    sent = await fetch(start.url!, { method: 'PUT', headers: { 'content-type': start.contentType! }, body: file, credentials: 'omit' });
+  } catch {
+    throw new Error('the picture storage could not be reached. Check the connection, and the CORS rule of the bucket (Settings > Picture storage)');
+  }
+  if (!sent.ok) throw new Error(`the picture storage refused the file (${sent.status})`);
+  return api.post<AssetRow>(`/assets/uploads/${start.id}/finish`, { alt: alt || undefined });
+}
+
+/** The browser sets the multipart boundary, so content-type must not be set here (unlike the JSON `req`). WP8c. */
+async function uploadThroughServer(file: File, alt?: string): Promise<AssetRow> {
   const headers: Record<string, string> = {};
   if (auth.store) headers['x-store-slug'] = auth.store;
   addCsrf(headers);

@@ -275,6 +275,14 @@ func (b *build) jobs(ctx context.Context, w *Worker) ([]jobs.Job, error) {
 			_, err := reap.Sessions(ctx, notOff("JOBS_SESSION_REAPER_APPLY"))
 			return err
 		}),
+		every(hour, "original-sweep", func(ctx context.Context) error {
+			return jobs.EachStore(ctx, b.db, func(ctx context.Context, id string) error { // one store's storage must not stop the others
+				if _, err := b.originals(ctx, id); err != nil {
+					b.log.Error("originals of unfinished uploads and deleted pictures were not all removed", "store", id, "err", err)
+				}
+				return nil
+			})
+		}),
 		every(hour, "outbox-retention", func(ctx context.Context) error {
 			_, err := reap.Outboxes(ctx, notOff("JOBS_OUTBOX_RETENTION_APPLY"))
 			return err

@@ -165,12 +165,21 @@ func TestRefusals(t *testing.T) {
 
 func TestMainSpeaksTheProtocol(t *testing.T) {
 	var out bytes.Buffer
-	if err := Main(bytes.NewReader(jpegOf(t, flag(16, 12))), &out); err != nil || !strings.HasPrefix(out.String(), `{"width":16,"height":12}`+"\nRIFF") {
+	if err := Main(bytes.NewReader(jpegOf(t, flag(16, 12))), &out, 0); err != nil || !strings.HasPrefix(out.String(), `{"width":16,"height":12}`+"\nRIFF") {
 		t.Errorf("%q, %v", out.String(), err)
 	}
 	out.Reset()
-	if err := Main(strings.NewReader("no picture"), &out); err != nil || out.String() != `{"status":415,"message":"unsupported format — could not decode image"}`+"\n" {
+	if err := Main(strings.NewReader("no picture"), &out, 0); err != nil || out.String() != `{"status":415,"message":"unsupported format — could not decode image"}`+"\n" {
 		t.Errorf("%q, %v", out.String(), err)
+	}
+}
+
+func TestALongestEdge(t *testing.T) {
+	for edge, want := range map[int]string{0: `{"width":600,"height":300,`, 200: `{"width":200,"height":100,`, 600: `{"width":600,"height":300,`, 5000: `{"width":600,"height":300,`} {
+		var out bytes.Buffer
+		if err := Main(bytes.NewReader(jpegOf(t, flag(600, 300))), &out, edge); err != nil || !strings.HasPrefix(out.String(), want) {
+			t.Errorf("%d: %.80q, %v", edge, out.String(), err)
+		}
 	}
 }
 
@@ -188,7 +197,7 @@ func TestSmallerVersions(t *testing.T) {
 	ask := func(in []byte) (sizes map[string]image.Point, original image.Point) {
 		t.Helper()
 		var out bytes.Buffer
-		if err := Main(bytes.NewReader(in), &out); err != nil {
+		if err := Main(bytes.NewReader(in), &out, 0); err != nil {
 			t.Fatal(err)
 		}
 		line, data, _ := bytes.Cut(out.Bytes(), []byte("\n"))
