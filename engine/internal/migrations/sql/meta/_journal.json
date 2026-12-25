@@ -820,6 +820,13 @@
       "when": 1790000028000,
       "tag": "0126_collection_asset",
       "breakpoints": true
+    },
+    {
+      "idx": 117,
+      "version": "7",
+      "when": 1790000029000,
+      "tag": "0127_store_secret_s3",
+      "breakpoints": true
     }
   ]
 }
