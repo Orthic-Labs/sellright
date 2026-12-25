@@ -10,6 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Added: collections and galleries have an order of their own. The admin lists each one under its parent and can move it, or sort by name or by
+  the date in the names, newest first. `PUT /v1/admin/collections/reorder` takes every collection of one parent. Until ordered, they are
+  listed by name as before, and new ones come after the ordered ones. Migration 0130 adds `collection.position`.
 - Added: the first setup asks whether the site is an online shop or a portfolio. A portfolio is not asked for a currency, and its admin shows
   Galleries instead of Collections and leaves out orders, products and other pages that only a shop needs. A site that sold before keeps
   its orders in the menu. `stores[].selling` is `false` in the admin's sign-in answers for such a site.

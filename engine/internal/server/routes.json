@@ -196,6 +196,7 @@
 {"method":"DELETE","path":"/v1/admin/variants/:id","openapi":true},
 {"method":"GET","path":"/v1/admin/collections","openapi":true},
 {"method":"POST","path":"/v1/admin/collections","openapi":true},
+{"method":"PUT","path":"/v1/admin/collections/reorder","openapi":true},
 {"method":"GET","path":"/v1/admin/collections/:id","openapi":true},
 {"method":"PATCH","path":"/v1/admin/collections/:id","openapi":true},
 {"method":"DELETE","path":"/v1/admin/collections/:id","openapi":true},

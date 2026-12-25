@@ -293,7 +293,9 @@ export interface CustomerDetail {
   orders: OrderRow[];
 }
 
-export interface CollectionRow { id: string; slug: string; name: string; parentId: string | null; products: number; }
+export interface CollectionRow { id: string; slug: string; name: string; parentId: string | null; products: number;
+  /** Its place among those with the same parent. Absent: after the placed ones, by name. */
+  position?: number; }
 export interface CollectionDetail { id: string; slug: string; name: string; description: string | null; parentId: string | null; published: boolean; products: { id: string; name: string; status: string; position: number }[]; }
 /** #578: a picture of a collection's gallery. `coverAssetId` of the list is null until one is chosen. */
 export interface GalleryPicture { assetId: string; path: string; url: string; position: number; width: number | null; height: number | null; alt: string | null;

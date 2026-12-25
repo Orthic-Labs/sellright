@@ -61,6 +61,14 @@ func TestGalleries(t *testing.T) {
 			t.Errorf("%s: %d\n got %s\nwant %s", path, code, got, want)
 		}
 	}
+	// Placed galleries come first, then the others by name; a cover comes from the first gallery inside.
+	exec("UPDATE collection SET position = CASE slug WHEN 'market' THEN 0 WHEN 'day-2' THEN 0 WHEN 'day-1' THEN 1 END WHERE store_id = $1", id)
+	if _, got := get("/v1/shop/galleries"); got != `{"items":[`+tile("market", "2", "m2")+`,`+tile("festival", "4", "d2a")+`]}` {
+		t.Errorf("placed galleries: %s", got)
+	}
+	if _, got := get("/v1/shop/galleries/festival"); !strings.Contains(got, `"children":[`+tile("day-2", "1", "d2a")+`,`+tile("day-1", "3", "d1a")+`]`) {
+		t.Errorf("placed galleries inside: %s", got)
+	}
 	for path, want := range map[string]int{"/v1/shop/galleries/day-3": 404, "/v1/shop/galleries/night": 404, "/v1/shop/galleries/theirs": 404, "/v1/shop/galleries/none": 404,
 		"/v1/shop/galleries/loop-a": 200, "/v1/shop/galleries/clothes": 200, "/v1/shop/galleries/day-1?page=0": 400, "/v1/shop/galleries/day-1?pageSize=101": 400} {
 		if code, got := get(path); code != want {
