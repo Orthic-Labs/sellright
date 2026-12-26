@@ -35,6 +35,16 @@ describe('line name', () => {
   });
 });
 
+describe('payment', () => {
+  it('names the card and the day as the rest of the site does, never the gateway or its state', async () => {
+    const { document } = await ssrRenderToDom(<OrderDetails order={{ ...order, payments: [{ method: 'stripe', state: 'captured', amount: 1000, providerRef: null, errorMessage: null, createdAt: '2026-12-26T12:27:00.000Z', cardBrand: 'visa', cardLast4: '4242' }] }} />, {});
+    const text = document.body.textContent ?? '';
+    expect(text).toContain('Paid with Visa ending 4242');
+    expect(text).toContain('Dec 26, 2026');
+    expect(text).not.toMatch(/stripe|captured/i);
+  });
+});
+
 describe('order summary', () => {
   it('shows discount and tax so the rows add up to the total (#393)', async () => {
     const { document } = await ssrRenderToDom(<OrderDetails order={{ ...order, subtotal: 21940, discountTotal: 2194, shippingTotal: 0, taxTotal: 1810, grandTotal: 21556 }} />, {});

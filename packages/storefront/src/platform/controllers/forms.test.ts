@@ -99,7 +99,7 @@ describe('newsletter form', () => {
 });
 
 describe('contact form', () => {
-	const fields = { name: ' Ann ', email: ' a@b.co ', subject: 'GENERAL', message: ' hi ', honeypot: '' };
+	const fields = { name: ' Ann ', email: ' a@b.co ', subject: 'General Inquiry', message: ' hi ', honeypot: '' };
 
 	it('missing required fields never post', async () => {
 		for (const f of [{ ...fields, name: ' ' }, { ...fields, email: '' }, { ...fields, message: '  ' }]) {
@@ -129,7 +129,7 @@ describe('contact form', () => {
 		const { port } = makePort({ token: 'tok' });
 		let payload: unknown;
 		expect(await submitContact(port, { send: async (p) => { payload = p; return { success: true }; } }, { ...fields, honeypot: 'bot' })).toEqual({ ok: true });
-		expect(payload).toEqual({ name: 'Ann', email: 'a@b.co', subject: 'GENERAL', message: 'hi', turnstileToken: 'tok', honeypot: 'bot' });
+		expect(payload).toEqual({ name: 'Ann', email: 'a@b.co', subject: 'General Inquiry', message: 'hi', turnstileToken: 'tok', honeypot: 'bot' });
 	});
 
 	it('a server refusal shows its message and resets the single-use token; a thrown call shows the generic message', async () => {

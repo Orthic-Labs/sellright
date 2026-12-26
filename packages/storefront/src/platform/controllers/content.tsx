@@ -95,7 +95,7 @@ const submitFormServer = server$(async function (formData: {
 export function useContactForm() {
 	const name = useSignal('');
 	const email = useSignal('');
-	const subject = useSignal('GENERAL');
+	const subject = useSignal('General Inquiry');
 	const message = useSignal('');
 	const honeypot = useSignal('');
 	const turnstileToken = useSignal('');

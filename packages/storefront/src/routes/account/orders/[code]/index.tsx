@@ -13,6 +13,7 @@ import { reviewEntryPath } from '~/utils/rewards';
 import { BACKORDER_ORDER_NOTE, lineBackorderNotice, orderHasBackorder } from '~/utils/backorder';
 import { canReviewLine, formatDate, getStatusDisplay, getStatusIcon, getTrackingInfo, isPreOrder, preOrderFactsOfLines } from '../order-display';
 import { orderLineLabel } from '~/utils/line-label';
+import { paymentText } from '~/utils/payment-text';
 
 export default component$(() => {
 	const location = useLocation();
@@ -184,20 +185,12 @@ export default component$(() => {
 			{o?.payments && o.payments.length > 0 && (
 				<div class="bg-gray-100 p-6">
 					<p class="mb-2 text-gray-600 text-sm">Payment</p>
-					{o.payments.map((p, i) => {
-						// Brand + last four only (the API never sends more); "Visa ending in 1234", as the previous platform's order page showed.
-						const card = p as typeof p & { cardBrand?: string | null; cardLast4?: string | null };
-						return (
-							<div key={i}>
-								<p class="text-sm font-medium">
-									{p.method.replace(/([A-Z])/g, ' $1').trim()} — {p.state} — {formatPrice(p.amount, o.currency)}
-								</p>
-								{card.cardBrand && card.cardLast4 && (
-									<p class="text-xs text-gray-600 mt-0.5">{card.cardBrand} ending in {card.cardLast4}</p>
-								)}
-							</div>
-						);
-					})}
+					{o.payments.map((p, i) => (
+						<p key={i} class="text-sm font-medium flex justify-between gap-4">
+							<span>{paymentText(p)}</span>
+							<span>{formatPrice(p.amount, o.currency)}</span>
+						</p>
+					))}
 				</div>
 			)}
 			{o && <OrderReturnsPanel code={o.code} />}

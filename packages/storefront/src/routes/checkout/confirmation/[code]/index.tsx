@@ -12,6 +12,7 @@ import { PaymentProcessing } from '~/components/checkout/PaymentProcessing';
 import { APP_STATE } from '~/constants';
 import { displayOrderCode } from '~/utils/order-code';
 import { orderLineLabel } from '~/utils/line-label';
+import { paymentText } from '~/utils/payment-text';
 import { BACKORDER_ORDER_NOTE, lineBackorderNotice, orderHasBackorder } from '~/utils/backorder';
 
 export { confirmationHead as head } from '~/platform/checkout';
@@ -373,14 +374,7 @@ const ConfirmationPage = component$(() => {
 							<div>
 								<h3 class="font-mono text-[11px] tracking-[0.14em] uppercase text-[#5b5a56] mb-2">Payment</h3>
 								{order.payments.map((payment, idx) => (
-									<div key={idx}>
-										<p class="text-sm text-[var(--color-ink)] capitalize">{payment.method}</p>
-										{/* Brand + last four only, as the API sends them ("Visa ending in 1234"). */}
-										{payment.cardBrand && payment.cardLast4 && (
-											<p class="text-xs text-[#5b5a56] mt-0.5">{payment.cardBrand} ending in {payment.cardLast4}</p>
-										)}
-										<p class="text-xs text-[#5b5a56] mt-0.5 capitalize">{payment.state}</p>
-									</div>
+									<p key={idx} class="text-sm text-[var(--color-ink)]">{paymentText(payment)}</p>
 								))}
 							</div>
 						) : null}

@@ -83,6 +83,9 @@ export interface TrackedPayment {
 	providerRef: string | null;
 	errorMessage: string | null;
 	createdAt: string;
+	/** Brand and last four digits, both or neither. */
+	cardBrand?: string | null;
+	cardLast4?: string | null;
 }
 
 export interface TrackedOrder {

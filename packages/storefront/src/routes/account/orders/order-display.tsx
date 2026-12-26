@@ -39,16 +39,7 @@ export const getStatusIcon = (
 	return <CalendarIcon />;
 };
 
-export const formatDate = (dateString: string | null) => {
-	if (!dateString) return 'Not yet placed';
-	try {
-		const date = new Date(dateString);
-		if (isNaN(date.getTime())) return 'Invalid Date';
-		return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
-	} catch {
-		return 'Invalid Date';
-	}
-};
+export { formatDate } from '~/utils';
 
 export const getTrackingInfo = (fulfillments: AccountOrderDetail['fulfillments'] | undefined) => {
 	const fulfillment = fulfillments?.find((f) => f.trackingCode);

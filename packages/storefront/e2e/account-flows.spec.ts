@@ -172,6 +172,7 @@ test.describe.serial('#19 account: address book and order history', () => {
 		await fillAddress(page, { street: '3 Race Road', city: 'Reno', state: 'NV', zip: '89501' });
 		await page.getByRole('button', { name: /^\s*save/i }).click();
 		await page.waitForURL(/\/account\/address-book\/?$/, { timeout: 20_000 });
+		await expect(page.getByText('3 Race Road')).toBeVisible({ timeout: 15_000 }); // this page's own reads are over: only the next page's are held below
 
 		// Both the page and the frame around it read the addresses. The frame first asks who is signed in: held until the page has asked, so the
 		// first read is the page's. Then both answers are held until both have asked, and the page is answered first.
@@ -227,6 +228,7 @@ test.describe('#19 order history and guest tracking', () => {
 		await page.waitForURL(`**/account/orders/${placed.code}**`);
 		await expect(page.getByText('E2E Mug').first()).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByText(/Qty: 2/)).toBeVisible();
+		await expect(page.getByText(/^Paid with /)).toBeVisible(); // never the gateway's name or its state
 		// The bare /orders/{code} link that order emails carry leads a signed-in customer to this very page.
 		await page.goto(`/orders/${placed.code}`);
 		await page.waitForURL(`**/account/orders/${placed.code}**`, { timeout: 20_000 });

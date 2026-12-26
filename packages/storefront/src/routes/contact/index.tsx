@@ -5,14 +5,8 @@ import { BrandContactMount, useContactForm } from '~/platform/controllers/conten
 import { hasView } from '~/platform/gateway';
 import { TURNSTILE_SITE_KEY } from '~/utils/turnstile-widget';
 
-const SUBJECTS = [
-	{ value: 'GENERAL', label: 'General Inquiry' },
-	{ value: 'SHIPPING', label: 'Shipping Question' },
-	{ value: 'WARRANTY', label: 'Warranty Claim' },
-	{ value: 'SPARE_PARTS', label: 'Spare Parts' },
-	{ value: 'CUSTOM_ORDER', label: 'Custom Order' },
-	{ value: 'OTHER', label: 'Other' },
-];
+// Sent as the shopper reads them: the confirmation and the team's mail quote the subject.
+const SUBJECTS = ['General Inquiry', 'Shipping Question', 'Warranty Claim', 'Spare Parts', 'Custom Order', 'Other'];
 
 const BaseContactPage = component$(() => {
 	const identity = useStoreIdentityLoader().value.identity;
@@ -67,7 +61,7 @@ const BaseContactPage = component$(() => {
 												class="w-full px-4 py-2.5 border border-[#e0d8ce] rounded bg-[#FDFAF6] text-[var(--color-ink)] text-sm font-['IBM_Plex_Sans'] focus:outline-none focus:border-[var(--color-accent)] transition-colors"
 											>
 												{SUBJECTS.map(s => (
-													<option key={s.value} value={s.value}>{s.label}</option>
+													<option key={s} value={s}>{s}</option>
 												))}
 											</select>
 										</div>

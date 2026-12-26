@@ -110,7 +110,8 @@ describe('user data (#375)', () => {
 		};
 		let head_: typeof import('~/platform/head-analytics');
 		beforeEach(async () => { localStorage.clear(); head_ = await import('~/platform/head-analytics'); });
-		const settle = () => new Promise((r) => setTimeout(r, 20));
+		/** The hash is computed in the background: wait for its result, not for a moment that a busy machine overruns. */
+		const filled = (w: { dataLayer: unknown[] }) => vi.waitFor(() => expect(w.dataLayer.length).toBeGreaterThan(1));
 
 		it('#430: gtm.js is inserted only on the first interaction, never after load or on a timer; the dataLayer is filled at once', () => {
 			const { GTM_LOADER_SOURCE } = head_;
@@ -166,7 +167,7 @@ describe('user data (#375)', () => {
 		it('first visit (data-ud): creates sr_vid, hashes it and adds the request country before gtm.js', async () => {
 			const { w, jar } = run({ 'data-gtm-id': 'GTM-TEST', 'data-ud': '1', 'data-co': 'GB' });
 			expect(w.dataLayer).toEqual([]); // GTM waits for the hash
-			await settle();
+			await filled(w);
 			const vid = /sr_vid=([A-Za-z0-9-]+)/.exec(jar.value)![1]!;
 			expect(w.dataLayer[0]).toEqual({ user_data: { country: 'GB', sha256_external_id: sha(vid) } });
 			expect(w.dataLayer[1]).toMatchObject({ event: 'gtm.js' });
@@ -176,7 +177,7 @@ describe('user data (#375)', () => {
 
 		it('an existing sr_vid is reused; stored external id starts GTM at once and wins over the request country', async () => {
 			const first = run({ 'data-gtm-id': 'GTM-TEST', 'data-ud': '1' }, { cookie: 'sr_vid=vid-0001-abcd' });
-			await settle();
+			await filled(first.w);
 			expect(first.w.dataLayer[0]).toEqual({ user_data: { sha256_external_id: sha('vid-0001-abcd') } });
 			localStorage.setItem('sr-user-data', JSON.stringify({ sha256_external_id: sha('cust-1'), country: 'US' }));
 			const second = run({ 'data-gtm-id': 'GTM-TEST', 'data-ud': '1', 'data-co': 'GB' }, { cookie: 'sr_vid=vid-0001-abcd' });
