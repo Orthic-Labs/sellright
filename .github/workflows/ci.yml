@@ -268,6 +268,7 @@ jobs:
           name: releases
           path: out
       - run: scripts/release/rehearse-docker.sh out 0.0.1 0.0.2
+      - run: sudo sh -c 'nohup python3 -m http.server 443 --bind 127.0.0.2 >/dev/null 2>&1 &'; sleep 3; sudo ss -Hltnp 'sport = :443'
       - run: scripts/release/rehearse-caddy.sh out 0.0.1 0.0.2
 
   installer:
