@@ -280,7 +280,11 @@ test.describe('#19 order history and guest tracking', () => {
 
 	test('guest tracking needs the order number AND the checkout email; a wrong email learns nothing', async ({ apiProxyPage: page, api }) => {
 		const email = `${uniq('track')}@example.net`;
-		const placed = await paidOrder({ email, items: [{ sku: SKU.shirt, quantity: 1 }] });
+		// A product with options: its variant has a name of its own, and the order line carries both.
+		const sku = `E2E-TRACK-${uniq('v')}`;
+		const { id } = await api.post<{ id: string }>('/products', { name: 'E2E Camp Shirt', slug: sku.toLowerCase(), status: 'active' });
+		await api.post(`/products/${id}/variants`, { sku, name: 'Medium - Cloud white', price: 2500, onHand: 5 });
+		const placed = await paidOrder({ email, items: [{ sku, quantity: 1 }] });
 		await api.post(`/orders/${placed.code}/fulfillments`, { lines: [{ orderLineId: ((await api.order(placed.code)).lines[0] as { id: string }).id, quantity: 1 }], trackingCode: 'TRACK-E2E-1', carrier: 'UPS', notifyCustomer: false });
 
 		await page.goto('/track-order');
@@ -299,10 +303,10 @@ test.describe('#19 order history and guest tracking', () => {
 		await expect(page.getByText(/unable to track order/i)).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByText(`Order #${placed.code}`)).toHaveCount(0);
 
-		// Right email (case-insensitive): status, the line and the tracking number.
+		// Right email (case-insensitive): status, the line by product and variant (#657), and the tracking number.
 		await track(placed.code, email.toUpperCase());
 		await expect(page.getByText(`Order #${placed.code}`)).toBeVisible({ timeout: 15_000 });
-		await expect(page.getByText('E2E Shirt').first()).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'E2E Camp Shirt · Medium · Cloud white' })).toBeVisible();
 		await expect(page.getByText(/CK-E2E-1/).first()).toBeVisible(); // the tracking number is shown masked to its tail
 	});
 });

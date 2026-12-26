@@ -10,6 +10,11 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.6 - 2026-12-26
+
+- Fixed: order tracking still listed a line by its variant alone. 0.4.4 taught the page to name the product, but the name was dropped before it got
+  there (#657).
+
 ## 0.4.5 - 2026-12-26
 
 - Added: a customer's return request mails the store's contact address, with the articles, the reason and a link to Returns, and sends the customer a
