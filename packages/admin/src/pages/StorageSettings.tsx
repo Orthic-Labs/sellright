@@ -8,7 +8,7 @@ type Config = { endpoint: string; region: string; bucket: string; accessKeyId: s
 type Status = { config: Config | null; secretConfigured: boolean; watermark: { assetId: string; path: string } | null };
 
 /** What lets a browser on this admin's address send files to the bucket. */
-const corsRule = () => JSON.stringify([{ AllowedOrigins: [window.location.origin], AllowedMethods: ['PUT'], AllowedHeaders: ['content-type'], MaxAgeSeconds: 3600 }], null, 2);
+export const corsRule = () => JSON.stringify([{ AllowedOrigins: [window.location.origin], AllowedMethods: ['PUT'], AllowedHeaders: ['content-type'], MaxAgeSeconds: 3600 }], null, 2);
 
 type Wrong = { assetId: string; path: string; name: string; reason: 'missing' | 'size' | 'other-bucket' };
 const REASON = { missing: 'not in the bucket', size: 'has another size than when it was uploaded', 'other-bucket': 'in a bucket that is no longer connected' };
@@ -29,16 +29,6 @@ const EMPTY = { endpoint: '', region: 'auto', bucket: '', accessKeyId: '', secre
 const same = (a: typeof EMPTY, b: Config | null | undefined) => !!b && !a.secret && a.endpoint === b.endpoint && a.region === b.region && a.bucket === b.bucket && a.accessKeyId === b.accessKeyId;
 
 export default function StorageSettingsPage() {
-  return (
-    <>
-      <PageHeader title="Picture storage" subtitle="A private bucket for the original files of your pictures: Cloudflare R2, Amazon S3 or another S3-compatible service." />
-      <PictureStorage />
-    </>
-  );
-}
-
-/** The bucket and what goes with it. `setup`: only what the first setup needs, in one column. */
-export function PictureStorage({ setup = false }: { setup?: boolean }) {
   const qc = useQueryClient();
   const toast = useToast();
   const key = ['storage-settings'];
@@ -75,9 +65,11 @@ export function PictureStorage({ setup = false }: { setup?: boolean }) {
   const saved = same(form, data.config);
 
   return (
+    <>
+      <PageHeader title="Picture storage" subtitle="A private bucket for the original files of your pictures: Cloudflare R2, Amazon S3 or another S3-compatible service." />
       <div className="stack-y-4">
-      <FormSection title={setup ? 'A private bucket for your originals' : 'Bucket'} description="Use a bucket of its own, with public access switched off, and an access key that may read, write and delete objects in that bucket only.">
-        <div className={`grid grid-cols-1 gap-3 ${setup ? '' : 'sm:grid-cols-2'}`}>
+      <FormSection title="Bucket" description="Use a bucket of its own, with public access switched off, and an access key that may read, write and delete objects in that bucket only.">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Endpoint" hint="Cloudflare R2: https://<account ID>.r2.cloudflarestorage.com"><input className="input" value={form.endpoint} onChange={set('endpoint')} autoComplete="off" /></Field>
           <Field label="Region" hint="Cloudflare R2: auto"><input className="input" value={form.region} onChange={set('region')} autoComplete="off" /></Field>
           <Field label="Bucket"><input className="input" value={form.bucket} onChange={set('bucket')} autoComplete="off" /></Field>
@@ -101,7 +93,7 @@ export function PictureStorage({ setup = false }: { setup?: boolean }) {
       <FormSection title="Uploads from the browser" description="Pictures up to 100 MB go from your browser straight to the bucket, and visitors only get versions of up to 2048 pixels. For that the bucket needs this CORS rule. Cloudflare: the bucket, Settings, CORS policy.">
         <pre className="input overflow-x-auto text-xs" style={{ height: 'auto', whiteSpace: 'pre' }}>{corsRule()}</pre>
       </FormSection>
-      {!setup && data.config?.verifiedAt && (
+      {data.config?.verifiedAt && (
         <FormSection title="Watermark" description="Put on new gallery pictures, low in the middle. Originals and versions of up to 640 pixels stay clean, and pictures that are already there do not change. Use a PNG or WebP with a transparent background.">
           {data.watermark && <img src={assetUrl(data.watermark.path) ?? undefined} alt="Your watermark" className="mb-3 max-h-24 max-w-full rounded-md bg-gray-500 p-3" />}
           <div className="flex items-center gap-2">
@@ -113,7 +105,7 @@ export function PictureStorage({ setup = false }: { setup?: boolean }) {
           </div>
         </FormSection>
       )}
-      {!setup && data.config?.verifiedAt && (
+      {data.config?.verifiedAt && (
         <FormSection title="Check originals" description="Looks up every original in the bucket. Your store's backup does not contain them, so keep a second copy yourself.">
           <button type="button" className="btn-secondary" disabled={check.isPending} onClick={() => check.mutate()}>{check.isPending ? <Spinner /> : 'Check now'}</button>
           {check.data && !check.isPending && (
@@ -127,5 +119,6 @@ export function PictureStorage({ setup = false }: { setup?: boolean }) {
         </FormSection>
       )}
       </div>
+    </>
   );
 }

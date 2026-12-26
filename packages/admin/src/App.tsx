@@ -1,5 +1,5 @@
 import { Suspense, lazy } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { useAuth } from './auth';
 import Layout from './components/Layout';
 import { ServerUnavailable } from './components/ServerUnavailable';
@@ -70,7 +70,8 @@ function Starting() {
   return <div className="h-full grid place-items-center"><Loading label="Starting up" /></div>;
 }
 
-function Protected() {
+/** The signed-in part. `bare`: a page that takes the whole window, without the menu. */
+function Protected({ bare = false }: { bare?: boolean }) {
   const { loading, me, unavailable, refresh } = useAuth();
   if (loading) return <Starting />;
   if (!me && unavailable) return <ServerUnavailable onRetry={() => { void refresh(); }} />;
@@ -80,6 +81,7 @@ function Protected() {
   if (me.totpEnrollmentRequired) return <EnrollSecondFactor />;
   // #333 review: after a password reset, confirm which passkeys to keep (the API allows nothing else until then).
   if (me.passkeyReviewRequired) return <ReviewPasskeys />;
+  if (bare) return <Suspense fallback={<Starting />}><Outlet /></Suspense>;
   return (
     <>
       <Layout />
@@ -115,8 +117,10 @@ export default function App() {
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/handoff" element={<Handoff />} />
-      <Route element={<Protected />}>
+      <Route element={<Protected bare />}>
         <Route path="/onboarding" element={<Onboarding />} />
+      </Route>
+      <Route element={<Protected />}>
         <Route path="/" element={<Dashboard />} />
         <Route path="/orders" element={<Orders />} />
         <Route path="/orders/new" element={<DraftOrder />} />

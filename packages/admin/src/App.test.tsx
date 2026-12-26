@@ -42,7 +42,7 @@ describe('the installation', () => {
   it('shows the claim screen only when the server says nobody owns it, and keeps the claim link', async () => {
     serve({ 'GET /v1/setup/status': () => json({ claimed: false }), 'GET /me': () => json({}, 401) });
     const { container, done } = await open('/setup?token=t');
-    expect(container.querySelector('h1')!.textContent).toBe('Claim your installation');
+    expect(container.querySelector('h1')!.textContent).toBe('Create your account');
     expect(assign).not.toHaveBeenCalled();
     done();
   });

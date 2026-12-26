@@ -108,7 +108,7 @@ test.describe.serial('first run', () => {
 		expect(token).toMatch(/^\S{20,}$/);
 
 		await page.goto(`/setup?token=${token}`);
-		await expect(page.getByRole('heading', { name: 'Claim your installation' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
 		await expect(page).toHaveURL(`${ADMIN_URL}/setup?token=${token}`);
 
 		// A second visitor has the form open before anyone claims; it is used further down.
@@ -121,7 +121,7 @@ test.describe.serial('first run', () => {
 			await p.locator('input[name="new-password"]').fill(OWNER.password);
 			await p.getByLabel('Confirm password').fill(OWNER.password);
 		};
-		const claim = (p: Page) => p.getByRole('button', { name: 'Claim this installation' }).click();
+		const claim = (p: Page) => p.getByRole('button', { name: 'Create account' }).click();
 		await fill(late, 'late@firstrun.example.net');
 
 		// The browser lets this address through; the engine does not.
@@ -156,6 +156,7 @@ test.describe.serial('first run', () => {
 	});
 
 	test('2. the new owner signs in; this installation asks for no second factor', async () => {
+		await page.getByRole('link', { name: 'Do this later' }).click();
 		await page.getByRole('button', { name: 'Account menu' }).click();
 		await page.getByRole('menuitem', { name: 'Sign out' }).click();
 		await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
@@ -178,9 +179,8 @@ test.describe.serial('first run', () => {
 	test('3. onboarding saves name and currency, and the preview link opens or says why not', async () => {
 		await page.goto('/onboarding');
 		await page.getByLabel('Store name').fill(STORE_NAME);
-		await page.getByLabel('Suggest a currency for').selectOption('DE');
-		await page.getByRole('button', { name: 'Continue' }).click();
-		await page.getByRole('button', { name: 'Continue to the preview' }).click();
+		await page.getByLabel('Currency').selectOption('EUR');
+		await page.getByRole('button', { name: 'Create my shop' }).click();
 		await expect(page.getByText('points at this admin')).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Create a preview link' })).toHaveCount(0);
 		expect(await read('/settings/store')).toMatchObject({ name: STORE_NAME, currency: 'EUR' });
@@ -192,9 +192,7 @@ test.describe.serial('first run', () => {
 		await page.getByRole('button', { name: 'Save', exact: true }).click();
 		expect((await answer).status()).toBe(200);
 
-		await page.goto('/onboarding');
-		await page.getByRole('button', { name: 'Continue' }).click();
-		await page.getByRole('button', { name: 'Continue to the preview' }).click();
+		await page.goto('/');
 		await page.getByRole('button', { name: 'Create a preview link' }).click();
 		const link = page.getByRole('link', { name: /^Open storefront preview/ });
 		await expect(link).toHaveAttribute('href', new RegExp(`^${SHOP_URL}/\\?preview_token=`));
@@ -206,7 +204,6 @@ test.describe.serial('first run', () => {
 		await shop.goto(SHOP_URL);
 		await expect(shop.getByRole('heading', { name: 'Store is private' })).toBeVisible();
 		await shop.close();
-		await page.getByRole('button', { name: 'Go to dashboard' }).click();
 	});
 
 	test('4. the checklist shows what blocks publishing, and the engine refuses to publish', async () => {

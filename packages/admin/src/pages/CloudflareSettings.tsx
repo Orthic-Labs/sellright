@@ -19,16 +19,6 @@ export const TOKEN_PAGE = `https://dash.cloudflare.com/profile/api-tokens?${new 
 const host = (address: string) => address.replace(/^https:\/\//, '');
 
 export default function CloudflareSettingsPage() {
-  return (
-    <>
-      <PageHeader title="Cloudflare" subtitle="For a site whose domain is at Cloudflare: when something changes here, the copies that Cloudflare keeps of your pages are cleared, so visitors see it at once." />
-      <CloudflareConnection />
-    </>
-  );
-}
-
-/** The connection itself, for its settings page and the first setup. */
-export function CloudflareConnection() {
   const qc = useQueryClient();
   const toast = useToast();
   const { store } = useAuth();
@@ -57,6 +47,7 @@ export function CloudflareConnection() {
 
   return (
     <>
+      <PageHeader title="Cloudflare" subtitle="For a site whose domain is at Cloudflare: when something changes here, the copies that Cloudflare keeps of your pages are cleared, so visitors see it at once." />
       {data.managedByServer
         ? <InlineAlert>Cloudflare is already set up in the server's configuration.</InlineAlert>
         : !data.address

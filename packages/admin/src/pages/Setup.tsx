@@ -48,7 +48,7 @@ export default function Setup({ claimed = false }: { claimed?: boolean }) {
   if (claimed) {
     return (
       <FirstRunShell title="This installation already has an owner">
-        <p className="text-sm text-gray-500 mt-2">A claim link works once, and it has been used.</p>
+        <p className="text-sm text-gray-500">A claim link works once, and it has been used.</p>
         <Link to="/login" className="btn-primary w-full mt-4">Sign in</Link>
       </FirstRunShell>
     );
@@ -56,7 +56,7 @@ export default function Setup({ claimed = false }: { claimed?: boolean }) {
   if (!token) {
     return (
       <FirstRunShell title="No setup token">
-        <p className="text-sm text-gray-500 mt-2">This page needs a claim link. <ClaimLinkHelp /></p>
+        <p className="text-sm text-gray-500">This page needs a claim link. <ClaimLinkHelp /></p>
       </FirstRunShell>
     );
   }
@@ -97,8 +97,7 @@ export default function Setup({ claimed = false }: { claimed?: boolean }) {
   }
 
   return (
-    <FirstRunShell title="Claim your installation">
-      <p className="text-sm text-gray-500 mb-4">Create the owner account for this SellRight install. This link works once.</p>
+    <FirstRunShell title="Create your account" intro="You become the owner of this installation. This link works once.">
       <div ref={alert} tabIndex={-1} className="focus:outline-hidden">{failure && <div className="mb-4"><InlineAlert tone="critical">{failure}</InlineAlert></div>}</div>
       <form ref={form} onSubmit={submit} className="stack-y-4" noValidate aria-busy={busy}>
         <Field label="Your name" required error={errors.name}>
@@ -107,14 +106,14 @@ export default function Setup({ claimed = false }: { claimed?: boolean }) {
         <Field label="Email" required error={errors.email} hint="You sign in with this address.">
           <input className="input" type="email" name="email" autoComplete="email" value={values.email} onChange={change('email')} />
         </Field>
-        <Field label="Password" required error={errors.password} hint={`At least ${MIN_PASSWORD} characters. Never the same as any database password or key.`}>
+        <Field label="Password" required error={errors.password} hint={`At least ${MIN_PASSWORD} characters. Not one you use elsewhere.`}>
           <input className="input" type="password" name="new-password" autoComplete="new-password" value={values.password} onChange={change('password')} />
         </Field>
         <Field label="Confirm password" required error={errors.confirm}>
           <input className="input" type="password" name="confirm-password" autoComplete="new-password" value={values.confirm} onChange={change('confirm')} />
         </Field>
         <button className="btn-primary w-full" disabled={busy}>
-          {busy ? <><Spinner className="text-white" /> Creating your account…</> : 'Claim this installation'}
+          {busy ? <><Spinner className="text-white" /> Creating your account…</> : 'Create account'}
         </button>
         <p role="status" className="sr-only">{busy ? 'Creating your account' : ''}</p>
       </form>

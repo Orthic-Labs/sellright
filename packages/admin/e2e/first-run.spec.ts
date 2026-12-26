@@ -17,10 +17,10 @@ test.describe('claiming', () => {
 		await answer(page, '**/v1/setup/status', 200, { claimed: false });
 		await answer(page, '**/v1/setup/claim', 400, { error: { code: 'BAD_REQUEST', message: 'invalid email', param: 'email' } });
 		await page.goto('/setup?token=e2e-token');
-		await expect(page.getByRole('heading', { name: 'Claim your installation' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Create your account' })).toBeVisible();
 		await expect(page).toHaveURL(/\/setup\?token=e2e-token$/);
 
-		await page.getByRole('button', { name: 'Claim this installation' }).click();
+		await page.getByRole('button', { name: 'Create account' }).click();
 		await expect(page.getByLabel('Your name')).toBeFocused();
 		await expect(page.getByLabel('Your name')).toHaveAccessibleDescription('Enter your name.');
 
@@ -28,7 +28,7 @@ test.describe('claiming', () => {
 		await page.getByLabel('Email').fill('owner@example.net');
 		await page.locator('input[name="new-password"]').fill('first-run-password-1');
 		await page.getByLabel('Confirm password').fill('first-run-password-1');
-		await page.getByRole('button', { name: 'Claim this installation' }).click();
+		await page.getByRole('button', { name: 'Create account' }).click();
 		await expect(page.getByLabel('Email')).toBeFocused();
 		await expect(page.getByLabel('Email')).toHaveAccessibleDescription('Invalid email');
 		await expect(page.locator('input[name="new-password"]')).toHaveValue('first-run-password-1');
@@ -54,15 +54,21 @@ test.describe('claiming', () => {
 });
 
 test.describe('getting ready to publish', () => {
-	test('onboarding without a storefront explains it and offers no link', async ({ page }) => {
-		await answer(page, '**/v1/admin/settings/identity', 200, { storefront: { kind: 'none', url: null, reason: 'admin_address' } });
+	test('the first setup has the window for itself and ends at the dashboard', async ({ page }) => {
 		await page.goto('/onboarding');
 		await expect(page.getByLabel('Store name')).not.toHaveValue('');
-		await page.getByRole('button', { name: 'Continue' }).click();
+		await expect(page.getByRole('navigation')).toHaveCount(0);
+		await page.getByRole('button', { name: 'Create my shop' }).click();
+		await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
+	});
+
+	test('without a storefront the checklist explains it and offers no preview link', async ({ page, api }) => {
+		const dashboard = await api.get('/dashboard');
+		await answer(page, '**/v1/admin/dashboard', 200, { ...dashboard, store: { ...dashboard.store, published: false } });
+		await answer(page, '**/v1/admin/settings/identity', 200, { storefront: { kind: 'none', url: null, reason: 'admin_address' } });
+		await page.goto('/');
 		await expect(page.getByText('points at this admin')).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Create a preview link' })).toHaveCount(0);
-		await page.getByRole('button', { name: 'Go to dashboard' }).click();
-		await expect(page.getByRole('heading', { name: 'Welcome back' })).toBeVisible();
 	});
 
 	test('a refused publish names what is missing and links to it', async ({ page, api }) => {

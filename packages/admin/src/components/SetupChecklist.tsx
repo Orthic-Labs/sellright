@@ -9,6 +9,7 @@ import { dateTime } from '../lib/format';
 import { useToast } from './Toast';
 import { Badge, ErrorState, InlineAlert, Loading, Spinner } from './ui';
 import { StepUpDialog } from './StepUpDialog';
+import { StorefrontPreview } from './StorefrontPreview';
 
 const STEP_UP_REQUIRED_MESSAGE = 'step_up_required';
 
@@ -121,6 +122,7 @@ export default function SetupChecklist() {
           </div>
         )}
       </div>
+      <div className="mt-4 max-w-md"><StorefrontPreview /></div>
       {error && <div className="mt-4"><InlineAlert tone="attention" title="This may be out of date">The checklist could not be refreshed. <button type="button" className="underline" onClick={() => void refetch()}>Try again</button></InlineAlert></div>}
       {GROUPS.map(({ requirement, title }) => {
         const items = lines.filter((l) => l.requirement === requirement);
