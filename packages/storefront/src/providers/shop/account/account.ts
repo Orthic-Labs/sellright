@@ -155,7 +155,7 @@ export async function resetPassword(token: string, password: string): Promise<Si
 		await sellright().POST('/v1/shop/auth/reset-password', { body: { token, password } });
 		return { ok: true };
 	} catch (e) {
-		return { ok: false, ...describeAccountError(e, { 409: 'invalid_token' }) };
+		return { ok: false, ...describeAccountError(e, { 400: 'invalid_token', 409: 'invalid_token' }) }; // 400: a link that was cut off
 	}
 }
 

@@ -6,7 +6,7 @@ import type { OrderSummary, OrderAddressSnapshot } from '~/sellright/types/check
 import { formatPrice } from '~/utils';
 import { OptimizedImage } from '~/components/ui/LazyImage';
 import { trackPurchaseOnce } from '~/platform/controllers/conversion';
-import { TIMELINE, activeStepFromState, parseLineName, isOrderSettled, isOrderTerminalUnpaid, assetUrl, readOrderUntilSettled, resolveConfirmationEmail, gatewayReturnVerificationError, gatewayReturnProcessing, reverifyUntilSettled, type GatewayVerifyOutcome } from './confirmation-data';
+import { TIMELINE, activeStepFromState, parseLineName, isOrderSettled, isOrderTerminalUnpaid, assetUrl, readOrderUntilSettled, resolveConfirmationEmail, gatewayReturnVerificationError, gatewayReturnProcessing, reverifyUntilSettled, loadFailure, type GatewayVerifyOutcome } from './confirmation-data';
 import { PaymentVerificationError } from '~/components/checkout/PaymentVerificationError';
 import { PaymentProcessing } from '~/components/checkout/PaymentProcessing';
 import { APP_STATE } from '~/constants';
@@ -32,7 +32,7 @@ const ConfirmationPage = component$(() => {
 	const store = useStore<{
 		order?: ConfirmationOrder;
 		loading: boolean;
-		error?: string;
+		error?: { title: string; text: string };
 		/** Set when a hosted-gateway return (Sezzle) could not be verified — shows the "Payment verification error" screen instead of a confirmation. */
 		verificationError?: string;
 		/** A hosted-gateway return that is approved but not captured yet: 'checking' while the page re-verifies, 'waiting' after. */
@@ -120,7 +120,8 @@ const ConfirmationPage = component$(() => {
 			store.loading = false;
 		} catch (error) {
 			if (ac.signal.aborted) return;
-			store.error = `Failed to load order: ${error}`;
+			console.error('[Confirmation] the order could not be read:', error);
+			store.error = loadFailure(error);
 			store.loading = false;
 		}
 	});
@@ -146,8 +147,11 @@ const ConfirmationPage = component$(() => {
 					<svg class="w-10 h-10 mx-auto text-[var(--color-accent)] mb-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
 						<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.732-.833-2.5 0L4.268 18.5c-.77.833.192 2.5 1.732 2.5z" />
 					</svg>
-					<h1 class="font-display text-4xl text-[var(--color-ink)] mb-3" style="line-height: 1.1">Order not found</h1>
-					<p class="text-[#5b5a56] text-sm mb-8">{store.error}</p>
+					<h1 class="font-display text-4xl text-[var(--color-ink)] mb-3" style="line-height: 1.1">{store.error.title}</h1>
+					<p class="text-[#5b5a56] text-sm mb-8">{store.error.text}</p>
+					<Link href="/track-order/" class="mr-8 inline-flex items-center text-xs tracking-[0.14em] uppercase text-[var(--color-ink)] border-b border-[var(--color-ink)] pb-0.5 hover:opacity-70 transition-opacity">
+						Find my order
+					</Link>
 					<Link href="/" class="inline-flex items-center text-xs tracking-[0.14em] uppercase text-[var(--color-ink)] border-b border-[var(--color-ink)] pb-0.5 hover:opacity-70 transition-opacity">
 						Return home
 					</Link>

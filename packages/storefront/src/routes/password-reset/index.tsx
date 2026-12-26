@@ -1,4 +1,5 @@
 import { $, component$, useSignal } from '@qwik.dev/core';
+import { Link } from '@qwik.dev/router';
 import { XCircleIcon } from '~/platform/gateway';
 import { resetPassword } from '~/providers/shop/account/account';
 import { MIN_PASSWORD_LENGTH } from '~/components/auth/signup-flow';
@@ -16,11 +17,15 @@ export const head = () => {
 export default component$(() => {
 	const password = useSignal('');
 	const error = useSignal('');
+	const badLink = useSignal(false);
+	const refused = useSignal(false); // by the server; a password that is too short was never sent
 	const isLoading = useSignal(false);
 	const loadingMessage = useSignal('Resetting...');
 
 	const reset = $(async () => {
 		error.value = '';
+		refused.value = false;
+		badLink.value = false;
 		if (password.value.length < MIN_PASSWORD_LENGTH) {
 			error.value = `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`;
 			return;
@@ -30,7 +35,8 @@ export default component$(() => {
 		try {
 			const token = new URLSearchParams(window.location.search).get('token');
 			if (!token) {
-				error.value = 'No reset token found. Please use the link from your email.';
+				badLink.value = true;
+				error.value = 'This address has no reset link in it. Use the link from your email.';
 				isLoading.value = false;
 				return;
 			}
@@ -40,7 +46,9 @@ export default component$(() => {
 			const result = await resetPassword(token, password.value);
 
 			if (!result.ok) {
-				error.value = result.message || 'Password reset failed. The link may have expired.';
+				refused.value = true;
+				badLink.value = result.code === 'invalid_token';
+				error.value = badLink.value ? 'This link was used before, has expired or is not complete.' : 'Please try again in a moment.';
 				isLoading.value = false;
 			} else {
 				// the previous platform signed the shopper in here (O/routes/password-reset/index.tsx:35-45). This API revokes every
@@ -85,10 +93,9 @@ export default component$(() => {
 											<XCircleIcon />
 										</div>
 										<div class="ml-3">
-											<h3 class="text-sm font-medium text-red-800">
-												We ran into a problem verifying your account!
-											</h3>
-											<p class="text-sm text-red-700 mt-2">{error.value}</p>
+											{refused.value && <h3 class="mb-2 text-sm font-medium text-red-800">Your password was not changed</h3>}
+											<p class="text-sm text-red-700">{error.value}</p>
+											{badLink.value && <Link href="/forgot-password/" class="mt-2 inline-block text-sm font-medium text-red-800 underline">Ask for a new link</Link>}
 										</div>
 									</div>
 								</div>
