@@ -42,6 +42,7 @@ test.describe('menus', () => {
 	test('a page is called what its menu entry is called', async ({ page }) => {
 		await gotoStable(page, '/');
 		const shut = page.locator('nav button[aria-expanded="false"]');
+		await expect(shut.first()).toBeVisible(); // the menu is drawn once the session is known
 		while (await shut.count()) await shut.first().click();
 		const links = await page.locator('nav a[href]').evaluateAll((all) => all.map((a) => [a.getAttribute('href')!, a.textContent!.replace(/\d+$/, '').trim()]));
 		expect(links.length).toBeGreaterThan(25);
