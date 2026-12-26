@@ -17,7 +17,7 @@ import { join } from 'node:path';
 interface ManifestSymbol { origin: string; displayName: string; ctxName: string; ctxKind: string }
 interface Manifest { symbols: Record<string, ManifestSymbol>; mapping: Record<string, string>; bundles: Record<string, { imports?: string[] }> }
 
-export type WarmGroup = 'cart' | 'home' | 'product' | 'checkout';
+export type WarmGroup = 'cart' | 'home' | 'shop' | 'product' | 'checkout';
 
 // useVisibleTask$ counts as render code: the cart drawer's tasks (CartExpress, ExpressCheckout) run as it opens, and a cold
 // task file put four serial ~0.75 s fetches on the add-to-cart click (#427, measured live 2026-11-01).
@@ -32,8 +32,9 @@ const GROUPS: Record<WarmGroup, (s: ManifestSymbol, brandHome: boolean) => boole
 	// Everything the drawer renders, not only components/cart: shared ui and icons (image, quantity, trash, check), the
 	// express buttons, the cart service and the on-demand country read the add path awaits.
 	// Not components/cart-totals: that is the checkout's summary, in the checkout bundle. Naming it fetched 65 KB of checkout code at the first tap.
+	// brand-slots/cart.*: a brand's own parts of the drawer.
 	cart: (s) =>
-		(/^(components\/(cart|cart-contents|free-shipping-progress|ui|icons)\/|components\/checkout\/ExpressCheckout|contexts\/CartContext\.tsx|services\/CartService|utils\/addressStorage\.ts|platform\/cart\.ts|platform\/gateway\/gate\.tsx)/.test(
+		(/^(brand-slots\/cart\.|components\/(cart|cart-contents|free-shipping-progress|ui|icons)\/|components\/checkout\/ExpressCheckout|contexts\/CartContext\.tsx|services\/CartService|utils\/addressStorage\.ts|platform\/cart\.ts|platform\/gateway\/gate\.tsx)/.test(
 			s.origin,
 		) &&
 			isRender(s)) ||
@@ -44,6 +45,8 @@ const GROUPS: Record<WarmGroup, (s: ManifestSymbol, brandHome: boolean) => boole
 		(!brandHome && /^(routes\/index\.tsx|components\/home\/)/.test(s.origin) && isRender(s)) ||
 		(/^platform\/controllers\/configurator/.test(s.origin) && isRender(s)) ||
 		(/^brand-slots\/route\.home/.test(s.origin) && /(^|_)[A-Z][A-Za-z0-9]*Island_/.test(s.displayName) && (isRender(s) || s.ctxKind === 'eventHandler')),
+	// The shop page with adds of its own (a brand's tiles): its controller and view, and their handlers.
+	shop: (s) => /^(platform\/controllers\/(shop|stock-read|configurator|cart-preload)|brand-slots\/route\.shop|brand\/(?!pages\/))/.test(s.origin) && (isRender(s) || s.ctxKind === 'eventHandler'),
 	// The product page's click handlers too (option pills, add to cart): the add-to-cart handler was itself a cold fetch.
 	product: (s) => PRODUCT.test(s.origin) && (isRender(s) || s.ctxKind === 'eventHandler'),
 	checkout: (s) =>
@@ -68,13 +71,14 @@ export function warmGroups(m: Manifest, base = '/build/'): Record<WarmGroup, str
 	return out;
 }
 
-/** The inline warm script. Home: `/`; product: /products/<slug>/ or /shop/<slug>/ (Rotten's PDP route). Save-Data warms nothing. */
+/** The inline warm script. Home: `/`; product: /products/<slug>/ or /shop/<slug>/ (Rotten's PDP route). The shop page only when its tiles
+ *  add to the cart themselves (a button with data-live-sku); other listings would load code they never run. Save-Data warms nothing. */
 export function warmScript(groups: Record<WarmGroup, string[]>): string {
 	return `(()=>{var g=${JSON.stringify(groups)},d={};function w(k,low){if(d[k])return;d[k]=1;var a=g[k]||[];for(var i=0;i<a.length;i++){var l=document.createElement('link');l.rel='modulepreload';l.href=a[i];if(low)l.fetchPriority='low';document.head.appendChild(l)}}` +
 		`function sd(){return!!(navigator.connection&&navigator.connection.saveData)}` +
-		`function after(){var f=function(){if(sd())return;var p=location.pathname;if(p==='/')w('home',1);else if(p.indexOf('/checkout')===0)w('checkout',1);else if(/^\\/(products|shop)\\/[^/]+\\/?$/.test(p))w('product',1)};'requestIdleCallback'in window?requestIdleCallback(f,{timeout:2000}):setTimeout(f,200)}` +
+		`function after(){var f=function(){if(sd())return;var p=location.pathname;if(p==='/')w('home',1);else if(p.indexOf('/checkout')===0)w('checkout',1);else if(p==='/shop/'){if(document.querySelector('button[data-live-sku]'))w('shop',1)}else if(/^\\/(products|shop)\\/[^/]+\\/?$/.test(p))w('product',1)};'requestIdleCallback'in window?requestIdleCallback(f,{timeout:2000}):setTimeout(f,200)}` +
 		`document.readyState==='complete'?after():addEventListener('load',after,{once:true});` +
-		`function intent(e){if((e.type==='pointerdown'||e.type==='touchstart')&&/^\\/(products|shop)\\/[^/]+\\/?$/.test(location.pathname)){w('product');w('cart')}var t=e.target,b=t&&t.closest?t.closest('button'):null;if(b&&/cart|bag/i.test((b.getAttribute('aria-label')||'')+' '+b.textContent))w('cart');var a=t&&t.closest?t.closest('a[href],[data-warm]'):null;if(!a)return;var k=a.getAttribute('data-warm');if(k){w(k);return}try{var u=new URL(a.href,location.href);if(u.origin!==location.origin)return;if(u.pathname.indexOf('/checkout')===0)w('checkout');else if(/^\\/(products|shop)\\/[^/]+\\/?$/.test(u.pathname))w('product')}catch(x){}}` +
+		`function intent(e){if((e.type==='pointerdown'||e.type==='touchstart')&&/^\\/(products|shop)\\/[^/]+\\/?$/.test(location.pathname)){w('product');w('cart')}if(e.type!=='pointerover'&&e.type!=='focusin'&&location.pathname==='/shop/'&&e.target.closest&&e.target.closest('button[data-live-sku]')){w('shop');w('cart')}var t=e.target,b=t&&t.closest?t.closest('button'):null;if(b&&/cart|bag/i.test((b.getAttribute('aria-label')||'')+' '+b.textContent))w('cart');var a=t&&t.closest?t.closest('a[href],[data-warm]'):null;if(!a)return;var k=a.getAttribute('data-warm');if(k){w(k);return}try{var u=new URL(a.href,location.href);if(u.origin!==location.origin)return;if(u.pathname.indexOf('/checkout')===0)w('checkout');else if(/^\\/(products|shop)\\/[^/]+\\/?$/.test(u.pathname))w('product')}catch(x){}}` +
 		`['pointerover','focusin','pointerdown','touchstart'].forEach(function(t){document.addEventListener(t,intent,{capture:true,passive:true})})})()`;
 }
 

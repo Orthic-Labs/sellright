@@ -10,6 +10,12 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.3.8 - 2026-12-26
+
+- Changed: a shop page whose tiles add to the cart themselves loads the code for that after the page has loaded, or at the first press on such a
+  button; a listing without them loads nothing extra. A brand's own parts of the cart load together with the cart. On a slow phone the cart
+  opens sooner after an add from such a tile (#617).
+
 ## 0.3.7 - 2026-12-25
 
 - Fixed: the storefront's server sent scripts and stylesheets uncompressed although the build keeps a compressed copy of each; the build had put
