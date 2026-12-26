@@ -10,6 +10,16 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.1 - 2026-12-26
+
+- Fixed: switching off a gift card, a webhook endpoint or a tax zone asks first; one click on the badge did it. The labels on those forms belong
+  to their fields, a collection opens from the list with the keyboard, and Escape no longer closes a dialog whose save is still running (#646).
+- Changed: the mail job goes on until its queue is empty, for up to 45 seconds a minute, a batch per store in turn. It sent at most 50 mails per
+  store and minute after a large import (#563).
+- Changed: importing tracking numbers finds an order by its code's index; it read every order of the store for each row (#563).
+- Fixed: the reference sent to NMI keeps the part that tells two attempts apart, also for an order code of 56 characters or more. SellRight's own
+  codes are shorter (#476).
+
 ## 0.4.0 - 2026-12-26
 
 - Added: a portfolio can sell. The first setup and Settings ask whether the site is a shop or a portfolio, and a portfolio has a checkbox

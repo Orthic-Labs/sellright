@@ -104,8 +104,9 @@ export default function TaxZonesPage() {
           onSubmit={(e) => { e.preventDefault(); create.mutate(); }}
         >
           <div>
-            <label className="label">Name</label>
+            <label htmlFor="tz-name" className="label">Name</label>
             <input
+              id="tz-name"
               className="input w-40"
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
@@ -114,8 +115,9 @@ export default function TaxZonesPage() {
             />
           </div>
           <div>
-            <label className="label">Countries (2-letter, comma-separated)</label>
+            <label htmlFor="tz-countries" className="label">Countries (2-letter, comma-separated)</label>
             <input
+              id="tz-countries"
               className="input w-52"
               value={form.countries}
               onChange={(e) => setForm({ ...form, countries: e.target.value.toUpperCase() })}
@@ -124,9 +126,10 @@ export default function TaxZonesPage() {
             />
           </div>
           <div>
-            <label className="label">Rate (%)</label>
+            <label htmlFor="tz-rate" className="label">Rate (%)</label>
             {/* User enters a percent; submitted as basis points (rate × 100) */}
             <input
+              id="tz-rate"
               className="input w-24"
               inputMode="decimal"
               value={form.rate}
@@ -136,8 +139,9 @@ export default function TaxZonesPage() {
             />
           </div>
           <div>
-            <label className="label">Priority</label>
+            <label htmlFor="tz-priority" className="label">Priority</label>
             <input
+              id="tz-priority"
               className="input w-20"
               type="number"
               value={form.priority}
@@ -191,7 +195,7 @@ export default function TaxZonesPage() {
                   <td className="td tabular-nums">{bpsToDisplay(z.rate)}</td>
                   <td className="td text-gray-500">{z.priority}</td>
                   <td className="td">
-                    <button onClick={() => toggle.mutate(z)} disabled={toggle.isPending} aria-label={`Tax zone ${z.name}: ${z.enabled ? 'enabled' : 'disabled'}. Click to ${z.enabled ? 'disable' : 'enable'}`} aria-pressed={z.enabled}>
+                    <button onClick={async () => { if (!z.enabled || await confirm({ title: `Disable tax zone "${z.name}"?`, description: 'New orders to these countries no longer use its rate.', confirmLabel: 'Disable' })) toggle.mutate(z); }} disabled={toggle.isPending} aria-label={`Tax zone ${z.name}: ${z.enabled ? 'enabled' : 'disabled'}. Click to ${z.enabled ? 'disable' : 'enable'}`} aria-pressed={z.enabled}>
                       <Badge value={z.enabled ? 'active' : 'draft'} />
                     </button>
                   </td>

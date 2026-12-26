@@ -38,7 +38,7 @@ export default function AutoDeliverDialog({ open, onClose }: { open: boolean; on
 
   const stale = !!preview && (preview.days !== n || (preview.maxOrders ?? m) !== m);
   return (
-    <Modal open={open} onClose={onClose} title="Mark old shipments delivered" width="max-w-xl">
+    <Modal open={open} onClose={onClose} title="Mark old shipments delivered" width="max-w-xl" busy={run.isPending && !!preview}>
       <div className="stack-y-4">
         <p className="text-sm text-gray-600">Orders whose shipments are all marked <b>Shipped</b> with a tracking number, for longer than the number of days below, are marked <b>Delivered</b>. Nothing changes until you confirm.</p>
         <div className="flex items-end gap-2">

@@ -77,9 +77,15 @@ func (p *planner) row(ctx context.Context, tx *tenancy.Tx, in TrackingRow, lock 
 		forUpdate = " FOR UPDATE"
 	}
 	var o order
-	err := tx.QueryRow(ctx, `SELECT id::text, code, currency, state::text, customer_id::text, metadata, shipping_address, deleted_at IS NOT NULL FROM "order"
-		WHERE upper(code) = $1 AND store_id = $2 LIMIT 1`+forUpdate, r.Code, tx.StoreID()).
-		Scan(&o.id, &o.code, &o.currency, &o.state, &o.customerID, &o.metadata, &o.shipTo, &o.trashed)
+	find := func(code string) error {
+		return tx.QueryRow(ctx, `SELECT id::text, code, currency, state::text, customer_id::text, metadata, shipping_address, deleted_at IS NOT NULL FROM "order"
+			WHERE `+code+` = $1 AND store_id = $2 LIMIT 1`+forUpdate, r.Code, tx.StoreID()).
+			Scan(&o.id, &o.code, &o.currency, &o.state, &o.customerID, &o.metadata, &o.shipTo, &o.trashed)
+	}
+	err := find("code") // by its index; the other way reads every order, for the imported ones with small letters (#563)
+	if tenancy.NoRows(err) {
+		err = find("upper(code)")
+	}
 	if tenancy.NoRows(err) {
 		if p.known == nil {
 			if p.known, err = shippableCodes(ctx, tx); err != nil {

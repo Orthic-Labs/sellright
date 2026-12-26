@@ -156,7 +156,7 @@ func (b *build) jobs(ctx context.Context, w *Worker) ([]jobs.Job, error) {
 		purge = b.ships.PurgeExpired
 	}
 	w.waker = jobs.NewWaker(func() error {
-		return w.Scheduler.Admit("emails", func(ctx context.Context) error { _, _, err := emails.Pass(ctx); return err })
+		return w.Scheduler.Admit("emails", func(ctx context.Context) error { _, _, err := emails.Drain(ctx); return err })
 	}, func(err error) { b.log.Error("email wake drain failed; 60 s poll will retry", "err", err) })
 
 	const minute, hour = time.Minute, time.Hour
@@ -243,7 +243,7 @@ func (b *build) jobs(ctx context.Context, w *Worker) ([]jobs.Job, error) {
 			}
 			return err
 		}),
-		every(minute, "emails", func(ctx context.Context) error { _, _, err := emails.Pass(ctx); return err }))
+		every(minute, "emails", func(ctx context.Context) error { _, _, err := emails.Drain(ctx); return err }))
 	if on("JOBS_PUSH_ENABLED") {
 		list = append(list, every(minute, "push", func(ctx context.Context) error { _, _, _, err := pushes.Pass(ctx); return err }))
 	}

@@ -100,8 +100,9 @@ export default function GiftCardsPage() {
           onSubmit={(e) => { e.preventDefault(); issue.mutate(); }}
         >
           <div>
-            <label className="label">Amount</label>
+            <label htmlFor="gc-amount" className="label">Amount</label>
             <input
+              id="gc-amount"
               className="input w-28"
               inputMode="decimal"
               placeholder="25.00"
@@ -111,8 +112,9 @@ export default function GiftCardsPage() {
             />
           </div>
           <div>
-            <label className="label">Code (optional)</label>
+            <label htmlFor="gc-code" className="label">Code (optional)</label>
             <input
+              id="gc-code"
               className="input w-40"
               placeholder="Auto-generated"
               value={form.code}
@@ -156,7 +158,7 @@ export default function GiftCardsPage() {
                   <td className="td font-medium">{money(gc.balance, cur)}</td>
                   <td className="td text-gray-500">{date(gc.expiresAt)}</td>
                   <td className="td">
-                    <button onClick={() => toggle.mutate(gc)} disabled={toggle.isPending} title="Toggle enabled" aria-label={`Gift card ${gc.code}: ${gc.enabled ? 'enabled' : 'disabled'}. Click to ${gc.enabled ? 'disable' : 'enable'}`} aria-pressed={gc.enabled}>
+                    <button onClick={async () => { if (!gc.enabled || await confirm({ title: `Disable gift card ${gc.code}?`, description: 'It cannot be used at checkout until you enable it again.', confirmLabel: 'Disable' })) toggle.mutate(gc); }} disabled={toggle.isPending} title="Toggle enabled" aria-label={`Gift card ${gc.code}: ${gc.enabled ? 'enabled' : 'disabled'}. Click to ${gc.enabled ? 'disable' : 'enable'}`} aria-pressed={gc.enabled}>
                       <Badge value={gc.enabled ? 'active' : 'draft'} />
                     </button>
                   </td>
