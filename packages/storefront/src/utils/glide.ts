@@ -5,6 +5,7 @@ const HANDS = ['pointerdown', 'touchstart', 'wheel', 'keydown'] as const;
 const QUIET_MS = 1000;
 const LEFT_MS = 120;
 let pressedAt = -Infinity;
+let gliding = false;
 
 /** Notes presses and scrolling, so that a glide does not start right after one. Typing does not count: "Done" comes right after it.
  *  Returns the undo. */
@@ -20,8 +21,9 @@ const busy = () => !!document.activeElement && document.activeElement !== docume
 /** Glides to the element once the shopper is idle, at most once. Returns the undo. */
 export function glideTo(id: string): () => void {
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	let moving = false;
+	let moving = false; // this one
 	const end = () => {
+		if (moving) gliding = false;
 		clearTimeout(timer);
 		window.removeEventListener('focusout', left);
 		window.removeEventListener('scrollend', end);
@@ -35,7 +37,7 @@ export function glideTo(id: string): () => void {
 	const go = () => {
 		if (performance.now() - pressedAt < QUIET_MS) return end();
 		if (busy()) return; // went on to another field with the keyboard: leaving that one asks again
-		moving = true;
+		moving = gliding = true;
 		window.removeEventListener('focusout', left);
 		window.addEventListener('scrollend', end);
 		timer = setTimeout(end, 2000);
@@ -46,4 +48,26 @@ export function glideTo(id: string): () => void {
 	for (const e of HANDS) window.addEventListener(e, stop, { capture: true, passive: true });
 	if (!busy()) left();
 	return end;
+}
+
+/** Keeps the form where it is when something above it changes height late, like a wallet button or a pay-later line (#682). Browsers
+ *  do so by themselves, except WebKit, and that is every iPhone. Returns the undo. */
+export function holdPlace(above: HTMLElement): () => void {
+	if (typeof ResizeObserver === 'undefined' || CSS.supports('overflow-anchor', 'auto')) return () => {};
+	let height = above.offsetHeight;
+	// Where the shopper was before the change: a page that becomes shorter may already have moved up at its end.
+	let y = window.scrollY;
+	const scrolled = () => { y = window.scrollY; };
+	const sizes = new ResizeObserver(() => {
+		const change = above.offsetHeight - height;
+		const bottom = above.getBoundingClientRect().top + window.scrollY - y + height;
+		height = above.offsetHeight;
+		// At the top of the page, or while reading what is above the form, nothing needs holding.
+		if (!change || y <= 0 || gliding || bottom > window.innerHeight / 2) return;
+		window.scrollTo({ top: y + change, behavior: 'instant' });
+		scrolled();
+	});
+	window.addEventListener('scroll', scrolled, { passive: true });
+	sizes.observe(above);
+	return () => { sizes.disconnect(); window.removeEventListener('scroll', scrolled); };
 }

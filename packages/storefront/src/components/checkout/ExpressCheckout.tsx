@@ -58,6 +58,8 @@ export interface ExpressCheckoutProps {
 	/** Checkout (CLS): while the row may still appear, hold its height (hidden) so the buttons arriving after load + idle push
 	 *  nothing below them. Released (collapsed) once the gateway reports no express method, fails to load, or no quote exists. */
 	reserve?: boolean;
+	/** The buttons are shown, or are known not to come. */
+	onSettled$?: QRL<() => void>;
 }
 
 /** The checkout express row's height while reserved (its 16px bottom margin is kept as when visible): the label (16.5px line +
@@ -239,6 +241,11 @@ export const ExpressCheckout = component$<ExpressCheckoutProps>((props) => {
 			unavailable.value = true;
 			void props.onAvailability$?.(false);
 		}
+	});
+
+	// Shown, or known not to come: what waited for the wallet buttons may go on.
+	useVisibleTask$(({ track }) => {
+		if (track(() => unavailable.value || (walletAvailable.value && quoted.value && painted.value))) void props.onSettled$?.();
 	});
 
 	const visible = !!props.cartToken && walletAvailable.value && quoted.value && painted.value;

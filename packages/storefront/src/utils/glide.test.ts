@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { glideTo, watchPresses } from './glide';
+import { glideTo, holdPlace, watchPresses } from './glide';
 
 const HANDS = ['pointerdown', 'touchstart', 'wheel', 'keydown'];
 const hands = (type: string) => window.dispatchEvent(new Event(type));
@@ -66,5 +66,57 @@ describe('glideTo', () => {
 		glideTo('pay')();
 		vi.advanceTimersByTime(5000);
 		expect(into).not.toHaveBeenCalled();
+	});
+});
+
+// jsdom has no layout: the page here is a number of pixels above the form, and where the shopper has scrolled to.
+describe('holdPlace', () => {
+	let above: HTMLElement, height: number, y: number, resized: () => void, letGo: () => void;
+	const begin = (anchoring: boolean, start: number) => {
+		height = 100; y = start; resized = () => {};
+		vi.stubGlobal('CSS', { supports: () => anchoring });
+		vi.stubGlobal('ResizeObserver', class { constructor(f: () => void) { resized = f; } observe() {} disconnect() { resized = () => {}; } });
+		vi.stubGlobal('innerHeight', 800);
+		Object.defineProperty(window, 'scrollY', { configurable: true, get: () => y });
+		to.mockImplementation((o: { top: number }) => { y = o.top; });
+		above = document.getElementById('pay')!;
+		Object.defineProperty(above, 'offsetHeight', { configurable: true, get: () => height });
+		above.getBoundingClientRect = () => ({ top: 200 - y }) as DOMRect; // 200 px down the page
+		letGo = holdPlace(above);
+	};
+	const becomes = (h: number) => { height = h; resized(); };
+	afterEach(() => { letGo(); Reflect.deleteProperty(window, 'scrollY'); });
+
+	it('moves the page along when what is above the form grows or shrinks', () => {
+		begin(false, 250);
+		becomes(140);
+		expect(y).toBe(290);
+		becomes(80);
+		expect(y).toBe(230);
+	});
+	it('counts from where the shopper was, when the end of a shorter page has already moved up', () => {
+		begin(false, 250);
+		y = 220; // by the browser, without a scroll event yet
+		becomes(40);
+		expect(y).toBe(190);
+	});
+	it('does nothing at the top of the page, or while the shopper reads what is above the form', () => {
+		begin(false, 0);
+		becomes(140);
+		expect(to).not.toHaveBeenCalled();
+		letGo();
+		begin(false, 20);
+		vi.stubGlobal('innerHeight', 400);
+		becomes(140);
+		expect(to).not.toHaveBeenCalled();
+	});
+	it('leaves it to a browser that does so by itself, and stops when undone', () => {
+		begin(true, 250);
+		becomes(140);
+		expect(to).not.toHaveBeenCalled();
+		begin(false, 250);
+		letGo();
+		becomes(140);
+		expect(to).not.toHaveBeenCalled();
 	});
 });

@@ -18,13 +18,19 @@ export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOp
 	const ready = useSignal(false);
 	const elementRef = useSignal<unknown>(null);
 
-	// Mount once per gateway account (publishable key) and shopper country (#400: never left to the IP's country).
+	// What the element is mounted for: the gateway account and the shopper's country (#400: never left to the IP's country).
+	// `options` is a new object after every change of the address or the total, and that alone must not remount: the line would
+	// go away and come back, and move the form under the shopper's finger (#682).
+	const mounted = useSignal<PaymentMessagingOptions | null>(null);
+	useVisibleTask$(({ track }) => {
+		const o = track(() => props.options);
+		if (o && (mounted.value?.publishableKey !== o.publishableKey || mounted.value.countryCode !== o.countryCode)) mounted.value = { ...o };
+	}, { strategy: 'document-ready' });
+
 	useVisibleTask$(async ({ track, cleanup }) => {
-		const key = track(() => props.options?.publishableKey ?? '');
-		track(() => props.options?.countryCode);
+		const account = track(() => mounted.value);
 		const host = track(() => hostRef.value);
-		const first = props.options;
-		if (!key || !host || !first) return;
+		if (!account || !host) return;
 		let disposed = false;
 		let element: StripePaymentMethodMessagingElement | null = null;
 		cleanup(() => {
@@ -36,9 +42,9 @@ export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOp
 		try {
 			await whenActivated(); // #425: no Stripe.js in a prerendered checkout until it is shown
 			if (disposed) return;
-			const stripe = await loadStripe(key);
+			const stripe = await loadStripe(account.publishableKey);
 			if (disposed || !stripe) return;
-			element = stripe.elements().create('paymentMethodMessaging', { amount: first.amount, currency: first.currency, countryCode: first.countryCode });
+			element = stripe.elements().create('paymentMethodMessaging', { amount: account.amount, currency: account.currency, countryCode: account.countryCode });
 			element.on('ready', () => { if (!disposed) ready.value = true; });
 			element.mount(host);
 			elementRef.value = element as unknown;
@@ -55,7 +61,12 @@ export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOp
 		const currency = track(() => props.options?.currency);
 		const element = track(() => elementRef.value) as StripePaymentMethodMessagingElement | null;
 		if (!element || !currency || amount <= 0) return;
-		element.update({ amount, currency });
+		try {
+			element.update({ amount, currency });
+		} catch { // Stripe destroyed it after a load error, and has no event for that: no line rather than an old amount
+			elementRef.value = null;
+			ready.value = false;
+		}
 	}, { strategy: 'document-ready' });
 
 	return (

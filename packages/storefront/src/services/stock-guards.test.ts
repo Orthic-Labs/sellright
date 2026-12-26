@@ -207,7 +207,7 @@ describe('pre-submit live stock read (locked layer 4)', () => {
 		expect(stripe).toMatch(/reportInitError\('Stripe failed to load\.'\)/);
 		// Asynchronous hosted-field failures use the same path: Stripe `loaderror`, NMI init timeout (no pending tokenization).
 		expect(stripe).toMatch(/on\('loaderror'[\s\S]*?reportInitError\(/);
-		expect(stripe).toMatch(/on\('ready', \(\) => \{ if \(!disposed\.value\) ready\.value = true; \}\)/);
+		expect(stripe).toMatch(/on\('ready', \(\) => \{\s*if \(disposed\.value\) return;\s*ready\.value = true;/);
 		expect(nmi).toMatch(/await \(props\.onInitError\$ \?\? props\.onError\$\)\(message, mountGen\.value\)/);
 		expect(nmi).toMatch(/reportInitError\(e instanceof Error \? e\.message : 'Card payment failed to load\.'\)/);
 	});

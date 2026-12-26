@@ -23,13 +23,15 @@ const Host = component$(() => {
 	const shown = useSignal(true);
 	const confirm = useSignal(0);
 	const failures = useSignal(0);
+	const usable = useSignal('no');
 	return (
 		<main>
 			<button id="country" onClick$={() => { country.value = 'CA'; }} />
 			<button id="leave" onClick$={() => { shown.value = false; }} />
 			<output>{failures.value}</output>
+			<i>{usable.value}</i>
 			{shown.value && <StripePaymentElement publishableKey="pk_test" clientSecret="" amount={1000} currency="usd" returnUrl="/" confirmTrigger={confirm}
-				billingDefaults={{ billingDetails: { address: { country: country.value } } }} onError$={$(() => { failures.value++; })} />}
+				billingDefaults={{ billingDetails: { address: { country: country.value } } }} onError$={$(() => { failures.value++; })} onReadyChange$={$((v: boolean) => { usable.value = v ? 'yes' : 'no'; })} />}
 		</main>
 	);
 });
@@ -67,6 +69,17 @@ describe('StripePaymentElement after a failed load', () => {
 		expect(() => h.on.loaderror!({ error: { message: 'x' } })).not.toThrow();
 		await settle();
 		expect([h.destroyed, h.thrown, document.querySelector('output')!.textContent]).toEqual([1, [], '1']);
+	});
+	it('says when it can take a press, and when no longer (#682)', async () => {
+		const { settle, document } = await mount();
+		const usable = () => document.querySelector('i')!.textContent;
+		expect(usable()).toBe('no');
+		h.on.ready!({});
+		await settle();
+		expect(usable()).toBe('yes');
+		failToLoad();
+		await settle();
+		expect(usable()).toBe('no');
 	});
 	it('a later address change, then leaving: the dead form is not touched', async () => {
 		const { settle, click } = await mount();

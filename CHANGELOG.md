@@ -10,6 +10,15 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.14 - 2026-12-26
+
+- Fixed: on an iPhone the checkout's form jumped by up to 60 px about a second after the address was complete, and a press at that moment was
+  lost. The pay-later line above the form was taken away and made again after every change of the address or the total; it is made once now.
+  Where the browser does not do so by itself (WebKit), the page also keeps the form in its place when something above it changes height (#682).
+- Fixed: Stripe's card form began to load only once it was scrolled into view, and a press on PLACE ORDER before it was ready did nothing. It
+  loads once the wallet buttons are there, at the latest when the address is complete, and the button says that the form is loading until it
+  can be used (#682).
+
 ## 0.4.13 - 2026-12-26
 
 - Changed: saved views of the order list belong to the person and follow them to every computer. Views saved in a browser before are taken
