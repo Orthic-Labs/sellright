@@ -10,6 +10,12 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.12 - 2026-12-26
+
+- Fixed: a press in the checkout could be lost, for example on "Use different billing address", because the page scrolled to the payment
+  section by itself as soon as the address was complete. The page now stays still while the shopper is in a field or has just pressed
+  something, and an automatic scroll stops at the first press, key or wheel (#679).
+
 ## 0.4.11 - 2026-12-26
 
 - Added: a picture in a gallery can be sold. "Sell this picture" in its menu makes a draft product with the picture; once that product is on
