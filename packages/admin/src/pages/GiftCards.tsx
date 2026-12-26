@@ -125,7 +125,7 @@ export default function GiftCardsPage() {
             className="btn-primary"
             disabled={parseMoney(form.amount) === null || !form.amount.trim() || issue.isPending}
           >
-            {issue.isPending ? <Spinner className="text-white" /> : 'Issue'}
+            {issue.isPending ? <Spinner /> : 'Issue'}
           </button>
         </form>
       )}
@@ -179,7 +179,7 @@ export default function GiftCardsPage() {
                         />
                         {(() => { const d = parseSignedMoney(adjusting.delta); return d !== null && <span className="text-xs text-gray-500 whitespace-nowrap">Balance after: {money(gc.balance + d, cur)}</span>; })()}
                         <button className="btn-primary text-xs px-2 py-1" disabled={adjust.isPending}>
-                          {adjust.isPending ? <Spinner className="text-white" /> : 'Apply'}
+                          {adjust.isPending ? <Spinner /> : 'Apply'}
                         </button>
                         <button
                           type="button"

@@ -198,7 +198,7 @@ func (s *Service) UpdateVariant() Handler {
 			if err := c.audit(ctx, tx, "variant", c.id, "update", data); err != nil {
 				return err
 			}
-			return s.variantChanged(ctx, tx, c.id)
+			return s.variantOffered(ctx, tx, c.id)
 		})
 		if err != nil {
 			return found(err, "variant not found")
@@ -220,7 +220,7 @@ func (s *Service) DeleteVariant() Handler {
 			if err := c.audit(ctx, tx, "variant", c.id, "delete", nil); err != nil {
 				return err
 			}
-			return s.variantChanged(ctx, tx, c.id)
+			return s.variantOffered(ctx, tx, c.id)
 		})
 		if err != nil {
 			return found(err, "variant not found")

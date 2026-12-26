@@ -206,7 +206,35 @@ func Announce(to Publisher, p events.ProductChange) {
 }
 
 func (s *Service) productChanged(ctx context.Context, tx *tenancy.Tx, id string) error {
+	if err := s.clearGalleries(ctx, tx, id); err != nil {
+		return err
+	}
 	return events.ProductChanged(ctx, tx, id, s.contentChanged)
+}
+
+// clearGalleries clears the gallery pages that show a picture of the product, because they link to it (#584). An edit that takes a
+// picture off the product calls it before as well as after.
+func (s *Service) clearGalleries(ctx context.Context, tx *tenancy.Tx, product string) error {
+	galleries, err := scan(ctx, tx, func(slug *string) []any { return []any{slug} }, `select distinct c.slug from collection_asset ca join collection c on c.id = ca.collection_id
+		where ca.asset_id in (select asset_id from product_asset where product_id = $1 union select featured_asset_id from product where id = $1)`, product)
+	if err != nil || len(galleries) == 0 {
+		return err
+	}
+	var shop string
+	if err := tx.QueryRow(ctx, "select slug from store where id = $1", tx.StoreID()).Scan(&shop); err != nil {
+		return err
+	}
+	s.Cache.QueueGalleries(ctx, tx, shop, galleries...)
+	return nil
+}
+
+// variantOffered is variantChanged for an edit that can put the product on sale or take it off; a change of stock cannot.
+func (s *Service) variantOffered(ctx context.Context, tx *tenancy.Tx, id string) error {
+	var product string
+	if err := tx.QueryRow(ctx, "select product_id::text from product_variant where id = $1", id).Scan(&product); err != nil {
+		return err
+	}
+	return s.productChanged(ctx, tx, product)
 }
 
 func (s *Service) variantChanged(ctx context.Context, tx *tenancy.Tx, id string) error {

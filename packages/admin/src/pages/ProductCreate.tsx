@@ -63,7 +63,7 @@ export default function ProductCreate() {
               <option value="draft">Draft</option><option value="active">Active</option>
             </select>
           </Field>
-          <button className="btn-primary w-full" disabled={busy || !name.trim()}>{busy ? <Spinner className="text-white" /> : 'Create product'}</button>
+          <button className="btn-primary w-full" disabled={busy || !name.trim()}>{busy ? <Spinner /> : 'Create product'}</button>
         </FormSection>
       </form>
     </>

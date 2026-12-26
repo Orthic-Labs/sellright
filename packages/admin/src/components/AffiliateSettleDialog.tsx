@@ -41,7 +41,7 @@ export function AffiliateSettleDialog({ open, affiliateId, email, currency, outs
       <div className="flex justify-end gap-2">
         <button className="btn-ghost" onClick={close} disabled={settle.isPending}>Cancel</button>
         <button className="btn-primary" disabled={settle.isPending || outstanding <= 0} onClick={() => settle.mutate()}>
-          {settle.isPending ? <Spinner className="text-white" /> : `I've paid ${money(outstanding, currency)}`}
+          {settle.isPending ? <Spinner /> : `I've paid ${money(outstanding, currency)}`}
         </button>
       </div>
     </Modal>

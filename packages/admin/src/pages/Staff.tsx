@@ -248,7 +248,7 @@ export default function StaffPage() {
               {sendInvite.error && <ErrorNote message={(sendInvite.error as Error).message} />}
               <div className="flex gap-2">
                 <button className="btn-primary" type="submit" disabled={sendInvite.isPending}>
-                  {sendInvite.isPending ? <Spinner className="text-white" /> : 'Send invite'}
+                  {sendInvite.isPending ? <Spinner /> : 'Send invite'}
                 </button>
                 <button className="btn-ghost" type="button" onClick={() => setInviteForm(null)}>Cancel</button>
               </div>

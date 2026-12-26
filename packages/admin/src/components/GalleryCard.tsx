@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus, X } from 'lucide-react';
+import { useNavigate } from 'react-router-dom';
 import { api, downloadOriginal, thumbUrl, uploadAsset, type GalleryPage, type GalleryPicture } from '../api';
 import { RowMenu } from '../redesign/product/RowMenu';
 import { ErrorNote, Loading } from './ui';
@@ -21,7 +22,8 @@ async function wholeGallery(base: string): Promise<GalleryPage> {
 }
 
 /** The pictures of a collection that are not products (#578). Every change is saved at once. */
-export function GalleryCard({ collectionId, storeSlug }: { collectionId: string; storeSlug?: string }) {
+export function GalleryCard({ collectionId, storeSlug, name, sells }: { collectionId: string; storeSlug?: string; name: string; sells: boolean }) {
+  const nav = useNavigate();
   const qc = useQueryClient();
   const toast = useToast();
   const input = useRef<HTMLInputElement>(null);
@@ -48,6 +50,14 @@ export function GalleryCard({ collectionId, storeSlug }: { collectionId: string;
   const remove = (p: GalleryPicture) => save('Remove', async () => {
     await api.del(`${base}/${p.assetId}`);
     if (data?.coverAssetId === p.assetId) await api.patch(`/collections/${collectionId}`, { imageAssetId: null });
+  });
+
+  /** A draft with this picture. Price and stock follow on its own page; once it is active, visitors of the gallery find it from the picture. */
+  const sell = (p: GalleryPicture, n: number) => save('Sell', async () => {
+    const made = await api.post<{ id: string }>('/products', { name: p.alt || `${name}, picture ${n}`, status: 'draft' });
+    await api.post(`/products/${made.id}/assets`, { assetId: p.assetId });
+    await api.patch(`/products/${made.id}`, { featuredAssetId: p.assetId });
+    nav(`/products/${made.id}`);
   });
 
   /** One after another: the server decodes one image at a time. Each is added when it arrives, so a break loses nothing. */
@@ -107,6 +117,7 @@ export function GalleryCard({ collectionId, storeSlug }: { collectionId: string;
                 { label: 'Move to the start', disabled: busy || i === 0, onClick: () => void move(i, 0) },
                 { label: 'Move to the end', disabled: busy || i === items.length - 1, onClick: () => void move(i, items.length - 1) },
                 ...(p.original ? [{ label: 'Download original', onClick: () => void downloadOriginal(p.assetId).catch((e) => toast.error('Download failed', (e as Error).message)) }] : []),
+                ...(!sells ? [] : p.productId ? [{ label: 'Open its product', onClick: () => nav(`/products/${p.productId}`) }] : [{ label: 'Sell this picture', disabled: busy, onClick: () => void sell(p, i + 1) }]),
                 'sep', { label: 'Remove', danger: true, disabled: busy, onClick: () => void remove(p) },
               ]} />
               </span>

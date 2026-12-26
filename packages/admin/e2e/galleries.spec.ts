@@ -70,4 +70,24 @@ test.describe('galleries', () => {
 		await expect(settings.getByLabel('Visible on the site')).not.toBeChecked();
 		await expect(card.getByRole('listitem')).toHaveCount(2);
 	});
+
+	test('a picture is put up for sale from its menu, once', async ({ page, api }) => {
+		const { id } = await api.post<{ id: string }>('/collections', { name: `Prints ${uniq('p')}`, published: true });
+		await page.goto(`/collections/${id}`);
+		await page.getByLabel('Choose pictures to upload').setInputFiles({ name: 'dune.png', mimeType: 'image/png', buffer: png(77) });
+		await expect(toast(page, 'Picture added')).toBeVisible();
+		await page.getByRole('button', { name: 'Actions for picture 1' }).click();
+		await page.getByRole('menuitem', { name: 'Sell this picture' }).click();
+		await page.waitForURL(/\/products\/[0-9a-f-]{36}$/);
+		const product = page.url().split('/').pop()!;
+		const made = await api.get<{ name: string; status: string; featuredAssetId: string | null; images: { assetId: string }[] }>(`/products/${product}`);
+		expect(made.status).toBe('draft');
+		expect(made.name).toMatch(/^Prints .*, picture 1$/);
+		expect(made.images.map((i) => i.assetId)).toEqual([made.featuredAssetId]);
+		await page.goto(`/collections/${id}`);
+		await page.getByRole('button', { name: 'Actions for picture 1' }).click();
+		await expect(page.getByRole('menuitem', { name: 'Sell this picture' })).toHaveCount(0);
+		await page.getByRole('menuitem', { name: 'Open its product' }).click();
+		await page.waitForURL(`**/products/${product}`);
+	});
 });

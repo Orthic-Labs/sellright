@@ -84,7 +84,7 @@ export default function SavedAccounts() {
             <div className="flex flex-wrap gap-2">
               {data.data.targets.map((t: HubTarget) => (
                 <button key={t.id} className="btn-primary btn-sm" disabled={add.isPending} onClick={() => add.mutate(t.id)}>
-                  {add.isPending && add.variables === t.id ? <Spinner className="text-white" /> : <Plus size={14} />} {t.label}
+                  {add.isPending && add.variables === t.id ? <Spinner /> : <Plus size={14} />} {t.label}
                 </button>
               ))}
             </div>

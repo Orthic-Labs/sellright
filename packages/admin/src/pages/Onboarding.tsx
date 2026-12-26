@@ -84,7 +84,7 @@ export default function Onboarding() {
         <SetupServices storage={portfolio} />
         <div>
           <button className="btn-primary w-full" form="first-setup" disabled={saving}>
-            {saving ? <><Spinner className="text-white" /> Saving…</> : portfolio ? 'Create my portfolio' : 'Create my shop'}
+            {saving ? <><Spinner /> Saving…</> : portfolio ? 'Create my portfolio' : 'Create my shop'}
           </button>
           <p className="mt-2 text-center text-xs text-gray-500">Nobody else sees it until you publish.</p>
           <p role="status" className="sr-only">{saving ? 'Saving' : ''}</p>

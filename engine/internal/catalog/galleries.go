@@ -14,6 +14,8 @@ type picture struct {
 	Width  *int64  `json:"width"`
 	Height *int64  `json:"height"`
 	Alt    *string `json:"alt"`
+
+	Product *galleryLink `json:"product,omitempty"` // what the shop sells this picture as
 }
 
 // galleryTile stands for a gallery in a list. pictures counts those of the galleries inside it too, and without a cover of its
@@ -135,16 +137,28 @@ func (s *Service) Gallery(w http.ResponseWriter, r *http.Request) error {
 		if err := tx.QueryRow(ctx, "select count(*) from collection_asset where store_id = $1 and collection_id = $2", tx.StoreID(), id).Scan(&out.Total); err != nil {
 			return err
 		}
-		rows, err := tx.Query(ctx, `select a.path, a.width, a.height, a.alt from collection_asset ca join asset a on a.id = ca.asset_id
-			where ca.store_id = $1 and ca.collection_id = $2 order by ca.position, ca.asset_id limit $3 offset $4`, tx.StoreID(), id, size, (page-1)*size)
+		// A picture is for sale when an active product with something to buy has it among its own; the oldest such product stands for it.
+		rows, err := tx.Query(ctx, `with shown as (select ca.asset_id, ca.position from collection_asset ca where ca.store_id = $1 and ca.collection_id = $2 order by ca.position, ca.asset_id limit $3 offset $4),
+			uses as (select product.featured_asset_id as asset_id, product.id from product where product.store_id = $1 and product.featured_asset_id in (select asset_id from shown)
+				union select asset_id, product_id from product_asset where store_id = $1 and asset_id in (select asset_id from shown)),
+			sold as (select distinct on (uses.asset_id) uses.asset_id, product.slug, product.name from uses join product on product.id = uses.id
+				where product.store_id = $1 and `+active+` and exists (select 1 from product_variant pv where pv.product_id = product.id and pv.enabled = true and pv.deleted_at is null)
+					and exists (select 1 from store where id = $1 and config->'selling' is distinct from 'false')
+				order by uses.asset_id, product.created_at, product.id)
+			select a.path, a.width, a.height, a.alt, sold.slug, sold.name from shown join asset a on a.id = shown.asset_id left join sold on sold.asset_id = shown.asset_id
+			order by shown.position, shown.asset_id`, tx.StoreID(), id, size, (page-1)*size)
 		if err != nil {
 			return err
 		}
 		defer rows.Close()
 		for rows.Next() {
 			var p picture
-			if err := rows.Scan(&p.Path, &p.Width, &p.Height, &p.Alt); err != nil {
+			var product, name *string
+			if err := rows.Scan(&p.Path, &p.Width, &p.Height, &p.Alt, &product, &name); err != nil {
 				return err
+			}
+			if product != nil && name != nil {
+				p.Product = &galleryLink{*product, *name}
 			}
 			out.Pictures = append(out.Pictures, p)
 		}

@@ -188,7 +188,7 @@ export default function LoyaltyPage() {
 
         {formErr && <InlineAlert tone="critical">{formErr}</InlineAlert>}
         <div className="mt-3">
-          <button className="btn-primary" disabled={save.isPending}>{save.isPending ? <Spinner className="text-white" /> : 'Save'}</button>
+          <button className="btn-primary" disabled={save.isPending}>{save.isPending ? <Spinner /> : 'Save'}</button>
         </div>
       </form>
     </>

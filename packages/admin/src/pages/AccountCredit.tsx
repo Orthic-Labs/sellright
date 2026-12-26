@@ -155,7 +155,7 @@ function IssueForms({ onDone }: { onDone: () => void }) {
             <input className="input w-40" placeholder="Auto-generated" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value })} /></div>
           <div className="flex-1 min-w-48"><label className="label">Reason</label>
             <input className="input w-full" required minLength={3} maxLength={255} value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} /></div>
-          <button className="btn-primary" disabled={issue.isPending}>{issue.isPending ? <Spinner className="text-white" /> : 'Issue'}</button>
+          <button className="btn-primary" disabled={issue.isPending}>{issue.isPending ? <Spinner /> : 'Issue'}</button>
         </form>
       )}
       {open === 'batch' && (

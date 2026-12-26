@@ -27,7 +27,7 @@ export function BaseTaxRate() {
     <FormSection title="Base tax rate" description="Used when no country rate below covers the order."
       actions={rate !== null && <>
         <button className="btn-ghost" onClick={() => setRate(null)}>Cancel</button>
-        <button className="btn-primary" disabled={save.isPending || bps === null} onClick={() => { if (bps !== null) save.mutate(bps); }}>{save.isPending ? <Spinner className="text-white" /> : 'Save'}</button>
+        <button className="btn-primary" disabled={save.isPending || bps === null} onClick={() => { if (bps !== null) save.mutate(bps); }}>{save.isPending ? <Spinner /> : 'Save'}</button>
       </>}>
       {error ? <ErrorState title="Could not load the base rate" message={(error as Error).message} onRetry={() => void refetch()} />
         : !data ? <Loading />

@@ -100,6 +100,7 @@ func listQuery() reqin.Type {
 	return reqin.Shape(field("state", words), field("q", words), field("preOrder", yes()), field("excludeDemo", reqin.Optional(reqin.Enum("1"))), field("trashed", yes()),
 		field("status", enumOf(orders.Statuses(), "active")), field("from", calendarDay()), field("to", calendarDay()), field("paymentStatus", enumOf(orders.PaymentStatuses())),
 		field("shippingMethod", reqin.Optional(reqin.String(reqin.Max(120)))), field("fulfillmentStatus", enumOf(orders.FulfillmentStatuses())), field("tab", enumOf(orderTabs())),
+		field("sort", reqin.Default(reqin.Enum("-placed", "placed", "-total", "total", "-code", "code"), "-placed")),
 		field("page", reqin.Default(reqin.Coerced(reqin.Int(reqin.AtLeast(1))), int64(1))), field("pageSize", reqin.Default(reqin.Coerced(reqin.Int(reqin.AtLeast(1), reqin.AtMost(100))), int64(25))))
 }
 
@@ -209,13 +210,14 @@ func (s *Service) List(w http.ResponseWriter, r *http.Request) error {
 	}
 	// The page's orders come first, by id alone: in one query PostgreSQL works out every column for the orders before the page too,
 	// and far back in a large store that takes minutes.
-	const newestFirst = ` ORDER BY ` + effectiveDate + ` DESC, "order".id DESC`
-	page := `WITH page AS MATERIALIZED (SELECT "order".id, ` + total + ` AS total FROM ` + from + ` WHERE ` + filter + newestFirst +
+	inOrder := ` ORDER BY ` + map[string]string{"-placed": effectiveDate + ` DESC`, "placed": effectiveDate, "-total": `"order".grand_total DESC`, "total": `"order".grand_total`,
+		"-code": `"order".code DESC`, "code": `"order".code`}[b.Text("sort")] + `, "order".id DESC`
+	page := `WITH page AS MATERIALIZED (SELECT "order".id, ` + total + ` AS total FROM ` + from + ` WHERE ` + filter + inOrder +
 		` LIMIT ` + q.bind(out.PageSize) + ` OFFSET ` + q.bind((out.Page-1)*out.PageSize) + `) ` + strings.Join([]string{`SELECT "order".code`, `"order".state::text`, `"order".status`, orders.PaymentStatusWithBalanceColumnSQL(), `"order".shipping_method_name`, orders.FulfillmentStatusSQL(),
 		`"order".is_pre_order`, `"order".grand_total`, `"order".currency`, `"order".placed_at`, `"order".created_at`,
 		`EXISTS (SELECT 1 FROM order_line ol WHERE ol.order_id = "order".id AND ol.metadata->>'backorder' = 'true')`, contactEmailSQL, contactNameSQL, `cust.first_name`, `cust.last_name`,
 		sum(open, ofOrder), sum(open, `JOIN product_variant pv ON pv.id = ol.variant_id `+ofOrder+` AND pv.is_pre_order`), sum("ol.fulfilled_qty", ofOrder), sum("ol.cancelled_qty", ofOrder), "page.total"}, ", ") +
-		` FROM page JOIN "order" ON "order".id = page.id LEFT JOIN customer cust ON cust.id = "order".customer_id` + newestFirst
+		` FROM page JOIN "order" ON "order".id = page.id LEFT JOIN customer cust ON cust.id = "order".customer_id` + inOrder
 	err = s.DB.WithStore(r.Context(), st.StoreID, func(ctx context.Context, tx *tenancy.Tx) error {
 		rows, err := tx.Query(ctx, page, q.args...)
 		if err != nil {

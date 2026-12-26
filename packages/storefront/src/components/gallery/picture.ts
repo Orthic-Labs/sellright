@@ -3,7 +3,7 @@ import { ASSET_VARIANT_REV } from '~/utils/asset-variants';
 
 const PRESETS = [['thumb', 160], ['card', 400], ['small', 640], ['medium', 1024], ['xl', 1600], ['xxl', 2048]] as const;
 type Preset = (typeof PRESETS)[number][0];
-export interface Picture { path: string; width: number | null; height: number | null; alt: string | null }
+export interface Picture { path: string; width: number | null; height: number | null; alt: string | null; product?: { slug: string; name: string } }
 
 /** Width by height; 3:2 for a picture whose size is not known. Capped, so that a panorama leaves the others in its row some room. */
 export const ratio = (p: Picture) => (p.width && p.height ? Math.min(Math.max(p.width / p.height, 0.4), 3) : 1.5);

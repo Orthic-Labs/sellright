@@ -188,6 +188,11 @@ body { @apply bg-canvas text-ink antialiased font-sans; }
 
 /* Surface tokens + interactive primitives — all theme-driven. */
 @layer components {
+  /* One look for every dialog, the same as dialog.dlg in redesign.css (#646). */
+  .dlg-back { @apply fixed inset-0 z-40 animate-fade-in; background: rgb(0 0 0 / .42); }
+  .dlg-at { @apply fixed inset-x-0 top-1/2 z-50 mx-auto w-full -translate-y-1/2 px-4 focus:outline-none; }
+  .dlg-card { @apply bg-surface border border-line rounded-xl overflow-y-auto; max-height: calc(100dvh - 32px); box-shadow: 0 24px 60px rgb(0 0 0 / .28); }
+  .dlg-title { @apply text-ink; font: 600 15px/1.35 var(--font-display); }
   .card { @apply bg-surface border border-line rounded-xl shadow-card; }
   .panel { @apply bg-surface border border-line rounded-xl; }
   .card-interactive { @apply bg-surface border border-line rounded-xl shadow-card transition-[box-shadow,transform,translate] duration-150 hover:shadow-card-hover hover:-translate-y-px cursor-pointer; }
@@ -205,6 +210,10 @@ body { @apply bg-canvas text-ink antialiased font-sans; }
   /* Table primitives — tinted header, tight rows, hover distinct from selected. */
   .th { @apply text-left text-[11px] font-semibold uppercase tracking-wider text-muted px-4 py-2.5 bg-surface-2; }
   .td { @apply px-4 py-2.5 text-sm border-t border-line align-middle; }
+  .sortbtn { @apply inline-flex items-center gap-1 rounded uppercase tracking-[inherit]; font: inherit; color: inherit; min-height: 24px; }
+  .sortbtn svg { opacity: .45; flex: none; }
+  .sortbtn:hover, .sortbtn.on { @apply text-ink; }
+  .sortbtn:hover svg, .sortbtn.on svg { opacity: 1; }
   .row-link { @apply hover:bg-surface-2 cursor-pointer transition-colors; }
 
   .menu-item { @apply flex w-full items-center gap-2 rounded-md px-3 py-2 text-sm text-left text-ink hover:bg-surface-2; }

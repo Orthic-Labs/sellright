@@ -83,7 +83,7 @@ export default function CustomerDetailPage() {
           <Field label="Tags (comma-separated)" hint="Used to segment campaigns and discount rules."><input className="input" value={edit.tags} onChange={(e) => setEdit({ ...edit, tags: e.target.value })} placeholder="vip, wholesale" /></Field>
           {save.error && <InlineAlert tone="critical">{(save.error as Error).message}</InlineAlert>}
           <div className="flex gap-2">
-            <button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? <Spinner className="text-white" /> : 'Save'}</button>
+            <button className="btn-primary" disabled={save.isPending} onClick={() => save.mutate()}>{save.isPending ? <Spinner /> : 'Save'}</button>
             <button className="btn-ghost" onClick={() => setEdit(null)}>Cancel</button>
           </div>
         </FormSection>

@@ -66,7 +66,7 @@ export default function AutoDeliverDialog({ open, onClose }: { open: boolean; on
         <div className="flex justify-end gap-2 pt-1">
           <button className="btn-ghost" onClick={onClose}>Cancel</button>
           <button className="btn-primary" disabled={!preview || stale || !validMax || preview.count === 0 || run.isPending} onClick={() => run.mutate(false)}>
-            {run.isPending && preview ? <Spinner className="text-white" /> : stale ? 'Preview again first' : `Mark ${preview?.count ?? 0} delivered`}
+            {run.isPending && preview ? <Spinner /> : stale ? 'Preview again first' : `Mark ${preview?.count ?? 0} delivered`}
           </button>
         </div>
       </div>

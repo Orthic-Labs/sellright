@@ -92,7 +92,7 @@ export default function Inventory() {
       return (
         <div className="flex items-center justify-center gap-2">
           <input className="input w-20 text-center tnum py-1.5" type="number" min={0} aria-label={`On hand for ${r.sku}`} aria-invalid={invalid || undefined} value={editing ?? String(r.onHand)} onChange={(e) => setEdits((m) => ({ ...m, [r.variantId]: e.target.value }))} />
-          {dirty && <button className="btn-primary btn-sm" aria-label="Save stock" disabled={save.isPending || invalid} onClick={() => { if (parsed !== null) save.mutate({ variantId: r.variantId, onHand: parsed }); }}>{save.isPending ? <Spinner className="text-white" /> : <Check size={15} />}</button>}
+          {dirty && <button className="btn-primary btn-sm" aria-label="Save stock" disabled={save.isPending || invalid} onClick={() => { if (parsed !== null) save.mutate({ variantId: r.variantId, onHand: parsed }); }}>{save.isPending ? <Spinner /> : <Check size={15} />}</button>}
         </div>
       );
     }},
@@ -166,7 +166,7 @@ export default function Inventory() {
                 if (ok) bulkSave.mutate([...selected].map((id) => ({ id, onHand })));
               }}
             >
-              {bulkSave.isPending ? <Spinner className="text-white" /> : <Check size={15} />} Set stock for {count} selected
+              {bulkSave.isPending ? <Spinner /> : <Check size={15} />} Set stock for {count} selected
             </button>
             <button className="btn-ghost btn-sm" onClick={() => setSelected(new Set())}>Clear</button>
           </>
@@ -235,7 +235,7 @@ function StockAdjustModal({ row, onClose, onAdjusted }: { row: InventoryRow; onC
             <input className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. damaged in warehouse, cycle count correction" aria-label="Reason for adjustment" />
           </Field>
           <button type="submit" className="btn-primary" disabled={!canSubmit || adjust.isPending}>
-            {adjust.isPending ? <Spinner className="text-white" /> : <Check size={15} />} Apply
+            {adjust.isPending ? <Spinner /> : <Check size={15} />} Apply
           </button>
         </form>
 

@@ -82,7 +82,7 @@ export default function SheerIdSettingsPage() {
         </div>
         <p className="text-xs text-gray-500">In SheerID, point the webhook at <code>{webhookPath}</code> on this store's API host, using the same secret.</p>
         <div>
-          <button className="btn-primary" onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? <Spinner className="text-white" /> : 'Save'}</button>
+          <button className="btn-primary" onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? <Spinner /> : 'Save'}</button>
         </div>
       </FormSection>
     </>

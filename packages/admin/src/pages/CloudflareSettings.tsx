@@ -78,7 +78,7 @@ export default function CloudflareSettingsPage() {
                     <Field label="Key" hint="Choose Continue to summary, then Create Token. Cloudflare shows the key once.">
                       <input className="input" type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="new-password" />
                     </Field>
-                    <button type="submit" className="btn-primary mt-3" disabled={busy || !token.trim()}>{connect.isPending ? <Spinner className="text-white" /> : 'Test and save'}</button>
+                    <button type="submit" className="btn-primary mt-3" disabled={busy || !token.trim()}>{connect.isPending ? <Spinner /> : 'Test and save'}</button>
                   </form>
                 </FormSection>
               ) : !connection && <InlineAlert>Only an owner can connect Cloudflare.</InlineAlert>}

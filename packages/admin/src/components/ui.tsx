@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { MoreHorizontal, AlertCircle, CheckCircle2, Info, AlertTriangle, RefreshCw, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronsUpDown, MoreHorizontal, AlertCircle, CheckCircle2, Info, AlertTriangle, RefreshCw, X } from 'lucide-react';
 import { SEARCH_DEBOUNCE_MS } from '../lib/debounce';
 import { useMenuKeys } from '../lib/menu-keys';
 import { useDialogFocus } from './useDialogFocus';
@@ -20,11 +20,11 @@ export function Modal({ open, title, onClose, children, width = 'max-w-md', busy
   if (!open) return null;
   return (
     <>
-      <div className="fixed inset-0 z-40 bg-black/30 animate-fade-in" onClick={busy ? undefined : onClose} aria-hidden="true" />
-      <div ref={dialogRef} tabIndex={-1} className={`fixed inset-x-0 top-[8vh] z-50 mx-auto w-full ${width} px-3 focus:outline-none`} role="dialog" aria-modal="true" aria-label={title} aria-busy={busy || undefined}>
-        <div className="card shadow-lg max-h-[84vh] overflow-y-auto">
+      <div className="dlg-back" onClick={busy ? undefined : onClose} aria-hidden="true" />
+      <div ref={dialogRef} tabIndex={-1} className={`dlg-at ${width}`} role="dialog" aria-modal="true" aria-label={title} aria-busy={busy || undefined}>
+        <div className="dlg-card">
           <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
-            <h2 className="text-sm font-semibold">{title}</h2>
+            <h2 className="dlg-title">{title}</h2>
             <button type="button" data-dialog-close aria-label="Close dialog" className="text-gray-400 hover:text-ink" disabled={busy} onClick={onClose}><X size={18} /></button>
           </div>
           <div className="p-4">{children}</div>
@@ -307,8 +307,30 @@ export function SearchInput({ value, onChange, placeholder = 'Search', className
  * loading (skeleton rows), error, and empty states.
  * ------------------------------------------------------------------ */
 
+/** The order a list is shown in, as the API takes it: a column's name, with a minus in front when it is turned round. */
+export interface Sorting { value: string; onChange: (value: string) => void }
+
+/** A column heading that orders the list. The first press uses the direction people mostly want: big numbers and new dates first. */
+export function SortButton({ name, label, sorting, downFirst = false }: { name: string; label: string; sorting: Sorting; downFirst?: boolean }) {
+  const now = sorting.value === name ? 'up' : sorting.value === `-${name}` ? 'down' : null;
+  const next = now === 'up' ? `-${name}` : now === 'down' ? name : downFirst ? `-${name}` : name;
+  return (
+    <button type="button" className={`sortbtn${now ? ' on' : ''}`} onClick={() => sorting.onChange(next)}>
+      {label}
+      {now === 'up' ? <ArrowUp size={12} aria-hidden="true" /> : now === 'down' ? <ArrowDown size={12} aria-hidden="true" /> : <ChevronsUpDown size={12} aria-hidden="true" />}
+    </button>
+  );
+}
+
+/** aria-sort of the heading that holds a SortButton. */
+export const ariaSort = (name: string, sorting?: Sorting) => (sorting?.value === name ? 'ascending' as const : sorting?.value === `-${name}` ? 'descending' as const : undefined);
+
 export interface Column<T> {
   key: string;
+  /** The name of this column's order in the API. Needs a text header and the table's `sorting`. */
+  sort?: string;
+  /** The first press shows the highest or newest on top. */
+  downFirst?: boolean;
   header: ReactNode;
   align?: 'left' | 'center' | 'right';
   className?: string;
@@ -320,8 +342,9 @@ const alignCls = (a?: 'left' | 'center' | 'right') => (a === 'right' ? 'text-rig
 
 export function ResourceTable<T>({
   columns, rows, rowKey, onRowClick, loading, isFetching, error, onRetry, empty, skeletonRows = 8,
-  selection, toolbar, minWidth = '36rem', rowLabel, stackOnPhone = false,
+  selection, toolbar, minWidth = '36rem', rowLabel, stackOnPhone = false, sorting,
 }: {
+  sorting?: Sorting;
   columns: Column<T>[];
   rows: T[] | undefined;
   rowKey: (row: T) => string;
@@ -378,7 +401,9 @@ export function ResourceTable<T>({
       <tr role="row">
         {headCheckbox !== null && <th role="columnheader" className="th" data-select style={{ width: '2.25rem' }}>{headCheckbox}</th>}
         {columns.map((c) => (
-          <th key={c.key} role="columnheader" className={`th ${alignCls(c.align)} ${c.className ?? ''}`} style={c.width ? { width: c.width } : undefined}>{c.header}</th>
+          <th key={c.key} role="columnheader" className={`th ${alignCls(c.align)} ${c.className ?? ''}`} style={c.width ? { width: c.width } : undefined} aria-sort={c.sort ? ariaSort(c.sort, sorting) : undefined}>
+            {c.sort && sorting && typeof c.header === 'string' ? <SortButton name={c.sort} label={c.header} sorting={sorting} downFirst={c.downFirst} /> : c.header}
+          </th>
         ))}
       </tr>
     </thead>

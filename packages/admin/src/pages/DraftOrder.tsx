@@ -46,7 +46,7 @@ export default function DraftOrder() {
           <div><label className="label">Customer email (optional)</label><input className="input" type="email" value={email} onChange={(e) => setEmail(e.target.value)} /></div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="h-4 w-4 accent-brand" checked={markPaid} onChange={(e) => setMarkPaid(e.target.checked)} /> Mark as paid now (manual payment)</label>
         </div>
-        <button className="btn-primary" disabled={busy}>{busy ? <Spinner className="text-white" /> : 'Create order'}</button>
+        <button className="btn-primary" disabled={busy}>{busy ? <Spinner /> : 'Create order'}</button>
       </form>
     </>
   );

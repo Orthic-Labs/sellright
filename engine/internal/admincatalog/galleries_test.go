@@ -3,12 +3,17 @@ package admincatalog
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"log/slog"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
+	"github.com/Orthic-Labs/sellright/engine/internal/cache"
 	"github.com/Orthic-Labs/sellright/engine/internal/testdb"
 )
 
@@ -201,4 +206,81 @@ func TestOrderOfCollections(t *testing.T) {
 	call(200, "PATCH", "/v1/admin/collections/"+id(5), `{"parentId":"`+id(2)+`"}`) // moved
 	call(200, "PATCH", "/v1/admin/collections/"+id(4), `{"parentId":null}`)
 	is("c1:1 c2:2 c3:0")
+}
+
+// TestAProductClearsTheGalleriesOfItsPictures: a gallery links its pictures to the products that have them, so a change of such a
+// product clears its page (#584).
+func TestAProductClearsTheGalleriesOfItsPictures(t *testing.T) {
+	db := testdb.Open(t, "4")
+	s, send := staffed(t, db, "gallery-sale")
+	c := testdb.Owner(t)
+	var store string
+	if err := c.QueryRow(t.Context(), `WITH s AS (SELECT id FROM store WHERE slug = 'gallery-sale'),
+		a AS (INSERT INTO asset (id, store_id, path) SELECT ('0a11e000-0000-4000-b000-00000000000' || n)::uuid, id, 'sale' || n FROM s, generate_series(1, 3) n RETURNING id, store_id, path),
+		g AS (INSERT INTO collection (id, store_id, slug, name) SELECT ('0a11e000-0000-4000-b100-00000000000' || n)::uuid, id, 'sale-' || n, 'Sale ' || n FROM s, generate_series(1, 3) n RETURNING id)
+		SELECT id::text FROM s`).Scan(&store); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Exec(t.Context(), `INSERT INTO collection_asset (store_id, collection_id, asset_id, position) SELECT $1, ('0a11e000-0000-4000-b100-00000000000' || n)::uuid, ('0a11e000-0000-4000-b000-00000000000' || n)::uuid, 0 FROM generate_series(1, 3) n`, store); err != nil {
+		t.Fatal(err)
+	}
+	call := func(method, path, body string) string {
+		t.Helper()
+		w := send(method, path, "application/json", body)
+		if w.Code != http.StatusOK {
+			t.Fatalf("%s %s: %d %s", method, path, w.Code, w.Body)
+		}
+		return w.Body.String()
+	}
+	var made struct{ ID string }
+	if err := json.Unmarshal([]byte(call("POST", "/v1/admin/products", `{"name":"Print"}`)), &made); err != nil {
+		t.Fatal(err)
+	}
+	call("POST", "/v1/admin/products/"+made.ID+"/assets", `{"assetId":"0a11e000-0000-4000-b000-000000000001"}`)
+	call("PATCH", "/v1/admin/products/"+made.ID, `{"featuredAssetId":"0a11e000-0000-4000-b000-000000000002"}`)
+	for n, want := range map[string]string{"1": `"productId":"` + made.ID + `"`, "2": `"productId":"` + made.ID + `"`, "3": `"productId":null`} {
+		if got := call("GET", "/v1/admin/collections/0a11e000-0000-4000-b100-00000000000"+n+"/assets", ""); !strings.Contains(got, want) {
+			t.Errorf("gallery %s: %s, want %s", n, got, want)
+		}
+	}
+	var asked []string // what the edge was told to drop
+	var mu sync.Mutex
+	edge := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		asked = append(asked, string(body))
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"success":true}`))
+	}))
+	t.Cleanup(edge.Close)
+	var err error
+	if s.Cache, err = cache.New(t.Context(), db, cache.Config{StorefrontURL: "https://store.example.com", Token: "synthetic", Zone: "synthetic"}, slog.New(slog.DiscardHandler),
+		cache.Options{TestEndpoint: edge.URL, TestBackoff: time.Millisecond}); err != nil {
+		t.Fatal(err)
+	}
+	clears := func(what, method, path, body string, want ...string) string {
+		t.Helper()
+		answer := call(method, path, body)
+		s.Cache.Wait()
+		mu.Lock()
+		defer mu.Unlock()
+		all := strings.Join(asked, " ")
+		asked = nil
+		for _, n := range []string{"1", "2", "3"} {
+			if got := strings.Contains(all, "/galleries/sale-"+n+"/"); got != slices.Contains(want, n) {
+				t.Errorf("%s: gallery %s cleared: %t: %s", what, n, got, all)
+			}
+		}
+		return answer
+	}
+	product := "/v1/admin/products/" + made.ID
+	var variant struct{ ID string }
+	if err := json.Unmarshal([]byte(clears("a first variant", "POST", product+"/variants", `{"sku":"SALE-1","name":"A3","price":900}`, "1", "2")), &variant); err != nil {
+		t.Fatal(err)
+	}
+	clears("a variant is hidden", "PATCH", "/v1/admin/variants/"+variant.ID, `{"enabled":false}`, "1", "2")
+	clears("a picture is taken off", "DELETE", product+"/assets/0a11e000-0000-4000-b000-000000000001", "", "1", "2")
+	clears("another main picture", "PATCH", product, `{"featuredAssetId":"0a11e000-0000-4000-b000-000000000003"}`, "2", "3")
+	clears("the product is deleted", "DELETE", product, "", "3")
 }

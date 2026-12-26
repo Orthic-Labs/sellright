@@ -280,7 +280,7 @@ export function CommandPalette() {
   let flatIdx = -1;
   return (
     <>
-      <div className="fixed inset-0 z-40 bg-black/30 animate-fade-in" onClick={close} aria-hidden="true" />
+      <div className="dlg-back" onClick={close} aria-hidden="true" />
       <div
         role="dialog" aria-modal="true" aria-label="Command palette"
         className="fixed inset-x-0 top-[10vh] md:top-[12vh] z-50 mx-auto w-full max-w-xl px-3"

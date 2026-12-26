@@ -96,7 +96,7 @@ export function AddressCard({ code, kind, address, canEdit, hasCustomer, onSaved
             </label>
           )}
           <div className="flex gap-2">
-            <button type="submit" className="btn-primary" disabled={save.isPending || !addressValid(form)}>{save.isPending ? <Spinner className="text-white" /> : 'Save address'}</button>
+            <button type="submit" className="btn-primary" disabled={save.isPending || !addressValid(form)}>{save.isPending ? <Spinner /> : 'Save address'}</button>
             <button type="button" className="btn-ghost" onClick={() => setEditing(false)} disabled={save.isPending}>Cancel</button>
           </div>
         </form>

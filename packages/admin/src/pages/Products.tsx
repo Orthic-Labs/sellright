@@ -22,16 +22,17 @@ export default function Products() {
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState('name');
   const cur = store?.currency ?? 'USD';
 
   const { data, isLoading, error, isFetching, refetch } = useQuery({
-    queryKey: ['products', store?.slug, q, status, page],
-    queryFn: ({ signal }) => api.get<Page<ProductRow>>(`/products?${new URLSearchParams({ q, status, page: String(page), pageSize: '25' })}`, { signal }),
+    queryKey: ['products', store?.slug, q, status, page, sort],
+    queryFn: ({ signal }) => api.get<Page<ProductRow>>(`/products?${new URLSearchParams({ q, status, sort, page: String(page), pageSize: '25' })}`, { signal }),
     placeholderData: keepPreviousData,
   });
 
   const columns: Column<ProductRow>[] = [
-    { key: 'product', header: 'Product', render: (p) => {
+    { key: 'product', header: 'Product', sort: 'name', render: (p) => {
       const img = assetUrl(p.assetPath);
       return (
         <div className="flex items-center gap-3 min-w-0">
@@ -42,10 +43,10 @@ export default function Products() {
         </div>
       );
     }},
-    { key: 'status', header: 'Status', width: '12%', render: (p) => <Badge value={p.status} /> },
-    { key: 'variants', header: 'Variants', align: 'center', width: '12%', render: (p) => <span className="tnum text-gray-500">{p.variants}</span> },
-    { key: 'price', header: 'From', align: 'right', width: '15%', render: (p) => <span className="tnum">{p.minPrice != null ? money(p.minPrice, cur) : '—'}</span> },
-    { key: 'stock', header: 'Stock', align: 'right', width: '12%', render: (p) => <span className={`tnum ${p.stock <= 3 ? 'text-warning font-medium' : 'text-gray-600'}`}>{p.stock}</span> },
+    { key: 'status', header: 'Status', sort: 'status', width: '12%', render: (p) => <Badge value={p.status} /> },
+    { key: 'variants', header: 'Variants', sort: 'variants', downFirst: true, align: 'center', width: '12%', render: (p) => <span className="tnum text-gray-500">{p.variants}</span> },
+    { key: 'price', header: 'From', sort: 'price', align: 'right', width: '15%', render: (p) => <span className="tnum">{p.minPrice != null ? money(p.minPrice, cur) : '—'}</span> },
+    { key: 'stock', header: 'Stock', sort: 'stock', align: 'right', width: '12%', render: (p) => <span className={`tnum ${p.stock <= 3 ? 'text-warning font-medium' : 'text-gray-600'}`}>{p.stock}</span> },
   ];
 
   const isFiltered = !!q || !!status;
@@ -62,6 +63,7 @@ export default function Products() {
       />
 
       <ResourceTable
+        sorting={{ value: sort, onChange: (v) => { setSort(v); setPage(1); } }}
         columns={columns}
         rows={data?.items}
         rowKey={(p) => p.id}

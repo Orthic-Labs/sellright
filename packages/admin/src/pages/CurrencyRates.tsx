@@ -154,7 +154,7 @@ export default function CurrencyRatesPage() {
               upsert.isPending
             }
           >
-            {upsert.isPending ? <Spinner className="text-white" /> : isEditing ? 'Update' : 'Create'}
+            {upsert.isPending ? <Spinner /> : isEditing ? 'Update' : 'Create'}
           </button>
 
           <button type="button" className="btn-ghost" onClick={closeForm}>

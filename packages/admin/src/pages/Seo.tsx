@@ -44,7 +44,7 @@ function SeoSettingsCard({ onSaved }: { onSaved: () => void }) {
 
   return (
     <FormSection title="Site settings" description="The public address crawlers see, and the key that lets you notify search engines (IndexNow) when pages change."
-      actions={<button className="btn-primary" form="seo-settings" disabled={!dirty || save.isPending || isLoading}>{save.isPending ? <Spinner className="text-white" /> : null} Save settings</button>}>
+      actions={<button className="btn-primary" form="seo-settings" disabled={!dirty || save.isPending || isLoading}>{save.isPending ? <Spinner /> : null} Save settings</button>}>
       {error ? <InlineAlert tone="critical" title="Could not load SEO settings">{(error as Error).message}</InlineAlert> : (
         <form id="seo-settings" className="stack-y-4" data-testid="seo-settings-form"
           onSubmit={(e) => { e.preventDefault(); setTouched(true); if (!validateSiteUrl(siteUrl) && !validateIndexNowKey(indexNowKey)) save.mutate(); }}>
@@ -91,7 +91,7 @@ function SeoDetailsCard() {
   );
   return (
     <FormSection title="Business details for search results" description="What search engines show about your store: who you are, how to reach you, and the shipping and return policy on product results."
-      actions={<button className="btn-primary" form="seo-details" disabled={!f || save.isPending || isLoading}>{save.isPending ? <Spinner className="text-white" /> : null} Save details</button>}>
+      actions={<button className="btn-primary" form="seo-details" disabled={!f || save.isPending || isLoading}>{save.isPending ? <Spinner /> : null} Save details</button>}>
       {error ? <InlineAlert tone="critical" title="Could not load SEO settings">{(error as Error).message}</InlineAlert> : (
         <form id="seo-details" className="stack-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -162,7 +162,7 @@ export default function SeoPage() {
               <input type="checkbox" checked={indexNow} disabled={!data?.indexNowConfigured} onChange={(e) => setIndexNow(e.target.checked)} /> Notify search engines (IndexNow)
             </label>
             <button className="btn-primary" disabled={!data?.configured || refresh.isPending} onClick={() => refresh.mutate()}>
-              {refresh.isPending ? <Spinner className="text-white" /> : <RefreshCw size={15} />} Refresh sitemaps
+              {refresh.isPending ? <Spinner /> : <RefreshCw size={15} />} Refresh sitemaps
             </button>
           </div>
         } />

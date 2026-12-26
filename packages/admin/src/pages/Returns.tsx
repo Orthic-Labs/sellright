@@ -134,7 +134,7 @@ export default function ReturnsPage() {
                               disabled={approve.isPending}
                               onClick={() => approve.mutate(approving)}
                             >
-                              {approve.isPending ? <Spinner className="text-white" /> : 'Confirm'}
+                              {approve.isPending ? <Spinner /> : 'Confirm'}
                             </button>
                             <button
                               className="btn-ghost text-xs py-1 px-2"

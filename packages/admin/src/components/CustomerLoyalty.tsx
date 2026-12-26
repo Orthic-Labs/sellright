@@ -72,7 +72,7 @@ export function CustomerLoyalty({ customerId }: { customerId: string }) {
           <Field label="Reason (recorded in the activity log)"><input className="input" value={adj.reason} onChange={(e) => setAdj({ ...adj, reason: e.target.value })} /></Field>
           {adjust.error && <InlineAlert tone="critical">{(adjust.error as Error).message}</InlineAlert>}
           <div className="flex gap-2">
-            <button className="btn-primary text-xs" disabled={!adjValid || adjust.isPending}>{adjust.isPending ? <Spinner className="text-white" /> : 'Apply'}</button>
+            <button className="btn-primary text-xs" disabled={!adjValid || adjust.isPending}>{adjust.isPending ? <Spinner /> : 'Apply'}</button>
             <button type="button" className="btn-ghost text-xs" onClick={() => { setAdj(null); adjust.reset(); }}>Cancel</button>
           </div>
         </form>

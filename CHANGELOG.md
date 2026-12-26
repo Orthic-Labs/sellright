@@ -10,6 +10,16 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.11 - 2026-12-26
+
+- Added: a picture in a gallery can be sold. "Sell this picture" in its menu makes a draft product with the picture; once that product is on
+  sale, visitors find it under the picture. A site that does not sell shows nothing of this (#584).
+- Added: orders, products and customers can be sorted by their column headings. The whole list is put in order, not only the page on screen;
+  API callers can send `sort` (#646).
+- Changed: all dialogs of the admin have the same frame, title, place and button size (#646).
+- Fixed: in the dark themes the busy sign on a button was white on a light button and could hardly be seen (#646).
+- Changed: SellRight is tested on PostgreSQL 19 as well as 17 with every change. New installs stay on 17 (#571).
+
 ## 0.4.10 - 2026-12-26
 
 - Fixed: when two people edited the same settings, shipping method, tax rate, discount, collection, points or review settings, the second save

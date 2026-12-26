@@ -106,7 +106,7 @@ export function PasskeysSection() {
       </Field>
       <div>
         <button className="btn-primary" disabled={!trimmed || busy || !browserSupportsWebAuthn()} onClick={add}>
-          {busy ? <Spinner className="text-white" /> : 'Add a passkey'}
+          {busy ? <Spinner /> : 'Add a passkey'}
         </button>
       </div>
       <ConfirmDialog

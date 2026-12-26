@@ -125,7 +125,7 @@ function SettingsSection({ section }: { section: SectionId }) {
             <FormSection title="Store profile" description="Your store's public name and base currency."
               actions={store2 && <>
                 <button className="btn-ghost" onClick={() => setStore2(null)}>Cancel</button>
-                <button className="btn-primary" disabled={saveStore.isPending || !store2.name.trim()} onClick={() => saveStore.mutate()}>{saveStore.isPending ? <Spinner className="text-white" /> : 'Save'}</button>
+                <button className="btn-primary" disabled={saveStore.isPending || !store2.name.trim()} onClick={() => saveStore.mutate()}>{saveStore.isPending ? <Spinner /> : 'Save'}</button>
               </>}>
               {store2 ? (
                 <div className="stack-y-4">
@@ -154,7 +154,7 @@ function SettingsSection({ section }: { section: SectionId }) {
             <FormSection title="Customer sign-in (Google)" description="Let customers sign in to the storefront with Google."
               actions={gid !== null && <>
                 <button className="btn-ghost" onClick={() => setGid(null)}>Cancel</button>
-                <button className="btn-primary" disabled={saveGoogle.isPending} onClick={() => saveGoogle.mutate()}>{saveGoogle.isPending ? <Spinner className="text-white" /> : 'Save'}</button>
+                <button className="btn-primary" disabled={saveGoogle.isPending} onClick={() => saveGoogle.mutate()}>{saveGoogle.isPending ? <Spinner /> : 'Save'}</button>
               </>}>
               <p className="text-xs text-gray-500">Paste your Google OAuth <b>client ID</b> (a Web application client in Google Cloud, with your storefront address under <i>Authorized JavaScript origins</i>). Verification happens server-side against this ID. The storefront shows the Google button within a minute of saving.</p>
               {gid !== null ? (
@@ -172,7 +172,7 @@ function SettingsSection({ section }: { section: SectionId }) {
             <FormSection title="Customer sign-in (Apple)" description="Let customers sign in to the storefront with Apple."
               actions={aid !== null && <>
                 <button className="btn-ghost" onClick={() => setAid(null)}>Cancel</button>
-                <button className="btn-primary" disabled={saveApple.isPending} onClick={() => saveApple.mutate()}>{saveApple.isPending ? <Spinner className="text-white" /> : 'Save'}</button>
+                <button className="btn-primary" disabled={saveApple.isPending} onClick={() => saveApple.mutate()}>{saveApple.isPending ? <Spinner /> : 'Save'}</button>
               </>}>
               <p className="text-xs text-gray-500">Paste your Sign in with Apple <b>Services ID</b> (Apple Developer, Identifiers, Services IDs). In Apple's configuration for it, add your storefront domain and the return URL <span className="font-mono">{cfg.storefrontUrl ? `${String(cfg.storefrontUrl).replace(/\/+$/, '')}/sign-in` : 'https://your-store/sign-in'}</span>. The storefront shows the Apple button within a minute of saving.</p>
               {aid !== null ? (
@@ -243,7 +243,7 @@ function SettingsSection({ section }: { section: SectionId }) {
               <Field label="New password" htmlFor="pw-next"><input id="pw-next" className="input max-w-sm" type="password" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
               <Field label="Confirm new password" htmlFor="pw-confirm"><input id="pw-confirm" className="input max-w-sm" type="password" autoComplete="new-password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} /></Field>
               {changePassword.error && <InlineAlert tone="critical">{(changePassword.error as Error).message}</InlineAlert>}
-              <button className="btn-primary" disabled={!pw.current || !pw.next || changePassword.isPending} onClick={() => changePassword.mutate()}>{changePassword.isPending ? <Spinner className="text-white" /> : 'Change password'}</button>
+              <button className="btn-primary" disabled={!pw.current || !pw.next || changePassword.isPending} onClick={() => changePassword.mutate()}>{changePassword.isPending ? <Spinner /> : 'Change password'}</button>
             </FormSection>
 
             {store?.role === 'owner' && security.data && (

@@ -43,7 +43,7 @@ SellRight keeps catalog, carts, checkout, payments and order operations in one P
 | Part | Built with |
 |---|---|
 | Server | One Go program: API, scheduled jobs, migrations, HTTPS, installer and updater |
-| Database | PostgreSQL 17, row-level security between stores, money as integer cents |
+| Database | PostgreSQL 17 (tested on 19 too), row-level security between stores, money as integer cents |
 | Admin | React 19, Vite, Tailwind CSS |
 | Storefront (optional) | Qwik 2 (release candidate) on Node.js 26 |
 | iOS app | Native Swift |
@@ -69,7 +69,7 @@ To check and read the installer first, see [Read the installer before you run it
 
 ```sh
 mkdir sellright && cd sellright   # a new, empty folder
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" ghcr.io/orthic-labs/sellright:0.4.10 container init --domain admin.example.com --storefront shop.example.com
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" ghcr.io/orthic-labs/sellright:0.4.11 container init --domain admin.example.com --storefront shop.example.com
 docker compose up -d --wait
 docker compose exec -T sellright sellright-engine setup-link
 ```

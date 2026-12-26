@@ -45,7 +45,7 @@ jobs:
           [ "$state" != "completed success" ] || echo done=true >> "$GITHUB_OUTPUT"
 
   engine:
-    name: Engine tests ${{ matrix.shard }}/4
+    name: Engine tests ${{ matrix.shard }}/4, PostgreSQL ${{ matrix.postgres }}
     needs: tested
     if: needs.tested.outputs.done != 'true'
     runs-on: ubuntu-24.04
@@ -54,9 +54,10 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
+        postgres: [17, 19] # 17 is what the installer and the Compose file use
     services:
       postgres:
-        image: postgres:17-bookworm
+        image: postgres:${{ matrix.postgres }}-bookworm
         env:
           POSTGRES_HOST_AUTH_METHOD: trust # disposable and only reachable from this job
         ports: ['5432:5432']
@@ -197,7 +198,7 @@ jobs:
             run: bash e2e/support/run-variants.sh licence stock stock-views
     services:
       postgres:
-        image: postgres:17-bookworm
+        image: postgres:19-bookworm
         env:
           POSTGRES_HOST_AUTH_METHOD: trust # disposable and only reachable from this job
         ports: ['5432:5432']

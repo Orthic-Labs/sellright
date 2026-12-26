@@ -114,9 +114,9 @@ export function ConfirmDialog({
 
   return (
     <>
-      <div className="fixed inset-0 z-40 bg-black/30 animate-fade-in" onClick={loading ? undefined : onCancel} aria-hidden="true" />
-      <div ref={dialogRef} tabIndex={-1} className="fixed inset-x-0 top-[20vh] z-50 mx-auto w-full max-w-sm px-3" role="alertdialog" aria-modal="true" aria-labelledby="confirm-dialog-title" aria-describedby={description ? 'confirm-dialog-desc' : undefined}>
-        <div className="card p-5 shadow-lg">
+      <div className="dlg-back" onClick={loading ? undefined : onCancel} aria-hidden="true" />
+      <div ref={dialogRef} tabIndex={-1} className="dlg-at max-w-md" role="alertdialog" aria-modal="true" aria-labelledby="confirm-dialog-title" aria-describedby={description ? 'confirm-dialog-desc' : undefined}>
+        <div className="dlg-card p-5">
           <div className="flex items-start gap-3">
             {tone === 'danger' && (
               <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-danger-soft text-danger" aria-hidden="true">
@@ -124,17 +124,17 @@ export function ConfirmDialog({
               </span>
             )}
             <div className="min-w-0">
-              <h2 id="confirm-dialog-title" className="text-sm font-semibold text-ink">{title}</h2>
+              <h2 id="confirm-dialog-title" className="dlg-title">{title}</h2>
               {description && <p id="confirm-dialog-desc" className="mt-1.5 text-sm text-gray-500">{description}</p>}
             </div>
           </div>
           {children && <div className="mt-4 space-y-3">{children}</div>}
           <div className="mt-5 flex justify-end gap-2">
-            <button type="button" className="btn-ghost btn-sm" disabled={loading} onClick={onCancel}>{cancelLabel}</button>
+            <button type="button" className="btn-ghost" disabled={loading} onClick={onCancel}>{cancelLabel}</button>
             <button
               ref={confirmRef}
               type="button"
-              className={tone === 'danger' ? 'btn-danger btn-sm' : 'btn-primary btn-sm'}
+              className={tone === 'danger' ? 'btn-danger' : 'btn-primary'}
               disabled={loading}
               onClick={onConfirm}
             >
