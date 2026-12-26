@@ -58,6 +58,9 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 	const stripeRef = useSignal<unknown>(null);
 	const elementsRef = useSignal<unknown>(null);
 	const paymentElementRef = useSignal<unknown>(null);
+	// How this form was opened, for as long as it lives: without the order's secret (deferred) or with it. `clientSecret` arrives as
+	// a prop once the first press has made the order, so after a declined card it no longer tells which one this form is.
+	const deferred = useSignal(false);
 
 	// Set when the component is removed (e.g. the shopper switched payment method while Stripe was still loading).
 	// Every async callback below checks it: a late failure from a dead component must not report into the shared
@@ -85,6 +88,7 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 				await reportInitError('Stripe failed to load.');
 				return;
 			}
+			deferred.value = !props.clientSecret;
 			const elements: StripeElements = props.clientSecret
 				? stripe.elements({ clientSecret: props.clientSecret })
 				: stripe.elements({ mode: 'payment', amount: Math.max(1, Math.round(props.amount ?? 0)), currency: (props.currency || 'usd').toLowerCase() });
@@ -122,7 +126,7 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 	useVisibleTask$(({ track }) => {
 		const amount = track(() => props.amount);
 		const elements = track(() => elementsRef.value) as StripeElements | null;
-		if (props.clientSecret || !elements || disposed.value || !amount) return;
+		if (!deferred.value || !elements || disposed.value || !amount) return;
 		elements.update({ amount: Math.max(1, Math.round(amount)) });
 	});
 
@@ -138,8 +142,8 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 		}
 		let deferredSecret = '';
 		let returnUrl = props.returnUrl;
-		if (!props.clientSecret) {
-			// Deferred: validate the details first (nothing is created for an incomplete form), then the order.
+		if (deferred.value) {
+			// Deferred: validate the details first (nothing is created for an incomplete form), then the order (the same one on a retry).
 			const submitted = await elements.submit();
 			if (disposed.value) return;
 			if (submitted.error) {
@@ -154,9 +158,16 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 		}
 		await props.onProcessingChange$?.(true, mountGen.value);
 		// An element created from the intent's secret confirms with the elements alone; a deferred one names the intent.
-		const { error } = deferredSecret
-			? await stripe.confirmPayment({ elements, clientSecret: deferredSecret, confirmParams: { return_url: returnUrl } })
-			: await stripe.confirmPayment({ elements, confirmParams: { return_url: returnUrl } });
+		let error: { message?: string } | undefined;
+		try {
+			({ error } = deferredSecret
+				? await stripe.confirmPayment({ elements, clientSecret: deferredSecret, confirmParams: { return_url: returnUrl } })
+				: await stripe.confirmPayment({ elements, confirmParams: { return_url: returnUrl } }));
+		} catch (e) {
+			// Stripe throws when it is called wrongly: say so and give the button back instead of leaving it on "Processing...".
+			console.error('[stripe] confirmPayment', e);
+			error = { message: 'Payment could not be completed.' };
+		}
 		// A removed component's result is not the current view's: the order status is re-read by whoever owns the page.
 		if (disposed.value) return;
 		// confirmPayment only RETURNS on error (success redirects to return_url).

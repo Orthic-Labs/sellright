@@ -100,6 +100,36 @@ for (const [viewportName, viewport] of [
 				stub.assertReached();
 			});
 
+			test('after a declined card another card pays: same order, same intent (#652)', async ({ apiProxyPage: page }) => {
+				const checkoutPosts = watchCheckoutPosts(page);
+				const stub = await installStripeStub(page);
+				const outcome = (value: string) => page.evaluate((v) => { (window as unknown as { __STRIPE_OUTCOME: string }).__STRIPE_OUTCOME = v; }, value);
+				const confirms = async () => (await stub.calls()).filter((c) => c.fn === 'confirmPayment');
+				await addToCart(page, PRODUCT.mug.slug);
+				await goToCheckout(page);
+				await fillShipping(page, `${uniq('retry')}@example.net`, undefined, { cardReady: false });
+				await selectMethod(page, 'Stripe');
+				await expect(payButton(page)).toBeEnabled();
+
+				await outcome('declined');
+				const placed = await placeOrder(page);
+				await expect(page.getByText(/try a different card/i).first()).toBeVisible();
+				await expect(payButton(page), 'the button is given back').toBeEnabled();
+
+				await payButton(page).click(); // declined once more: the second press is a real attempt too
+				await expect.poll(async () => (await confirms()).length).toBe(2);
+				await expect(payButton(page)).toBeEnabled();
+
+				await outcome('succeeded');
+				await payButton(page).click();
+				await expect.poll(async () => (await confirms()).length).toBe(3);
+				const intents = (await mock.stripeIntents()).filter((i) => i.metadata.orderCode === placed.code);
+				expect(intents).toHaveLength(1);
+				expect((await confirms()).map((c) => c.clientSecret)).toEqual(Array(3).fill(intents[0]!.client_secret));
+				await expect.poll(async () => (await mock.stripeIntents()).find((i) => i.id === intents[0]!.id)?.status).toBe('succeeded');
+				expect(checkoutPosts(), 'one order for all three presses').toBe(1);
+			});
+
 			test('the card form is given the ZIP the shopper typed, from the address the card is billed to (#633)', async ({ apiProxyPage: page }) => {
 				const stub = await installStripeStub(page);
 				// Every billing address the form was given, at its creation and after, in order.
