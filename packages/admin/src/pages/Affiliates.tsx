@@ -48,7 +48,7 @@ export default function Affiliates() {
           <div className="flex-1 min-w-[14rem]"><label className="label">Affiliate email</label><input className="input" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} required /></div>
           <div><label className="label">Coupon code</label><input className="input w-36" value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} placeholder="auto" /></div>
           <div><label className="label">Customer discount %</label><input className="input w-24" type="number" value={form.discountPct} onChange={(e) => setForm({ ...form, discountPct: e.target.value })} /></div>
-          <button className="btn-primary" disabled={create.isPending || !form.email.trim()}>{create.isPending ? <Spinner className="text-white" /> : 'Create'}</button>
+          <button className="btn-primary" disabled={create.isPending || !form.email.trim()}>{create.isPending ? <Spinner /> : 'Create'}</button>
         </form>
       )}
       {create.error && <div className="mb-4"><ErrorNote message={(create.error as Error).message} /></div>}

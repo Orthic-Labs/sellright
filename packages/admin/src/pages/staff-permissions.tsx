@@ -123,7 +123,7 @@ export function PermissionsMatrix({ member, onSave }: { member: StaffMember; onS
           {save.error && <ErrorNote message={(save.error as Error).message} />}
           <div className="flex gap-2 pt-1">
             <button className="btn-primary py-1 text-xs" disabled={save.isPending} onClick={() => save.mutate()}>
-              {save.isPending ? <Spinner className="text-white" /> : 'Save'}
+              {save.isPending ? <Spinner /> : 'Save'}
             </button>
             <button className="btn-ghost py-1 text-xs" onClick={() => setOpen(false)}>Cancel</button>
           </div>

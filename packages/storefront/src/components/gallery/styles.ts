@@ -31,6 +31,7 @@ export const GALLERY_STYLES = `
 .sr-view-close { top: 4px; right: 4px; }
 .sr-view-prev { left: 4px; top: calc(50% - 24px); }
 .sr-view-next { right: 4px; top: calc(50% - 24px); }
+.sr-view-buy { display: block; width: fit-content; min-height: 44px; margin: 0 auto; padding: 12px 8px; color: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .sr-view-count { position: absolute; top: 16px; left: 16px; font-size: .875rem; font-variant-numeric: tabular-nums; }
 @media (min-width: 700px) { .sr-view-stage { padding-inline: 64px; } }
 `;

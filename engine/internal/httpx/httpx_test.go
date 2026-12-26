@@ -96,3 +96,11 @@ func TestCachePolicyFailsClosed(t *testing.T) {
 		})
 	}
 }
+
+func TestTooManyNamesTheWaitInTheHeader(t *testing.T) {
+	w := httptest.NewRecorder()
+	WriteError(w, httptest.NewRequest("GET", "/", nil), TooMany(42, "too many attempts — try again in 42s"))
+	if w.Code != http.StatusTooManyRequests || w.Header().Get("Retry-After") != "42" || !strings.Contains(w.Body.String(), `"RATE_LIMITED"`) {
+		t.Errorf("%d, Retry-After %q, %s", w.Code, w.Header().Get("Retry-After"), w.Body)
+	}
+}

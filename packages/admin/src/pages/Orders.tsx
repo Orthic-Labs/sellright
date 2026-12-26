@@ -6,6 +6,7 @@ import { api, type Page, type OrderRow } from '../api';
 import { useAuth } from '../auth';
 import { useToast } from '../components/Toast';
 import { useConfirmDialog } from '../components/ConfirmDialog';
+import { SortButton, ariaSort } from '../components/ui';
 import { useForcePurgeDialog, isPaidPurgeState } from '../components/ForcePurgeDialog';
 import AutoDeliverDialog from '../components/AutoDeliverDialog';
 import { money, dateTime } from '../lib/format';
@@ -24,6 +25,8 @@ const PAGE_SIZE = 25;
 const PANEL_ID = 'orders-panel';
 const tabId = (k: string) => `orders-tab-${k}`;
 
+const ORDERS_SORTS = ['-placed', 'placed', '-total', 'total', '-code', 'code'];
+
 export default function Orders() {
   const { store } = useAuth();
   const nav = useNavigate();
@@ -40,6 +43,8 @@ export default function Orders() {
   const shippingMethod = params.get('shippingMethod') ?? '';
   const day = (k: string) => { const v = params.get(k) ?? ''; return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''; };
   const from = day('from'), to = day('to');
+  const sort = ORDERS_SORTS.includes(params.get('sort') ?? '') ? params.get('sort')! : '-placed';
+  const sorting = { value: sort, onChange: (v: string) => patch({ sort: v === '-placed' ? null : v }, true) };
   const [views, setViews] = useState<SavedView[]>(() => loadViews());
   const activeView = views.find((v) => v.id === params.get('view')) ?? null;
   const activeKey = activeView ? `view:${activeView.id}` : tab;
@@ -99,9 +104,10 @@ export default function Orders() {
     if (shippingMethod) p.set('shippingMethod', shippingMethod);
     if (from) p.set('from', from);
     if (to) p.set('to', to);
+    if (sort !== '-placed') p.set('sort', sort);
     p.set('page', String(page)); p.set('pageSize', String(PAGE_SIZE));
     return p.toString();
-  }, [archived, tab, q, paymentStatus, shippingMethod, from, to, page]);
+  }, [archived, tab, q, paymentStatus, shippingMethod, from, to, page, sort]);
 
   const { data, isLoading, error, isFetching, refetch } = useQuery({
     queryKey: ['orders', store?.slug, listQuery],
@@ -440,14 +446,14 @@ export default function Orders() {
                       <input type="checkbox" className="cb" aria-label="Select all orders in view" checked={allChecked}
                         onChange={() => setChecked(allChecked ? new Set() : new Set(items.map((o) => o.code)))} />
                     </th>
-                    <th role="columnheader">Order</th>
-                    <th role="columnheader" data-col="placed">Placed</th>
+                    <th role="columnheader" aria-sort={ariaSort('code', sorting)}><SortButton name="code" label="Order" sorting={sorting} downFirst /></th>
+                    <th role="columnheader" data-col="placed" aria-sort={ariaSort('placed', sorting)}><SortButton name="placed" label="Placed" sorting={sorting} downFirst /></th>
                     <th role="columnheader">Customer</th>
                     <th role="columnheader" className="hide-open" data-col="items">Items</th>
                     <th role="columnheader" data-col="payment">Payment</th>
                     <th role="columnheader">Fulfilment</th>
                     <th role="columnheader" data-col="shipping">Shipping</th>
-                    <th role="columnheader" className="num">Total</th>
+                    <th role="columnheader" className="num" aria-sort={ariaSort('total', sorting)}><SortButton name="total" label="Total" sorting={sorting} downFirst /></th>
                   </tr>
                 </thead>
                 <tbody role="rowgroup">

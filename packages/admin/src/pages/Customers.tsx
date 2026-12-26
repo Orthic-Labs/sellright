@@ -16,12 +16,13 @@ export default function Customers() {
   const qc = useQueryClient();
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
+  const [sort, setSort] = useState('-joined');
   const cur = store?.currency ?? 'USD';
   const [form, setForm] = useState<{ email: string; firstName: string; lastName: string } | null>(null);
 
   const { data, isLoading, error, isFetching, refetch } = useQuery({
-    queryKey: ['customers', store?.slug, q, page],
-    queryFn: ({ signal }) => api.get<Page<CustomerRow>>(`/customers?${new URLSearchParams({ q, page: String(page), pageSize: '25' })}`, { signal }),
+    queryKey: ['customers', store?.slug, q, page, sort],
+    queryFn: ({ signal }) => api.get<Page<CustomerRow>>(`/customers?${new URLSearchParams({ q, sort, page: String(page), pageSize: '25' })}`, { signal }),
     placeholderData: keepPreviousData,
   });
   const create = useMutation({
@@ -31,16 +32,16 @@ export default function Customers() {
   const name = (c: CustomerRow) => [c.firstName, c.lastName].filter(Boolean).join(' ') || '—';
 
   const columns: Column<CustomerRow>[] = [
-    { key: 'customer', header: 'Customer', render: (c) => (
+    { key: 'customer', header: 'Customer', sort: 'name', render: (c) => (
       <div className="flex items-center gap-3 min-w-0">
         <div className="h-8 w-8 rounded-full bg-brand-light text-brand grid place-items-center text-xs font-semibold shrink-0">{initials(c.email, c.firstName, c.lastName)}</div>
         <span className="font-medium truncate">{name(c)}</span>
       </div>
     )},
-    { key: 'email', header: 'Email', render: (c) => <span className="text-gray-600 truncate block">{c.email}</span> },
-    { key: 'orders', header: 'Orders', align: 'center', width: '12%', render: (c) => <span className="tnum text-gray-500">{c.orders}</span> },
-    { key: 'spent', header: 'Spent', align: 'right', width: '15%', render: (c) => <span className="tnum font-medium">{money(c.spent, cur)}</span> },
-    { key: 'joined', header: 'Joined', width: '16%', render: (c) => <span className="text-gray-500">{date(c.createdAt)}</span> },
+    { key: 'email', header: 'Email', sort: 'email', render: (c) => <span className="text-gray-600 truncate block">{c.email}</span> },
+    { key: 'orders', header: 'Orders', sort: 'orders', downFirst: true, align: 'center', width: '12%', render: (c) => <span className="tnum text-gray-500">{c.orders}</span> },
+    { key: 'spent', header: 'Spent', sort: 'spent', downFirst: true, align: 'right', width: '15%', render: (c) => <span className="tnum font-medium">{money(c.spent, cur)}</span> },
+    { key: 'joined', header: 'Joined', sort: 'joined', downFirst: true, width: '16%', render: (c) => <span className="text-gray-500">{date(c.createdAt)}</span> },
   ];
 
   return (
@@ -55,7 +56,7 @@ export default function Customers() {
             actions={
               <>
                 <button className="btn-ghost" onClick={() => setForm(null)}>Cancel</button>
-                <button className="btn-primary" disabled={create.isPending || !form.email.trim()} onClick={() => create.mutate()}>{create.isPending ? <Spinner className="text-white" /> : 'Create customer'}</button>
+                <button className="btn-primary" disabled={create.isPending || !form.email.trim()} onClick={() => create.mutate()}>{create.isPending ? <Spinner /> : 'Create customer'}</button>
               </>
             }>
             {create.error && <InlineAlert tone="critical">{(create.error as Error).message}</InlineAlert>}
@@ -73,6 +74,7 @@ export default function Customers() {
       />
 
       <ResourceTable
+        sorting={{ value: sort, onChange: (v) => { setSort(v); setPage(1); } }}
         columns={columns}
         rows={data?.items}
         rowKey={(c) => c.id}

@@ -304,7 +304,9 @@ export interface CollectionDetail { id: string; slug: string; name: string; desc
 /** #578: a picture of a collection's gallery. `coverAssetId` of the list is null until one is chosen. */
 export interface GalleryPicture { assetId: string; path: string; url: string; position: number; width: number | null; height: number | null; alt: string | null;
   /** The untouched file is in the store's bucket, and you may download it. */
-  original?: boolean; }
+  original?: boolean;
+  /** The product that has this picture. */
+  productId?: string | null; }
 export interface GalleryPage { items: GalleryPicture[]; total: number; coverAssetId: string | null; }
 export interface InventoryRow { variantId: string; sku: string; name: string; productName: string; onHand: number; allocated: number; available: number;
   /** #446: units not in the warehouse yet, their ship label, and what ships now. */

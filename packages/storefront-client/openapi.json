@@ -1251,6 +1251,22 @@
                           "alt": {
                             "type": "string",
                             "nullable": true
+                          },
+                          "product": {
+                            "type": "object",
+                            "description": "What the shop sells this picture as; absent when it does not",
+                            "properties": {
+                              "slug": {
+                                "type": "string"
+                              },
+                              "name": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "slug",
+                              "name"
+                            ]
                           }
                         },
                         "required": [
@@ -16510,6 +16526,24 @@
         "parameters": [
           {
             "schema": {
+              "type": "string",
+              "enum": [
+                "-placed",
+                "placed",
+                "-total",
+                "total",
+                "-code",
+                "code"
+              ],
+              "default": "-placed"
+            },
+            "required": false,
+            "description": "The order of the list; a minus turns it round",
+            "name": "sort",
+            "in": "query"
+          },
+          {
+            "schema": {
               "type": "string"
             },
             "required": false,
@@ -18947,6 +18981,28 @@
         "parameters": [
           {
             "schema": {
+              "type": "string",
+              "enum": [
+                "name",
+                "-name",
+                "price",
+                "-price",
+                "stock",
+                "-stock",
+                "variants",
+                "-variants",
+                "status",
+                "-status"
+              ],
+              "default": "name"
+            },
+            "required": false,
+            "description": "The order of the list; a minus turns it round",
+            "name": "sort",
+            "in": "query"
+          },
+          {
+            "schema": {
               "type": "string"
             },
             "required": false,
@@ -21235,6 +21291,11 @@
                           "original": {
                             "type": "boolean",
                             "description": "The caller may download the original"
+                          },
+                          "productId": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "The product that has this picture"
                           }
                         },
                         "required": [
@@ -35704,6 +35765,28 @@
       "get": {
         "summary": "List customers",
         "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "-joined",
+                "joined",
+                "name",
+                "-name",
+                "email",
+                "-email",
+                "orders",
+                "-orders",
+                "spent",
+                "-spent"
+              ],
+              "default": "-joined"
+            },
+            "required": false,
+            "description": "The order of the list; a minus turns it round",
+            "name": "sort",
+            "in": "query"
+          },
           {
             "schema": {
               "type": "string"

@@ -87,7 +87,7 @@ export function CustomerVerification({ customerId }: { customerId: string }) {
           {clear.error && <InlineAlert tone="critical">{(clear.error as Error).message}</InlineAlert>}
           <div className="flex justify-end gap-2">
             <button className="btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
-            <button className="btn-primary" disabled={!reasonOk(reason) || clear.isPending} onClick={() => clear.mutate()}>{clear.isPending ? <Spinner className="text-white" /> : 'Clear verification'}</button>
+            <button className="btn-primary" disabled={!reasonOk(reason) || clear.isPending} onClick={() => clear.mutate()}>{clear.isPending ? <Spinner /> : 'Clear verification'}</button>
           </div>
         </div>
       </Modal>

@@ -14,6 +14,8 @@ import (
 	"time"
 )
 
+const retryShown = "Retry-After: <n>\n"
+
 func sha(s string) string {
 	b := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(b[:])
@@ -129,7 +131,7 @@ func (n *namer) prepare(s string) string {
 	s = publicKey.ReplaceAllStringFunc(s, func(m string) string { return fmt.Sprintf(`"public_key": "<%d>"`, len(m)) }) // made per test process; a later sign-in uses it
 	s = argon.ReplaceAllString(s, "$1<hash>")
 	s = retryIn.ReplaceAllString(s, "try again in <n>s")
-	s = retryHead.ReplaceAllString(s, "Retry-After: <n>")
+	s = retryHead.ReplaceAllString(s, strings.TrimSuffix(retryShown, "\n"))
 	s = maxAge.ReplaceAllStringFunc(s, func(m string) string {
 		v, _ := strconv.Atoi(m[len("Max-Age="):])
 		return fmt.Sprintf("Max-Age=~%dm", (v+30)/60)
@@ -251,6 +253,9 @@ func (want *Transcript) diff(got *Transcript) string {
 		}
 		if i < len(got.Steps) {
 			g = got.Steps[i]
+		}
+		if !strings.Contains(w, retryShown) && strings.Contains(w, "\n429\n") { // the first engine named the wait in the message only (#647)
+			g = strings.Replace(g, retryShown, "", 1)
 		}
 		if w != g {
 			fmt.Fprintf(&out, "step %d\n want: %s\n  got: %s\n", i+1, clip(w, g), clip(g, w))

@@ -42,7 +42,8 @@ func (s *Service) Pictures() Handler {
 		Height *int64  `json:"height"`
 		Alt    *string `json:"alt"`
 
-		Original bool `json:"original"` // the caller may download it
+		Original bool    `json:"original"`  // the caller may download it
+		Product  *string `json:"productId"` // the product that has this picture, draft or not
 	}
 	return s.route(input{param: "id", query: page(100)}, func(c *call) error {
 		var items []picture
@@ -58,9 +59,11 @@ func (s *Service) Pictures() Handler {
 			}
 			limit, offset := c.window()
 			if items, err = scan(ctx, tx, func(p *picture) []any {
-				return []any{&p.AssetID, &p.Path, &p.URL, &p.Position, &p.Width, &p.Height, &p.Alt, &p.Original}
+				return []any{&p.AssetID, &p.Path, &p.URL, &p.Position, &p.Width, &p.Height, &p.Alt, &p.Original, &p.Product}
 			},
-				`select a.id::text, a.path, '/assets/' || a.path, ca.position, a.width, a.height, a.alt, $4 and exists (select from asset_original o where o.asset_id = a.id) from collection_asset ca join asset a on a.id = ca.asset_id
+				`select a.id::text, a.path, '/assets/' || a.path, ca.position, a.width, a.height, a.alt, $4 and exists (select from asset_original o where o.asset_id = a.id),
+				(select p.id::text from product p where p.deleted_at is null and (p.featured_asset_id = a.id or exists (select from product_asset pa where pa.product_id = p.id and pa.asset_id = a.id)) order by p.status = 'active' desc, p.created_at, p.id limit 1)
+				from collection_asset ca join asset a on a.id = ca.asset_id
 				where ca.collection_id = $1 order by ca.position, ca.asset_id limit $2 offset $3`, c.id, limit, offset, auth.RequireOwner(c.st) == nil); err != nil {
 				return err
 			}

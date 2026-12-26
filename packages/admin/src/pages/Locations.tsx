@@ -86,7 +86,7 @@ export default function LocationsPage() {
             className="btn-primary"
             disabled={!name.trim() || !code.trim() || create.isPending}
           >
-            {create.isPending ? <Spinner className="text-white" /> : 'Create'}
+            {create.isPending ? <Spinner /> : 'Create'}
           </button>
           <button type="button" className="btn-ghost" onClick={() => setCreating(false)}>
             Cancel

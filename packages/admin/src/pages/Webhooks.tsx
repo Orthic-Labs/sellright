@@ -181,7 +181,7 @@ export default function WebhooksPage() {
               type="submit"
               disabled={!formUrl.trim() || !formTopics.trim() || create.isPending}
             >
-              {create.isPending ? <Spinner className="text-white" /> : 'Save'}
+              {create.isPending ? <Spinner /> : 'Save'}
             </button>
             <button
               className="btn-ghost"

@@ -540,6 +540,12 @@ func Run(t *testing.T, file, env string, owner Owner, open func(w *World) (http.
 			}
 			if s.S == http.StatusTooManyRequests {
 				headers["retry-after"] = s.RH["retry-after"]
+				// The first engine often named the wait in the message only; this one always sends the header (#647). A missing one still fails.
+				for name, missing := range map[string]string{"x-retry-after-present": "false", "x-had-retry-after": "no"} {
+					if s.RH[name] == missing && headers[name] != "" {
+						headers[name] = missing
+					}
+				}
 			}
 			if !maps.Equal(headers, s.RH) {
 				problems = append(problems, fmt.Sprintf("headers\n got: %v\nwant: %v", headers, s.RH))

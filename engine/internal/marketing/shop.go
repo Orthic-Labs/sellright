@@ -61,7 +61,7 @@ func (s *Service) SubmitReview(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if retry > 0 {
-		return coded(http.StatusTooManyRequests, "RATE_LIMITED", "", "too many submissions — try again in "+strconv.Itoa(retry)+"s")
+		return httpx.TooMany(retry, "too many submissions — try again in "+strconv.Itoa(retry)+"s")
 	}
 	if err := limits.RecordFailure(r.Context(), "review-submit", ip, time.Hour); err != nil {
 		return err

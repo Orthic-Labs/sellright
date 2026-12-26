@@ -105,7 +105,7 @@ func (s *Service) throttle(ctx context.Context, bucket, ip string, limit int, re
 
 func tooMany(what string) func(int) error {
 	return func(n int) error {
-		return fail(http.StatusTooManyRequests, "RATE_LIMITED", fmt.Sprintf("too many %s — try again in %ds", what, n))
+		return httpx.TooMany(n, fmt.Sprintf("too many %s — try again in %ds", what, n))
 	}
 }
 

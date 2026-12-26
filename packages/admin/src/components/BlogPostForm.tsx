@@ -114,7 +114,7 @@ export default function BlogPostForm({ value: f, onChange, saving, error, onSave
 
       {error && <ErrorNote message={error} />}
       <div className="flex gap-2">
-        <button type="button" className="btn-primary" disabled={saving || !f.title.trim()} onClick={onSave}>{saving ? <Spinner className="text-white" /> : (f.id ? 'Save' : 'Create')}</button>
+        <button type="button" className="btn-primary" disabled={saving || !f.title.trim()} onClick={onSave}>{saving ? <Spinner /> : (f.id ? 'Save' : 'Create')}</button>
         <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
         {onDelete && <button type="button" className="btn-danger ml-auto" onClick={onDelete}><Trash2 size={15} /> Delete</button>}
       </div>

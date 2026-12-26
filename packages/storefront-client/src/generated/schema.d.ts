@@ -3562,6 +3562,8 @@ export interface paths {
                                 original: boolean;
                                 path: string;
                                 position: number;
+                                /** @description The product that has this picture */
+                                productId?: string | null;
                                 url: string;
                                 width: number | null;
                             }[];
@@ -4081,6 +4083,8 @@ export interface paths {
                     page?: number;
                     pageSize?: number;
                     q?: string;
+                    /** @description The order of the list; a minus turns it round */
+                    sort?: "-joined" | "joined" | "name" | "-name" | "email" | "-email" | "orders" | "-orders" | "spent" | "-spent";
                 };
                 header?: never;
                 path?: never;
@@ -7572,6 +7576,8 @@ export interface paths {
                     preOrder?: "0" | "1" | "true" | "false";
                     q?: string;
                     shippingMethod?: string;
+                    /** @description The order of the list; a minus turns it round */
+                    sort?: "-placed" | "placed" | "-total" | "total" | "-code" | "code";
                     state?: string;
                     status?: "open" | "completed" | "cancelled" | "archived" | "active";
                     tab?: "tofulfil" | "pre" | "partial" | "unpaid" | "shipped" | "refunded" | "cancelled";
@@ -10953,6 +10959,8 @@ export interface paths {
                     page?: number;
                     pageSize?: number;
                     q?: string;
+                    /** @description The order of the list; a minus turns it round */
+                    sort?: "name" | "-name" | "price" | "-price" | "stock" | "-stock" | "variants" | "-variants" | "status" | "-status";
                     status?: string;
                 };
                 header?: never;
@@ -25135,6 +25143,11 @@ export interface paths {
                                 alt: string | null;
                                 height: number | null;
                                 path: string;
+                                /** @description What the shop sells this picture as; absent when it does not */
+                                product?: {
+                                    name: string;
+                                    slug: string;
+                                };
                                 width: number | null;
                             }[];
                             seoDescription: string | null;

@@ -50,6 +50,30 @@ func TestGalleries(t *testing.T) {
 	tile := func(slug, n, cover string) string {
 		return `{"slug":"` + slug + `","name":"` + strings.ToUpper(slug) + `","pictures":` + n + `,"cover":` + pic(cover) + `}`
 	}
+	// Only an active product stands for its picture, the oldest first, whether it is the main picture or another one.
+	exec(`INSERT INTO product (store_id, slug, name, status, featured_asset_id, created_at) SELECT $1, v.slug, v.name, v.status::product_status, a.id, v.at::timestamptz
+		FROM (VALUES ('draft', 'Draft', 'draft', 'm1', '2026-01-01'), ('later', 'Later', 'active', 'm1', '2026-01-03'), ('print', 'Print', 'active', NULL, '2026-01-02')) v(slug, name, status, path, at)
+		LEFT JOIN asset a ON a.store_id = $1 AND a.path = v.path`, id)
+	exec("INSERT INTO product_asset (store_id, product_id, asset_id, position) SELECT $1, p.id, a.id, 3 FROM product p, asset a WHERE p.store_id = $1 AND p.slug = 'print' AND a.store_id = $1 AND a.path = 'm1'", id)
+	exec("INSERT INTO product_variant (store_id, product_id, sku, name, price, enabled) SELECT $1, id, 'gal-' || slug, name, 900, slug <> 'print' FROM product WHERE store_id = $1", id)
+	market := func(product string) string {
+		return `{"slug":"market","name":"MARKET","description":null,"seoTitle":null,"seoDescription":null,"parent":null,"children":[],"pictures":[{"path":"m1","width":1200,"height":800,"alt":"Alt"` + product + `},` + pic("m2") + `],"total":2,"page":1,"pageSize":60}`
+	}
+	for _, sale := range []struct{ change, product string }{
+		{"SELECT 1 WHERE $1::text <> ''", `,"product":{"slug":"later","name":"Later"}`}, // the print has nothing to buy yet
+		{"UPDATE product_variant SET enabled = true WHERE store_id = $1::uuid", `,"product":{"slug":"print","name":"Print"}`},
+		{"UPDATE product SET deleted_at = now() WHERE store_id = $1::uuid AND slug = 'print'", `,"product":{"slug":"later","name":"Later"}`},
+		{"UPDATE store SET config = '{\"selling\":false,\"portfolio\":true}' WHERE id = $1::uuid", ""},
+	} {
+		exec(sale.change, id)
+		if code, got := get("/v1/shop/galleries/market"); code != 200 || got != market(sale.product) {
+			t.Errorf("a picture for sale: %d %s, want %s", code, got, market(sale.product))
+		}
+	}
+	exec("UPDATE store SET config = '{}' WHERE id = $1", id)
+	exec("DELETE FROM product_asset WHERE store_id = $1", id)
+	exec("DELETE FROM product_variant WHERE store_id = $1", id)
+	exec("DELETE FROM product WHERE store_id = $1", id)
 	for path, want := range map[string]string{
 		"/v1/shop/galleries": `{"items":[` + tile("festival", "4", "d1a") + `,` + tile("market", "2", "m2") + `]}`,
 		"/v1/shop/galleries/festival": `{"slug":"festival","name":"FESTIVAL","description":null,"seoTitle":null,"seoDescription":null,"parent":null,"children":[` +

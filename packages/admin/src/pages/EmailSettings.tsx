@@ -71,7 +71,7 @@ export default function EmailSettingsPage() {
             </Field>
           </div>
           <div className="mt-3">
-            <button className="btn-primary" onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? <Spinner className="text-white" /> : 'Save'}</button>
+            <button className="btn-primary" onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? <Spinner /> : 'Save'}</button>
           </div>
         </FormSection>
       )}

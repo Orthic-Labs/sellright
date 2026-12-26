@@ -49,7 +49,7 @@ export default function Marketing() {
             Once connected, SellRight syncs your customers into Listmonk lists and lets you draft campaigns here. Sending stays in Listmonk for safety.
           </InlineAlert>
           <FormSection title="Connect Listmonk"
-            actions={<button className="btn-primary" form="lm-connect" disabled={connect.isPending || !isUrl(form.url) || !form.apiUser || !form.apiToken || !validListId}>{connect.isPending ? <><Spinner className="text-white" /> Connecting…</> : <><Mail size={15} /> Connect & verify</>}</button>}>
+            actions={<button className="btn-primary" form="lm-connect" disabled={connect.isPending || !isUrl(form.url) || !form.apiUser || !form.apiToken || !validListId}>{connect.isPending ? <><Spinner /> Connecting…</> : <><Mail size={15} /> Connect & verify</>}</button>}>
             <form id="lm-connect" className="stack-y-4" onSubmit={(e) => { e.preventDefault(); setTouched(true); if (isUrl(form.url) && form.apiUser && form.apiToken && validListId) connect.mutate(); }}>
               <Field label="Listmonk URL" htmlFor="lm-url" error={urlError} hint="The base URL of your Listmonk install.">
                 <input id="lm-url" className={`input ${urlError ? 'input-invalid' : ''}`} value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} onBlur={() => setTouched(true)} placeholder="https://listmonk.example.com" />
@@ -106,7 +106,7 @@ export default function Marketing() {
             <FormSection title="New campaign" description="Creates a draft in Listmonk — review and send from there."
               actions={<>
                 <button className="btn-ghost" onClick={() => setCampaign(null)}>Cancel</button>
-                <button className="btn-primary" disabled={createCampaign.isPending || !campaign.name || !campaign.subject} onClick={() => createCampaign.mutate()}>{createCampaign.isPending ? <Spinner className="text-white" /> : 'Create draft'}</button>
+                <button className="btn-primary" disabled={createCampaign.isPending || !campaign.name || !campaign.subject} onClick={() => createCampaign.mutate()}>{createCampaign.isPending ? <Spinner /> : 'Create draft'}</button>
               </>}>
               {createCampaign.error && <InlineAlert tone="critical">{(createCampaign.error as Error).message}</InlineAlert>}
               <Field label="Name" htmlFor="c-name"><input id="c-name" className="input" value={campaign.name} onChange={(e) => setCampaign({ ...campaign, name: e.target.value })} /></Field>

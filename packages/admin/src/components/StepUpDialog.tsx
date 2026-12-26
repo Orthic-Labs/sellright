@@ -48,18 +48,18 @@ export function StepUpDialog({ description, onVerified, onCancel }: { descriptio
 
   return (
     <>
-      <div className="fixed inset-0 z-40 bg-black/30 animate-fade-in" onClick={onCancel} aria-hidden="true" />
-      <div role="dialog" aria-modal="true" aria-label="Confirm it's you" className="fixed inset-x-0 top-[15vh] z-50 mx-auto w-full max-w-sm px-3">
-        <form onSubmit={submit} className="card p-6 stack-y-4 shadow-lg">
+      <div className="dlg-back" onClick={onCancel} aria-hidden="true" />
+      <div role="dialog" aria-modal="true" aria-label="Confirm it's you" className="dlg-at max-w-md">
+        <form onSubmit={submit} className="dlg-card p-5 stack-y-4">
           <div>
-            <h2 className="text-base font-semibold">Confirm it's you</h2>
+            <h2 className="dlg-title">Confirm it's you</h2>
             <p className="text-sm text-gray-500">{description}</p>
           </div>
           {err && <div role="alert" className="rounded-lg bg-danger-soft text-danger text-sm px-3 py-2 border border-danger/30">{err}</div>}
           {hasPasskey && (
             <>
               <button type="button" className="btn-primary w-full" disabled={busy} onClick={passkey}>
-                {busy ? <Spinner className="text-white" /> : 'Use passkey'}
+                {busy ? <Spinner /> : 'Use passkey'}
               </button>
               <p className="text-xs text-gray-400 text-center">or use your password</p>
             </>
@@ -76,7 +76,7 @@ export function StepUpDialog({ description, onVerified, onCancel }: { descriptio
           <div className="flex gap-2">
             <button type="button" className="btn-secondary flex-1" onClick={onCancel}>Cancel</button>
             <button type="submit" className="btn-primary flex-1" disabled={busy || !password}>
-              {busy ? <Spinner className="text-white" /> : 'Confirm'}
+              {busy ? <Spinner /> : 'Confirm'}
             </button>
           </div>
         </form>

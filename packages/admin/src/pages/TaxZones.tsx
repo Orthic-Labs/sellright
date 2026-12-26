@@ -162,7 +162,7 @@ export default function TaxZonesPage() {
             className="btn-primary"
             disabled={!form.name.trim() || !form.countries.trim() || parsePercentBps(form.rate) === null || create.isPending}
           >
-            {create.isPending ? <Spinner className="text-white" /> : 'Create'}
+            {create.isPending ? <Spinner /> : 'Create'}
           </button>
           <button type="button" className="btn-ghost" onClick={() => setForm(null)}>Cancel</button>
         </form>

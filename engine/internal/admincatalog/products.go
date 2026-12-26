@@ -30,6 +30,27 @@ type list struct {
 	PageSize int64 `json:"pageSize"`
 }
 
+// sorts names the orders a list can be asked for; each but the first of a pair is the other one with a minus. The first is the default.
+type sorts []struct{ name, by string }
+
+func (o sorts) field() reqin.Field {
+	names := make([]string, len(o))
+	for i, x := range o {
+		names[i] = x.name
+	}
+	return field("sort", reqin.Default(reqin.Enum(names...), names[0]))
+}
+
+// of is what follows ORDER BY for the asked order; tie makes the pages of equal rows stable.
+func (o sorts) of(c *call, tie string) string {
+	for _, x := range o {
+		if x.name == c.query.Text("sort") {
+			return x.by + ", " + tie
+		}
+	}
+	return tie
+}
+
 func (c *call) list(items any, total int64) error {
 	return c.ok(list{items, total, c.query.Int("page"), c.query.Int("pageSize")})
 }
@@ -64,7 +85,9 @@ func (s *Service) Products() Handler {
 		MinPrice  *int64  `json:"minPrice"`
 		Stock     int64   `json:"stock"`
 	}
-	return s.route(input{query: page(25, field("q", anyText), field("status", anyText))}, func(c *call) error {
+	orders := sorts{{"name", "product.name"}, {"-name", "product.name desc"}, {"price", "min_price nulls last"}, {"-price", "min_price desc nulls last"}, {"stock", "in_stock"}, {"-stock", "in_stock desc"},
+		{"variants", "variants"}, {"-variants", "variants desc"}, {"status", "product.status, product.name"}, {"-status", "product.status desc, product.name"}}
+	return s.route(input{query: page(25, field("q", anyText), field("status", anyText), orders.field())}, func(c *call) error {
 		var rows []row
 		var total int64
 		err := s.tx(c, func(ctx context.Context, tx *tenancy.Tx) (err error) {
@@ -82,10 +105,10 @@ func (s *Service) Products() Handler {
 			if rows, err = scan(ctx, tx, func(r *row) []any {
 				return []any{&r.ID, &r.Slug, &r.Name, &r.Status, &r.AssetPath, &r.Variants, &r.MinPrice, &r.Stock}
 			}, `select product.id::text, product.slug, product.name, product.status::text, asset.path,
-				(select count(*) from product_variant pv where pv.product_id = product.id and pv.deleted_at is null)::int,
-				(select min(coalesce(pv.sale_price, pv.price)) from product_variant pv where pv.product_id = product.id and pv.deleted_at is null)::int,
-				coalesce((select sum(st.on_hand + st.incoming - st.allocated) from product_variant pv join stock st on st.variant_id = pv.id where pv.product_id = product.id and pv.deleted_at is null), 0)::int
-				from product left join asset on asset.id = product.featured_asset_id where `+where+` order by product.name, product.id limit $`+quantity(n+1)+` offset $`+quantity(n+2),
+				(select count(*) from product_variant pv where pv.product_id = product.id and pv.deleted_at is null)::int as variants,
+				(select min(coalesce(pv.sale_price, pv.price)) from product_variant pv where pv.product_id = product.id and pv.deleted_at is null)::int as min_price,
+				coalesce((select sum(st.on_hand + st.incoming - st.allocated) from product_variant pv join stock st on st.variant_id = pv.id where pv.product_id = product.id and pv.deleted_at is null), 0)::int as in_stock
+				from product left join asset on asset.id = product.featured_asset_id where `+where+` order by `+orders.of(c, "product.id")+` limit $`+quantity(n+1)+` offset $`+quantity(n+2),
 				append(args[:n:n], limit, offset)...); err != nil {
 				return err
 			}
@@ -253,6 +276,11 @@ func (s *Service) UpdateProduct() Handler {
 					return err
 				}
 			}
+			if c.body.Has("featuredAssetId") {
+				if err := s.clearGalleries(ctx, tx, c.id); err != nil {
+					return err
+				}
+			}
 			sets, args, err := changes(c.body, productColumns, []any{c.id})
 			if err != nil {
 				return err
@@ -331,6 +359,9 @@ func (s *Service) DetachImage() Handler {
 				return err
 			}
 			if err := inStore(ctx, tx, ownAssets, "product or asset not found", asset); err != nil {
+				return err
+			}
+			if err := s.clearGalleries(ctx, tx, c.id); err != nil {
 				return err
 			}
 			if _, err := tx.Exec(ctx, "delete from product_asset where product_id = $1 and asset_id = $2", c.id, asset); err != nil {

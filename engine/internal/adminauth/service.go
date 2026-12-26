@@ -172,9 +172,9 @@ func tooMany(w http.ResponseWriter, retry int, what string) error {
 		Extra: obj{kv("retryAfterSeconds", retry)}}
 }
 
-// tooManyPlain is the 429 of the account routes: no header, no extra field.
+// tooManyPlain is the 429 of the account routes: no extra field.
 func tooManyPlain(retry int) error {
-	return httpx.NewError(http.StatusTooManyRequests, "RATE_LIMITED", "too many attempts — try again in "+strconv.Itoa(retry)+"s")
+	return httpx.TooMany(retry, "too many attempts — try again in "+strconv.Itoa(retry)+"s")
 }
 
 func (s *Service) adminURL() string {

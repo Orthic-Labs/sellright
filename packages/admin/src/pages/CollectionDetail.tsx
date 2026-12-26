@@ -87,7 +87,7 @@ export default function CollectionDetailPage() {
           </div>
         </div></>}
 
-        <GalleryCard key={`${store?.slug}/${id}`} collectionId={id} storeSlug={store?.slug} />
+        <GalleryCard key={`${store?.slug}/${id}`} collectionId={id} storeSlug={store?.slug} name={col.name} sells={!sellsNothing(store)} />
         <CollectionSettings key={`settings/${store?.slug}/${id}`} col={col} storeSlug={store?.slug} />
       </div>
     </>

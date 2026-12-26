@@ -40,13 +40,13 @@ function ForcePurgeDialog({ total, paidCodes, onCancel, onConfirm }: { total: nu
 
   return (
     <>
-      <div className="fixed inset-0 z-40 bg-black/30 animate-fade-in" onClick={onCancel} aria-hidden="true" />
-      <div className="fixed inset-x-0 top-[15vh] z-50 mx-auto w-full max-w-md px-3" role="alertdialog" aria-modal="true" aria-labelledby="force-purge-title" aria-describedby="force-purge-desc">
-        <form className="card p-5 shadow-lg" onSubmit={(e) => { e.preventDefault(); if (valid) onConfirm(reason.trim()); }}>
+      <div className="dlg-back" onClick={onCancel} aria-hidden="true" />
+      <div className="dlg-at max-w-md" role="alertdialog" aria-modal="true" aria-labelledby="force-purge-title" aria-describedby="force-purge-desc">
+        <form className="dlg-card p-5" onSubmit={(e) => { e.preventDefault(); if (valid) onConfirm(reason.trim()); }}>
           <div className="flex items-start gap-3">
             <span className="mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-full bg-danger-soft text-danger" aria-hidden="true"><AlertTriangle size={18} /></span>
             <div className="min-w-0">
-              <h2 id="force-purge-title" className="text-sm font-semibold text-ink">Permanently delete {total} order{total === 1 ? '' : 's'}?</h2>
+              <h2 id="force-purge-title" className="dlg-title">Permanently delete {total} order{total === 1 ? '' : 's'}?</h2>
               <p id="force-purge-desc" className="mt-1.5 text-sm text-gray-500">
                 {paidCodes.length === 1 ? '1 selected order is' : `${paidCodes.length} selected orders are`} paid ({paidCodes.join(', ')}).
                 Deleting a paid order also deletes its payments, refunds and fulfilments. This cannot be undone; the reason below is kept in the audit log.
@@ -56,8 +56,8 @@ function ForcePurgeDialog({ total, paidCodes, onCancel, onConfirm }: { total: nu
           <label className="label mt-4" htmlFor="force-purge-reason">Reason (required)</label>
           <textarea id="force-purge-reason" ref={ref} className="input" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why is this paid order being deleted?" required />
           <div className="mt-5 flex justify-end gap-2">
-            <button type="button" className="btn-ghost btn-sm" onClick={onCancel}>Cancel</button>
-            <button type="submit" className="btn-danger btn-sm" disabled={!valid}>Delete permanently</button>
+            <button type="button" className="btn-ghost" onClick={onCancel}>Cancel</button>
+            <button type="submit" className="btn-danger" disabled={!valid}>Delete permanently</button>
           </div>
         </form>
       </div>

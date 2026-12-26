@@ -356,7 +356,10 @@ func (s *Service) Customers() Handler {
 
 		created time.Time
 	}
-	return s.route(input{query: page(25, field("q", anyText))}, func(c *call) error {
+	orders := sorts{{"-joined", "c.created_at desc"}, {"joined", "c.created_at"}, {"name", "lower(coalesce(nullif(concat_ws(' ', c.first_name, c.last_name), ''), c.email))"},
+		{"-name", "lower(coalesce(nullif(concat_ws(' ', c.first_name, c.last_name), ''), c.email)) desc"}, {"email", "lower(c.email)"}, {"-email", "lower(c.email) desc"},
+		{"orders", "their_orders"}, {"-orders", "their_orders desc"}, {"spent", "spent"}, {"-spent", "spent desc"}}
+	return s.route(input{query: page(25, field("q", anyText), orders.field())}, func(c *call) error {
 		var rows []row
 		var total int64
 		if err := s.tx(c, func(ctx context.Context, tx *tenancy.Tx) (err error) {
@@ -367,8 +370,8 @@ func (s *Service) Customers() Handler {
 			if rows, err = scan(ctx, tx, func(r *row) []any {
 				return []any{&r.ID, &r.Email, &r.FirstName, &r.LastName, &r.created, &r.Orders, &r.Spent}
 			},
-				`select c.id::text, c.email, c.first_name, c.last_name, c.created_at, (select count(*) `+theirs+`)::int, coalesce((select sum(o.grand_total) `+theirs+`), 0)::bigint
-				from customer c`+where+` order by c.created_at desc, c.id desc limit $2 offset $3`, like, limit, offset); err != nil {
+				`select c.id::text, c.email, c.first_name, c.last_name, c.created_at, (select count(*) `+theirs+`)::int as their_orders, coalesce((select sum(o.grand_total) `+theirs+`), 0)::bigint as spent
+				from customer c`+where+` order by `+orders.of(c, "c.id desc")+` limit $2 offset $3`, like, limit, offset); err != nil {
 				return err
 			}
 			return tx.QueryRow(ctx, "select count(*)::int from customer c"+where, like).Scan(&total)

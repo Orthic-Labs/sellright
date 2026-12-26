@@ -79,7 +79,7 @@ export default function StorageSettingsPage() {
           </Field>
         </div>
         <div className="mt-3 flex gap-2">
-          <button type="button" className="btn-primary" onClick={() => save.mutate()} disabled={save.isPending || !form.endpoint || !form.bucket || !form.accessKeyId}>{save.isPending ? <Spinner className="text-white" /> : 'Save'}</button>
+          <button type="button" className="btn-primary" onClick={() => save.mutate()} disabled={save.isPending || !form.endpoint || !form.bucket || !form.accessKeyId}>{save.isPending ? <Spinner /> : 'Save'}</button>
           <button type="button" className="btn-secondary" onClick={() => test.mutate()} disabled={!saved || test.isPending} title={saved ? undefined : 'Save first'}>{test.isPending ? <Spinner /> : 'Test connection'}</button>
         </div>
         {data.config && (

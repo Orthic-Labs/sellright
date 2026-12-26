@@ -605,7 +605,7 @@ func (s *Service) throttle(r *http.Request, bucket, message string) error {
 		return err
 	}
 	if retry > 0 {
-		return httpx.NewError(http.StatusTooManyRequests, "RATE_LIMITED", message)
+		return httpx.TooMany(retry, message)
 	}
 	return nil
 }

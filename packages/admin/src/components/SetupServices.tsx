@@ -61,7 +61,7 @@ function CloudflareForm({ onDone }: { onDone: () => void }) {
       <Field label="Paste the key" hint="It can clear the cache and read your domain, and cannot change it.">
         <input className="input" type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="new-password" />
       </Field>
-      <button className="btn-primary w-full" disabled={!token.trim() || connect.isPending}>{connect.isPending ? <><Spinner className="text-white" /> Checking the key…</> : 'Connect'}</button>
+      <button className="btn-primary w-full" disabled={!token.trim() || connect.isPending}>{connect.isPending ? <><Spinner /> Checking the key…</> : 'Connect'}</button>
     </form>
   );
 }
@@ -102,7 +102,7 @@ function BucketForm({ onSaved, onDone }: { onSaved: () => void; onDone: () => vo
       <Field label="Bucket"><input className="input" value={form.bucket} onChange={set('bucket')} autoComplete="off" /></Field>
       <Field label="Access key ID"><input className="input" value={form.accessKeyId} onChange={set('accessKeyId')} autoComplete="off" /></Field>
       <Field label="Secret access key"><input className="input" type="password" value={form.secretAccessKey} onChange={set('secretAccessKey')} autoComplete="new-password" /></Field>
-      <button className="btn-primary w-full" disabled={connect.isPending || !Object.values(form).every((v) => v.trim())}>{connect.isPending ? <><Spinner className="text-white" /> Testing the bucket…</> : 'Connect'}</button>
+      <button className="btn-primary w-full" disabled={connect.isPending || !Object.values(form).every((v) => v.trim())}>{connect.isPending ? <><Spinner /> Testing the bucket…</> : 'Connect'}</button>
     </form>
   );
 }

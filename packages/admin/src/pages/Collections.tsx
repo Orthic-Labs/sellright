@@ -64,7 +64,7 @@ export default function Collections() {
       {creating && (
         <form className="card p-4 mb-4 flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
           <div className="flex-1"><label className="label">Name</label><input className="input" autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder={portfolio ? 'e.g. Street portraits' : 'e.g. Fixed Blades'} /></div>
-          <button className="btn-primary" disabled={!name.trim() || create.isPending}>{create.isPending ? <Spinner className="text-white" /> : 'Create'}</button>
+          <button className="btn-primary" disabled={!name.trim() || create.isPending}>{create.isPending ? <Spinner /> : 'Create'}</button>
           <button type="button" className="btn-ghost" onClick={() => setCreating(false)}>Cancel</button>
         </form>
       )}

@@ -42,6 +42,7 @@ test.describe('menus', () => {
 	test('a page is called what its menu entry is called', async ({ page }) => {
 		await gotoStable(page, '/');
 		const shut = page.locator('nav button[aria-expanded="false"]');
+		await expect(shut.first()).toBeVisible(); // the menu is drawn once the session is known
 		while (await shut.count()) await shut.first().click();
 		const links = await page.locator('nav a[href]').evaluateAll((all) => all.map((a) => [a.getAttribute('href')!, a.textContent!.replace(/\d+$/, '').trim()]));
 		expect(links.length).toBeGreaterThan(25);
@@ -50,6 +51,20 @@ test.describe('menus', () => {
 			await page.locator(`nav a[href="${to}"]`).click();
 			await expect(page.getByRole('heading', { level: 1, name, exact: true }), to).toBeVisible();
 		}
+	});
+
+	test('the quick search opens although it was asked for before it had loaded', async ({ page }) => {
+		let load = () => {};
+		const held = new Promise<void>((resolve) => { load = resolve; });
+		await page.route(/CommandPalette[^/]*\.js/, async (route) => { await held; await route.continue(); });
+		await page.goto('/orders', { waitUntil: 'commit' });
+		await expect(page.locator('nav a[href="/orders"]')).toBeVisible();
+		await page.keyboard.press('Control+k');
+		await expect(page.getByLabel('Command palette search')).toHaveCount(0);
+		load();
+		await expect(page.getByLabel('Command palette search')).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(page.getByLabel('Command palette search')).toHaveCount(0);
 	});
 
 	test('staff see Account Credit once it is granted, and no page that only owners and managers may change', async ({ browser, api }) => {

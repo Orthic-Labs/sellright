@@ -39,7 +39,7 @@ export default function AgentAccess() {
       <div className="p-4 flex gap-2 items-center border-b border-gray-100">
         <input className="input max-w-xs" placeholder="Agent name (e.g. Ops bot)" aria-label="Agent name" value={name} onChange={(e) => setName(e.target.value)} />
         <select className="input w-auto" aria-label="Agent role" value={role} onChange={(e) => setRole(e.target.value as Role)}>{AGENT_ROLES.map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}</select>
-        <button className="btn-primary btn-sm" disabled={!name.trim() || create.isPending} onClick={() => create.mutate()}>{create.isPending ? <Spinner className="text-white" /> : <><KeyRound size={14} /> Create agent</>}</button>
+        <button className="btn-primary btn-sm" disabled={!name.trim() || create.isPending} onClick={() => create.mutate()}>{create.isPending ? <Spinner /> : <><KeyRound size={14} /> Create agent</>}</button>
       </div>
       {err && <div className="p-4"><ErrorNote message={err.message} /></div>}
       {q.isLoading ? <Loading /> : items.length === 0 ? <EmptyState title="No agents" hint="Create one to get an API token." /> : (

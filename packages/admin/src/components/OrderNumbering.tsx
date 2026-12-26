@@ -42,7 +42,7 @@ export function OrderNumbering({ canManage }: { canManage: boolean }) {
     <FormSection title="Order numbers" description="How new orders are numbered. Existing and imported orders keep their numbers."
       actions={draft && <>
         <button className="btn-ghost" onClick={() => { save.reset(); setDraft(null); }}>Cancel</button>
-        <button className="btn-primary" disabled={save.isPending || !preview} onClick={() => save.mutate(draft)}>{save.isPending ? <Spinner className="text-white" /> : 'Save'}</button>
+        <button className="btn-primary" disabled={save.isPending || !preview} onClick={() => save.mutate(draft)}>{save.isPending ? <Spinner /> : 'Save'}</button>
       </>}>
       {q.error && <InlineAlert tone="critical">{(q.error as Error).message}</InlineAlert>}
       {!data && !q.error && <Spinner />}

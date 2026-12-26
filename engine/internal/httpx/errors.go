@@ -43,6 +43,11 @@ type Error struct {
 
 func (e *Error) Error() string { return e.Message }
 
+// TooMany is a 429 whose wait, in seconds, is also in Retry-After, for callers that do not read the message (#647).
+func TooMany(retry int, message string) *Error {
+	return &Error{Status: http.StatusTooManyRequests, Code: "RATE_LIMITED", Message: message, RetryAfter: time.Duration(retry) * time.Second}
+}
+
 func NewError(status int, code, message string) *Error {
 	return &Error{Status: status, Code: code, Message: message}
 }

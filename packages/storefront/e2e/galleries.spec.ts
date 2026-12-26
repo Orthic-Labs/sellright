@@ -150,3 +150,27 @@ test('a portfolio that sells keeps its galleries at home and has a shop beside t
 		await api.patch('/settings/selling', { selling: true, portfolio: false });
 	}
 });
+
+test('a picture that is for sale leads to its product', async ({ apiProxyPage: page, api }) => {
+	const { inner, innerId } = await festival(api, 2);
+	const print = await api.post<{ id: string; slug: string }>('/products', { name: 'Dancers, print', status: 'active' });
+	await api.post(`/products/${print.id}/variants`, { sku: uniq('PRINT-'), name: 'A3', price: 9000 });
+	await writeSetup(api, 'UPDATE product SET featured_asset_id = (SELECT asset_id FROM collection_asset WHERE collection_id = $2 ORDER BY position LIMIT 1) WHERE id = $1', [print.id, innerId]);
+	await stubPictures(page);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto(`/galleries/${inner}/`);
+	await page.locator('.sr-gal-grid a').first().click();
+	const viewer = page.getByRole('dialog', { name: 'First day, pictures' });
+	const link = viewer.getByRole('link', { name: 'In the shop: Dancers, print' });
+	await expect(link).toBeInViewport({ ratio: 1 });
+	expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+	if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/sale-390.png` });
+	await viewer.getByRole('button', { name: 'Next picture' }).click();
+	await expect(link).toHaveCount(0);
+	await viewer.getByRole('button', { name: 'Previous picture' }).click();
+	await link.click();
+	await page.waitForURL(`**/products/${print.slug}/`);
+	await expect(page.getByRole('heading', { level: 1, name: 'Dancers, print' })).toBeVisible();
+	await expect(viewer).toHaveCount(0);
+	expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe('');
+});

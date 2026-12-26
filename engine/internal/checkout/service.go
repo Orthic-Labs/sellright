@@ -144,7 +144,7 @@ func (s *Service) sessionCustomerID(ctx context.Context, storeID, token string) 
 // finer one per customer, so that shoppers behind one address do not use up each other's.
 func (s *Service) admit(ctx context.Context, c *call) error {
 	limited := func(retry int) error {
-		return httpx.NewError(http.StatusTooManyRequests, "RATE_LIMITED", "too many checkouts — try again in "+strconv.Itoa(retry)+"s")
+		return httpx.TooMany(retry, "too many checkouts — try again in "+strconv.Itoa(retry)+"s")
 	}
 	if retry, err := s.Limiter.CheckoutIPRetryAfter(ctx, c.ip, c.st.ID); err != nil {
 		return err

@@ -2,6 +2,7 @@ import { Suspense, lazy } from 'react';
 import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { useAuth } from './auth';
 import Layout from './components/Layout';
+import { PaletteWaiting } from './components/PaletteWaiting';
 import { ServerUnavailable } from './components/ServerUnavailable';
 import { Loading } from './components/ui';
 import { useInstallStatus } from './lib/install-status';
@@ -87,7 +88,7 @@ function Protected({ bare = false }: { bare?: boolean }) {
       <Layout />
       {/* Global command palette — mounted outside Layout so it overlays
           everything and uses the same router context. */}
-      <Suspense fallback={null}><CommandPalette /></Suspense>
+      <Suspense fallback={<PaletteWaiting />}><CommandPalette /></Suspense>
     </>
   );
 }

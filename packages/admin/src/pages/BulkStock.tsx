@@ -204,7 +204,7 @@ export default function BulkStock() {
                 {tooMany && <span className="text-danger"> — at most {MAX_ITEMS} per save</span>}
               </span>
               <button className="btn-primary" disabled={save.isPending || invalidCount > 0 || tooMany} onClick={doSave}>
-                {save.isPending ? <Spinner className="text-white" /> : <Check size={15} />} {save.isPending ? 'Saving…' : 'Save stock'}
+                {save.isPending ? <Spinner /> : <Check size={15} />} {save.isPending ? 'Saving…' : 'Save stock'}
               </button>
               <button className="btn-ghost" disabled={save.isPending} onClick={() => setNewStock({})}>Clear changes</button>
             </div>

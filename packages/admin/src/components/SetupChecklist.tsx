@@ -101,7 +101,7 @@ export default function SetupChecklist() {
           <p className="mt-0.5 text-sm text-gray-500">{required.filter((l) => l.ok).length} of {required.length} required checks done. Your storefront is private until you publish.</p>
         </div>
         <button className="btn-primary" disabled={publish.isPending} onClick={() => publish.mutate()}>
-          {publish.isPending ? <><Spinner className="text-white" /> Publishing…</> : 'Publish store'}
+          {publish.isPending ? <><Spinner /> Publishing…</> : 'Publish store'}
         </button>
       </div>
       <div ref={refused} tabIndex={-1} className="focus:outline-hidden">

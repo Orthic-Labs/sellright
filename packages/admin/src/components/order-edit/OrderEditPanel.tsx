@@ -369,7 +369,7 @@ export function OrderEditPanel({ code, currency, initialAddress, onClose, onComm
                 Email the customer an order-updated summary{pv.recipientEmail ? ` (${pv.recipientEmail})` : ''}
               </label>
               <div className="flex gap-2">
-                <button className="btn-primary" disabled={!canCommit || commit.isPending} onClick={() => commit.mutate()}>{commit.isPending ? <Spinner className="text-white" /> : 'Commit changes'}</button>
+                <button className="btn-primary" disabled={!canCommit || commit.isPending} onClick={() => commit.mutate()}>{commit.isPending ? <Spinner /> : 'Commit changes'}</button>
                 <button className="btn-ghost" onClick={onClose} disabled={commit.isPending}>Discard</button>
               </div>
             </div>

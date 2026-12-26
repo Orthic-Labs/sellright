@@ -25,7 +25,7 @@ SellRight is a commerce backend for operators who want ownership, multi-store co
 | Webhooks | Built | Outbound webhooks plus inbound Stripe webhook route. |
 | Affiliates | Built | Affiliate tracking and admin surfaces. |
 | Blog/content | Built | Blog CMS routes and admin surface. |
-| Photo galleries | Built | Pictures of a collection, ordered in the admin; galleries inside galleries, in an order of their own; storefront pages at `/galleries/` with a viewer; picture sitemap. |
+| Photo galleries | Built | Pictures of a collection, ordered in the admin; galleries inside galleries, in an order of their own; storefront pages at `/galleries/` with a viewer; picture sitemap. A picture can be sold: its menu makes the product, and visitors find it under the picture. |
 | Private originals | Built | Optional: a store keeps the untouched file of every new picture in its own private S3-compatible bucket (Cloudflare R2, Amazon S3), up to 100 MB each; visitors get versions of up to 2048 pixels. An owner can download them, and gallery pictures can carry a watermark. The bucket is not part of the store's backup. [Guide](guides/picture-storage.md) |
 | Cloudflare connection | Built | Optional: an owner pastes a Cloudflare key that can only read the zone and DNS and clear the cache. The admin finds the zone, tests the key and shows whether visitors go through Cloudflare; changed pages are then cleared at the edge. It does not change DNS. |
 | Portfolio sites | Built | The first setup and Settings ask for shop or portfolio. The home page of a portfolio opens with the first gallery and shows the others as a wall. A checkbox says whether it also sells: without it there is no shop, cart, checkout or product page, and the admin shows only what a portfolio needs. Orders taken before keep working. |
@@ -58,7 +58,7 @@ The admin SPA includes pages for:
 - Products, product creation, product detail.
 - Collections and collection detail.
 - Inventory and locations.
-- Orders, order detail, draft orders, abandoned carts.
+- Orders (sortable, with saved views), order detail, draft orders, abandoned carts.
 - Customers and customer detail.
 - Returns, gift cards, discounts.
 - Reports, affiliates, import tracking.

@@ -113,7 +113,7 @@ export default function Setup({ claimed = false }: { claimed?: boolean }) {
           <input className="input" type="password" name="confirm-password" autoComplete="new-password" value={values.confirm} onChange={change('confirm')} />
         </Field>
         <button className="btn-primary w-full" disabled={busy}>
-          {busy ? <><Spinner className="text-white" /> Creating your account…</> : 'Create account'}
+          {busy ? <><Spinner /> Creating your account…</> : 'Create account'}
         </button>
         <p role="status" className="sr-only">{busy ? 'Creating your account' : ''}</p>
       </form>

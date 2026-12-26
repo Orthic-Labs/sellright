@@ -85,10 +85,10 @@ function MethodDrawer({ currency, editing, onClose, onSaved }: {
 
   return (
     <>
-      <div className="fixed inset-0 z-40 bg-black/30 animate-fade-in" onClick={onClose} aria-hidden="true" />
+      <div className="dlg-back" onClick={onClose} aria-hidden="true" />
       <aside className="fixed inset-y-0 right-0 z-50 w-full max-w-md bg-surface border-l border-line shadow-lg flex flex-col" role="dialog" aria-modal="true" aria-label={editing.id ? 'Edit shipping method' : 'Add shipping method'}>
         <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
-          <h2 className="text-sm font-semibold">{editing.id ? `Edit ${editing.existing?.name ?? 'method'}` : 'Add shipping method'}</h2>
+          <h2 className="dlg-title">{editing.id ? `Edit ${editing.existing?.name ?? 'method'}` : 'Add shipping method'}</h2>
           <button aria-label="Close" className="p-1 text-gray-400 hover:text-ink" onClick={onClose}><X size={18} /></button>
         </div>
         <div className="flex-1 overflow-y-auto p-4 stack-y-4">
@@ -141,7 +141,7 @@ function MethodDrawer({ currency, editing, onClose, onSaved }: {
         </div>
         <div className="flex justify-end gap-2 border-t border-gray-100 px-4 py-3">
           <button className="btn-ghost" onClick={onClose}>Cancel</button>
-          <button className="btn-primary" disabled={errors.length > 0 || save.isPending} onClick={() => save.mutate()}>{save.isPending ? <Spinner className="text-white" /> : 'Save method'}</button>
+          <button className="btn-primary" disabled={errors.length > 0 || save.isPending} onClick={() => save.mutate()}>{save.isPending ? <Spinner /> : 'Save method'}</button>
         </div>
       </aside>
     </>
