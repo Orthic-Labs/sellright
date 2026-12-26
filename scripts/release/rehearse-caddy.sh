@@ -28,7 +28,7 @@ step "Names of this machine, and a certificate authority"
 # elsewhere.example leads here too: a Caddy that asked for certificates for any name would then get one, and be seen.
 echo "127.0.0.1 $ADMIN $SHOP elsewhere.example" | sudo tee -a /etc/hosts >/dev/null
 listening=$(ss -Hltn | awk '{print $4}'); [ -n "$listening" ] || fail "nothing to look at: no listening ports at all"
-if grep -E ':(80|443)$' <<<"$listening"; then fail "ports 80 and 443 are not free"; fi
+if grep -E ':(80|443)$' <<<"$listening"; then sudo ss -Hltnp '( sport = :80 or sport = :443 )'; fail "ports 80 and 443 are not free"; fi
 test_ca "$releases" sudo
 
 step "The folder, with Caddy turned on"

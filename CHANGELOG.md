@@ -10,6 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Fixed: when Stripe's card form could not load, the checkout destroyed it before Stripe did, which raised an uncaught page error. The message and
+  "Try again" are unchanged (#613).
+
 ## 0.3.8 - 2026-12-26
 
 - Changed: a shop page whose tiles add to the cart themselves loads the code for that after the page has loaded, or at the first press on such a
