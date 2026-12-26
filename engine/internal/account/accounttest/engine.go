@@ -26,6 +26,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/account"
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/content"
+	"github.com/Orthic-Labs/sellright/engine/internal/contract"
 	"github.com/Orthic-Labs/sellright/engine/internal/effects"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/locks"
@@ -242,7 +243,7 @@ func handler(db *tenancy.DB, fake string, log *slog.Logger, extra Extra) (http.H
 	h = auth.RequireAdminCredential(auth.AdminCSRF(sessions.AgentGuard(known, agents)(auth.ShopCSRF(h))))
 	h = httpx.Recover(log)(h)
 	h = httpx.CORS(func(*http.Request, string) bool { return false })(h)
-	h = httpx.CachePolicy(httpx.RequestIDs(h))
+	h = contract.Checked(httpx.CachePolicy(httpx.RequestIDs(h)))
 	all := http.NewServeMux()
 	all.Handle("/", h)
 	job := func(path string, run Job) {

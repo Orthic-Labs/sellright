@@ -37,6 +37,7 @@ import (
 
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog/replay"
+	"github.com/Orthic-Labs/sellright/engine/internal/contract"
 	"github.com/Orthic-Labs/sellright/engine/internal/delivery"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
@@ -316,7 +317,7 @@ func Stack(routes map[string]func(http.ResponseWriter, *http.Request) error, ses
 	h = auth.RequireAdminCredential(auth.AdminCSRF(h))
 	h = httpx.Recover(quiet)(h)
 	h = httpx.CORS(func(*http.Request, string) bool { return false })(h)
-	return httpx.CachePolicy(httpx.RequestIDs(h)), nil
+	return contract.Checked(httpx.CachePolicy(httpx.RequestIDs(h))), nil
 }
 
 var (

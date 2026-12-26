@@ -20,6 +20,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/cart"
 	"github.com/Orthic-Labs/sellright/engine/internal/cart/replay"
+	"github.com/Orthic-Labs/sellright/engine/internal/contract"
 	"github.com/Orthic-Labs/sellright/engine/internal/credit"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/locks"
@@ -118,7 +119,7 @@ func newApp(t *testing.T, pool string) *app {
 			}
 		})
 	}
-	a.handler = httpx.CachePolicy(httpx.RequestIDs(r))
+	a.handler = contract.Checked(httpx.CachePolicy(httpx.RequestIDs(r)))
 	return a
 }
 

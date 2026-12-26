@@ -22,6 +22,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/Orthic-Labs/sellright/engine/internal/contract"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 )
 
@@ -104,7 +105,7 @@ func Stack(routes Routes, gate func(http.Handler) http.Handler) http.Handler {
 	}
 	h = httpx.Recover(quiet)(h)
 	h = httpx.CORS(func(*http.Request, string) bool { return false })(h)
-	return httpx.CachePolicy(httpx.RequestIDs(h))
+	return contract.Checked(httpx.CachePolicy(httpx.RequestIDs(h)), "tags[] is null") // rows no admin route can write
 }
 
 // Check sends the recorded request and describes the first difference, or returns "". known reports whether a body that

@@ -10,6 +10,20 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.13 - 2026-12-26
+
+- Changed: saved views of the order list belong to the person and follow them to every computer. Views saved in a browser before are taken
+  along the first time the list is opened there (#646).
+- Added: when requests wait a second or more for a database connection, the engine says so in its log, once a minute for each pool, and counts
+  it in `sellright_db_pool_long_waits_total` (#647).
+- Fixed: when a new connection to the database timed out, a request could be answered with "internal error". It is told that the service is busy
+  and may be repeated, as in every other case of a slow database (#647).
+- Changed: read-only staff and agents see the last four characters of a gift card's code, not all of it (#276).
+- Fixed: the API description left out fields that sign-in, `/v1/admin/me`, coupons in the cart, order lines and payment attempts have always
+  had. Every answer of the engine's tests is now compared with it (#647).
+- Tests: every admin route is asked by nine kinds of caller, from the installation's administrator to the owner of another store, and
+  `engine/internal/compose/testdata/access.txt` lists who gets in (#276).
+
 ## 0.4.12 - 2026-12-26
 
 - Fixed: a press in the checkout could be lost, for example on "Use different billing address", because the page scrolled to the payment

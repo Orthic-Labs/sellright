@@ -16,9 +16,10 @@ import { FulfilDialog } from '../redesign/FulfilDialog';
 import OrderInspector from '../redesign/OrderInspector';
 import { FilterChip, PillView, Popover } from '../redesign/orders-ui';
 import {
-  COL_LABELS, DEFAULT_TAB, TABS, UNCOUNTED, fulfilmentPill, isTabKey, itemsCopy, loadCols, loadViews, paymentPill, shipsLaterPill, storeCols, storeViews,
+  COL_LABELS, DEFAULT_TAB, TABS, UNCOUNTED, fulfilmentPill, isTabKey, itemsCopy, loadCols, paymentPill, shipsLaterPill, storeCols,
   validateViewName, type ColKey, type Cols, type SavedView, type TabKey,
 } from '../redesign/orders-helpers';
+import { useOrderViews } from '../redesign/order-views';
 
 type BulkResult = { results: { code: string; ok: boolean; error?: string }[]; succeeded: number; skipped: number };
 const PAGE_SIZE = 25;
@@ -45,7 +46,7 @@ export default function Orders() {
   const from = day('from'), to = day('to');
   const sort = ORDERS_SORTS.includes(params.get('sort') ?? '') ? params.get('sort')! : '-placed';
   const sorting = { value: sort, onChange: (v: string) => patch({ sort: v === '-placed' ? null : v }, true) };
-  const [views, setViews] = useState<SavedView[]>(() => loadViews());
+  const { views, change: changeViews, saving: savingViews } = useOrderViews(store?.slug);
   const activeView = views.find((v) => v.id === params.get('view')) ?? null;
   const activeKey = activeView ? `view:${activeView.id}` : tab;
   const archived = tab === 'archived';
@@ -172,12 +173,11 @@ export default function Orders() {
   // ---- saved views ----
   const [viewName, setViewName] = useState('');
   const viewErr = viewName ? validateViewName(viewName, views) : null;
-  function saveView(close: () => void) {
-    const err = validateViewName(viewName, views);
-    if (err) return;
+  async function saveView(close: () => void) {
+    if (validateViewName(viewName, views)) return;
     const v: SavedView = { id: `v${Date.now()}`, name: viewName.trim(), tab, paymentStatus, shippingMethod, from, to };
-    const next = [...views, v];
-    setViews(next); storeViews(next); setViewName(''); close();
+    try { await changeViews((now) => [...now, v]); } catch (e) { toast.error(`The view was not saved. ${sentence((e as Error).message)}`); return; }
+    setViewName(''); close();
     patch({ view: v.id }, true);
     toast.success('View saved');
   }
@@ -185,9 +185,8 @@ export default function Orders() {
     setQInput(q);
     patch({ tab: v.tab, view: v.id, paymentStatus: v.paymentStatus || null, shippingMethod: v.shippingMethod || null, from: v.from || null, to: v.to || null }, true);
   }
-  function deleteView(v: SavedView) {
-    const next = views.filter((x) => x.id !== v.id);
-    setViews(next); storeViews(next);
+  async function deleteView(v: SavedView) {
+    try { await changeViews((now) => now.filter((x) => x.id !== v.id)); } catch (e) { toast.error(`The view was not deleted. ${sentence((e as Error).message)}`); return; }
     patch({ view: null }, true);
   }
 
@@ -389,18 +388,18 @@ export default function Orders() {
                 )}
               </FilterChip>
               <span className="sp" />
-              {activeView && <button className="btn ghost sm" onClick={() => deleteView(activeView)}>Delete view</button>}
+              {activeView && <button className="btn ghost sm" disabled={savingViews} onClick={() => void deleteView(activeView)}>Delete view</button>}
               <Popover align="right" trigger={({ open, toggle, id }) => (
                 <button className="btn ghost sm" aria-haspopup="true" aria-expanded={open} aria-controls={open ? id : undefined} onClick={toggle}>Save view</button>
               )}>
                 {(close) => (
-                  <form style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8, width: 240 }} onSubmit={(e) => { e.preventDefault(); saveView(close); }}>
+                  <form style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 8, width: 240 }} onSubmit={(e) => { e.preventDefault(); void saveView(close); }}>
                     <label className="hint" htmlFor="orders-view-name">View name</label>
                     <input id="orders-view-name" className="fsearch" style={{ width: '100%' }} autoFocus value={viewName} maxLength={40} aria-invalid={!!viewErr} aria-describedby="orders-view-err"
                       onChange={(e) => setViewName(e.target.value)} />
                     <div id="orders-view-err" className="err" role="alert">{viewErr}</div>
-                    <div className="hint">Saves the current tab and filters (not the search).</div>
-                    <button className="btn pri sm" type="submit" disabled={!viewName.trim() || !!viewErr}>Save view</button>
+                    <div className="hint">Saves the current tab and filters (not the search), for you, on every computer.</div>
+                    <button className="btn pri sm" type="submit" disabled={!viewName.trim() || !!viewErr || savingViews}>Save view</button>
                   </form>
                 )}
               </Popover>

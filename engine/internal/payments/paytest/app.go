@@ -22,6 +22,7 @@ import (
 
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/config"
+	"github.com/Orthic-Labs/sellright/engine/internal/contract"
 	"github.com/Orthic-Labs/sellright/engine/internal/credit"
 	letters "github.com/Orthic-Labs/sellright/engine/internal/delivery/mail"
 	"github.com/Orthic-Labs/sellright/engine/internal/disputes"
@@ -248,7 +249,7 @@ func Serve() error {
 	var h http.Handler = mux
 	h = auth.RequireAdminCredential(auth.AdminCSRF(sessions.AgentGuard(known, agents)(auth.ShopCSRF(h))))
 	h = httpx.CORS(func(*http.Request, string) bool { return false })(h)
-	h = httpx.CachePolicy(httpx.RequestIDs(h))
+	h = contract.Checked(httpx.CachePolicy(httpx.RequestIDs(h)))
 	go func() { _ = http.ListenAndServe("127.0.0.1:"+get("PAY_JOBS_PORT"), jobs(pay, hosted, db)) }()
 	listener, err := net.Listen("tcp", "127.0.0.1:"+get("PORT"))
 	if err != nil {

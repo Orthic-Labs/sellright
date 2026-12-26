@@ -54,20 +54,20 @@ export function paymentPill(status?: string | null): Pill {
 /** Units that can ship now (open, not waiting on pre-order stock). */
 export const shippableQty = (o: Pick<OrderRow, 'openQty' | 'openPreOrderQty'>): number => (o.openQty ?? 0) - (o.openPreOrderQty ?? 0);
 
-// ---- saved views (localStorage; every access guarded) ----
-const VIEWS_KEY = 'sr_orders_views_v3';
+// ---- saved views (kept per person and store by the server, see order-views.ts) ----
 export interface SavedView { id: string; name: string; tab: TabKey; paymentStatus: string; shippingMethod: string; from: string; to: string }
 
-export function loadViews(): SavedView[] {
-  try {
-    const raw: unknown = JSON.parse(localStorage.getItem(VIEWS_KEY) ?? '[]');
-    if (!Array.isArray(raw)) return [];
-    return raw.filter((v): v is SavedView => !!v && typeof v.id === 'string' && typeof v.name === 'string' && isTabKey(v.tab ?? null))
-      .map((v) => ({ ...v, paymentStatus: v.paymentStatus ?? '', shippingMethod: v.shippingMethod ?? '', from: v.from ?? '', to: v.to ?? '' }));
-  } catch { return []; }
+/** The usable views in a stored value; anything else in it is dropped. */
+export function normalizeViews(raw: unknown): SavedView[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((v): v is SavedView => !!v && typeof v.id === 'string' && typeof v.name === 'string' && isTabKey(v.tab ?? null))
+    .map((v) => ({ id: v.id, name: v.name, tab: v.tab, paymentStatus: v.paymentStatus ?? '', shippingMethod: v.shippingMethod ?? '', from: v.from ?? '', to: v.to ?? '' }));
 }
-export function storeViews(views: SavedView[]): void {
-  try { localStorage.setItem(VIEWS_KEY, JSON.stringify(views)); } catch { /* not persisted */ }
+
+const OLD_VIEWS_KEY = 'sr_orders_views_v3';
+/** Views from before 0.4.13, when they stayed in one browser. */
+export function browserViews(): SavedView[] {
+  try { return normalizeViews(JSON.parse(localStorage.getItem(OLD_VIEWS_KEY) ?? '[]')); } catch { return []; }
 }
 
 /** Returns an error message, or null when the name is usable. */

@@ -22,6 +22,7 @@ import (
 
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/checkout"
+	"github.com/Orthic-Labs/sellright/engine/internal/contract"
 	"github.com/Orthic-Labs/sellright/engine/internal/credit"
 	"github.com/Orthic-Labs/sellright/engine/internal/disputes"
 	"github.com/Orthic-Labs/sellright/engine/internal/effects"
@@ -276,7 +277,7 @@ func (a *App) Rules(name string) error {
 			}
 		})
 	}
-	a.handler = httpx.CachePolicy(httpx.RequestIDs(auth.RequireAdminCredential(auth.AdminCSRF(auth.ShopCSRF(mux)))))
+	a.handler = contract.Checked(httpx.CachePolicy(httpx.RequestIDs(auth.RequireAdminCredential(auth.AdminCSRF(auth.ShopCSRF(mux))))))
 	return nil
 }
 

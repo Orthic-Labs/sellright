@@ -61,6 +61,7 @@ test.describe('inventory', () => {
 		const b = await api.stock(SKU_B);
 		await page.goto('/inventory');
 		await page.getByLabel('Search SKU or name').fill(u);
+		await expect(page.getByText('3 variants', { exact: true })).toBeVisible(); // the search is applied; it drops a selection made before
 		await expect(row(page, SKU_A)).toHaveCount(1);
 		await expect(row(page, SKU_B)).toHaveCount(1);
 		await page.getByLabel(`Select ${SKU_A}`, { exact: true }).check();

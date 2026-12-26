@@ -17,6 +17,7 @@ import (
 
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/config"
+	"github.com/Orthic-Labs/sellright/engine/internal/contract"
 	"github.com/Orthic-Labs/sellright/engine/internal/credit"
 	delivery "github.com/Orthic-Labs/sellright/engine/internal/delivery/mail"
 	"github.com/Orthic-Labs/sellright/engine/internal/effects"
@@ -136,7 +137,7 @@ func serve() error {
 	}
 	var h http.Handler = auth.ShopCSRF(auth.AdminCSRF(auth.RequireAdminCredential(mux)))
 	h = httpx.CORS(func(*http.Request, string) bool { return false })(h)
-	h = httpx.CachePolicy(httpx.RequestIDs(h))
+	h = contract.Checked(httpx.CachePolicy(httpx.RequestIDs(h)))
 	go func() {
 		_ = http.ListenAndServe("127.0.0.1:"+get("PAY_JOBS_PORT"), http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) }))
 	}()
