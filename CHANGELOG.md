@@ -10,6 +10,11 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.8 - 2026-12-26
+
+- Fixed: on a phone the message after a failed add to cart was below the screen on the product page, so the tap seemed to do nothing. The page now
+  brings it into view (#671).
+
 ## 0.4.7 - 2026-12-26
 
 - Fixed: on a brand's own shop and product pages a failed add left the cart open on "Your cart is empty", over the message. The cart closes now, as

@@ -440,7 +440,7 @@ export const ProductPageView = component$((props: Record<string, any>) => {
               </div>
             )}
             {!!addItemToOrderErrorSignal.value && (
-              <div style="margin-top:8px">
+              <div id="sr-add-error" style="margin-top:8px">
                 <Alert message={String(addItemToOrderErrorSignal.value)} />
               </div>
             )}

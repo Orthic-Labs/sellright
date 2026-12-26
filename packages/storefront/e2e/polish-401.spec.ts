@@ -45,6 +45,28 @@ test.describe('#401 polish', () => {
 		await expect(dialog(page)).toHaveCount(0); // not hidden behind an empty cart
 	});
 
+	for (const from of ['the add button', 'the sticky bar']) {
+		test(`phone: after a failed add from ${from} the message is on the screen (#671)`, async ({ apiProxyPage: page }) => {
+			await page.setViewportSize({ width: 393, height: 420 });
+			await page.goto('/products/e2e-book/');
+			await page.waitForLoadState('networkidle');
+			await page.route((url) => url.pathname.startsWith('/v1/shop/cart'), (route) => (route.request().method() === 'GET' ? route.fallback()
+				: route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: { code: 'INTERNAL', message: 'boom' } }) })));
+			if (from === 'the add button') {
+				// The button at the very bottom of the screen: the message's place is below it.
+				await page.locator('.sr-cta-desktop').evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().bottom - window.innerHeight));
+				await page.locator('.sr-cta-desktop').click();
+			} else {
+				await page.evaluate(() => window.scrollTo(0, 0)); // at the pictures: the add button and the message's place are further down
+				await page.locator('.sr-mobile-bar:not(.is-yielding) .sr-cta-btn').click();
+			}
+			const alert = page.getByRole('alert').filter({ hasText: "Couldn't add to cart" });
+			await expect(alert).toBeInViewport({ ratio: 1 });
+			// and nothing lies over it
+			await expect.poll(() => alert.evaluate((el) => { const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 4)); })).toBe(true);
+		});
+	}
+
 	test('a refused quantity change says why in the drawer; the message is gone once the drawer was closed (#668)', async ({ apiProxyPage: page }) => {
 		await addToCart(page, 'e2e-shirt');
 		await expect(dialog(page)).toBeVisible();

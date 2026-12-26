@@ -1,3 +1,4 @@
+import { showMessage } from '~/utils/show-message';
 import { $, component$, useComputed$, useContext, useOnDocument, useSignal, useStore, useTask$, noSerialize, type NoSerialize } from '@qwik.dev/core';
 import { APP_STATE } from '~/constants';
 import { getProductStock } from '~/providers/shop/products/products';
@@ -380,6 +381,7 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
         if (outcome.kind !== 'applied') {
           appState.showCart = false;
           addItemToOrderErrorSignal.value = (outcome.kind === 'error' && outcome.message) || cart.lastError || ADD_FAILED_MESSAGE;
+          showMessage('sr-add-error');
           return;
         }
         loadCountryOnDemand(appState);
@@ -393,6 +395,7 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
       } catch (error) {
         console.error('Error adding item to local cart:', error);
         addItemToOrderErrorSignal.value = ADD_FAILED_MESSAGE;
+        showMessage('sr-add-error');
       } finally {
         isAddingToCart.value = false;
       }
