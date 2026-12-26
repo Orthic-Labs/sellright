@@ -13,6 +13,7 @@ import {
   lineImageSrc,
 } from './order-details-utils';
 import { BACKORDER_ORDER_NOTE, lineBackorderNotice, orderHasBackorder } from '~/utils/backorder';
+import { orderLineLabel } from '~/utils/line-label';
 import { displayOrderCode } from '~/utils/order-code';
 import { OptimizedImage } from '~/components/ui/LazyImage';
 
@@ -151,7 +152,7 @@ export const OrderDetails = component$<OrderDetailsProps>(({ order }) => {
                 return src ? (
                   <div class="flex-shrink-0 w-20 border border-[#E5E0D8] rounded-[3px] overflow-hidden">
                     <div class="relative aspect-[4/5]">
-                      <OptimizedImage src={src} alt={line.name} class="w-full h-full object-cover object-center" width={80} height={100} loading="lazy" />
+                      <OptimizedImage src={src} alt={orderLineLabel({ productName: line.productName, variantName: line.name })} class="w-full h-full object-cover object-center" width={80} height={100} loading="lazy" />
                     </div>
                   </div>
                 ) : null;
@@ -159,7 +160,7 @@ export const OrderDetails = component$<OrderDetailsProps>(({ order }) => {
               {/* Product details */}
               <div class="flex-1 flex flex-col justify-between">
                 <div>
-                  <h4 class="font-semibold text-[#141210]">{line.name}</h4>
+                  <h4 class="font-semibold text-[#141210]">{orderLineLabel({ productName: line.productName, variantName: line.name })}</h4>
                   <p class="text-sm text-[#7A7166] mt-1">SKU: {line.sku}</p>
                   {/* #446: a backorder line says when it ships (the order read's snapshot; the label is the API's). */}
                   {lineBackorderNotice(line) && (

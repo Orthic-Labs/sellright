@@ -10,6 +10,8 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Fixed: order tracking listed a line by its variant alone ("Medium - Cloud white"); it now names the product too (#657).
+
 ## 0.4.3 - 2026-12-26
 
 - Fixed: product photos did not load in a signed-in customer's order list and on the order page, and the first lines of an order kept the grey bars of the
