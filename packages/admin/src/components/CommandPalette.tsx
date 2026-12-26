@@ -51,7 +51,7 @@ interface SearchResult {
 const RECENT_KEY = 'sr_palette_recent';
 const RECENT_MAX = 6;
 
-import { OPEN_PALETTE_EVENT } from './palette-event';
+import { OPEN_PALETTE_EVENT, paletteWanted } from './palette-event';
 
 export { OPEN_PALETTE_EVENT };
 
@@ -220,6 +220,11 @@ export function CommandPalette() {
       nav(`/customers/${sel.id}`); remember(`go:customers`); recordEvent('palette-search', `customer:${sel.id}`); close();
     }
   }, [nav, remember, recordEvent, close]);
+
+  // Asked for before this code had loaded (PaletteWaiting).
+  useEffect(() => {
+    if (paletteWanted.early) { paletteWanted.early = false; setOpen(true); }
+  }, []);
 
   // ── global keyboard: open/close + arrow nav ─────────────────────────────
   useEffect(() => {

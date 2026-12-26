@@ -53,6 +53,20 @@ test.describe('menus', () => {
 		}
 	});
 
+	test('the quick search opens although it was asked for before it had loaded', async ({ page }) => {
+		let load = () => {};
+		const held = new Promise<void>((resolve) => { load = resolve; });
+		await page.route(/CommandPalette[^/]*\.js/, async (route) => { await held; await route.continue(); });
+		await page.goto('/orders', { waitUntil: 'commit' });
+		await expect(page.locator('nav a[href="/orders"]')).toBeVisible();
+		await page.keyboard.press('Control+k');
+		await expect(page.getByLabel('Command palette search')).toHaveCount(0);
+		load();
+		await expect(page.getByLabel('Command palette search')).toBeFocused();
+		await page.keyboard.press('Escape');
+		await expect(page.getByLabel('Command palette search')).toHaveCount(0);
+	});
+
 	test('staff see Account Credit once it is granted, and no page that only owners and managers may change', async ({ browser, api }) => {
 		const email = `${uniq('menu')}@example.net`, password = 'menus-e2e-password-1';
 		await api.post('/staff/invites', { email, role: 'staff' });

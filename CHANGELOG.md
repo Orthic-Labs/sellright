@@ -16,6 +16,7 @@ must update the matching changelog in the same push.
   sale, visitors find it under the picture. A site that does not sell shows nothing of this (#584).
 - Added: orders, products and customers can be sorted by their column headings. The whole list is put in order, not only the page on screen;
   API callers can send `sort` (#646).
+- Fixed: Ctrl+K, or a click on the search box, right after a page opened did nothing. The quick search now opens as soon as it has loaded (#646).
 - Changed: all dialogs of the admin have the same frame, title, place and button size (#646).
 - Fixed: in the dark themes the busy sign on a button was white on a light button and could hardly be seen (#646).
 - Fixed: ten kinds of "too many attempts" answers named the wait in their text only. All of them send `Retry-After` now (#647).
