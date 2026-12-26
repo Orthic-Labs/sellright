@@ -48,7 +48,7 @@ test.describe('order export', () => {
 		await api.put('/preferences/order-export.last', { value: null });
 		await page.goto('/orders?tab=all');
 		await page.getByRole('link', { name: 'Export', exact: true }).click();
-		await expect(page.getByRole('heading', { name: 'Order Export' })).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'Order export' })).toBeVisible();
 		await expect(page.getByText(/\d+ orders? match/)).toBeVisible(); // settings restored and counted
 	}
 	async function download(page: Pg, label: string) {

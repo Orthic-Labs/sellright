@@ -93,7 +93,7 @@ export default function CurrencyRatesPage() {
   return (
     <>
       <PageHeader
-        title="Currency Rates"
+        title="Currencies"
         subtitle="Presentment rates for multi-currency checkout. Rates are stored as integer × 10000 of the store base currency."
         actions={
           <button className="btn-primary" onClick={form ? closeForm : openNew}>

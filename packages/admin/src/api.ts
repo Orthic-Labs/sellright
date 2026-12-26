@@ -174,6 +174,8 @@ async function uploadThroughServer(file: File, alt?: string): Promise<AssetRow> 
 
 // ── shared types ────────────────────────────────────────────────────────────
 export interface StoreAccess { storeId: string; slug: string; name: string; currency: string; role: string;
+  /** What a member of staff was granted; owners and managers may do everything. */
+  permissions?: Record<string, unknown> | null;
   /** false for a site without products, cart or checkout; else absent. */
   selling?: false;
   /** true for a site of galleries, whether it sells or not; else absent. */

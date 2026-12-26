@@ -21,7 +21,7 @@ SellRight is a commerce backend for operators who want ownership, multi-store co
 | Promotions | Built | Coupons, automatic discounts, eligibility, usage constraints. |
 | Gift cards | Built | Gift-card creation, redemption, transaction ledger. |
 | Tax and shipping | Built | Store rates, country tax zones, flat/conditional shipping methods. |
-| Staff/RBAC | Built | Staff invites, store membership, role/permission model. |
+| Staff/RBAC | Built | Staff invites, store membership, role/permission model. The admin offers staff only the pages they can use, and tells the second of two people who edit the same thing instead of overwriting the first. |
 | Webhooks | Built | Outbound webhooks plus inbound Stripe webhook route. |
 | Affiliates | Built | Affiliate tracking and admin surfaces. |
 | Blog/content | Built | Blog CMS routes and admin surface. |

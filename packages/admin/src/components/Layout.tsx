@@ -10,6 +10,8 @@ import { useAuth } from '../auth';
 import { api, hub } from '../api';
 import { pageKey } from '../lib/base-path';
 import { initials } from '../lib/format';
+import { useMenuKeys } from '../lib/menu-keys';
+import { offered } from '../lib/page-access';
 import { galleryWords, inPortfolio, sellsNothing } from '../lib/portfolio';
 import { ThemeMenu } from '../theme';
 import { AppErrorBoundary } from './ErrorBoundary';
@@ -19,7 +21,7 @@ import { OPEN_PALETTE_EVENT } from './palette-event';
 import { useDialogFocus } from './useDialogFocus';
 
 type IconType = ComponentType<{ size?: number | string; className?: string }>;
-interface NavItem { to: string; label: string; icon: IconType; end?: boolean; count?: 'tofulfil'; manage?: boolean }
+interface NavItem { to: string; label: string; icon: IconType; end?: boolean; count?: 'tofulfil' }
 interface NavGroup { id: string; label: string; items: NavItem[]; defaultOpen?: boolean }
 
 // Grouped IA — the navigation should teach the product model in one scan.
@@ -33,9 +35,9 @@ const GROUPS: NavGroup[] = [
   ]},
   // #376: Vendure had its own Fulfilment section (order-tools); same two tools here.
   { id: 'fulfilment', label: 'Fulfilment', defaultOpen: true, items: [
-    { to: '/fulfilment/upload', label: 'CSV Upload', icon: FileUp },
-    { to: '/fulfilment/manual', label: 'Manual', icon: ListChecks },
-    { to: '/fulfilment/export', label: 'Order Export', icon: Download },
+    { to: '/fulfilment/upload', label: 'CSV upload', icon: FileUp },
+    { to: '/fulfilment/manual', label: 'Manual tracking', icon: ListChecks },
+    { to: '/fulfilment/export', label: 'Order export', icon: Download },
   ] },
   { id: 'catalog', label: 'Catalog', defaultOpen: true, items: [
     { to: '/products', label: 'Products', icon: Package },
@@ -47,7 +49,7 @@ const GROUPS: NavGroup[] = [
   { id: 'grow', label: 'Grow', items: [
     { to: '/discounts', label: 'Discounts', icon: Percent },
     { to: '/gift-cards', label: 'Gift cards', icon: Gift },
-    { to: '/account-credit', label: 'Account Credit', icon: Coins },
+    { to: '/account-credit', label: 'Account credit', icon: Coins },
     { to: '/loyalty', label: 'Points', icon: Award },
     { to: '/reviews', label: 'Reviews', icon: Star },
     { to: '/affiliates', label: 'Affiliates', icon: HandCoins },
@@ -61,23 +63,22 @@ const GROUPS: NavGroup[] = [
   ]},
   { id: 'config', label: 'Configuration', items: [
     { to: '/settings', label: 'Settings', icon: Settings },
-    { to: '/settings/payments', label: 'Payments', icon: HandCoins, manage: true },
+    { to: '/settings/payments', label: 'Payments', icon: HandCoins },
     { to: '/settings/email', label: 'Email', icon: Mail },
     { to: '/settings/storage', label: 'Picture storage', icon: HardDrive },
     { to: '/settings/cloudflare', label: 'Cloudflare', icon: Cloud },
     { to: '/settings/sheerid', label: 'SheerID', icon: Shield },
     { to: '/settings/seo', label: 'SEO', icon: Globe },
-    { to: '/staff', label: 'Staff', icon: Shield, manage: true },
+    { to: '/staff', label: 'Staff', icon: Shield },
     { to: '/tax-zones', label: 'Taxes', icon: Receipt },
     { to: '/currency-rates', label: 'Currencies', icon: Coins },
-    { to: '/webhooks', label: 'Webhooks', icon: Webhook, manage: true },
+    { to: '/webhooks', label: 'Webhooks', icon: Webhook },
   ]},
 ];
 
 const ALL_ITEMS = GROUPS.flatMap((g) => g.items);
 
-// AD-M13: same rule the pages use (`canManage`): owners and managers manage payments, staff and webhooks; plain staff do not see them.
-const canManageRole = (role: string | undefined) => role === 'owner' || role === 'manager';
+// What staff are not offered is in lib/page-access.ts (AD-M13, #646).
 
 const groupContainsPath = (g: NavGroup, path: string) =>
   g.items.some((i) => (i.end ? path === i.to : path === i.to || path.startsWith(i.to + '/')));
@@ -102,7 +103,7 @@ const SECTION_PREFIXES: ReadonlyArray<readonly [string, string]> = [
   ['/locations', 'Locations'],
   ['/discounts', 'Discounts'],
   ['/gift-cards', 'Gift cards'],
-  ['/account-credit', 'Account Credit'],
+  ['/account-credit', 'Account credit'],
   ['/loyalty', 'Points'],
   ['/reviews', 'Reviews'],
   ['/affiliates', 'Affiliates'],
@@ -155,13 +156,7 @@ function SectionedOutlet({ children }: { children?: ReactNode }) {
 function StoreSwitcher() {
   const { store, stores, setStore } = useAuth();
   const [open, setOpen] = useState(false);
-  const btn = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); btn.current?.focus(); } };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
+  const menu = useMenuKeys<HTMLDivElement>(open && stores.length > 1, () => setOpen(false));
   if (!store) return null;
   const pick = async (slug: string) => {
     setOpen(false);
@@ -171,7 +166,7 @@ function StoreSwitcher() {
   };
   return (
     <div className="relative">
-      <button ref={btn} className="store" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}>
+      <button className="store" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open}>
         <span className="sr-only">Switch store: </span>
         <span className="logo" aria-hidden="true">{initials(store.name)}</span>
         <div className="min-w-0"><b className="truncate">{store.name}</b><small className="capitalize">{store.role}</small></div>
@@ -180,7 +175,7 @@ function StoreSwitcher() {
       {open && stores.length > 1 && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="menu" style={{ left: 10, top: 62, width: 204 }} role="menu">
+          <div ref={menu} className="menu" style={{ left: 10, top: 62, width: 204 }} role="menu">
             {stores.map((s) => (
               <button key={s.slug} role="menuitemradio" aria-checked={s.slug === store.slug} onClick={() => void pick(s.slug)}>
                 <span className="truncate">{s.name}</span>
@@ -197,26 +192,20 @@ function StoreSwitcher() {
 function AccountMenu() {
   const { me, logout } = useAuth();
   const [open, setOpen] = useState(false);
-  const btn = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') { setOpen(false); btn.current?.focus(); } };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
+  const menu = useMenuKeys<HTMLDivElement>(open, () => setOpen(false));
   return (
     <div className="me">
       <span className="av">{me ? initials(me.email) : '··'}</span>
       <span className="truncate" title={hub.slot ? 'Saved account (via this admin)' : undefined}>{me?.email}{hub.slot ? ' · saved' : ''}</span>
       <span className="sp" />
       <div className="relative">
-        <button ref={btn} className="iconbtn" style={{ color: 'inherit', width: 24, height: 24 }} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label="Account menu">
+        <button className="iconbtn" style={{ color: 'inherit', width: 24, height: 24 }} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} aria-label="Account menu">
           <MoreHorizontal size={14} />
         </button>
         {open && (
           <>
             <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-            <div className="menu" style={{ left: 14, bottom: 46 }} role="menu">
+            <div ref={menu} className="menu" style={{ left: 14, bottom: 46 }} role="menu">
               <Link role="menuitem" to="/accounts" onClick={() => setOpen(false)}><Users size={14} /> Saved accounts</Link>
               <button role="menuitem" className="dng" onClick={() => void logout()}><LogOut size={14} /> {hub.slot ? 'Leave this saved account' : 'Sign out'}</button>
             </div>
@@ -232,7 +221,6 @@ const NAV_KEY = (id: string) => `sr_nav_${id}`;
 function NavItems() {
   const loc = useLocation();
   const { store } = useAuth();
-  const canManage = canManageRole(store?.role);
   const noShop = sellsNothing(store);
   // Group open/closed is remembered per browser profile (per user); the group holding the current page always opens.
   const [openIds, setOpenIds] = useState<Record<string, boolean>>(() => {
@@ -265,7 +253,7 @@ function NavItems() {
   return (
     <nav ref={navRef} className="navscroll" aria-label="Primary">
       {GROUPS.map((g) => {
-        const items = g.items.filter((i) => (!i.manage || canManage) && (!noShop || inPortfolio(i.to, (counts?.all ?? 0) > 0)));
+        const items = g.items.filter((i) => offered(i.to, store) && (!noShop || inPortfolio(i.to, (counts?.all ?? 0) > 0)));
         if (items.length === 0) return null;
         const open = openIds[g.id] || groupContainsPath(g, loc.pathname);
         return (

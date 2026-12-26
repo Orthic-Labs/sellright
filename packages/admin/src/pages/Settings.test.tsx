@@ -61,7 +61,7 @@ it('the base tax rate is edited on the tax page', async () => {
   expect(button(container, 'Save')!.disabled).toBe(true);
   await type(field(container, 'Tax rate %'), '7.5');
   await click(button(container, 'Save'));
-  expect(sent.find((s) => s.method === 'PATCH')!.body).toEqual({ taxRate: 750 });
+  expect(sent.find((s) => s.method === 'PATCH')!.body).toEqual({ taxRate: 750, expected: { taxRate: 825 } });
   done();
 });
 

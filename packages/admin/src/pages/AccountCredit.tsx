@@ -52,7 +52,7 @@ export default function AccountCreditPage() {
 
   return (
     <>
-      <PageHeader title="Account Credit" subtitle="Issue and maintain email-bound store credit. Every action is recorded in the audit log." />
+      <PageHeader title="Account credit" subtitle="Issue and maintain email-bound store credit. Every action is recorded in the audit log." />
       <IssueForms onDone={refresh} />
       <form className="card p-4 mb-4 flex items-end gap-3" onSubmit={(e) => { e.preventDefault(); setSearch(q.trim()); }}>
         <div className="flex-1">

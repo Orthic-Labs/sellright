@@ -4,6 +4,7 @@ import { api, type Page, type ProductRow } from '../api';
 import { useAuth } from '../auth';
 import { useToast } from '../components/Toast';
 import { ErrorState, Field, FormSection, InlineAlert, KpiCard, Loading, PageHeader, Spinner } from '../components/ui';
+import { over } from '../lib/expected';
 import { money } from '../lib/format';
 import { toLoyaltyForm as toForm, validateLoyaltyForm, type LoyaltyForm as Form, type LoyaltySettings } from '../lib/loyalty-form';
 
@@ -108,7 +109,7 @@ export default function LoyaltyPage() {
   useEffect(() => { if (data) setForm(toForm(data)); }, [data]);
 
   const save = useMutation({
-    mutationFn: (settings: LoyaltySettings) => api.put<LoyaltySettings>('/loyalty/settings', settings),
+    mutationFn: (settings: LoyaltySettings) => api.put<LoyaltySettings>('/loyalty/settings', over(settings, data)),
     onSuccess: (next) => { qc.setQueryData(key, next); setForm(toForm(next)); qc.invalidateQueries({ queryKey: ['loyalty-summary'] }); toast.success('Points program saved'); },
     onError: (e) => toast.error('Save failed', (e as Error).message),
   });
@@ -131,7 +132,7 @@ export default function LoyaltyPage() {
 
   return (
     <>
-      <PageHeader title="Points & rewards" subtitle="Customers earn points on paid orders and spend them for money off at checkout." />
+      <PageHeader title="Points" subtitle="Customers earn points on paid orders and spend them for money off at checkout." />
       <ProgramDashboard cur={cur} />
       <form onSubmit={(e) => {
         e.preventDefault();

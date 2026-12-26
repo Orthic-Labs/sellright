@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, type CollectionDetail, type CollectionRow } from '../api';
+import { over } from '../lib/expected';
 import { ErrorNote } from './ui';
 import { useToast } from './Toast';
 
@@ -9,6 +10,7 @@ export function CollectionSettings({ col, storeSlug }: { col: CollectionDetail; 
   const qc = useQueryClient();
   const toast = useToast();
   const uid = useId();
+  const [loaded, setLoaded] = useState<object>(col); // as the form was filled; a refetch must not hide somebody else's change
   const [name, setName] = useState(col.name);
   const [description, setDescription] = useState(col.description ?? '');
   const [parentId, setParentId] = useState(col.parentId ?? '');
@@ -21,8 +23,13 @@ export function CollectionSettings({ col, storeSlug }: { col: CollectionDetail; 
   for (let size = 0; size !== within.size;) { size = within.size; for (const r of rows) if (r.parentId && within.has(r.parentId)) within.add(r.id); }
 
   const save = useMutation({
-    mutationFn: () => api.patch(`/collections/${col.id}`, { name: name.trim(), description: description.trim() || null, parentId: parentId || null, published }),
-    onSuccess: () => {
+    mutationFn: async () => {
+      const body = { name: name.trim(), description: description.trim() || null, parentId: parentId || null, published };
+      await api.patch(`/collections/${col.id}`, over(body, loaded));
+      return body;
+    },
+    onSuccess: (saved) => {
+      setLoaded(saved);
       void qc.invalidateQueries({ queryKey: ['collection', storeSlug, col.id] });
       void qc.invalidateQueries({ queryKey: ['collections', storeSlug] });
       toast.success('Collection saved');

@@ -88,7 +88,7 @@ export default function OrderExport() {
 
   return (
     <div className="max-w-[1040px]">
-      <PageHeader title="Order Export" subtitle="Export orders to Excel (XLSX) with optional date range and status filters." />
+      <PageHeader title="Order export" subtitle="Export orders to Excel (XLSX) with optional date range and status filters." />
 
       <div className="card p-6 mb-4 text-sm">
         <SectionLabel>Date Range</SectionLabel>

@@ -5,6 +5,7 @@
  * first paint; this hook keeps them in sync and reacts to OS dark-mode changes.
  */
 import { useEffect, useRef, useState } from 'react';
+import { useMenuKeys } from './lib/menu-keys';
 import { Check, Monitor, Moon, Sun, Palette } from 'lucide-react';
 
 export const THEMES = [
@@ -63,13 +64,12 @@ export function ThemeMenu() {
   const { theme, mode, setTheme, setMode } = useTheme();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const menu = useMenuKeys<HTMLDivElement>(open, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
     const onDown = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    const onEsc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onEsc);
-    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onEsc); };
+    return () => document.removeEventListener('mousedown', onDown);
   }, [open]);
 
   return (
@@ -79,7 +79,7 @@ export function ThemeMenu() {
         <Palette size={17} />
       </button>
       {open && (
-        <div role="menu" className="absolute right-0 mt-1.5 w-52 rounded-xl bg-surface border border-line shadow-popover p-2 z-50 animate-fade-in">
+        <div ref={menu} role="menu" className="absolute right-0 mt-1.5 w-52 rounded-xl bg-surface border border-line shadow-popover p-2 z-50 animate-fade-in">
           <div className="px-2 py-1 text-[11px] font-semibold uppercase tracking-wider text-subtle">Theme</div>
           {THEMES.map((t) => (
             <button key={t.id} role="menuitemradio" aria-checked={theme === t.id} onClick={() => setTheme(t.id)} className="menu-item justify-between">

@@ -92,7 +92,7 @@ export default function TrackingGrid() {
   return (
     <div className="max-w-[1040px]">
       {dialog}
-      <PageHeader title="Manual Tracking Entry" subtitle="Load all open orders, fill in tracking numbers for any or all of them, then submit." />
+      <PageHeader title="Manual tracking" subtitle="Load all open orders, fill in tracking numbers for any or all of them, then submit." />
 
       {!orders && (
         <div className="card p-6 mb-4">

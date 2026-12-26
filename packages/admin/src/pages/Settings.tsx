@@ -10,6 +10,7 @@ import { useToast } from '../components/Toast';
 import { TwoFactorEnroll } from '../components/TwoFactorEnroll';
 import { PasskeysSection } from '../components/PasskeysSection';
 import { StepUpDialog } from '../components/StepUpDialog';
+import { over } from '../lib/expected';
 import { isStepUpRequired } from '../lib/passkeys';
 import { OrderNumbering } from '../components/OrderNumbering';
 import { SellingSetting } from '../components/SellingSetting';
@@ -45,9 +46,9 @@ function SettingsSection({ section }: { section: SectionId }) {
   const sk = ['settings-store', store?.slug];
   const { data: cfg, isLoading, error: cfgError, refetch: refetchCfg } = useQuery({ queryKey: sk, queryFn: () => api.get<any>('/settings/store') });
 
-  const [store2, setStore2] = useState<{ name: string; storefrontUrl: string } | null>(null);
+  const [store2, setStore2] = useState<{ name: string; storefrontUrl: string; loaded: object } | null>(null);
   const saveStore = useMutation({
-    mutationFn: () => api.patch('/settings/store', { name: store2!.name, storefrontUrl: store2!.storefrontUrl.trim() }),
+    mutationFn: () => api.patch('/settings/store', over({ name: store2!.name, storefrontUrl: store2!.storefrontUrl.trim() }, store2!.loaded)),
     onSuccess: () => { setStore2(null); qc.invalidateQueries({ queryKey: sk }); },
     onError: (e) => toast.error('Could not save store profile', (e as Error).message),
   });
@@ -140,7 +141,7 @@ function SettingsSection({ section }: { section: SectionId }) {
                   <div className="flex justify-between max-w-md gap-4"><dt className="text-gray-500">Storefront URL</dt><dd className="font-medium break-all text-right">{cfg.storefrontUrl ?? <span className="text-gray-400 font-normal">Not set</span>}</dd></div>
                 </dl>
               )}
-              {!store2 && canManage && <button className="btn-ghost btn-sm" onClick={() => setStore2({ name: cfg.name, storefrontUrl: cfg.storefrontUrl ?? '' })}>Edit profile</button>}
+              {!store2 && canManage && <button className="btn-ghost btn-sm" onClick={() => setStore2({ name: cfg.name, storefrontUrl: cfg.storefrontUrl ?? '', loaded: cfg })}>Edit profile</button>}
             </FormSection>
           )}
           {section === 'store' && <SellingSetting canManage={canManage} />}

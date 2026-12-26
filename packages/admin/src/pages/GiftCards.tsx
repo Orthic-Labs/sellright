@@ -85,7 +85,7 @@ export default function GiftCardsPage() {
     <>
       {confirmDialog}
       <PageHeader
-        title="Gift Cards"
+        title="Gift cards"
         subtitle="Issue and manage store gift cards."
         actions={
           <button className="btn-primary" onClick={() => { setShowForm((v) => !v); setFormErr(null); }}>

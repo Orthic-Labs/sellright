@@ -59,14 +59,6 @@ func (h *Host) addPostgres(codename string) error {
 	return h.packages("postgresql-" + pgMajor)
 }
 
-// packages installs packages of this system, from fresh lists.
-func (h *Host) packages(names ...string) error {
-	apt := func(args ...string) error {
-		return h.run(step{name: "apt-get", args: append([]string{"-qq", "-o", "DPkg::Lock::Timeout=300"}, args...), env: []string{"DEBIAN_FRONTEND=noninteractive"}})
-	}
-	return errors.Join(apt("update"), apt(append([]string{"install", "-y", "--no-install-recommends"}, names...)...))
-}
-
 // cluster returns the port of this machine's PostgreSQL 17 server, and starts the server when it is down.
 func (h *Host) cluster() (port string, err error) {
 	out, err := h.ask(step{name: "pg_lsclusters", args: []string{"-h"}})

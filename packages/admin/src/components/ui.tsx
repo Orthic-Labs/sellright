@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, 
 import { Link } from 'react-router-dom';
 import { MoreHorizontal, AlertCircle, CheckCircle2, Info, AlertTriangle, RefreshCw, X } from 'lucide-react';
 import { SEARCH_DEBOUNCE_MS } from '../lib/debounce';
+import { useMenuKeys } from '../lib/menu-keys';
 import { useDialogFocus } from './useDialogFocus';
 export { Field, FormSection, KpiCard, Pagination } from './ui-forms';
 
@@ -228,13 +229,12 @@ export interface MenuItem { label: string; icon?: ReactNode; onClick?: () => voi
 export function ActionMenu({ items, label, align = 'right' }: { items: MenuItem[]; label?: string; align?: 'left' | 'right' }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const menu = useMenuKeys<HTMLDivElement>(open, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
     const onClick = (e: MouseEvent) => { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); };
-    document.addEventListener('keydown', onKey);
     document.addEventListener('mousedown', onClick);
-    return () => { document.removeEventListener('keydown', onKey); document.removeEventListener('mousedown', onClick); };
+    return () => document.removeEventListener('mousedown', onClick);
   }, [open]);
   return (
     <div className="relative" ref={ref}>
@@ -244,7 +244,7 @@ export function ActionMenu({ items, label, align = 'right' }: { items: MenuItem[
         {label ?? <MoreHorizontal size={16} />}
       </button>
       {open && (
-        <div role="menu" className={`absolute z-30 mt-1.5 w-52 card p-1 animate-fade-in ${align === 'right' ? 'right-0' : 'left-0'}`}>
+        <div ref={menu} role="menu" className={`absolute z-30 mt-1.5 w-52 card p-1 animate-fade-in ${align === 'right' ? 'right-0' : 'left-0'}`}>
           {items.map((it) => {
             const inner = <>{it.icon}<span>{it.label}</span></>;
             const cls = it.danger ? 'menu-item-danger' : 'menu-item';

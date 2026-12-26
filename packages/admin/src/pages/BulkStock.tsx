@@ -108,7 +108,7 @@ export default function BulkStock() {
     <>
       {confirmDialog}
       <PageHeader
-        title="Bulk stock update"
+        title="Bulk stock"
         subtitle="View and update stock levels across all products and variants. Only filled fields are submitted, and Save applies them all at once."
         actions={<Link to="/inventory" className="btn-ghost btn-sm">Back to Inventory</Link>}
       />

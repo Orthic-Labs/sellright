@@ -2,13 +2,14 @@ import { useState, type ChangeEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import { useAuth } from '../auth';
+import { over } from '../lib/expected';
 import { FormSection, Field, InlineAlert, Spinner } from './ui';
 
 export interface OrderNumberingSettings {
   prefix: string; suffix: string; minDigits: number; nextNumber: number;
   preview: string; highestExisting: string | null;
 }
-interface Draft { prefix: string; suffix: string; minDigits: string; nextNumber: string }
+interface Draft { prefix: string; suffix: string; minDigits: string; nextNumber: string; loaded?: Omit<OrderNumberingSettings, 'nextNumber'> }
 
 /** Mirrors the API's formatOrderCode (engine/internal/ordernumber): prefix + zero-padded number + suffix. */
 export function previewOrderCode(d: Draft): string | null {
@@ -17,7 +18,8 @@ export function previewOrderCode(d: Draft): string | null {
   return d.prefix + String(n).padStart(digits, '0') + d.suffix;
 }
 
-const toDraft = (s: OrderNumberingSettings): Draft => ({ prefix: s.prefix, suffix: s.suffix, minDigits: String(s.minDigits), nextNumber: String(s.nextNumber) });
+const toDraft = (s: OrderNumberingSettings): Draft => ({ prefix: s.prefix, suffix: s.suffix, minDigits: String(s.minDigits), nextNumber: String(s.nextNumber),
+  loaded: { prefix: s.prefix, suffix: s.suffix, minDigits: s.minDigits, preview: s.preview, highestExisting: s.highestExisting } }); // not the next number: every order moves it
 
 /** Settings > Order numbers (#309): the store's sequential order code format and next number. */
 export function OrderNumbering({ canManage }: { canManage: boolean }) {
@@ -27,9 +29,9 @@ export function OrderNumbering({ canManage }: { canManage: boolean }) {
   const q = useQuery({ queryKey: key, queryFn: () => api.get<OrderNumberingSettings>('/settings/order-numbering') });
   const [draft, setDraft] = useState<Draft | null>(null);
   const save = useMutation({
-    mutationFn: (d: Draft) => api.patch<OrderNumberingSettings>('/settings/order-numbering', {
+    mutationFn: (d: Draft) => api.patch<OrderNumberingSettings>('/settings/order-numbering', over({
       prefix: d.prefix.trim(), suffix: d.suffix.trim(), minDigits: Number(d.minDigits || '0'), nextNumber: Number(d.nextNumber),
-    }),
+    }, d.loaded)),
     onSuccess: (saved) => { qc.setQueryData(key, saved); setDraft(null); },
   });
   const set = (k: keyof Draft) => (e: ChangeEvent<HTMLInputElement>) => { save.reset(); setDraft((d) => d && { ...d, [k]: e.target.value }); };

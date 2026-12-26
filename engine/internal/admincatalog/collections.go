@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account/reqin"
+	"github.com/Orthic-Labs/sellright/engine/internal/adminreq"
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog/jsval"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
@@ -286,13 +287,25 @@ func newParent(ctx context.Context, tx *tenancy.Tx, id, parent string) error {
 	return refuse(http.StatusBadRequest, "a collection cannot be inside itself")
 }
 
+// collectionUnchanged compares what the editor loaded with the collection, and locks it until the save.
+func collectionUnchanged(ctx context.Context, tx *tenancy.Tx, c *call) error {
+	var name string
+	var description, parent, title, meta *string
+	var published bool
+	if err := tx.QueryRow(ctx, "select name, description, parent_id::text, published, seo_title, seo_description from collection where id = $1 for update", c.id).
+		Scan(&name, &description, &parent, &published, &title, &meta); err != nil {
+		return err
+	}
+	return adminreq.Unchanged(c.body.Value("expected"), obj{kv("name", name), kv("description", description), kv("parentId", parent), kv("published", published), kv("seoTitle", title), kv("seoDescription", meta)})
+}
+
 // UpdateCollection is PATCH /v1/admin/collections/{id}. An empty update changes and purges nothing. The source writes no audit
 // row.
 func (s *Service) UpdateCollection() Handler {
 	body := reqin.Shape(field("name", anyText), field("description", nullText), field("parentId", nullText), field("rules", reqin.Any()), field("published", reqin.Optional(reqin.Bool())),
-		field("seoTitle", nullText), field("seoDescription", nullText), field("imageAssetId", nullText))
+		field("seoTitle", nullText), field("seoDescription", nullText), field("imageAssetId", nullText), field("expected", reqin.Any()))
 	return s.route(writing("id", body), func(c *call) error {
-		if len(c.body.Keys()) == 0 {
+		if len(without(c.body, "expected")) == 0 {
 			if err := s.tx(c, func(ctx context.Context, tx *tenancy.Tx) error {
 				return requireRow(ctx, tx, "select 1 from collection where id = $1", c.id)
 			}); err != nil {
@@ -301,6 +314,9 @@ func (s *Service) UpdateCollection() Handler {
 			return c.ok(obj{kv("id", c.id)})
 		}
 		if err := s.changeCollection(c, func(ctx context.Context, tx *tenancy.Tx) error {
+			if err := collectionUnchanged(ctx, tx, c); err != nil {
+				return err
+			}
 			if parent := c.body.Ptr("parentId"); parent != nil {
 				if err := newParent(ctx, tx, c.id, *parent); err != nil {
 					return err

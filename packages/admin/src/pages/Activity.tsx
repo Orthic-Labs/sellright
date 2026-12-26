@@ -11,7 +11,7 @@ export default function Activity() {
   const { data, isLoading, error } = useQuery({ queryKey: ['activity', store?.slug], queryFn: () => api.get<{ items: Event[] }>('/activity?limit=150') });
   return (
     <>
-      <PageHeader title="Activity log" subtitle="Recent admin actions across this store." />
+      <PageHeader title="Activity" subtitle="Recent admin actions across this store." />
       <div className="card overflow-hidden">
         {isLoading ? <Loading /> : error ? <ErrorNote message={(error as Error).message} /> : !data || data.items.length === 0 ? <EmptyState title="No activity yet" /> : (
           <ul className="rule-y rule-gray-100">

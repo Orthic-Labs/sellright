@@ -41,7 +41,7 @@ export default function Marketing() {
 
   return (
     <>
-      <PageHeader title="Marketing & Email" subtitle="Listmonk — managed right here, no separate login." actions={<Badge value={status} />} />
+      <PageHeader title="Marketing" subtitle="Listmonk — managed right here, no separate login." actions={<Badge value={status} />} />
 
       {!cfg?.configured ? (
         <div className="max-w-xl stack-y-4">

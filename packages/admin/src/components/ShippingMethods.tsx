@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Plus, Trash2, Pencil, X } from 'lucide-react';
 import { api } from '../api';
+import { over } from '../lib/expected';
 import { useAuth } from '../auth';
 import { Badge, FormSection, Field, InlineAlert, Spinner } from './ui';
 import { useConfirmDialog } from './ConfirmDialog';
@@ -77,7 +78,7 @@ function MethodDrawer({ currency, editing, onClose, onSaved }: {
 
   const save = useMutation({
     mutationFn: () => (editing.id
-      ? api.patch(`/shipping-methods/${editing.id}`, payload)
+      ? api.patch(`/shipping-methods/${editing.id}`, over(payload, editing.existing))
       : api.post('/shipping-methods', payload)),
     onSuccess: onSaved,
   });

@@ -72,15 +72,15 @@ export default function Inventory() {
 
   const columns: Column<InventoryRow>[] = [
     { key: 'variant', header: 'Variant', render: (r) => (
-      <div className="min-w-0"><div className="font-medium truncate">{r.name}</div><div className="text-xs text-gray-400 truncate">{r.productName}</div></div>
+      <div className="min-w-0"><div className="font-medium line-clamp-2 break-words" title={r.name}>{r.name}</div><div className="text-xs text-gray-400 truncate">{r.productName}</div></div>
     )},
-    { key: 'sku', header: 'SKU', width: '16%', render: (r) => <span className="font-mono text-xs text-gray-500">{r.sku}</span> },
-    { key: 'status', header: 'Status', align: 'center', width: '12%', render: (r) => <Badge value={stockState(r.available)} /> },
-    { key: 'allocated', header: 'Committed', align: 'center', width: '11%', render: (r) => <span className="tnum text-gray-500">{r.allocated}</span> },
-    { key: 'incoming', header: 'Incoming', align: 'center', width: '10%', render: (r) => (r.incoming ?? 0) > 0
+    { key: 'sku', header: 'SKU', width: '13%', render: (r) => <span className="font-mono text-xs text-gray-500">{r.sku}</span> },
+    { key: 'status', header: 'Status', align: 'center', width: '13%', render: (r) => <Badge value={stockState(r.available)} /> },
+    { key: 'allocated', header: 'Committed', align: 'center', width: '10%', render: (r) => <span className="tnum text-gray-500">{r.allocated}</span> },
+    { key: 'incoming', header: 'Incoming', align: 'center', width: '9%', render: (r) => (r.incoming ?? 0) > 0
       ? <span className="tnum text-gray-700" title={r.backorderLabel ?? undefined}>{r.incoming}{r.backorderLabel && <span className="block text-xs text-gray-400 truncate">{r.backorderLabel}</span>}</span>
       : <span className="tnum text-gray-300">{'—'}</span> },
-    { key: 'available', header: 'Sellable', align: 'center', width: '11%', render: (r) => (
+    { key: 'available', header: 'Sellable', align: 'center', width: '9%', render: (r) => (
       <span className={`tnum ${r.available <= 3 ? 'text-warning font-medium' : 'text-gray-700'}`} title="On hand plus incoming, minus committed">{r.available}{(r.incoming ?? 0) > 0 && r.shipsNow !== undefined && <span className="block text-xs text-gray-400 font-normal">{r.shipsNow} ships now</span>}</span>
     )},
     { key: 'onhand', header: 'On hand', align: 'center', width: '16%', render: (r) => {
@@ -96,7 +96,7 @@ export default function Inventory() {
         </div>
       );
     }},
-    { key: 'adjust', header: 'Adjust', align: 'center', width: '9%', render: (r) => (
+    { key: 'adjust', header: 'Adjust', align: 'center', width: '8%', render: (r) => (
       <button className="btn-ghost btn-sm" aria-label={`Adjust stock and view history for ${r.sku}`} onClick={() => setAdjustFor(r)}>
         <History size={15} />
       </button>
@@ -106,7 +106,7 @@ export default function Inventory() {
   return (
     <>
       {confirmDialog}
-      <PageHeader stackOnMobile title="Inventory" subtitle={data ? `${data.total} variants` : undefined} actions={<Link to="/bulk-stock" className="btn-ghost">Bulk stock update</Link>} />
+      <PageHeader stackOnMobile title="Inventory" subtitle={data ? `${data.total} variants` : undefined} actions={<Link to="/bulk-stock" className="btn-ghost">Bulk stock</Link>} />
       {adjustFor && (
         <StockAdjustModal
           row={adjustFor}
