@@ -175,7 +175,7 @@ func unauthenticated() error {
 }
 
 func limited(seconds int) error {
-	return fail(http.StatusTooManyRequests, "RATE_LIMITED", fmt.Sprintf("too many attempts — try again in %ds", seconds))
+	return httpx.TooMany(seconds, fmt.Sprintf("too many attempts — try again in %ds", seconds))
 }
 
 func (s *Service) sender(st *stores.Store) mail.Sender {

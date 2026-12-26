@@ -103,7 +103,7 @@ func (s *Service) Pay(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if retry > 0 {
-		return httpx.NewError(http.StatusTooManyRequests, "RATE_LIMITED", "too many payment attempts — try again in "+strconv.Itoa(retry)+"s")
+		return httpx.TooMany(retry, "too many payment attempts — try again in "+strconv.Itoa(retry)+"s")
 	}
 	claim := "pay:" + st.ID + ":" + code + ":stripe"
 	if key != "" {

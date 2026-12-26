@@ -164,7 +164,7 @@ func (s *Service) AgentBrowserSession() adminreq.Handler {
 			return err
 		}
 		if retry > 0 {
-			return coded(http.StatusTooManyRequests, "RATE_LIMITED", "", "too many attempts — try again in "+itoa(retry)+"s")
+			return httpx.TooMany(retry, "too many attempts — try again in "+itoa(retry)+"s")
 		}
 		if len(a.Stores) == 0 {
 			return refuse(http.StatusInternalServerError, "agent without a store")

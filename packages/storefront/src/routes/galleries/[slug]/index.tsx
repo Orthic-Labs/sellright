@@ -1,6 +1,7 @@
 import { component$ } from '@qwik.dev/core';
 import { routeLoader$, type DocumentHeadProps } from '@qwik.dev/router';
 import { GalleryPage } from '~/platform/gateway';
+import { productPath } from '~/platform/product-path';
 import { collectionPageCount, collectionPageParam } from '~/routes/collections/[slug]/pagination';
 import { useStoreIdentityLoader } from '~/routes/layout';
 import { fetchGallery } from '~/sellright/catalog';
@@ -26,7 +27,8 @@ export default component$(() => {
 	const g = useGallery().value;
 	return (
 		<GalleryPage gallery={g && {
-			slug: g.slug, name: g.name, description: g.description, parent: g.parent, children: g.children, pictures: g.pictures,
+			slug: g.slug, name: g.name, description: g.description, parent: g.parent, children: g.children,
+			pictures: g.pictures.map(({ product, ...p }) => (product ? { ...p, product: { name: product.name, href: productPath(product.slug) } } : p)),
 			total: g.total, first: (g.page - 1) * PAGE_SIZE + 1, page: g.page, pages: collectionPageCount(g.total, PAGE_SIZE),
 		}} />
 	);

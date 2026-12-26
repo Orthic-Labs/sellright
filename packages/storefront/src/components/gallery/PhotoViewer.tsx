@@ -1,6 +1,5 @@
 import { $, component$, useSignal, useVisibleTask$, type QRL } from '@qwik.dev/core';
 import { Link } from '@qwik.dev/router';
-import { productPath } from '~/platform/product-path';
 import { closeModalDialog, openModalDialog } from '~/utils/modal-dialog';
 import { pictureSrcset, pictureUrl, type Picture } from './picture';
 
@@ -50,7 +49,7 @@ export const PhotoViewer = component$<Props>(({ pictures, first, total, name, at
 				</div>
 				<figcaption>
 					{p.alt}
-					{p.product && <Link class="sr-view-buy" href={productPath(p.product.slug)}>In the shop: {p.product.name}<span aria-hidden="true"> →</span></Link>}
+					{p.product && <Link class="sr-view-buy" href={p.product.href}>In the shop: {p.product.name}<span aria-hidden="true"> →</span></Link>}
 				</figcaption>
 			</figure>
 			<span class="sr-view-count" aria-live="polite">{n} of {total}</span>

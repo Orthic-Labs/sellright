@@ -59,7 +59,7 @@ func (s *Service) SetupClaim() adminreq.Handler {
 			return err
 		}
 		if retry > 0 {
-			return coded(http.StatusTooManyRequests, "RATE_LIMITED", "", "too many attempts — try again in "+strconv.Itoa(retry)+"s")
+			return httpx.TooMany(retry, "too many attempts — try again in "+strconv.Itoa(retry)+"s")
 		}
 		if claimed, err := s.anyAdmin(r.Context()); err != nil || claimed {
 			return adminreq.OrElse(err, refuse(http.StatusNotFound, notFound))

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net/http"
 	"os"
 	"regexp"
 	"slices"
@@ -140,6 +141,12 @@ func Replay(t *testing.T, path, env string, app *App, owner Owner, need []string
 			var headers map[string]string
 			if err := json.Unmarshal(o.Out, &headers); err != nil {
 				t.Fatal(err)
+			}
+			if w.Code == http.StatusTooManyRequests { // the first engine named the wait in the message only (#647)
+				if w.Header().Get("Retry-After") == "" {
+					report("%s, step %d %s: no Retry-After", s.Name, i, o.Tag)
+				}
+				w.Header().Del("Retry-After")
 			}
 			for _, h := range []string{"content-type", "cache-control", "retry-after", "x-request-id"} {
 				if w.Header().Get(h) != headers[h] {

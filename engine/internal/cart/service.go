@@ -89,7 +89,7 @@ func (s *Service) admit(r *http.Request) (*Store, error) {
 			return nil, err
 		}
 		if retry > 0 {
-			return nil, httpx.NewError(http.StatusTooManyRequests, "RATE_LIMITED", "too many attempts — try again in "+jsonInt(retry)+"s")
+			return nil, httpx.TooMany(int(retry), "too many attempts — try again in "+jsonInt(retry)+"s")
 		}
 	}
 	return st, nil

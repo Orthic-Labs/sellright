@@ -199,7 +199,7 @@ export const Price = /*#__PURE__*/ gate('Price', RawPrice, {
 	}),
 });
 
-const PICTURE = obj({ path: str, width: nul(num), height: nul(num), alt: nul(str), product: opt(obj({ slug: str, name: str })) });
+const PICTURE = obj({ path: str, width: nul(num), height: nul(num), alt: nul(str), product: opt(obj({ name: str, href: str })) });
 const GALLERY_TILES = arr(obj({ slug: str, name: str, pictures: num, cover: nul(PICTURE) }));
 export const GalleryList = /*#__PURE__*/ gate('GalleryList', RawGalleryList, { data: obj({ galleries: GALLERY_TILES }) });
 export const PortfolioHome = /*#__PURE__*/ gate('PortfolioHome', RawPortfolioHome, { data: obj({ name: str, tagline: str, galleries: GALLERY_TILES, selling: bool }) });

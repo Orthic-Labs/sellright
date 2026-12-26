@@ -18,6 +18,7 @@ must update the matching changelog in the same push.
   API callers can send `sort` (#646).
 - Changed: all dialogs of the admin have the same frame, title, place and button size (#646).
 - Fixed: in the dark themes the busy sign on a button was white on a light button and could hardly be seen (#646).
+- Fixed: ten kinds of "too many attempts" answers named the wait in their text only. All of them send `Retry-After` now (#647).
 - Changed: SellRight is tested on PostgreSQL 19 as well as 17 with every change. New installs stay on 17 (#571).
 
 ## 0.4.10 - 2026-12-26
