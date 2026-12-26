@@ -1,5 +1,6 @@
-// A payment form that failed to load is taken down once and never touched again: Stripe throws "This Element has already been
-// destroyed" for a second destroy() and for update() after it. Leaving the page can report the failure more than once.
+// A payment form that failed to load is Stripe's to take down: it destroys the element right after `loaderror`, and throws "This Element has
+// already been destroyed" as an uncaught page error if the page did so first (#613). The page never touches the element again either: update()
+// throws the same. Leaving the page can report the failure more than once.
 import { $, component$, useSignal } from '@qwik.dev/core';
 import { domRender, trigger, waitForDrain } from '@qwik.dev/core/testing';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -33,6 +34,13 @@ const Host = component$(() => {
 	);
 });
 
+/** What Stripe does when the form cannot load (traced in WebKit and Chromium): tells the page, then destroys the element itself. */
+const failToLoad = () => {
+	h.on.loaderror!({ error: { message: 'x' } });
+	if (h.destroyed) throw new Error('This Element has already been destroyed. Please create a new one.');
+	h.destroyed++;
+};
+
 describe('StripePaymentElement after a failed load', () => {
 	beforeEach(() => { h.on = {}; h.destroyed = 0; h.updates = 0; h.thrown = []; });
 	const mount = async () => {
@@ -53,19 +61,20 @@ describe('StripePaymentElement after a failed load', () => {
 		await click('leave');
 		expect([h.destroyed, h.thrown]).toEqual([1, []]);
 	});
-	it('the failure reported twice: taken down once, told once', async () => {
+	it('the failure reported twice: left to Stripe to take down, told once', async () => {
 		const { settle, document } = await mount();
-		h.on.loaderror!({ error: { message: 'x' } });
+		expect(failToLoad).not.toThrow();
 		expect(() => h.on.loaderror!({ error: { message: 'x' } })).not.toThrow();
 		await settle();
 		expect([h.destroyed, h.thrown, document.querySelector('output')!.textContent]).toEqual([1, [], '1']);
 	});
 	it('a later address change, then leaving: the dead form is not touched', async () => {
 		const { settle, click } = await mount();
-		h.on.loaderror!({ error: { message: 'x' } });
+		failToLoad();
 		await settle();
+		const before = h.updates;
 		await click('country');
 		await click('leave');
-		expect([h.destroyed, h.thrown]).toEqual([1, []]);
+		expect([h.destroyed, h.thrown, h.updates]).toEqual([1, [], before]);
 	});
 });

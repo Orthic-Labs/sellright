@@ -52,6 +52,13 @@ export function stripeStubScript(): string {
 					create(type, o) {
 						calls.push({ fn: 'elements.create', type, options: o ?? null });
 						const handlers = (byType[type] = {});
+						// Like Stripe.js: an element that failed to load is destroyed by Stripe itself right after loaderror; whoever touches a
+						// destroyed element gets this error, which is an uncaught page error when Stripe comes second (#613).
+						let gone = false;
+						const destroy = () => {
+							if (gone) throw new Error('This Element has already been destroyed. Please create a new one.');
+							gone = true;
+						};
 						const element = {
 							mount(target) {
 								calls.push({ fn: 'mount', target: String(target) });
@@ -65,7 +72,10 @@ export function stripeStubScript(): string {
 									host.appendChild(frame);
 								}
 								setTimeout(() => {
-									if (window.__STRIPE_LOADERROR) (handlers.loaderror || []).forEach((f) => f({ elementType: 'payment', error: { type: 'api_connection_error', message: String(window.__STRIPE_LOADERROR) } }));
+									if (window.__STRIPE_LOADERROR) {
+										(handlers.loaderror || []).forEach((f) => f({ elementType: 'payment', error: { type: 'api_connection_error', message: String(window.__STRIPE_LOADERROR) } }));
+										destroy();
+									}
 									else (handlers.ready || []).forEach((f) => f(type === 'expressCheckout'
 										? { elementType: 'expressCheckout', availablePaymentMethods: window.__STRIPE_WALLETS
 											? Object.assign({ applePay: false, googlePay: false, link: false, paypal: false, amazonPay: false, klarna: false }, window.__STRIPE_WALLETS)
@@ -74,7 +84,11 @@ export function stripeStubScript(): string {
 								}, 0);
 							},
 							on(event, cb) { (handlers[event] ||= []).push(cb); },
-							destroy() { calls.push({ fn: 'destroy' }); },
+							update(o) {
+								calls.push({ fn: 'element.update', type, options: o ?? null });
+								if (gone) throw new Error('This Element has already been destroyed. Please create a new one.');
+							},
+							destroy() { calls.push({ fn: 'destroy' }); destroy(); },
 						};
 						if (type !== 'expressCheckout') window.__stripeEmit = (event, payload) => (handlers[event] || []).forEach((f) => f(payload));
 						return element;

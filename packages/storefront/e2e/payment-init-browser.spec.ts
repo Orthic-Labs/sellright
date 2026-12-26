@@ -50,6 +50,8 @@ for (const [viewportName, viewport] of [
 
 			test('loaderror shows a recoverable error with no PAY; Try again remounts on the same order and intent and PAY then confirms', async ({ apiProxyPage: page }) => {
 				const checkoutPosts = watchCheckoutPosts(page);
+				const pageErrors: string[] = [];
+				page.on('pageerror', (e) => pageErrors.push(e.message));
 				const stub = await installStripeStub(page);
 				await page.addInitScript(() => { (window as unknown as { __STRIPE_LOADERROR: string }).__STRIPE_LOADERROR = 'Stripe could not load the payment form'; });
 
@@ -82,6 +84,7 @@ for (const [viewportName, viewport] of [
 				await expect(payButton(page)).toBeVisible();
 				await expectNoPlaceOrder(page);
 				expect(checkoutPosts(), 'retry creates no order').toBe(0);
+				expect(pageErrors, 'the failed form is not destroyed a second time (#613)').toEqual([]);
 				await expect(page.getByText(/loading secure payment/i)).toHaveCount(0);
 				expect((await stub.calls()).filter((c) => c.fn === 'elements.create' && c.type === 'payment')).toHaveLength(2);
 
