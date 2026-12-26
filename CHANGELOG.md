@@ -10,6 +10,11 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.3 - 2026-12-26
+
+- Fixed: product photos did not load in a signed-in customer's order list and on the order page, and the first lines of an order kept the grey bars of the
+  loading state behind their text (#654).
+
 ## 0.4.2 - 2026-12-26
 
 - Fixed: after a declined card a shopper could not pay with another one in a store that takes cards through Stripe. The second press sent nothing and
