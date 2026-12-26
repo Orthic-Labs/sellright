@@ -10,6 +10,8 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Fixed: in a customer's address book Edit could say "We couldn't find that address" and Delete could fail without a word, depending on which part of the
+  page loaded last. A delete the shop refuses now says so (#659).
 - Fixed: order tracking listed a line by its variant alone ("Medium - Cloud white"); it now names the product too (#657).
 
 ## 0.4.3 - 2026-12-26

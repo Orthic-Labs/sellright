@@ -1,8 +1,7 @@
-import { $, component$, useContext, useSignal, useVisibleTask$ } from '@qwik.dev/core';
+import { $, component$, useSignal, useVisibleTask$ } from '@qwik.dev/core';
 import { useNavigate } from '@qwik.dev/router';
 import AddressCard from '~/components/account/AddressCard';
 import { HighlightedButton, platformAction } from '~/platform/gateway';
-import { APP_STATE } from '~/constants';
 import {
 	deleteAddress,
 	getAddresses,
@@ -10,22 +9,26 @@ import {
 	deleteAddressDraft,
 } from '~/services/customer';
 import type { AddressDraft } from '~/sellright/types/account';
+import type { ShippingAddress } from '~/types';
 import { toShippingAddress } from '~/utils/address-book';
 import { createSEOHead } from '~/utils/seo';
 
 export default component$(() => {
 	const navigate = useNavigate();
-	const appState = useContext(APP_STATE);
 
 	// Always read the book from the API when the page opens: what another page (add / edit / delete, another tab) did a
 	// moment ago must show up, and state left in the account layout would not.
+	// The list is this page's own, not appState.addressBook: the account layout fills that one too, with the ids of the local
+	// mirror (`addr_<id>`), and when it finished last Edit and Delete pointed at addresses the API does not know.
+	const book = useSignal<ShippingAddress[]>([]);
 	const loaded = useSignal(false);
 	const drafts = useSignal<AddressDraft[]>([]);
 	const loadError = useSignal(false);
+	const deleteFailed = useSignal(false);
 	useVisibleTask$(async () => {
 		try {
 			const [addresses, retained] = await Promise.all([getAddresses(), getAddressDrafts()]);
-			appState.addressBook = addresses.map(toShippingAddress);
+			book.value = addresses.map(toShippingAddress);
 			drafts.value = retained;
 			loaded.value = true;
 		} catch {
@@ -56,27 +59,30 @@ export default component$(() => {
 						</div>
 					))}
 				</div>
-			) : appState.addressBook.length === 0 ? (
+			) : book.value.length === 0 ? (
 				<p class="text-sm text-gray-600">No saved addresses yet. Add one below.</p>
 			) : (
 				<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-					{[...appState.addressBook].map((address) => (
+					{book.value.map((address) => (
 						<AddressCard
 							key={address.id}
 							address={address}
 							onDelete$={async (id) => {
+								deleteFailed.value = false;
 								try {
 									await deleteAddress(id);
 									// Optimistically update state without full page reload
-									appState.addressBook = appState.addressBook.filter((a) => a.id !== id);
+									book.value = book.value.filter((a) => a.id !== id);
 								} catch (error) {
 									console.error('Failed to delete address:', error);
+									deleteFailed.value = true;
 								}
 							}}
 						/>
 					))}
 				</div>
 			)}
+			{deleteFailed.value && <p class="text-sm text-red-700" role="alert">We could not delete that address. Please try again.</p>}
 			{loaded.value && drafts.value.length > 0 && <section class="space-y-4" aria-label="Addresses needing completion">
 				<h2 class="text-xl font-heading">Needs completion</h2>
 				<p class="text-sm text-gray-600">These saved details need completion before they can be used for shipping or billing.</p>

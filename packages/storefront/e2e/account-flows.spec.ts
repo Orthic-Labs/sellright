@@ -165,6 +165,51 @@ test.describe.serial('#19 account: address book and order history', () => {
 		expect((await submitted).postDataJSON()).toMatchObject({ city: 'Reno', province: 'NV', postalCode: '89501' });
 		await page.waitForURL(/\/account\/address-book\/?$/, { timeout: 20_000 });
 	});
+
+	test('Edit and Delete keep the address of the API when the account frame loads its own copy last (#659)', async ({ apiProxyPage: page }) => {
+		await signInWithPassword(page, email);
+		await page.goto('/account/address-book/add/');
+		await fillAddress(page, { street: '3 Race Road', city: 'Reno', state: 'NV', zip: '89501' });
+		await page.getByRole('button', { name: /^\s*save/i }).click();
+		await page.waitForURL(/\/account\/address-book\/?$/, { timeout: 20_000 });
+
+		// Both the page and the frame around it read the addresses. The frame first asks who is signed in: held until the page has asked, so the
+		// first read is the page's. Then both answers are held until both have asked, and the page is answered first.
+		const held: Array<() => void> = [];
+		await page.route((url) => /\/v1\/shop\/auth\/me\/?$/.test(url.pathname), async (route) => {
+			await expect.poll(() => held.length).toBeGreaterThan(0);
+			await route.fallback();
+		});
+		await page.route((url) => /\/v1\/shop\/account\/addresses\/?$/.test(url.pathname), async (route) => {
+			if (route.request().method() === 'GET' && held.length < 2) await new Promise<void>((done) => { held.push(done); });
+			await route.fallback();
+		});
+		await page.goto('/account/address-book/');
+		await expect.poll(() => held.length, { message: 'the page and the frame both ask' }).toBe(2);
+		held[0]!();
+		await expect(page.getByText('3 Race Road')).toBeVisible();
+		const second = page.waitForResponse((r) => /\/v1\/shop\/account\/addresses\/?$/.test(new URL(r.url()).pathname));
+		held[1]!();
+		await second;
+		await page.waitForTimeout(300); // the frame stores its copy after the answer; nothing on the page shows when
+
+		// A delete the shop refuses says so and keeps the address.
+		const deletes: string[] = [];
+		await page.route((url) => /\/v1\/shop\/account\/addresses\/.+/.test(url.pathname), (route) => {
+			if (route.request().method() !== 'DELETE') return route.fallback();
+			deletes.push(new URL(route.request().url()).pathname);
+			return route.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"no"}' });
+		});
+		await page.getByRole('button', { name: /delete/i }).first().click();
+		await expect.poll(() => deletes.length).toBe(1);
+		expect(deletes[0]).toMatch(/\/addresses\/[0-9a-f-]{36}\/?$/);
+		await expect(page.getByRole('alert').filter({ hasText: /could not delete/i })).toBeVisible();
+		await expect(page.getByText('3 Race Road')).toBeVisible();
+
+		await page.getByRole('button', { name: /edit/i }).first().click();
+		await page.waitForURL(/\/account\/address-book\/[0-9a-f-]{36}/);
+		await expect(page.locator('#streetLine1')).toHaveValue(/Race Road|Compiler Way/);
+	});
 });
 
 test.describe('#19 order history and guest tracking', () => {
