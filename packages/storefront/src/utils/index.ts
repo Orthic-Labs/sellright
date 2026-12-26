@@ -109,12 +109,16 @@ export const fullNameWithTitle = ({
 	return [title, firstName, lastName].filter((x) => !!x).join(' ');
 };
 
-export const formatDateTime = (dateToConvert: Date) => {
-	const result = new Date(dateToConvert).toISOString();
-	const [date, time] = result.split('T');
-	const [hour, minutes] = time.split(':');
-	const orderedDate = date.split('-').reverse().join('-');
-	return `${orderedDate} ${hour}:${minutes}`;
+/** A day as the site writes it: "Dec 26, 2026". */
+export const formatDate = (dateString: string | null) => {
+	if (!dateString) return 'Not yet placed';
+	try {
+		const date = new Date(dateString);
+		if (isNaN(date.getTime())) return 'Invalid Date';
+		return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+	} catch {
+		return 'Invalid Date';
+	}
 };
 
 export const generateDocumentHead = (

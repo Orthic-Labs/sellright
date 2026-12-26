@@ -1,7 +1,7 @@
 import { shippingDateText } from '~/utils/shipping-label';
 import { component$ } from '@qwik.dev/core';
 import type { TrackedOrder } from '~/sellright/types/content';
-import { formatPrice, formatDateTime } from '~/utils';
+import { formatDate, formatPrice } from '~/utils';
 import {
   formatShipDate,
   getPreOrderShippingText,
@@ -14,6 +14,7 @@ import {
 } from './order-details-utils';
 import { BACKORDER_ORDER_NOTE, lineBackorderNotice, orderHasBackorder } from '~/utils/backorder';
 import { orderLineLabel } from '~/utils/line-label';
+import { paymentText } from '~/utils/payment-text';
 import { displayOrderCode } from '~/utils/order-code';
 import { OptimizedImage } from '~/components/ui/LazyImage';
 
@@ -280,10 +281,10 @@ export const OrderDetails = component$<OrderDetailsProps>(({ order }) => {
             <div key={`${payment.method}-${index}`} class="flex justify-between items-center">
               <div>
                 <p class="font-medium text-[#141210] text-sm">
-                  {payment.method.replace(/([A-Z])/g, ' $1').trim()}
+                  {paymentText(payment)}
                 </p>
                 <p class="text-sm text-[#7A7166]">
-                  {payment.state} • {formatDateTime(new Date(payment.createdAt))}
+                  {formatDate(payment.createdAt)}
                 </p>
               </div>
               <p class="font-semibold text-[#141210]">

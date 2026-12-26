@@ -10,6 +10,12 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.4 - 2026-12-26
+
+- Changed: a payment reads "Paid with Visa ending 4242" on a customer's order page, in order tracking and on the confirmation page, instead of the
+  gateway's name and state; tracking writes the day as the rest of the site does (#661).
+- Fixed: an address card shows the postal code and no empty phone line; a long email address wraps in the account overview; the mails of the contact form
+  quote the subject as the form shows it. A brand's own contact form should send its labels too: the text it sends is what the mail says (#661).
 - Fixed: in a customer's address book Edit could say "We couldn't find that address" and Delete could fail without a word, depending on which part of the
   page loaded last. A delete the shop refuses now says so (#659).
 - Fixed: order tracking listed a line by its variant alone ("Medium - Cloud white"); it now names the product too (#657).

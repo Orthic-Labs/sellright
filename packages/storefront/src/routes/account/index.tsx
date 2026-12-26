@@ -74,13 +74,13 @@ export default component$(() => {
 			{/* Account Details Card */}
 			{!isEditing.value && (
 				<div class="bg-white rounded-lg shadow-soft border border-gray-100/50 p-6 mb-6">
-					<div class="flex items-center justify-between">
-						<div>
+					<div class="flex items-center justify-between gap-4">
+						<div class="min-w-0">
 							<h3 class="text-lg font-heading font-medium text-gray-900 mb-3">Account Details</h3>
 							<div class="space-y-2 text-sm">
 								<div class="flex items-center gap-2 text-gray-700">
 									<span class="font-medium">Email:</span>
-									<span>{appState.customer?.emailAddress}</span>
+									<span class="min-w-0 break-words">{appState.customer?.emailAddress}</span>
 								</div>
 								{appState.customer?.phoneNumber && (
 									<div class="flex items-center gap-2 text-gray-700">
@@ -91,7 +91,7 @@ export default component$(() => {
 							</div>
 						</div>
 						<button
-							class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-[#F9F7F4] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] transition-all duration-200 flex items-center gap-2"
+							class="shrink-0 px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-[#F9F7F4] hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] transition-all duration-200 flex items-center gap-2"
 							onClick$={() => {
 								isEditing.value = true;
 								if (isBrowser) {
