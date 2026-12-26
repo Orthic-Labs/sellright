@@ -14,13 +14,13 @@ export interface BillingDefaultsSource {
 	streetLine1?: string | null; streetLine2?: string | null;
 }
 
-/** #400: the Payment Element's billing defaults: the separate billing address when the shopper entered one, else the shipping
- *  address. Without them Stripe falls back to the visitor's geo country (India for a US shipment in the review), so the card's
+/** #400: the Payment Element's billing defaults, from the address the card is billed to (the panel picks it). The country counts as
+ *  soon as it is known, the rest once the address is complete: a ZIP that is still being typed is not offered. Without them Stripe falls back to the visitor's geo country (India for a US shipment in the review), so the card's
  *  country/ZIP did not match where the order ships. Undefined when no country is known yet (Stripe's own default stands). */
-export function billingDefaultValues(billing: BillingDefaultsSource | null | undefined, shipping: BillingDefaultsSource | null | undefined): StripePaymentElementOptions['defaultValues'] | undefined {
-	const src = billing?.countryCode?.trim() ? billing : shipping;
+export function billingDefaultValues(src: BillingDefaultsSource | null | undefined, complete: boolean): StripePaymentElementOptions['defaultValues'] | undefined {
 	const country = src?.countryCode?.trim().toUpperCase();
 	if (!src || !country || !/^[A-Z]{2}$/.test(country)) return undefined;
+	if (!complete) return { billingDetails: { address: { country } } };
 	const v = (x: string | null | undefined) => (x && x.trim() ? x.trim() : undefined);
 	const address = { country, postal_code: v(src.postalCode), state: v(src.province), city: v(src.city), line1: v(src.streetLine1), line2: v(src.streetLine2) };
 	return { billingDetails: { address: Object.fromEntries(Object.entries(address).filter(([, x]) => x !== undefined)) } };

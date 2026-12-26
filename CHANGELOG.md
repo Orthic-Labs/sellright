@@ -10,6 +10,11 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.3.10 - 2026-12-26
+
+- Fixed: the checkout's card form is given the ZIP and the rest of the address the card is billed to, once that address is complete; it only ever
+  got the country, so the shopper was asked for the ZIP again. "Use different billing address" decides which address that is (#633).
+
 ## 0.3.9 - 2026-12-26
 
 - Fixed: the plain-text part of every mail showed `&`, `<` and `>` as `&amp;`, `&lt;` and `&gt;`, so a link such as "Pay the balance" opened
