@@ -12231,7 +12231,19 @@ export interface paths {
                 };
                 cookie?: never;
             };
-            requestBody?: never;
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /**
+                         * @description false declines without an email.
+                         * @default true
+                         */
+                        notify?: boolean;
+                        /** @description Why, for the customer to read; it is in the email they get. */
+                        reason?: string;
+                    };
+                };
+            };
             responses: {
                 /** @description OK */
                 200: {

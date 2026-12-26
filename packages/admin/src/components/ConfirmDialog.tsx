@@ -19,6 +19,8 @@ export interface ConfirmDialogProps {
   open: boolean;
   title: string;
   description?: ReactNode;
+  /** Fields the answer needs (a reason, a choice), under the description. */
+  children?: ReactNode;
   confirmLabel?: string;
   cancelLabel?: string;
   /** 'danger' for destructive actions (cancel/purge/delete) — red confirm button. */
@@ -29,7 +31,7 @@ export interface ConfirmDialogProps {
 }
 
 export function ConfirmDialog({
-  open, title, description, confirmLabel = 'Confirm', cancelLabel = 'Cancel',
+  open, title, description, children, confirmLabel = 'Confirm', cancelLabel = 'Cancel',
   tone = 'primary', loading = false, onConfirm, onCancel,
 }: ConfirmDialogProps) {
   const confirmRef = useRef<HTMLButtonElement>(null);
@@ -126,6 +128,7 @@ export function ConfirmDialog({
               {description && <p id="confirm-dialog-desc" className="mt-1.5 text-sm text-gray-500">{description}</p>}
             </div>
           </div>
+          {children && <div className="mt-4 space-y-3">{children}</div>}
           <div className="mt-5 flex justify-end gap-2">
             <button type="button" className="btn-ghost btn-sm" disabled={loading} onClick={onCancel}>{cancelLabel}</button>
             <button

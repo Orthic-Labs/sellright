@@ -83,9 +83,17 @@ describe('renderSlotModule', () => {
 		]);
 		expect(code).toBe(
 			'import slot0 from "/x/cart.free-shipping-progress.tsx";\nimport slot1 from "/x/payment.badges.tsx";\n' +
-				'export const brandSlots = {\n  "cart.free-shipping-progress": slot0,\n  "payment.badges": slot1,\n};\n',
+				'export const brandSlots = {\n  get "cart.free-shipping-progress"() { return slot0; },\n  get "payment.badges"() { return slot1; },\n};\n',
 		);
 		expect(code).not.toMatch(/import\.meta\.glob|import\(/);
+	});
+
+	it('reads a slot when it is asked for: a component that is not there yet when the module runs is found later (#669)', () => {
+		const body = renderSlotModule([{ name: 'route.product', file: '/x/route.product.tsx' }]).replace(/^import .*$/m, 'var slot0;').replace('export const', 'const');
+		const { brandSlots, arrive } = new Function(`${body}; return { brandSlots, arrive: (v) => { slot0 = v; } };`)() as { brandSlots: Record<string, unknown>; arrive: (v: unknown) => void };
+		expect(brandSlots['route.product']).toBeUndefined();
+		arrive('the component');
+		expect(brandSlots['route.product']).toBe('the component');
 	});
 
 	it('is an empty map when there are no slots', () => {
@@ -94,7 +102,7 @@ describe('renderSlotModule', () => {
 
 	it('only ever names registry slots', () => {
 		const all = SLOT_NAMES.map((name) => ({ name, file: `/x/${name}.tsx` }));
-		for (const n of SLOT_NAMES) expect(renderSlotModule(all)).toContain(`"${n}":`);
+		for (const n of SLOT_NAMES) expect(renderSlotModule(all)).toContain(`get "${n}"()`);
 	});
 });
 
@@ -114,7 +122,7 @@ describe('brandSlotsPlugin', () => {
 		expect(resolved).toBe(`\0${SLOTS_VIRTUAL_ID}`);
 		const watched: string[] = [];
 		const code = p.load.call({ addWatchFile: (f) => watched.push(f) }, resolved) as string;
-		expect(code).toContain('"payment.badges": slot0');
+		expect(code).toContain('get "payment.badges"() { return slot0; }');
 		expect(watched).toEqual([dir]);
 		expect(p.load.call({ addWatchFile: () => {} }, 'other')).toBeNull();
 	});

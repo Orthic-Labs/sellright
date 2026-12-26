@@ -101,6 +101,10 @@ test.describe('license commerce flow (license build)', () => {
 		const checkoutReply = page.waitForResponse((r) => r.url().endsWith('/v1/shop/checkout') && r.request().method() === 'POST');
 		await page.locator('#legal-eligibility').selectOption('individual');
 		await page.locator('.ck-legal input[type=checkbox]').check();
+		// Terms accepted, one detail missing: the page names it, and filling it in is enough to go on.
+		await expect(page.locator('.ck-placeholder')).toHaveText('Still needed: State / Province.');
+		await page.getByPlaceholder('State / Province', { exact: true }).fill('IL');
+		await page.getByPlaceholder('State / Province', { exact: true }).blur();
 		const receiptToken = ((await (await checkoutReply).json()) as { receiptToken?: string }).receiptToken;
 		await expect(page.locator('.ck-placeholder')).toContainText("Online payment isn't switched on yet");
 		const code = /Order (\S+) is reserved/.exec((await page.locator('.ck-placeholder').innerText()) ?? '')?.[1];
@@ -143,7 +147,7 @@ test.describe('license commerce flow (license build)', () => {
 		const bodies: unknown[] = [];
 		await page.route('**/v1/shop/checkout', async (route) => { bodies.push(route.request().postDataJSON()); await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ code: 'E2E-UPG-2', state: 'PendingPayment', grandTotal: 3900, discountTotal: 1000, currency: 'USD', receiptToken: 'e2e-upg-receipt' }) }); });
 		await page.goto(`/checkout/?sku=${SKU_ALPHA}&upgrade=mobile`);
-		for (const [ph, v] of [['Email address', 'up@example.com'], ['First name', 'Ada'], ['Last name', 'Lovelace'], ['Billing address', '1 Main St'], ['City', 'Springfield'], ['Postal code', '62701']] as const) {
+		for (const [ph, v] of [['Email address', 'up@example.com'], ['First name', 'Ada'], ['Last name', 'Lovelace'], ['Billing address', '1 Main St'], ['City', 'Springfield'], ['State / Province', 'IL'], ['Postal code', '62701']] as const) {
 			await page.getByPlaceholder(ph, { exact: true }).fill(v);
 		}
 		await page.locator('#legal-eligibility').selectOption('individual');

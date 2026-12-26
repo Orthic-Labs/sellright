@@ -5,6 +5,7 @@ import { useAuth } from '../auth';
 import { Loading, ErrorNote, PageHeader, EmptyState, Badge, Spinner, Pagination } from '../components/ui';
 import { date, money } from '../lib/format';
 import { useToast } from '../components/Toast';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 
 interface ReturnRequest {
   id: string;
@@ -21,6 +22,13 @@ interface ApproveState {
   restock: boolean;
 }
 
+interface DeclineState {
+  id: string;
+  orderCode: string;
+  reason: string;
+  notify: boolean;
+}
+
 export default function ReturnsPage() {
   const { store } = useAuth();
   const qc = useQueryClient();
@@ -28,9 +36,9 @@ export default function ReturnsPage() {
   const cur = store?.currency ?? 'USD';
 
   const [approving, setApproving] = useState<ApproveState | null>(null);
-  const [rejecting, setRejecting] = useState<string | null>(null);
+  const [declining, setDeclining] = useState<DeclineState | null>(null);
   const [approveError, setApproveError] = useState<string | null>(null);
-  const [rejectError, setRejectError] = useState<string | null>(null);
+  const [declineError, setDeclineError] = useState<string | null>(null);
 
   const [page, setPage] = useState(1);
   const { data, isLoading, error } = useQuery({
@@ -51,15 +59,15 @@ export default function ReturnsPage() {
     onError: (e: Error) => { setApproveError(e.message); toast.error('Could not approve return', e.message); },
   });
 
-  const reject = useMutation({
-    mutationFn: (id: string) => api.post<{ id: string }>(`/returns/${id}/reject`),
-    onSuccess: () => {
-      setRejecting(null);
-      setRejectError(null);
+  const decline = useMutation({
+    mutationFn: (d: DeclineState) => api.post<{ id: string }>(`/returns/${d.id}/reject`, { reason: d.reason, notify: d.notify }),
+    onSuccess: (_, d) => {
+      setDeclining(null);
+      setDeclineError(null);
       invalidate();
-      toast.success('Return rejected');
+      toast.success('Return declined', d.notify ? 'The customer gets an email.' : undefined);
     },
-    onError: (e: Error) => { setRejectError(e.message); toast.error('Could not reject return', e.message); },
+    onError: (e: Error) => { setDeclineError(e.message); toast.error('Could not decline return', e.message); },
   });
 
   return (
@@ -74,12 +82,6 @@ export default function ReturnsPage() {
           <ErrorNote message={approveError} />
         </div>
       )}
-      {rejectError && (
-        <div className="mb-4">
-          <ErrorNote message={rejectError} />
-        </div>
-      )}
-
       <div className="card overflow-hidden">
         {isLoading ? (
           <Loading />
@@ -141,36 +143,19 @@ export default function ReturnsPage() {
                               Cancel
                             </button>
                           </div>
-                        ) : rejecting === r.id ? (
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm text-gray-600">Reject return for <span className="font-mono">{r.orderCode}</span>?</span>
-                            <button
-                              className="btn-danger text-xs py-1 px-2"
-                              disabled={reject.isPending}
-                              onClick={() => reject.mutate(r.id)}
-                            >
-                              {reject.isPending ? <Spinner className="text-white" /> : 'Confirm reject'}
-                            </button>
-                            <button
-                              className="btn-ghost text-xs py-1 px-2"
-                              onClick={() => { setRejecting(null); setRejectError(null); }}
-                            >
-                              Cancel
-                            </button>
-                          </div>
                         ) : (
                           <>
                             <button
                               className="btn-primary text-xs py-1 px-2"
-                              onClick={() => { setApproving({ id: r.id, restock: false }); setRejecting(null); }}
+                              onClick={() => { setApproving({ id: r.id, restock: false }); }}
                             >
                               Approve
                             </button>
                             <button
                               className="btn-danger text-xs py-1 px-2"
-                              onClick={() => { setRejecting(r.id); setApproving(null); }}
+                              onClick={() => { setDeclining({ id: r.id, orderCode: r.orderCode, reason: '', notify: true }); setDeclineError(null); setApproving(null); }}
                             >
-                              Reject
+                              Decline
                             </button>
                           </>
                         )}
@@ -184,6 +169,46 @@ export default function ReturnsPage() {
         )}
       </div>
       {data && <Pagination page={page} total={data.total} pageSize={data.pageSize} onPage={setPage} />}
+
+      <ConfirmDialog
+        open={!!declining}
+        title={`Decline the return for ${declining?.orderCode ?? ''}?`}
+        description="The items stay with the customer and nothing is refunded."
+        confirmLabel={decline.isPending ? 'Declining…' : 'Decline return'}
+        tone="danger"
+        loading={decline.isPending}
+        onConfirm={() => { if (declining) decline.mutate(declining); }}
+        onCancel={() => { setDeclining(null); setDeclineError(null); }}
+      >
+        {declining && (
+          <>
+            {declineError && <ErrorNote message={declineError} />}
+            <label className="flex items-center gap-2 text-sm text-gray-600 cursor-pointer">
+              <input
+                type="checkbox"
+                className="rounded-sm border-gray-300"
+                checked={declining.notify}
+                onChange={(e) => setDeclining({ ...declining, notify: e.target.checked })}
+              />
+              Email the customer
+            </label>
+            <label className="block text-sm text-gray-600">
+              Reason (optional)
+              <textarea
+                className="input mt-1 w-full"
+                rows={3}
+                maxLength={1000}
+                value={declining.reason}
+                placeholder="For example: the item shows signs of wear."
+                onChange={(e) => setDeclining({ ...declining, reason: e.target.value })}
+              />
+              <span className="mt-1 block text-xs text-gray-400">
+                {declining.notify ? 'The customer reads this in the email.' : 'Kept in the activity log only.'}
+              </span>
+            </label>
+          </>
+        )}
+      </ConfirmDialog>
     </>
   );
 }

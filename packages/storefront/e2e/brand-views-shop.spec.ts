@@ -1,4 +1,5 @@
 import { test, expect } from './fixtures';
+import { STORE_URL } from './support/env.mjs';
 import { apiLog, STOCK_PATTERNS } from './support/api-log';
 
 /**
@@ -156,13 +157,14 @@ test.describe('brand views PR2 (fixture build)', () => {
 
 	test('event sink: the alias and the built-in path accept browser events, refuse purchase, and 404 anything else', async ({ request }) => {
 		const event = { type: 'ecommerce', event: { name: 'view_item', eventId: 'view_item_e2e', items: [{ item_id: 'E2E-SHIRT-1', quantity: 1 }], gtagSent: true } };
+		const headers = { origin: STORE_URL }; // as a browser sends it: a post without it is refused
 		for (const path of ['/api/analytics/fixture-sink/', '/api/analytics/events/']) {
-			const ok = await request.post(path, { data: event });
+			const ok = await request.post(path, { headers, data: event });
 			expect(ok.status(), path).toBe(202);
 			expect(ok.headers()['cache-control']).toMatch(/no-store/);
-			expect((await request.post(path, { data: { type: 'ecommerce', event: { ...event.event, name: 'purchase' } } })).status()).toBe(400);
-			expect((await request.post(path, { data: { type: 'web-vitals' } })).status()).toBe(204);
+			expect((await request.post(path, { headers, data: { type: 'ecommerce', event: { ...event.event, name: 'purchase' } } })).status()).toBe(400);
+			expect((await request.post(path, { headers, data: { type: 'web-vitals' } })).status()).toBe(204);
 		}
-		expect((await request.post('/api/analytics/not-configured/', { data: event })).status()).toBe(404);
+		expect((await request.post('/api/analytics/not-configured/', { headers, data: event })).status()).toBe(404);
 	});
 });

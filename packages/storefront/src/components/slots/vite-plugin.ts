@@ -42,12 +42,14 @@ export function discoverSlots(dir: string): SlotEntry[] {
 	return entries;
 }
 
-/** Source of the virtual module for the given entries. Order follows SLOT_NAMES so output is deterministic. */
+/** Source of the virtual module for the given entries. Order follows SLOT_NAMES so output is deterministic.
+ *  Getters, not values: the browser build can put this module and the slot components into two chunks that import each other. This one
+ *  then runs first, and a value read here would stay undefined: the page fell back to the base view after an in-app move (#669). */
 export function renderSlotModule(entries: readonly SlotEntry[]): string {
 	const byName = new Map(entries.map((e) => [e.name, e.file]));
 	const ordered = SLOT_NAMES.filter((n) => byName.has(n));
 	const imports = ordered.map((n, i) => `import slot${i} from ${JSON.stringify(byName.get(n))};`);
-	const fields = ordered.map((n, i) => `  ${JSON.stringify(n)}: slot${i},`);
+	const fields = ordered.map((n, i) => `  get ${JSON.stringify(n)}() { return slot${i}; },`);
 	return `${imports.join('\n')}\nexport const brandSlots = {\n${fields.join('\n')}\n};\n`;
 }
 

@@ -1,11 +1,14 @@
 package refunds
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
@@ -267,8 +270,25 @@ func (s *Service) OpenReturn(w http.ResponseWriter, r *http.Request) error {
 	return httpx.WriteJSON(w, http.StatusOK, out)
 }
 
-// RejectReturn is POST /v1/admin/returns/{id}/reject.
+// RejectReturn is POST /v1/admin/returns/{id}/reject. The customer is told, with the reason staff give; {"notify": false}
+// declines without a word. A request without a body is one from before either existed.
 func (s *Service) RejectReturn(w http.ResponseWriter, r *http.Request) error {
+	body, err := optionalBody(r)
+	if err != nil {
+		return err
+	}
+	var data map[string]any
+	reason, notify := "", true
+	if v := body.Text("reason", false, 0, 1000, nil); v != nil && strings.TrimSpace(*v) != "" {
+		reason = strings.TrimSpace(*v)
+		data = map[string]any{"reason": reason}
+	}
+	if v := body.Flag("notify"); v != nil {
+		notify = *v
+	}
+	if err := body.Err(); err != nil {
+		return err
+	}
 	admin, st, err := s.staff(r, true, false)
 	if err != nil {
 		return err
@@ -290,13 +310,36 @@ func (s *Service) RejectReturn(w http.ResponseWriter, r *http.Request) error {
 		if _, err := tx.Exec(ctx, "UPDATE return_request SET status = 'rejected', updated_at = $3 WHERE id = $1 AND store_id = $2", id, tx.StoreID(), effects.Now()); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, "INSERT INTO audit_log (store_id, actor, entity, entity_id, action) VALUES ($1, $2, 'return', $3, 'reject')", tx.StoreID(), admin.Email, id)
-		return err
+		if data != nil {
+			err = effects.Audit(ctx, tx, admin.Email, "return", id, "reject", data)
+		} else {
+			_, err = tx.Exec(ctx, "INSERT INTO audit_log (store_id, actor, entity, entity_id, action) VALUES ($1, $2, 'return', $3, 'reject')", tx.StoreID(), admin.Email, id)
+		}
+		if err != nil || !notify {
+			return err
+		}
+		return s.Mail.SendReturnDeclined(ctx, tx, id, reason)
 	})
 	if err != nil {
 		return err
 	}
 	return httpx.WriteJSON(w, http.StatusOK, createdID{id})
+}
+
+// optionalBody reads a body that may be missing or blank.
+func optionalBody(r *http.Request) (*input.Object, error) {
+	if r.Body != nil {
+		raw, err := io.ReadAll(r.Body)
+		if err != nil {
+			return nil, err
+		}
+		if len(bytes.TrimSpace(raw)) == 0 {
+			raw = []byte("{}")
+			r.Header.Set("Content-Type", "application/json")
+		}
+		r.Body = io.NopCloser(bytes.NewReader(raw))
+	}
+	return input.Body(r)
 }
 
 type returnRow struct {

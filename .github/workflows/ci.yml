@@ -186,6 +186,15 @@ jobs:
           - part: storefront stock rules
             package: storefront
             run: bash e2e/support/run-parity.sh
+          # Shops with pages, data or settings of their own: each is a build of its own, which the script makes.
+          - part: storefront with a brand's pages
+            package: storefront
+            builds: own
+            run: bash e2e/support/run-variants.sh views shop
+          - part: storefront licences and settings
+            package: storefront
+            builds: own
+            run: bash e2e/support/run-variants.sh licence stock stock-views
     services:
       postgres:
         image: postgres:17-bookworm
@@ -214,6 +223,7 @@ jobs:
       - run: pnpm --dir packages/admin install --frozen-lockfile
         if: matrix.package == 'admin'
       - run: pnpm e2e:build
+        if: matrix.builds != 'own'
         working-directory: packages/${{ matrix.package }}
       - run: pnpm exec playwright install --with-deps chromium
         working-directory: packages/${{ matrix.package }}
