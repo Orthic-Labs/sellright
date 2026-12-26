@@ -12,6 +12,7 @@ import (
 
 	"github.com/Orthic-Labs/sellright/engine/internal/effects"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
+	"github.com/Orthic-Labs/sellright/engine/internal/mailtext"
 )
 
 type Message = effects.Message
@@ -207,7 +208,7 @@ func (s sender) shell(title, body, preheader, subjectText string) Message {
 </td></tr>
 </table></td></tr></table>
 </body></html>`,
-		Text: title + "\n\n" + textBody(body) + "\n\n— " + footer + "\n" + s.storefrontURL + "\nQuestions? Just reply to this email.",
+		Text: title + "\n\n" + mailtext.Body(body) + "\n\n— " + footer + "\n" + s.storefrontURL + "\nQuestions? Just reply to this email.",
 	}
 }
 

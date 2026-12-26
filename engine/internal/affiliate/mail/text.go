@@ -1,7 +1,6 @@
 package mail
 
 import (
-	"html"
 	"net/url"
 	"regexp"
 	"strings"
@@ -22,64 +21,7 @@ var (
 	optionSeparator = regexp.MustCompile(space + `*-` + space + `+`)
 	leadingJoiners  = regexp.MustCompile(`^(?:` + space + `|[-–·/|,:])+`)
 	lineBreaks      = regexp.MustCompile(`[\r\n]+`)
-	endsOnNewline   = regexp.MustCompile(`\n` + space + `*$`)
-	blankBefore     = regexp.MustCompile(`[ \t]+\n`)
-	blankAfter      = regexp.MustCompile(`\n[ \t]+`)
-	manyNewlines    = regexp.MustCompile(`\n{3,}`)
-	tag             = regexp.MustCompile(`<(/?)([a-z0-9]+)([^>]*)>`)
-	hrefAttribute   = regexp.MustCompile(` href="([^"]*)"`)
-	heading         = regexp.MustCompile(`^h[1-6]$`)
 )
-
-// textBody is the plain-text part of a message. It reads only the markup this package writes, in which every inserted
-// value is escaped, so a tag is always one of ours. Text keeps &, < and > as entities, as the source does.
-func textBody(markup string) string {
-	var out strings.Builder
-	var links []string
-	text := func(s string) {
-		out.WriteString(strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;").Replace(html.UnescapeString(s)))
-	}
-	at := 0
-	for _, m := range tag.FindAllStringSubmatchIndex(markup, -1) {
-		text(markup[at:m[0]])
-		at = m[1]
-		name := markup[m[4]:m[5]]
-		if m[2] == m[3] { // an opening tag
-			switch name {
-			case "a":
-				href := ""
-				if h := hrefAttribute.FindStringSubmatch(markup[m[6]:m[7]]); h != nil {
-					href = html.UnescapeString(h[1])
-				}
-				links = append(links, href)
-			case "br":
-				out.WriteString("\n")
-			case "li":
-				out.WriteString("\n• ")
-			}
-			continue
-		}
-		switch {
-		case name == "a" && len(links) > 0:
-			if href := links[len(links)-1]; href != "" {
-				out.WriteString(" (" + escape(href) + ")")
-			}
-			links = links[:len(links)-1]
-		case name == "p", name == "table", name == "ul", heading.MatchString(name):
-			out.WriteString("\n\n")
-		case name == "td":
-			if !endsOnNewline.MatchString(out.String()) {
-				out.WriteString("  ")
-			}
-		case name == "tr":
-			out.WriteString("\n")
-		}
-	}
-	text(markup[at:])
-	s := blankBefore.ReplaceAllString(out.String(), "\n")
-	s = blankAfter.ReplaceAllString(s, "\n")
-	return jsnum.Trim(manyNewlines.ReplaceAllString(s, "\n\n"))
-}
 
 // webURL reports an absolute http(s) URL with a host.
 func webURL(s string) bool {
