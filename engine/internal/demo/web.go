@@ -128,6 +128,17 @@ func visitorCookie(v *visitor) string {
 	return "sr_demo=" + v.token + "; sr_admin=" + v.token + "; sr_csrf=" + csrf
 }
 
+// notStarted says only what the demo itself has to say; anything else could carry the database's words.
+func (d *Demo) notStarted(w http.ResponseWriter, err error) error {
+	message := "Could not start a demo session"
+	if errors.Is(err, errCapacity) || errors.Is(err, errSample) {
+		message = err.Error()
+	} else {
+		d.log.Error("demo: provisioning failed", "err", err)
+	}
+	return fail(w, 503, message)
+}
+
 // document sends a page or asset request to the storefront. A first page load makes the sandbox before it is proxied,
 // because the storefront's server rendering already needs it.
 func (d *Demo) document(ctx context.Context, w http.ResponseWriter, r *http.Request, u target, h headers, v *visitor, own map[string]string) error {
@@ -136,17 +147,9 @@ func (d *Demo) document(ctx context.Context, w http.ResponseWriter, r *http.Requ
 	}
 	if v == nil && extname(u.path) == "" {
 		var err error
-		if v, err = d.provision(ctx, u.hostname); err != nil {
-			// Only the demo's own messages are shown; anything else could carry the database's words.
-			message := "Could not start a demo session"
-			if errors.Is(err, errCapacity) || errors.Is(err, errSample) {
-				message = err.Error()
-			} else {
-				d.log.Error("demo: provisioning failed", "err", err)
-			}
-			return fail(w, 503, message)
+		if v, err = d.become(ctx, w, u.hostname, siteFor(own), nil, own); err != nil {
+			return d.notStarted(w, err)
 		}
-		setVisitorCookies(w, v, u.hostname)
 	}
 	cookie := ""
 	if v != nil {

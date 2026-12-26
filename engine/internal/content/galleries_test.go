@@ -87,15 +87,22 @@ func TestGallerySitemap(t *testing.T) {
 	if xml := get("seo/sitemap-collections.xml"); !strings.Contains(xml, "/collections/clothes/") || strings.Contains(xml, "day-1") || strings.Contains(xml, "festival") {
 		t.Errorf("collections: %s", xml)
 	}
-	if strings.Contains(get("identity"), "selling") {
+	if strings.Contains(get("identity"), "selling") || strings.Contains(get("identity"), "portfolio") {
 		t.Error("a shop that sells says so")
 	}
+	exec(`UPDATE store SET config = config || '{"portfolio":true}' WHERE id = $1`, id)
+	resolver.Invalidate("gallery-map", "")
+	if site := get("identity"); !strings.Contains(site, `"portfolio":true`) || strings.Contains(site, "selling") || !strings.Contains(site, `"tagline":"Galleries and pictures."`) ||
+		!strings.Contains(get("seo/sitemap-collections.xml"), "clothes") {
+		t.Errorf("a portfolio that sells: %s", site)
+	}
+	exec(`UPDATE store SET config = config - 'portfolio' WHERE id = $1`, id)
 	exec(`UPDATE store SET config = config || '{"selling":false}' WHERE id = $1`, id)
 	resolver.Invalidate("gallery-map", "")
 	if !strings.Contains(get("identity"), `"tagline":"Galleries and pictures."`) {
 		t.Errorf("a shop's tagline: %s", get("identity"))
 	}
-	if !strings.Contains(get("identity"), `"selling":false`) || strings.Contains(get("seo/sitemap-collections.xml"), "clothes") || !strings.Contains(get("seo/sitemap-galleries.xml"), "day-1") {
+	if !strings.Contains(get("identity"), `"selling":false,"portfolio":true`) || strings.Contains(get("seo/sitemap-collections.xml"), "clothes") || !strings.Contains(get("seo/sitemap-galleries.xml"), "day-1") {
 		t.Errorf("a site that does not sell: %s", get("seo/sitemap.xml"))
 	}
 }

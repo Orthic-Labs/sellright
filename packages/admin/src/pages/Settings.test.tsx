@@ -65,29 +65,35 @@ it('the base tax rate is edited on the tax page', async () => {
   done();
 });
 
-it('selling is turned off, and a public site is told what it needs before it sells again', async () => {
-  let selling = true;
+it('a shop becomes a portfolio, closes its shop, and is told what it needs before it sells again', async () => {
+  let site: { selling?: false; portfolio?: true } = {};
   const sent = serve({
     'GET /settings/store': () => json({ name: 'Main', currency: 'USD', taxRate: 0, storefrontUrl: null }), 'GET /2fa': () => json({ enabled: false }), 'GET /settings/security': () => json({}),
-    'GET /settings/identity': () => json(selling ? {} : { selling }),
-    'PATCH /settings/selling': (body) => {
-      if ((body as { selling: boolean }).selling) return json({ error: { code: 'READINESS_NOT_MET', message: 'readiness checks not met' }, failing: ['payments'] }, 409);
-      selling = false;
-      return json({ selling });
+    'GET /settings/identity': () => json(site),
+    'PATCH /settings/selling': (raw) => {
+      const body = raw as { selling: boolean; portfolio: boolean };
+      if (body.selling && site.selling === false) return json({ error: { code: 'READINESS_NOT_MET', message: 'readiness checks not met' }, failing: ['payments'] }, 409);
+      site = { ...(body.selling ? {} : { selling: false as const }), ...(body.portfolio ? { portfolio: true as const } : {}) };
+      return json({ selling: body.selling });
     },
   });
   const { container, done } = await open('/settings');
-  const box = () => container.querySelector<HTMLInputElement>('input[type=checkbox]')!;
-  expect(box().checked).toBe(true);
-  await click(box());
+  const kind = (value: string) => container.querySelector<HTMLInputElement>(`input[name=kind][value=${value}]`)!;
+  const sells = () => container.querySelector<HTMLInputElement>('input[name=selling]');
+  expect([kind('shop').checked, sells()]).toEqual([true, null]);
+  await click(kind('portfolio')); // it goes on selling
+  expect([kind('portfolio').checked, sells()!.checked]).toEqual([true, true]);
+  await click(sells());
   await click(button(document, 'Cancel'));
-  expect(sent.filter((x) => x.method === 'PATCH')).toEqual([]);
-  await click(box());
+  expect(sells()!.checked).toBe(true);
+  await click(sells());
   await click(button(document, 'Close the shop'));
-  expect(box().checked).toBe(false);
-  await click(box());
-  expect(sent.filter((x) => x.method === 'PATCH').map((x) => x.body)).toEqual([{ selling: false }, { selling: true }]);
+  expect(sells()!.checked).toBe(false);
+  await click(sells());
   expect(container.textContent).toContain('Set this up first: Payments.');
-  expect(box().checked).toBe(false);
+  expect(sells()!.checked).toBe(false);
+  await click(kind('shop'));
+  expect(sent.filter((x) => x.method === 'PATCH').map((x) => x.body)).toEqual([
+    { portfolio: true, selling: true }, { portfolio: true, selling: false }, { portfolio: true, selling: true }, { portfolio: false, selling: true }]);
   done();
 });

@@ -6570,6 +6570,7 @@ export interface paths {
                             stores?: {
                                 currency: string;
                                 name: string;
+                                portfolio?: boolean;
                                 role: string;
                                 /** @description false for a site that sells nothing; absent otherwise */
                                 selling?: boolean;
@@ -6652,6 +6653,7 @@ export interface paths {
                             stores?: {
                                 currency: string;
                                 name: string;
+                                portfolio?: boolean;
                                 role: string;
                                 /** @description false for a site that sells nothing; absent otherwise */
                                 selling?: boolean;
@@ -7370,6 +7372,7 @@ export interface paths {
                             stores: {
                                 currency: string;
                                 name: string;
+                                portfolio?: boolean;
                                 role: string;
                                 /** @description false for a site that sells nothing; absent otherwise */
                                 selling?: boolean;
@@ -13978,7 +13981,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Say whether the site sells: without it there is no cart, checkout or product page */
+        /** Say what kind of site it is and whether it sells: without selling there is no cart, checkout or product page */
         patch: {
             parameters: {
                 query?: never;
@@ -13989,6 +13992,7 @@ export interface paths {
             requestBody?: {
                 content: {
                     "application/json": {
+                        portfolio?: boolean;
                         selling: boolean;
                     };
                 };
@@ -25199,6 +25203,7 @@ export interface paths {
                                     sub: string;
                                 };
                             };
+                            portfolio?: boolean;
                             published: boolean;
                             /**
                              * @description False for a site without cart, checkout and products; absent otherwise.

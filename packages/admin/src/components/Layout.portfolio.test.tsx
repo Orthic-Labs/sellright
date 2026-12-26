@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { json, link, mount, serve } from '../test/screen';
 
-const store = { storeId: '1', slug: 'main', name: 'Main', currency: 'USD', role: 'owner', selling: false as const };
+const store: Record<string, unknown> = { storeId: '1', slug: 'main', name: 'Main', currency: 'USD', role: 'owner', selling: false };
 vi.mock('../auth', () => ({ useAuth: () => ({ me: { email: 'o@example.com' }, store, stores: [store], setStore: vi.fn(), logout: vi.fn() }) }));
 vi.mock('../theme', () => ({ ThemeMenu: () => null }));
 const { default: Layout } = await import('./Layout');
@@ -28,5 +28,15 @@ it('shows galleries, and no shop pages', async () => {
 it('keeps the orders of a site that sold before', async () => {
   const { items, done } = await menu(3);
   expect(items.slice(0, 5)).toEqual(['Home', 'Orders', 'Returns', 'Customers', 'Galleries']);
+  done();
+});
+
+it('one that sells has the whole menu, with galleries', async () => {
+  delete store.selling;
+  store.portfolio = true;
+  const { items, groups, done } = await menu(0);
+  expect(items).toEqual(expect.arrayContaining(['Orders', 'Products', 'Galleries', 'Payments']));
+  expect(items).not.toContain('Collections');
+  expect(groups).not.toContain('Your site');
   done();
 });

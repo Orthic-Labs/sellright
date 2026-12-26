@@ -189,7 +189,7 @@ func formDecode(s string) string {
 }
 
 func allowedDemoHost(hostname, bindHost string) bool {
-	return hostname == "localhost" || hostname == "127.0.0.1" || publicHost(hostname) || hostname == bindHost
+	return hostname == "localhost" || hostname == "127.0.0.1" || hostname == demoHost || hostname == bindHost
 }
 
 // demoBindHost keeps the listener on loopback or the private nginx bridge.

@@ -130,6 +130,9 @@ func (r Readiness) Checks(c *adminreq.Call) ([]Check, error) { return r.checks(c
 // sells reports whether a store sells. One that does not is a site without cart, checkout and products.
 func sells(cfg obj) bool { return adminreq.Value(cfg, "selling") != false }
 
+// portfolio reports whether a site is one of galleries, which may sell prints beside them.
+func portfolio(cfg obj) bool { return !sells(cfg) || adminreq.Value(cfg, "portfolio") == true }
+
 // checks answers as if the store sold when selling is true.
 func (r Readiness) checks(c *adminreq.Call, selling bool) ([]Check, error) {
 	f, err := r.facts(c)

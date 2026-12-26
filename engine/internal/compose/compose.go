@@ -106,6 +106,9 @@ func (a *App) passes() (active, overdue int64) {
 	return a.worker.Scheduler.Gauges()
 }
 
+// StoreChanged forgets a store's cached settings here and in every other process.
+func (a *App) StoreChanged(slug string) { a.build.storeChanged(slug) }
+
 func (a *App) changed() {
 	if a.worker != nil {
 		a.worker.waker.Wake()

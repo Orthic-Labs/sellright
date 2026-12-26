@@ -51,6 +51,7 @@ export const HOME_STYLES = `
 .sr-home-wall a:hover span, .sr-home-link:hover { text-decoration: underline; text-decoration-thickness: 2px; }
 .sr-home-end { max-width: 1600px; margin: 0 auto; padding: 4rem 1rem 5rem; }
 .sr-home-end h2 { font-size: clamp(1.75rem, 4vw, 2.75rem); font-weight: 600; line-height: 1.15; margin: 0; }
+.sr-home-shop { padding-bottom: 0; }
 .sr-home a:focus-visible { outline: 3px solid var(--color-accent); outline-offset: 2px; }
 .sr-home-open a:focus-visible, .sr-home-wall a:focus-visible { outline-color: #fff; outline-offset: -5px; }
 @media (min-width: 700px) {

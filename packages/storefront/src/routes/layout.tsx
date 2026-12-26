@@ -19,7 +19,7 @@ import ConditionalCart from '../components/cart/ConditionalCart';
 import Header from '../components/header/header';
 import Footer from '../components/footer/footer';
 import { BrandFooterMount, BrandHeaderMount } from '~/platform/controllers/shell';
-import { hasView, ComingSoon, MaintenanceScreen } from '~/platform/gateway';
+import { hasView, ComingSoon, DemoBar, MaintenanceScreen } from '~/platform/gateway';
 import { CartProvider } from '~/contexts/CartContext';
 import { LoginModalProvider, useLoginModalState, useLoginModalActions } from '~/contexts/LoginModalContext';
 import LoginModal from '~/components/auth/LoginModal';
@@ -32,7 +32,7 @@ import { identityFromStaticTheme } from '~/theme/theme.config';
 import { normalizeIdentity } from '~/utils/normalize-identity';
 import { AnalyticsMount } from '~/platform/controllers/analytics-mount';
 import { BRAND_HEAD } from '~/platform/brand-data';
-import { isSellingPage, sells } from '~/utils/selling';
+import { isPortfolio, isSellingPage, sells } from '~/utils/selling';
 import { closedReason, type ClosedReason } from '~/utils/closed-shop';
 import { canRestorePreferredCountry } from '~/components/checkout/checkout-country';
 import { anonymousCustomer, fetchSessionCustomer, nextCustomer } from '~/utils/session-customer';
@@ -42,6 +42,9 @@ import { CartService } from '~/services/CartService';
 
 /** head.json analytics declared (a build constant): only then is the conversion subscriber mounted. */
 const HAS_ANALYTICS = !!BRAND_HEAD.analytics;
+
+/** The hosted demo's build. Written out so that every other build leaves the bar out. */
+const IS_DEMO = import.meta.env.VITE_DEMO_MODE === '1';
 
 /** WS-C: cookie that remembers a valid preview token across navigation, once
  *  presented on any request via ?preview_token=. Not HttpOnly — the value is
@@ -322,14 +325,15 @@ export default component$(() => {
 	const closed = closedReason(inMaintenance.value, identityData.value.notPublished);
 	if (closed) return <ClosedShop reason={closed} storeName={identityData.value.identity.storeName} />;
 
-	// The home page of a site that does not sell starts below the header.
+	// The home page of a portfolio starts below the header.
 	const selling = sells(identityData.value.identity);
-	const underHeader = isHomePage && (selling || hasView('route.home'));
+	const underHeader = isHomePage && (!isPortfolio(identityData.value.identity) || hasView('route.home'));
 
 	return (
 		<CartProvider>
 		<LoginModalProvider>
 			<div>
+				{IS_DEMO && <DemoBar portfolio={isPortfolio(identityData.value.identity)} selling={selling} />}
 				{!isAffiliateSurface && (hasView('shell.header') ? <BrandHeaderMount /> : <Header />)}
 				{state.showCart && <ConditionalCart isHomePage={isHomePage} showCart={state.showCart} />}
 				{!isAffiliateSurface && selling && state.showMenu && <Menu />}

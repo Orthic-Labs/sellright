@@ -10,6 +10,15 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.0 - 2026-12-26
+
+- Added: a portfolio can sell. The first setup and Settings ask whether the site is a shop or a portfolio, and a portfolio has a checkbox
+  "I also sell prints, downloads or other products". It adds a shop, a cart and a checkout to the portfolio, which keeps its home page and its
+  galleries; the admin shows the shop's pages again. Before, a portfolio that sold became an ordinary shop. The API calls such a site
+  `portfolio: true`; sites that sell nothing are portfolios as they were (#635).
+- Changed: the hosted demo has one address for every kind of site. A bar on the site and on its admin turns both into a shop, a portfolio or a
+  portfolio that sells prints, and each keeps what the visitor changed. `demo.sellright.cc/?site=portfolio` opens it as a portfolio (#636).
+
 ## 0.3.10 - 2026-12-26
 
 - Fixed: the checkout's card form is given the ZIP and the rest of the address the card is billed to, once that address is complete; it only ever

@@ -21,6 +21,7 @@ type Demo struct {
 	db         *tenancy.DB
 	api        http.Handler // the engine
 	settlement *settlement.Service
+	changed    func(slug string) // the engine reads this store's settings again
 	log        *slog.Logger
 
 	bindHost, assetDir, adminRoot, demoDir string
@@ -241,11 +242,16 @@ func parseBody(data []byte) (any, error) {
 	return parseJSON(data)
 }
 
-func setVisitorCookies(w http.ResponseWriter, v *visitor, hostname string) {
+func cookieFlags(hostname string) string {
 	flags := "; Path=/; Max-Age=3600; SameSite=Strict"
-	if publicHost(hostname) {
+	if hostname == demoHost {
 		flags += "; Secure"
 	}
+	return flags
+}
+
+func setVisitorCookies(w http.ResponseWriter, v *visitor, hostname string) {
+	flags := cookieFlags(hostname)
 	w.Header()["Set-Cookie"] = []string{"sr_demo=" + v.token + "; HttpOnly" + flags, "sr_admin=" + v.token + "; HttpOnly" + flags, "sr_csrf=" + v.csrf + flags}
 }
 
@@ -254,7 +260,7 @@ func clearCookies(w http.ResponseWriter) {
 }
 
 func (d *Demo) session(v *visitor) *object {
-	return newObject("slug", v.slug, "expiresAt", v.expiresAt)
+	return newObject("slug", v.slug, "expiresAt", v.expiresAt, "site", v.site)
 }
 
 // serve is the original's request handler, in its order; the order is part of the protection.
@@ -308,7 +314,7 @@ func (d *Demo) serve(w *tracked, r *http.Request) error {
 	}
 	if u.path == "/demo/session" && method == "POST" {
 		if v == nil {
-			if v, err = d.provision(ctx, u.hostname); err != nil {
+			if v, err = d.provision(ctx, kindOf(siteFor(own))); err != nil {
 				return err
 			}
 		}
@@ -325,7 +331,7 @@ func (d *Demo) serve(w *tracked, r *http.Request) error {
 	}
 	// admin/admin only ever makes or reuses the caller's own sandbox. A login without an Origin always makes a new one.
 	if u.path == "/v1/admin/login" && method == "POST" {
-		return d.login(ctx, w, r, u, same, native, v)
+		return d.login(ctx, w, r, u, same, native, v, own)
 	}
 	// The postcode lookup cannot carry the CSRF header, so it is admitted here by its exact build hash; it never
 	// reaches the API or the store.
@@ -377,13 +383,24 @@ func (d *Demo) serve(w *tracked, r *http.Request) error {
 	if strings.HasPrefix(u.path, "/assets/") {
 		return d.asset(w, r, u.path)
 	}
+	if site, rest := siteAsked(u); site != "" && !bearer && extname(u.path) == "" && !probeRequest(method, h) {
+		had := v != nil
+		if v, err = d.become(ctx, w, u.hostname, site, v, own); err != nil {
+			return d.notStarted(w, err)
+		}
+		// Only a visitor who has cookies is sent on: a browser that came from another site would not send the new ones.
+		if had {
+			w.Header().Set("Location", rest)
+			return bare(w, 303, "")
+		}
+	}
 	if demoRouteTarget(u.path) == "storefront" {
 		return d.document(ctx, w, r, u, h, v, own)
 	}
 	return d.static(w, r, u.path)
 }
 
-func (d *Demo) login(ctx context.Context, w http.ResponseWriter, r *http.Request, u target, same, native bool, v *visitor) error {
+func (d *Demo) login(ctx context.Context, w http.ResponseWriter, r *http.Request, u target, same, native bool, v *visitor, own map[string]string) error {
 	data, small, err := readBody(r, 2000)
 	if err != nil {
 		return err
@@ -403,7 +420,11 @@ func (d *Demo) login(ctx context.Context, w http.ResponseWriter, r *http.Request
 		return fail(w, 403, "Native demo login requires JSON and returnToken: true")
 	}
 	if !same || v == nil {
-		if v, err = d.provision(ctx, u.hostname); err != nil {
+		site := shopSite
+		if same {
+			site = kindOf(siteFor(own))
+		}
+		if v, err = d.provision(ctx, site); err != nil {
 			return err
 		}
 		if same {
@@ -418,8 +439,11 @@ func (d *Demo) login(ctx context.Context, w http.ResponseWriter, r *http.Request
 		answer.set("csrfToken", v.csrf)
 	}
 	answer.set("admin", newObject("email", "admin"))
-	store := newObject("storeId", v.id, "slug", v.slug, "name", sampleName(u.hostname), "currency", "USD", "role", "manager")
-	if u.hostname == portfolioHost {
+	store := newObject("storeId", v.id, "slug", v.slug, "name", sampleName(v.site), "currency", "USD", "role", "manager")
+	if v.site != shopSite {
+		store.set("portfolio", true)
+	}
+	if v.site == portfolioSite {
 		store.set("selling", false)
 	}
 	answer.set("stores", []any{store})

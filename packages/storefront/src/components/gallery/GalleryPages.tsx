@@ -40,8 +40,8 @@ export const GalleryList = component$<{ galleries: Tile[] }>(({ galleries }) => 
 	);
 });
 
-/** The home page of a site that does not sell: the first gallery opens it across the whole width, the others follow as a wall. */
-export const PortfolioHome = component$<{ name: string; tagline: string; galleries: Tile[] }>(({ name, tagline, galleries }) => {
+/** The home page of a portfolio: the first gallery opens it across the whole width, the others follow as a wall. */
+export const PortfolioHome = component$<{ name: string; tagline: string; galleries: Tile[]; selling: boolean }>(({ name, tagline, galleries, selling }) => {
 	useStyles$(GALLERY_STYLES);
 	useStyles$(HOME_STYLES);
 	const [first, ...others] = galleries;
@@ -75,6 +75,12 @@ export const PortfolioHome = component$<{ name: string; tagline: string; galleri
 						</li>
 					))}
 				</ul>
+			)}
+			{selling && (
+				<section class="sr-home-end sr-home-shop">
+					<h2>Shop</h2>
+					<Link class="sr-home-link" href="/shop/" prefetch="js">See what is for sale<span aria-hidden="true"> →</span></Link>
+				</section>
 			)}
 			<section class="sr-home-end">
 				<h2>Get in touch</h2>

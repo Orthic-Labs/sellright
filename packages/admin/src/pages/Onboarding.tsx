@@ -3,10 +3,12 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { FirstRunShell } from '../components/FirstRunShell';
+import { SiteKind, type Kind } from '../components/SiteKind';
 import { StorefrontPreview } from '../components/StorefrontPreview';
 import { Field, InlineAlert, Loading, Spinner } from '../components/ui';
 import { ApiError } from '../lib/api-error';
 import { focusFirstInvalid } from '../lib/form-focus';
+import { isPortfolio, sellsNothing } from '../lib/portfolio';
 
 // The country is not stored: it only suggests a currency. Extend the list as real installs need more.
 const COUNTRY_CURRENCY: Array<{ code: string; label: string; currency: string }> = [
@@ -32,7 +34,9 @@ export default function Onboarding() {
   const [name, setName] = useState(store?.name ?? '');
   const [currency, setCurrency] = useState(store?.currency ?? 'USD');
   const [country, setCountry] = useState('');
-  const [selling, setSelling] = useState(store?.selling !== false);
+  const [kind, setKind] = useState<Kind>({ portfolio: isPortfolio(store), selling: !sellsNothing(store) });
+  const { portfolio, selling } = kind;
+  const choose = (next: Kind) => { setKind(next); setErrors({}); };
   const [errors, setErrors] = useState<Errors>({});
   const [failure, setFailure] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -50,14 +54,14 @@ export default function Onboarding() {
     if (saving) return;
     setFailure(null);
     const problems: Errors = {};
-    if (!name.trim()) problems.name = selling ? 'Enter a name for the store.' : 'Enter a name for the site.';
+    if (!name.trim()) problems.name = portfolio ? 'Enter a name for the site.' : 'Enter a name for the store.';
     if (selling && !/^[A-Z]{3}$/.test(currency)) problems.currency = 'Enter the three-letter code of a currency, such as USD.';
     setErrors(problems);
     if (Object.keys(problems).length) return;
     setSaving(true);
     try {
       await api.patch('/settings/store', selling ? { name: name.trim(), currency } : { name: name.trim() });
-      if (selling !== (store?.selling !== false)) await api.patch('/settings/selling', { selling });
+      if (selling === sellsNothing(store) || portfolio !== isPortfolio(store)) await api.patch('/settings/selling', kind);
       await refresh();
       setStep('preview');
     } catch (err) {
@@ -71,7 +75,7 @@ export default function Onboarding() {
 
   if (step === 'preview') {
     return (
-      <FirstRunShell inApp title={selling ? 'Your storefront preview' : 'Your site preview'}>
+      <FirstRunShell inApp title={portfolio ? 'Your site preview' : 'Your storefront preview'}>
         <div ref={second} tabIndex={-1} className="stack-y-4 mt-2 focus:outline-hidden" aria-label="Step 2 of 2: your preview" role="group">
           <StorefrontPreview />
           <InlineAlert tone="info">
@@ -89,16 +93,9 @@ export default function Onboarding() {
       <p className="text-sm text-gray-500 mb-4">You can change this later in Settings.</p>
       <div ref={alert} tabIndex={-1} className="focus:outline-hidden">{failure && <div className="mb-4"><InlineAlert tone="critical" title="Not saved">{failure}</InlineAlert></div>}</div>
       <form ref={form} onSubmit={saveBasics} className="stack-y-4" noValidate aria-busy={saving}>
-        <fieldset className="stack-y-2">
-          <legend className="sr-only">Kind of site</legend>
-          {([[true, 'An online shop', 'Products, a cart and a checkout. Galleries too, if you like.'], [false, 'A portfolio', 'Galleries of your pictures, with nothing for sale.']] as const).map(([sells, title, text]) => (
-            <label key={title} className={`panel border p-3 flex items-start gap-3 cursor-pointer text-sm ${selling === sells ? 'border-brand' : 'border-line'}`}>
-              <input type="radio" className="mt-0.5" name="kind" value={sells ? 'shop' : 'portfolio'} checked={selling === sells} onChange={() => { setSelling(sells); setErrors({}); }} />
-              <span><span className="font-medium">{title}</span><span className="block text-gray-500">{text}</span></span>
-            </label>
-          ))}
-        </fieldset>
-        <Field label={selling ? 'Store name' : 'Site name'} required error={errors.name}>
+        {/* A portfolio starts without a shop; a shop always sells. */}
+        <SiteKind kind={kind} onKind={(p) => choose({ portfolio: p, selling: !p })} onSelling={(sells) => choose({ portfolio: true, selling: sells })} />
+        <Field label={portfolio ? 'Site name' : 'Store name'} required error={errors.name}>
           <input className="input" name="organization" autoComplete="organization" maxLength={200} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>
         {selling && <>

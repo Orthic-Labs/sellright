@@ -48,6 +48,9 @@ func storesOf(p *auth.AdminPrincipal) []obj {
 		if st.SellsNothing {
 			o.Add("selling", false)
 		}
+		if st.Portfolio {
+			o.Add("portfolio", true)
+		}
 		out[i] = o
 	}
 	return out

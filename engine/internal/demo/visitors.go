@@ -23,7 +23,7 @@ var (
 
 type visitor struct {
 	id, slug, token, csrf, adminID, expiresAt, csrfHash string
-	skus                                                []string // of a new visitor, for its sample orders
+	site                                                string // shop, portfolio or prints
 }
 
 type tenant struct {
@@ -141,7 +141,12 @@ func (d *Demo) visitorFor(ctx context.Context, token string) (v *visitor, err er
 		if at, ok := expiry(found.expiresAt); !ok || !at.After(d.now()) {
 			return nil
 		}
-		found.token = token
+		found.token, found.site = token, shopSite
+		if get(config, "portfolio") == true {
+			if found.site = portfolioSite; get(config, "selling") != false {
+				found.site = printsSite
+			}
+		}
 		v = &found
 		return nil
 	})

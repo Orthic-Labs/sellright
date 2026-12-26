@@ -4,8 +4,10 @@
 its own disposable tenant, catalog, variants, inventory, collections, customers, promotions and sample orders. No real payments,
 shipments or customer information belong here, and it is not merchant acceptance evidence.
 
-The process answers at two addresses. `demo.sellright.cc` makes a shop. `portfolio.sellright.cc` makes a site that sells nothing: seven
-galleries of drawn landscapes (`engine/internal/demo/portfolio.go`), no products, cart or checkout. Both kinds share the limits below. The pictures
+A visitor chooses what their demo is, in the bar on top of the site and of its admin; both follow. The same choice is an address
+parameter, for a link: `/shop?site=shop`, `/?site=portfolio` (a site of seven galleries of drawn landscapes that sells nothing) and
+`/?site=prints` (the same portfolio with its shop open and three prints in it). A shop and a portfolio are two stores
+(`engine/internal/demo/sites.go`): each keeps what the visitor changed while they look at the other. The pictures
 are drawn in the background at the first start and are there within half a minute.
 
 Start at `/shop`. Browse collections and product detail, choose a variant,
@@ -31,9 +33,9 @@ This is a product evaluation environment, not gateway acceptance evidence.
   Client tenant headers cannot override either identity. Invalid Authorization
   fails closed, even when another valid visitor cookie accompanies it.
 - Every new tenant and generated admin account expires after one hour. At most
-  40 retained visitor tenants are allowed. Per-visitor caps bound orders, carts,
+  60 stores are kept, and a visitor who switches has two. Per-visitor caps bound orders, carts,
   products, variants, discounts and audit activity; the edge also has a request cap.
-- Reset removes only the authenticated visitor's generated store, sessions,
+- Reset removes only the store in view: the authenticated visitor's generated store, sessions,
   account and tenant rows, transactionally in foreign-key dependency order.
   Cleanup runs every minute and removes expired visitors. The baseline `demo`
   tenant cannot be reset. Cleanup failure fails readiness closed.
@@ -107,7 +109,7 @@ Readiness reports `synthetic:true`, `interactiveAdmin:true`, `isolatedVisitors:t
 
 ## Public edge
 
-Route only `demo.sellright.cc` and `portfolio.sellright.cc` through a TLS proxy (`nginx.conf.example`). Preserve Host and scheme, lock the origin to Cloudflare
+Route only `demo.sellright.cc` through a TLS proxy (`nginx.conf.example`). Preserve Host and scheme, lock the origin to Cloudflare
 when it fronts it, and keep the backend and database ports off the public network. Do not reuse a merchant vhost, customer
 database, gateway account or mail configuration. The apex product domain is deliberately not accepted by the demo.
 

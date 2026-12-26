@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search, ArrowRight, ShoppingBag, Package, Users, FileText, Cloud, HardDrive, Mail, BarChart3, Gift, Award, Settings, Warehouse, HandCoins, Receipt, Webhook, Coins, RotateCcw, Layers, Percent, Boxes, Activity, Shield, Plus, Upload, ShoppingCart, BadgeCheck, Star, BellRing, Globe, CreditCard, Truck, ShieldCheck } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
-import { inPortfolio, isPortfolio } from '../lib/portfolio';
+import { inPortfolio, isPortfolio, sellsNothing } from '../lib/portfolio';
 import { useToast } from './Toast';
 
 /**
@@ -88,6 +88,7 @@ export function CommandPalette() {
   // shortcuts match the IA in Layout.tsx (don't drift). Group by section
   // so the result list reads top-to-bottom by importance.
   const portfolio = isPortfolio(store);
+  const noShop = sellsNothing(store);
   const localCommands: LocalCommand[] = useMemo(() => ([
     { id: 'go:orders', label: 'Go to Orders', section: 'Navigate', keywords: ['orders','fulfill','shipping'], to: '/orders', icon: ShoppingBag },
     { id: 'go:products', label: 'Go to Products', section: 'Navigate', keywords: ['products','catalog'], to: '/products', icon: Package },
@@ -124,8 +125,8 @@ export function CommandPalette() {
     { id: 'act:new-customer', label: 'Create new customer', section: 'Create', keywords: ['new','customer','create'], to: '/customers', icon: Plus },
     { id: 'act:import-tracking', label: 'Import tracking numbers', section: 'Create', keywords: ['import','tracking','csv'], to: '/fulfilment/upload', icon: Upload },
     { id: 'act:abandoned-carts', label: 'View abandoned carts', section: 'Create', keywords: ['abandoned','carts'], to: '/abandoned-carts', icon: ShoppingCart },
-  ] satisfies LocalCommand[]).filter((c) => !portfolio || inPortfolio(c.to))
-    .map((c) => (portfolio && c.id === 'go:collections' ? { ...c, label: 'Go to Galleries', keywords: ['galleries', 'collections', 'pictures'] } : c)), [portfolio]);
+  ] satisfies LocalCommand[]).filter((c) => !noShop || inPortfolio(c.to))
+    .map((c) => (portfolio && c.id === 'go:collections' ? { ...c, label: 'Go to Galleries', keywords: ['galleries', 'collections', 'pictures'] } : c)), [portfolio, noShop]);
 
   // Group A: local commands filtered by query. Group B: remote search.
   const filtered = useMemo(() => {

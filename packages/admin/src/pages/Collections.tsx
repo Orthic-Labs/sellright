@@ -5,7 +5,7 @@ import { Plus } from 'lucide-react';
 import { api, type CollectionRow } from '../api';
 import { useAuth } from '../auth';
 import { dayOf, nameOrder, newestFirst, siblings, tree } from '../lib/collection-order';
-import { galleryWords, isPortfolio } from '../lib/portfolio';
+import { galleryWords, isPortfolio, sellsNothing } from '../lib/portfolio';
 import { RowMenu } from '../redesign/product/RowMenu';
 import { useToast } from '../components/Toast';
 import { ActionMenu, Loading, ErrorNote, PageHeader, EmptyState, Spinner } from '../components/ui';
@@ -14,6 +14,7 @@ export default function Collections() {
   const { store } = useAuth();
   const portfolio = isPortfolio(store);
   const words = galleryWords(store);
+  const noShop = sellsNothing(store);
   const nav = useNavigate();
   const qc = useQueryClient();
   const [creating, setCreating] = useState(false);
@@ -74,7 +75,7 @@ export default function Collections() {
           <EmptyState title={portfolio ? 'No galleries yet' : 'No collections yet'} hint={portfolio ? 'Create one and add your pictures.' : 'Create one to group products or show pictures.'} />
         ) : (
           <table className="w-full">
-            <thead><tr><th className="th">{words.One}</th><th className="th">Handle</th>{!portfolio && <th className="th text-right">Products</th>}<th className="th w-12"><span className="sr-only">Order</span></th></tr></thead>
+            <thead><tr><th className="th">{words.One}</th><th className="th">Handle</th>{!noShop && <th className="th text-right">Products</th>}<th className="th w-12"><span className="sr-only">Order</span></th></tr></thead>
             <tbody>
               {placed.map((cl) => {
                 const list = siblings(rows, cl.parentId);
@@ -84,7 +85,7 @@ export default function Collections() {
                 <tr key={cl.id} className="row-link" onClick={() => nav(`/collections/${cl.id}`)}>
                   <td className="td font-medium" style={cl.depth ? { paddingLeft: `${1 + cl.depth * 1.25}rem` } : undefined}>{cl.name}</td>
                   <td className="td font-mono text-xs text-gray-500">{cl.slug}</td>
-                  {!portfolio && <td className="td text-right text-gray-600">{cl.products}</td>}
+                  {!noShop && <td className="td text-right text-gray-600">{cl.products}</td>}
                   <td className="td text-right rd" onClick={(e) => e.stopPropagation()}>{/* the menu's styles live in this scope */}
                     {(list.length > 1 || inside.length > 0) && <RowMenu label={`Order of ${cl.name}`} items={[
                       { label: 'Move up', disabled: order.isPending || at < 1, onClick: () => move(cl, (i) => i - 1) },
