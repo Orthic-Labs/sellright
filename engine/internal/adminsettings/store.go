@@ -83,7 +83,9 @@ func (s *Service) EditStore() adminreq.Handler {
 		field("storefrontUrl", reqin.Nullable(reqin.String(reqin.Trim(), reqin.Max(2048))))).Partial()
 	columns := []adminreq.Column{{Field: "name", Name: "name"}, {Field: "currency", Name: "currency"}, {Field: "taxRate", Name: "tax_rate"}, {Field: "taxInclusive", Name: "tax_inclusive"},
 		{Field: "shippingTaxable", Name: "shipping_taxable"}}
-	return s.desk.Route(managing("", body), func(c *call) error {
+	in := managing("", body)
+	in.Raw = true
+	return s.desk.Route(in, func(c *call) error {
 		currency := ""
 		if c.Body.Has("currency") {
 			if currency = normalCurrency(c.Body.Text("currency")); currency == "" {
@@ -125,6 +127,18 @@ func (s *Service) EditStore() adminreq.Handler {
 				return refuse(http.StatusNotFound, "store not found")
 			}
 			if err != nil {
+				return err
+			}
+			cfg, err := config(ctx, tx)
+			if err != nil {
+				return err
+			}
+			stored, err := reqin.Decode(cfg)
+			if err != nil {
+				return err
+			}
+			if err := c.Unchanged(append(d.pick([]string{"name", "currency", "taxRate", "taxInclusive", "shippingTaxable"}),
+				kv("storefrontUrl", adminreq.TextOrNil(adminreq.Object(stored), "storefrontUrl")))); err != nil {
 				return err
 			}
 			sets, args, err := adminreq.Changes(c.Body, columns, []any{tx.StoreID(), s.nowMS()})
@@ -403,7 +417,7 @@ func (s *Service) OrderNumbering() adminreq.Handler {
 func (s *Service) EditOrderNumbering() adminreq.Handler {
 	affix := reqin.String(reqin.Max(ordernumber.MaxAffixLength))
 	body := reqin.Shape(field("prefix", affix), field("suffix", affix), field("minDigits", reqin.Int(reqin.AtLeast(0), reqin.AtMost(ordernumber.MaxMinDigits))),
-		field("nextNumber", reqin.Int(reqin.AtLeast(1), reqin.AtMost(ordernumber.MaxNumber)))).Partial().Strict()
+		field("nextNumber", reqin.Int(reqin.AtLeast(1), reqin.AtMost(ordernumber.MaxNumber))), field("expected", reqin.Any())).Partial().Strict()
 	return s.desk.Route(managing("", body), func(c *call) error {
 		var out obj
 		if err := c.Tx(func(ctx context.Context, tx *tenancy.Tx) error {
@@ -413,6 +427,9 @@ func (s *Service) EditOrderNumbering() adminreq.Handler {
 			}
 			before, err := ordernumber.ReadForUpdate(ctx, tx)
 			if err != nil {
+				return err
+			}
+			if err := adminreq.Unchanged(c.Body.Value("expected"), numbering(before)); err != nil {
 				return err
 			}
 			next := before

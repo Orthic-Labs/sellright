@@ -6,6 +6,7 @@ import { AlertTriangle, ArrowLeft, Info, Plus, X } from 'lucide-react';
 import { api, ApiError } from '../../api';
 import { useAuth } from '../../auth';
 import { useToast } from '../../components/Toast';
+import { CHANGED, over } from '../../lib/expected';
 import { dateTime, money } from '../../lib/format';
 import { confirmLeave, useLeaveGuard } from '../leave-guard';
 import { LoadError, LoadingRows } from '../states';
@@ -58,6 +59,7 @@ export function DiscountEditor() {
   const [tagDraft, setTagDraft] = useState('');
   const [usage, setUsage] = useState<PromoDetail['usage']>([]);
   const [used, setUsed] = useState(0);
+  const [loaded, setLoaded] = useState<PromoDetail | null>(null); // as the form was filled
 
   const list = useQuery({ queryKey: ['discounts', slug], queryFn: () => api.get<{ items: Promo[] }>('/discounts') });
   const detail = useQuery({
@@ -74,7 +76,7 @@ export function DiscountEditor() {
     const h = hydrateForm(detail.data);
     const f: FormState = isNew ? { ...h, id: null, code: h.code ? `${h.code}-COPY` : '' } : h;
     setForm(f); setSnap(JSON.stringify(f));
-    if (!isNew) { setUsage(detail.data.usage); setUsed(detail.data.usedCount); }
+    if (!isNew) { setLoaded(detail.data); setUsage(detail.data.usage); setUsed(detail.data.usedCount); }
   }, [detail.data, form, isNew]);
 
   const dirty = !!form && !saved && JSON.stringify(form) !== snap;
@@ -123,7 +125,7 @@ export function DiscountEditor() {
   });
 
   const save = useMutation({
-    mutationFn: () => (form!.id ? api.patch(`/discounts/${form!.id}`, buildPayload(form!)) : api.post('/discounts', buildPayload(form!))),
+    mutationFn: () => (form!.id ? api.patch(`/discounts/${form!.id}`, over(buildPayload(form!), loaded)) : api.post('/discounts', buildPayload(form!))),
     onSuccess: () => {
       setSaved(true);
       qc.removeQueries({ queryKey: ['discount', slug] });
@@ -133,7 +135,7 @@ export function DiscountEditor() {
       nav('/discounts');
     },
     onError: (e) => {
-      if (e instanceof ApiError && e.status === 409) { setCodeTaken(form!.code.trim().toLowerCase()); setServerErr(''); return; }
+      if (e instanceof ApiError && e.status === 409 && e.code !== CHANGED) { setCodeTaken(form!.code.trim().toLowerCase()); setServerErr(''); return; }
       setServerErr((e as Error).message);
     },
   });

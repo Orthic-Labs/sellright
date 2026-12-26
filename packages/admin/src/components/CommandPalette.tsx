@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search, ArrowRight, ShoppingBag, Package, Users, FileText, Cloud, HardDrive, Mail, BarChart3, Gift, Award, Settings, Warehouse, HandCoins, Receipt, Webhook, Coins, RotateCcw, Layers, Percent, Boxes, Activity, Shield, Plus, Upload, ShoppingCart, BadgeCheck, Star, BellRing, Globe, CreditCard, Truck, ShieldCheck } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
+import { offered } from '../lib/page-access';
 import { inPortfolio, isPortfolio, sellsNothing } from '../lib/portfolio';
 import { useToast } from './Toast';
 
@@ -105,7 +106,7 @@ export function CommandPalette() {
     { id: 'go:marketing', label: 'Go to Marketing', section: 'Navigate', keywords: ['marketing','listmonk','email'], to: '/marketing', icon: Mail },
     { id: 'go:blog', label: 'Go to Blog', section: 'Navigate', keywords: ['blog','posts'], to: '/blog', icon: FileText },
     { id: 'go:reports', label: 'Go to Reports', section: 'Navigate', keywords: ['reports','analytics','sales'], to: '/reports', icon: BarChart3 },
-    { id: 'go:waitlist', label: 'Go to Waitlist demand', section: 'Navigate', keywords: ['waitlist','back in stock','restock','demand','notify'], to: '/waitlist', icon: BellRing },
+    { id: 'go:waitlist', label: 'Go to Waitlist', section: 'Navigate', keywords: ['waitlist','back in stock','restock','demand','notify'], to: '/waitlist', icon: BellRing },
     { id: 'go:seo', label: 'Go to SEO', section: 'Navigate', keywords: ['seo','sitemap','indexnow','robots'], to: '/settings/seo', icon: Globe },
     { id: 'go:activity', label: 'Go to Activity', section: 'Navigate', keywords: ['activity','audit log'], to: '/activity', icon: Activity },
     { id: 'go:settings', label: 'Go to Settings', section: 'Navigate', keywords: ['settings','config'], to: '/settings', icon: Settings },
@@ -125,8 +126,8 @@ export function CommandPalette() {
     { id: 'act:new-customer', label: 'Create new customer', section: 'Create', keywords: ['new','customer','create'], to: '/customers', icon: Plus },
     { id: 'act:import-tracking', label: 'Import tracking numbers', section: 'Create', keywords: ['import','tracking','csv'], to: '/fulfilment/upload', icon: Upload },
     { id: 'act:abandoned-carts', label: 'View abandoned carts', section: 'Create', keywords: ['abandoned','carts'], to: '/abandoned-carts', icon: ShoppingCart },
-  ] satisfies LocalCommand[]).filter((c) => !noShop || inPortfolio(c.to))
-    .map((c) => (portfolio && c.id === 'go:collections' ? { ...c, label: 'Go to Galleries', keywords: ['galleries', 'collections', 'pictures'] } : c)), [portfolio, noShop]);
+  ] satisfies LocalCommand[]).filter((c) => offered(c.to, store) && (!noShop || inPortfolio(c.to)))
+    .map((c) => (portfolio && c.id === 'go:collections' ? { ...c, label: 'Go to Galleries', keywords: ['galleries', 'collections', 'pictures'] } : c)), [portfolio, noShop, store]);
 
   // Group A: local commands filtered by query. Group B: remote search.
   const filtered = useMemo(() => {

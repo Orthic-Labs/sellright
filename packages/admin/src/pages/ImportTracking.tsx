@@ -78,7 +78,7 @@ export default function ImportTracking() {
   return (
     <div className="max-w-[1040px]">
       {dialog}
-      <PageHeader title="CSV Upload" subtitle="Upload a VeraCore shipment CSV or any CSV with order code + tracking number columns. Title rows, duplicate lines, and Amazon order IDs are handled automatically." />
+      <PageHeader title="CSV upload" subtitle="Upload a VeraCore shipment CSV or any CSV with order code + tracking number columns. Title rows, duplicate lines, and Amazon order IDs are handled automatically." />
 
       <div className="card p-6 mb-4">
         <input ref={fileInputRef} type="file" accept=".csv" onChange={handleFileSelect} className="hidden" aria-label="Choose CSV File" />

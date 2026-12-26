@@ -5,6 +5,7 @@ import { useAuth } from '../auth';
 import { useToast } from '../components/Toast';
 import { useConfirmDialog } from '../components/ConfirmDialog';
 import { Badge, EmptyState, ErrorState, Field, FormSection, InlineAlert, Loading, PageHeader, Pagination, SearchInput, Spinner, Tabs } from '../components/ui';
+import { over } from '../lib/expected';
 import { dateTime } from '../lib/format';
 
 interface ReviewRow {
@@ -25,7 +26,7 @@ function ReviewSettingsPanel() {
   const key = ['review-settings', store?.slug];
   const { data } = useQuery({ queryKey: key, queryFn: () => api.get<ReviewSettings>('/reviews-settings') });
   const save = useMutation({
-    mutationFn: (s: ReviewSettings) => api.put<ReviewSettings>('/reviews-settings', s),
+    mutationFn: (s: ReviewSettings) => api.put<ReviewSettings>('/reviews-settings', over(s, data)),
     onSuccess: (next) => { qc.setQueryData(key, next); toast.success('Review settings saved'); },
     onError: (e) => toast.error('Save failed', (e as Error).message),
   });

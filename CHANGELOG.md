@@ -10,6 +10,20 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.10 - 2026-12-26
+
+- Fixed: when two people edited the same settings, shipping method, tax rate, discount, collection, points or review settings, the second save
+  silently replaced the first. The second person is now told, and nothing is overwritten. API callers can send `expected` with the values they
+  read; a request without it works as before (#647).
+- Fixed: the installer was silent while another program was installing packages or a download stood still. It now names what it waits for, says
+  every half minute what is running, and drops a stalled download and tries again (#676).
+- Fixed: an App Store renewal or a reversed refund made a license active again that staff had revoked. It stays revoked until staff restore it,
+  with the time paid for in between (#510).
+- Changed: all admin menus work with the arrow keys, Home, End and Escape (#646).
+- Changed: the admin no longer offers staff pages that only owners and managers can use; Account credit appears once it is granted (#646).
+- Fixed: on a tablet the stock page cut product names to one letter and hid the save button. It shows cards up to 1200 px now (#646).
+- Changed: every admin page has the same name as its menu entry (#646).
+
 ## 0.4.9 - 2026-12-26
 
 - Added: a customer whose return is declined gets an email. Staff can write the reason the customer reads, or decline without an email (#664).

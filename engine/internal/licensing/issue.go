@@ -111,6 +111,18 @@ func (s *Service) Revoke(ctx context.Context, tx *tenancy.Tx, id, actor string, 
 	return Change{Found: true, Changed: true, Devices: int(n)}, s.change(ctx, tx, id, actor, "revoke", status, "revoked", map[string]any{"reason": reason, "revokedActivations": n}, now)
 }
 
+// RevokedByStaff reports whether staff revoked this licence and have not restored it since. The log of changes has only what
+// staff did: refunds and the App Store are not in it.
+func RevokedByStaff(ctx context.Context, tx *tenancy.Tx, id string) (bool, error) {
+	var last string
+	err := tx.QueryRow(ctx, `SELECT action FROM audit_log WHERE entity = 'license' AND entity_id = $1 AND store_id = $2 AND action IN ('revoke', 'restore') ORDER BY at DESC, id DESC LIMIT 1`,
+		id, tx.StoreID()).Scan(&last)
+	if tenancy.NoRows(err) {
+		return false, nil
+	}
+	return last == "revoke", err
+}
+
 // Restore makes a licence active again, unless its time is up. The devices have to activate again.
 func (s *Service) Restore(ctx context.Context, tx *tenancy.Tx, id, actor string, reason *string) (Change, error) {
 	status, expiresAt, found, err := lockState(ctx, tx, id)

@@ -20920,6 +20920,11 @@
                   "imageAssetId": {
                     "type": "string",
                     "nullable": true
+                  },
+                  "expected": {
+                    "type": "object",
+                    "additionalProperties": true,
+                    "description": "What the editor loaded, by the names and in the form of the GET. The save is refused with 409 CHANGED_SINCE_OPENED when somebody else changed one of these values since. Leave it out to save without the check."
                   }
                 }
               }
@@ -20957,6 +20962,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Changed since the editor loaded it",
             "content": {
               "application/json": {
                 "schema": {
@@ -27275,6 +27290,11 @@
                     "nullable": true,
                     "maxLength": 320,
                     "format": "email"
+                  },
+                  "expected": {
+                    "type": "object",
+                    "additionalProperties": true,
+                    "description": "What the editor loaded, by the names and in the form of the GET. The save is refused with 409 CHANGED_SINCE_OPENED when somebody else changed one of these values since. Leave it out to save without the check."
                   }
                 }
               }
@@ -28642,6 +28662,11 @@
                     "type": "string",
                     "nullable": true,
                     "maxLength": 2048
+                  },
+                  "expected": {
+                    "type": "object",
+                    "additionalProperties": true,
+                    "description": "What the editor loaded, by the names and in the form of the GET. The save is refused with 409 CHANGED_SINCE_OPENED when somebody else changed one of these values since. Leave it out to save without the check."
                   }
                 }
               }
@@ -28669,6 +28694,16 @@
           },
           "401": {
             "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Changed since the editor loaded it",
             "content": {
               "application/json": {
                 "schema": {
@@ -29049,6 +29084,11 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 999999999999
+                  },
+                  "expected": {
+                    "type": "object",
+                    "additionalProperties": true,
+                    "description": "What the editor loaded, by the names and in the form of the GET. The save is refused with 409 CHANGED_SINCE_OPENED when somebody else changed one of these values since. Leave it out to save without the check."
                   }
                 },
                 "additionalProperties": false
@@ -29377,6 +29417,11 @@
                   },
                   "enabled": {
                     "type": "boolean"
+                  },
+                  "expected": {
+                    "type": "object",
+                    "additionalProperties": true,
+                    "description": "What the editor loaded, by the names and in the form of the GET. The save is refused with 409 CHANGED_SINCE_OPENED when somebody else changed one of these values since. Leave it out to save without the check."
                   }
                 }
               }
@@ -29641,6 +29686,11 @@
                   },
                   "enabled": {
                     "type": "boolean"
+                  },
+                  "expected": {
+                    "type": "object",
+                    "additionalProperties": true,
+                    "description": "What the editor loaded, by the names and in the form of the GET. The save is refused with 409 CHANGED_SINCE_OPENED when somebody else changed one of these values since. Leave it out to save without the check."
                   }
                 }
               }
@@ -29678,6 +29728,16 @@
           },
           "404": {
             "description": "Not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Changed since the editor loaded it",
             "content": {
               "application/json": {
                 "schema": {
@@ -32091,6 +32151,11 @@
                     },
                     "maxItems": 200,
                     "default": []
+                  },
+                  "expected": {
+                    "type": "object",
+                    "additionalProperties": true,
+                    "description": "What the editor loaded, by the names and in the form of the GET. The save is refused with 409 CHANGED_SINCE_OPENED when somebody else changed one of these values since. Leave it out to save without the check."
                   }
                 },
                 "required": [
@@ -32228,6 +32293,16 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Changed since the editor loaded it",
             "content": {
               "application/json": {
                 "schema": {
@@ -33335,6 +33410,11 @@
                   "requirePurchase": {
                     "type": "boolean",
                     "default": false
+                  },
+                  "expected": {
+                    "type": "object",
+                    "additionalProperties": true,
+                    "description": "What the editor loaded, by the names and in the form of the GET. The save is refused with 409 CHANGED_SINCE_OPENED when somebody else changed one of these values since. Leave it out to save without the check."
                   }
                 },
                 "additionalProperties": false
@@ -33374,6 +33454,16 @@
           },
           "403": {
             "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Changed since the editor loaded it",
             "content": {
               "application/json": {
                 "schema": {

@@ -60,7 +60,7 @@ describe('OrderNumbering', () => {
     expect(container.querySelector('[data-testid="order-number-preview"]')!.textContent).toBe('RH000001');
     await act(async () => { button(container, 'Save').click(); });
     await until(() => !container.querySelector('#on-prefix'));
-    expect(patch).toHaveBeenCalledWith('/settings/order-numbering', { prefix: 'RH', suffix: '', minDigits: 6, nextNumber: 1 });
+    expect(patch).toHaveBeenCalledWith('/settings/order-numbering', { prefix: 'RH', suffix: '', minDigits: 6, nextNumber: 1, expected: { prefix: '', suffix: '', minDigits: 0 } });
     expect(container.textContent).toContain('RH000001');
     done();
   });

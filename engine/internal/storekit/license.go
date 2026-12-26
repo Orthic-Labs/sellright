@@ -226,7 +226,8 @@ func superseded(ctx context.Context, tx *tenancy.Tx, p locks.PurchaseID, signed 
 	return at != nil && textOf(last["purchase"]) == id && *signed < *at, err
 }
 
-// apply changes the purchase and its licence as a notification says. found is false when this store never saw the
+// apply changes the purchase and its licence as a notification says. A licence that staff revoked stays
+// revoked until staff restore it, whatever is paid (#510). found is false when this store never saw the
 // purchase, and nothing is changed.
 func apply(ctx context.Context, tx *tenancy.Tx, licences *licensing.Service, p locks.PurchaseID, action Action, n Notification, restoreDevices bool, now time.Time) (found bool, err error) {
 	var id, status string
@@ -278,6 +279,17 @@ func apply(ctx context.Context, tx *tenancy.Tx, licences *licensing.Service, p l
 		}
 		return string(b)
 	}
+	// withheld locks the licence and reports whether staff keep it revoked.
+	withheld := func() bool {
+		var kept bool
+		if err == nil {
+			_, err = tx.Exec(ctx, "SELECT 1 FROM license WHERE id = $1 AND store_id = $2 FOR UPDATE", *licence, tx.StoreID())
+		}
+		if err == nil {
+			kept, err = licensing.RevokedByStaff(ctx, tx, *licence)
+		}
+		return kept
+	}
 	switch action {
 	case Revoke:
 		revoked, e := timeOf(n.RevocationDate)
@@ -299,7 +311,11 @@ func apply(ctx context.Context, tx *tenancy.Tx, licences *licensing.Service, p l
 	case Restore, Renew:
 		run("UPDATE storekit_purchase SET status = 'active', revocation_date = NULL, expires_at = $7, "+seen+" WHERE id = $1 AND store_id = $2", id, tx.StoreID(), transaction, n.Type, n.UUID, now, expires)
 		if licence != nil {
-			run("UPDATE license SET status = 'active', metadata = "+remember+", expires_at = $4, updates_until = $4, updated_at = $5 WHERE id = $1 AND store_id = $2", *licence, tx.StoreID(), note(nil), expires, now)
+			next := "active"
+			if withheld() { // the paid time is kept, for when staff restore it
+				next, restoreDevices = "revoked", false
+			}
+			run("UPDATE license SET status = $6::license_status, metadata = "+remember+", expires_at = $4, updates_until = $4, updated_at = $5 WHERE id = $1 AND store_id = $2", *licence, tx.StoreID(), note(nil), expires, now, next)
 			if restoreDevices && err == nil { // the generation stays raised, so a lease from before the refund stays refused
 				var times []time.Time
 				for _, t := range refunds {
@@ -316,7 +332,11 @@ func apply(ctx context.Context, tx *tenancy.Tx, licences *licensing.Service, p l
 	case Expire:
 		run("UPDATE storekit_purchase SET status = 'expired', expires_at = $7, "+seen+" WHERE id = $1 AND store_id = $2", id, tx.StoreID(), transaction, n.Type, n.UUID, now, expires)
 		if licence != nil {
-			run("UPDATE license SET status = 'expired', metadata = "+remember+", expires_at = $4, updated_at = $5 WHERE id = $1 AND store_id = $2", *licence, tx.StoreID(), note(refunds), expires, now)
+			next := "expired"
+			if withheld() {
+				next = "revoked"
+			}
+			run("UPDATE license SET status = $6::license_status, metadata = "+remember+", expires_at = $4, updated_at = $5 WHERE id = $1 AND store_id = $2", *licence, tx.StoreID(), note(refunds), expires, now, next)
 		}
 	default:
 		return false, errors.New("storekit: no change for action " + string(action))

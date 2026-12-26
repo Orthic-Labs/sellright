@@ -56,7 +56,7 @@ export default function WaitlistPage() {
   const productMode = groupBy === 'product';
   return (
     <>
-      <PageHeader title="Waitlist demand" subtitle="Shoppers waiting for out-of-stock items, and how many were already notified"
+      <PageHeader title="Waitlist" subtitle="Shoppers waiting for out-of-stock items, and how many were already notified"
         actions={<button className="btn-ghost" disabled={busy || invalid || !data?.rows.length} onClick={download}>{busy ? <Spinner /> : <Download size={15} />} Download CSV</button>} />
 
       <div className="card p-4 mb-5 grid sm:grid-cols-4 gap-3">

@@ -2,13 +2,14 @@
  * #406 Discounts list. The editor lives at /discounts/new and /discounts/:id (DiscountEditor, exported below).
  * The condition builders the original page exported are re-exported here for Discounts.test.ts.
  */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MoreHorizontal, Plus, Search, Tag } from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { useToast } from '../components/Toast';
+import { useMenuKeys } from '../lib/menu-keys';
 import { money } from '../lib/format';
 import { EmptyState, LoadError, LoadingRows } from '../redesign/states';
 import { ConfirmDlg } from '../redesign/payments/Dlg';
@@ -60,7 +61,7 @@ export default function Discounts() {
   const pg = Math.min(page, pages - 1);
   const visible = rows.slice(pg * PAGE_SIZE, pg * PAGE_SIZE + PAGE_SIZE);
 
-  useEffect(() => { if (!menu) return; const k = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenu(null); }; document.addEventListener('keydown', k); return () => document.removeEventListener('keydown', k); }, [menu]);
+  const menuKeys = useMenuKeys<HTMLDivElement>(!!menu, () => setMenu(null));
 
   const setEnabled = async (ids: string[], enabled: boolean) => {
     const res = await Promise.allSettled(ids.map((id) => api.patch(`/discounts/${id}`, { enabled })));
@@ -198,7 +199,7 @@ export default function Discounts() {
       {menu && menuRow && (
         <>
           <div style={{ position: 'fixed', inset: 0, zIndex: 49 }} onClick={() => { setMenu(null); menuBtn.current?.focus(); }} aria-hidden="true" />
-          <div className="menu" role="menu" style={{ left: menu.x, top: menu.y }}>
+          <div ref={menuKeys} className="menu" role="menu" style={{ left: menu.x, top: menu.y }}>
             <button role="menuitem" onClick={() => { setMenu(null); nav(`/discounts/${menuRow.id}`); }}>{canWrite ? 'Edit' : 'View'}</button>
             {canWrite && <button role="menuitem" onClick={() => { setMenu(null); nav(`/discounts/new?copy=${menuRow.id}`); }}>Duplicate</button>}
             {canWrite && <hr />}

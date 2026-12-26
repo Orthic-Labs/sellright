@@ -3467,6 +3467,10 @@ export interface paths {
                 content: {
                     "application/json": {
                         description?: string | null;
+                        /** @description What the editor loaded, by the names and in the form of the GET. The save is refused with 409 CHANGED_SINCE_OPENED when somebody else changed one of these values since. Leave it out to save without the check. */
+                        expected?: {
+                            [key: string]: unknown;
+                        };
                         imageAssetId?: string | null;
                         name?: string;
                         parentId?: string | null;
@@ -3500,6 +3504,15 @@ export interface paths {
                 };
                 /** @description Not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Changed since the editor loaded it */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -5015,6 +5028,10 @@ export interface paths {
                         enabled?: boolean;
                         endsAt?: string | null;
                         exclusionGroup?: string | null;
+                        /** @description What the editor loaded, by the names and in the form of the GET. The save is refused with 409 CHANGED_SINCE_OPENED when somebody else changed one of these values since. Leave it out to save without the check. */
+                        expected?: {
+                            [key: string]: unknown;
+                        };
                         freeShipping?: boolean;
                         perCustomerUsageLimit?: number | null;
                         priority?: number;
@@ -6901,6 +6918,10 @@ export interface paths {
                         birthdayBonusPoints?: number;
                         earnRatePerDollar: number;
                         enabled: boolean;
+                        /** @description What the editor loaded, by the names and in the form of the GET. The save is refused with 409 CHANGED_SINCE_OPENED when somebody else changed one of these values since. Leave it out to save without the check. */
+                        expected?: {
+                            [key: string]: unknown;
+                        };
                         expiryDays: number | null;
                         /** @default 0 */
                         firstOrderBonusPoints?: number;
@@ -6974,6 +6995,15 @@ export interface paths {
                 };
                 /** @description Forbidden */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Changed since the editor loaded it */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -12425,6 +12455,10 @@ export interface paths {
                         autoApprove?: boolean;
                         /** @default true */
                         enabled?: boolean;
+                        /** @description What the editor loaded, by the names and in the form of the GET. The save is refused with 409 CHANGED_SINCE_OPENED when somebody else changed one of these values since. Leave it out to save without the check. */
+                        expected?: {
+                            [key: string]: unknown;
+                        };
                         /** @default false */
                         requirePurchase?: boolean;
                     };
@@ -12451,6 +12485,15 @@ export interface paths {
                 };
                 /** @description Forbidden */
                 403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Changed since the editor loaded it */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -13595,6 +13638,10 @@ export interface paths {
             requestBody?: {
                 content: {
                     "application/json": {
+                        /** @description What the editor loaded, by the names and in the form of the GET. The save is refused with 409 CHANGED_SINCE_OPENED when somebody else changed one of these values since. Leave it out to save without the check. */
+                        expected?: {
+                            [key: string]: unknown;
+                        };
                         minDigits?: number;
                         nextNumber?: number;
                         prefix?: string;
@@ -14099,6 +14146,10 @@ export interface paths {
                 content: {
                     "application/json": {
                         currency?: string;
+                        /** @description What the editor loaded, by the names and in the form of the GET. The save is refused with 409 CHANGED_SINCE_OPENED when somebody else changed one of these values since. Leave it out to save without the check. */
+                        expected?: {
+                            [key: string]: unknown;
+                        };
                         hostnames?: string[];
                         name?: string;
                         shippingTaxable?: boolean;
@@ -14122,6 +14173,15 @@ export interface paths {
                 };
                 /** @description Unauthorized */
                 401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Changed since the editor loaded it */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };
@@ -14535,6 +14595,10 @@ export interface paths {
                         };
                         code?: string;
                         enabled?: boolean;
+                        /** @description What the editor loaded, by the names and in the form of the GET. The save is refused with 409 CHANGED_SINCE_OPENED when somebody else changed one of these values since. Leave it out to save without the check. */
+                        expected?: {
+                            [key: string]: unknown;
+                        };
                         name?: string;
                     };
                 };
@@ -16420,6 +16484,10 @@ export interface paths {
                     "application/json": {
                         countries?: string[];
                         enabled?: boolean;
+                        /** @description What the editor loaded, by the names and in the form of the GET. The save is refused with 409 CHANGED_SINCE_OPENED when somebody else changed one of these values since. Leave it out to save without the check. */
+                        expected?: {
+                            [key: string]: unknown;
+                        };
                         name?: string;
                         priority?: number;
                         rate?: number;
@@ -16449,6 +16517,15 @@ export interface paths {
                 };
                 /** @description Not found */
                 404: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Changed since the editor loaded it */
+                409: {
                     headers: {
                         [name: string]: unknown;
                     };

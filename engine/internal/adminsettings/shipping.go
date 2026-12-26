@@ -128,11 +128,19 @@ func (s *Service) CreateShippingMethod() adminreq.Handler {
 // EditShippingMethod is PATCH /v1/admin/shipping-methods/{id}.
 func (s *Service) EditShippingMethod() adminreq.Handler {
 	in := managing("id", reqin.Shape(field("name", adminreq.Trimmed(1, 255)), field("code", adminreq.Trimmed(1, 64)), field("calculator", calculator()), field("enabled", reqin.Bool())).Partial())
-	in.Raw = true
+	in.Raw = true // for the calculator, and for expected
 	return s.desk.Route(in, func(c *call) error {
 		return changed(c, "shipping method not found", func(ctx context.Context, tx *tenancy.Tx) error {
 			var m method
 			if err := one(tx.QueryRow(ctx, readMethods+" where id = $1 for update", c.ID).Scan(m.fields()...)); err != nil {
+				return err
+			}
+			calculator, err := jsval.Canonical(&m.calculator)
+			if err != nil {
+				return err
+			}
+			before := obj{kv("code", m.code), kv("name", m.name), kv("calculator", calculator), kv("enabled", m.enabled)}
+			if err := c.Unchanged(before); err != nil {
 				return err
 			}
 			if code := c.Body.Text("code"); code != "" && code != m.code {
@@ -159,11 +167,7 @@ func (s *Service) EditShippingMethod() adminreq.Handler {
 				c.ID, c.Body.Ptr("name"), c.Body.Ptr("code"), c.Body.Value("enabled"), rates); err != nil {
 				return err
 			}
-			calculator, err := jsval.Canonical(&m.calculator)
-			if err != nil {
-				return err
-			}
-			return c.Audit(ctx, tx, "shipping_method", c.ID, "update", obj{kv("before", obj{kv("code", m.code), kv("name", m.name), kv("calculator", calculator), kv("enabled", m.enabled)}), kv("after", after)})
+			return c.Audit(ctx, tx, "shipping_method", c.ID, "update", obj{kv("before", before), kv("after", after)})
 		})
 	})
 }
@@ -271,10 +275,16 @@ func (s *Service) EditTaxZone() adminreq.Handler {
 	name, places, rate, priority := zoneFields()
 	body := reqin.Shape(name, places, rate, field("priority", priority), field("enabled", reqin.Bool())).Partial()
 	columns := []adminreq.Column{{Field: "name", Name: "name"}, {Field: "rate", Name: "rate"}, {Field: "priority", Name: "priority"}, {Field: "enabled", Name: "enabled"}}
-	return s.desk.Route(managing("id", body), func(c *call) error {
+	in := managing("id", body)
+	in.Raw = true
+	return s.desk.Route(in, func(c *call) error {
 		return changed(c, "tax zone not found", func(ctx context.Context, tx *tenancy.Tx) error {
 			var z zone
 			if err := one(tx.QueryRow(ctx, readZones+" where id = $1 for update", c.ID).Scan(z.fields()...)); err != nil {
+				return err
+			}
+			before := obj{kv("name", z.name), kv("countries", z.countries), kv("rate", z.rate), kv("priority", z.priority), kv("enabled", z.enabled)}
+			if err := c.Unchanged(before); err != nil {
 				return err
 			}
 			sets, args, err := adminreq.Changes(c.Body, columns, []any{c.ID})
@@ -293,8 +303,7 @@ func (s *Service) EditTaxZone() adminreq.Handler {
 			if _, err := tx.Exec(ctx, "update tax_zone set "+strings.Join(sets, ", ")+" where id = $1", args...); err != nil {
 				return err
 			}
-			return c.Audit(ctx, tx, "tax_zone", c.ID, "update", obj{kv("before", obj{kv("name", z.name), kv("countries", z.countries), kv("rate", z.rate), kv("priority", z.priority),
-				kv("enabled", z.enabled)}), kv("after", after)})
+			return c.Audit(ctx, tx, "tax_zone", c.ID, "update", obj{kv("before", before), kv("after", after)})
 		})
 	})
 }

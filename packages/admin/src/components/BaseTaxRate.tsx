@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
 import { useAuth } from '../auth';
+import { over } from '../lib/expected';
 import { parsePercentBps } from '../pages/page-parsers';
 import { useToast } from './Toast';
 import { ErrorState, Field, FormSection, Loading, Spinner } from './ui';
@@ -14,9 +15,10 @@ export function BaseTaxRate() {
   const key = ['settings-store', store?.slug];
   const { data, error, refetch } = useQuery({ queryKey: key, queryFn: () => api.get<{ taxRate: number }>('/settings/store') });
   const [rate, setRate] = useState<string | null>(null);
+  const [loaded, setLoaded] = useState<object | null>(null); // as the edit began
   const bps = rate === null ? null : parsePercentBps(rate);
   const save = useMutation({
-    mutationFn: (taxRate: number) => api.patch('/settings/store', { taxRate }),
+    mutationFn: (taxRate: number) => api.patch('/settings/store', over({ taxRate }, loaded)),
     onSuccess: () => { setRate(null); void qc.invalidateQueries({ queryKey: key }); toast.success('Tax rate saved'); },
     onError: (e) => toast.error('Could not save tax rate', (e as Error).message),
   });
@@ -36,7 +38,7 @@ export function BaseTaxRate() {
         ) : (
           <div className="flex items-center justify-between gap-4 max-w-md text-sm">
             <span className="font-medium tnum">{(data.taxRate / 100).toFixed(2)}%</span>
-            {canManage && <button className="btn-ghost btn-sm" onClick={() => setRate((data.taxRate / 100).toFixed(2))}>Edit rate</button>}
+            {canManage && <button className="btn-ghost btn-sm" onClick={() => { setLoaded(data); setRate((data.taxRate / 100).toFixed(2)); }}>Edit rate</button>}
           </div>
         )}
     </FormSection>

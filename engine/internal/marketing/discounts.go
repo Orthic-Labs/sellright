@@ -194,12 +194,21 @@ func (d *discount) recorded() (obj, error) {
 
 // EditDiscount is PATCH /v1/admin/discounts/{id}. Only sent fields change.
 func (s *Service) EditDiscount() adminreq.Handler {
-	return s.desk.Route(writing("id", reqin.Shape(discountFields()...).Partial()), func(c *call) error {
+	in := writing("id", reqin.Shape(discountFields()...).Partial())
+	in.Raw = true
+	return s.desk.Route(in, func(c *call) error {
 		b := c.Body
 		if err := c.Tx(func(ctx context.Context, tx *tenancy.Tx) error {
 			var was discount
 			if err := tx.QueryRow(ctx, readDiscounts+" where p.id = $1 for update of p", c.ID).Scan(was.fields()...); err != nil {
 				return found(err, noDiscount)
+			}
+			all, err := was.recorded()
+			if err != nil {
+				return err
+			}
+			if err := c.Unchanged(all); err != nil {
+				return err
 			}
 			kind, value := was.kind, was.value
 			if b.Has("type") {
@@ -235,10 +244,6 @@ func (s *Service) EditDiscount() adminreq.Handler {
 			}
 			if len(sets) > 0 {
 				if _, err := tx.Exec(ctx, "update promotion set "+strings.Join(sets, ", ")+" where id = $1", args...); err != nil {
-					return err
-				}
-				all, err := was.recorded()
-				if err != nil {
 					return err
 				}
 				before := slices.DeleteFunc(all, func(f jsval.Field) bool { return !b.Has(f.Key) })

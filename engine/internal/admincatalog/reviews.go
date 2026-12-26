@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account/reqin"
+	"github.com/Orthic-Labs/sellright/engine/internal/adminreq"
 	"github.com/Orthic-Labs/sellright/engine/internal/affiliate/mail"
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog"
@@ -252,17 +253,21 @@ func (s *Service) ReviewSettings() Handler {
 // UpdateReviewSettings is PUT /v1/admin/reviews-settings.
 func (s *Service) UpdateReviewSettings() Handler {
 	flag := func(def bool) reqin.Type { return reqin.Default(reqin.Bool(), def) }
-	body := reqin.Shape(field("enabled", flag(true)), field("allowGuests", flag(false)), field("autoApprove", flag(false)), field("requirePurchase", flag(false))).Strict()
+	body := reqin.Shape(field("enabled", flag(true)), field("allowGuests", flag(false)), field("autoApprove", flag(false)), field("requirePurchase", flag(false)), field("expected", reqin.Any())).Strict()
 	in := writing("", body)
 	in.may = append(in.may, auth.RequireManage)
 	return s.route(in, func(c *call) error {
-		sent := without(c.body)
+		sent := without(c.body, "expected")
 		if _, err := s.editConfig(c, func(config obj) obj { return set(config, "reviews", sent) }, func(ctx context.Context, tx *tenancy.Tx, e changed) error {
 			before, err := encoded(e.before)
 			if err != nil {
 				return err
 			}
-			return c.audit(ctx, tx, "store", tx.StoreID(), "settings_update", obj{kv("section", "reviews"), kv("before", shownSettings(json.RawMessage(before))), kv("after", sent)})
+			was := shownSettings(json.RawMessage(before))
+			if err := adminreq.Unchanged(c.body.Value("expected"), was); err != nil {
+				return err
+			}
+			return c.audit(ctx, tx, "store", tx.StoreID(), "settings_update", obj{kv("section", "reviews"), kv("before", was), kv("after", sent)})
 		}); err != nil {
 			return err
 		}

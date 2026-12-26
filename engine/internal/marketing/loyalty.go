@@ -53,14 +53,15 @@ func loyaltyBody() reqin.Type {
 	return reqin.Shape(field("enabled", reqin.Bool()), field("earnRatePerDollar", in(0, 10_000)), field("pointsPerDollarOff", in(1, 1_000_000)), field("minRedeemPoints", in(0, 100_000_000)),
 		field("maxRedeemPercentOfSubtotal", reqin.Nullable(in(1, 100))), field("expiryDays", reqin.Nullable(in(1, 36_500))), field("reviewBonusPoints", bonus(25)),
 		field("reviewBonusVerifiedOnly", reqin.Default(reqin.Bool(), true)), field("signupBonusPoints", bonus(0)), field("signupBonusSince", reqin.Default(reqin.Nullable(reqin.String(reqin.Pattern(instant))), nil)),
-		field("firstOrderBonusPoints", bonus(0)), field("birthdayBonusPoints", bonus(0)), field("productMultipliers", reqin.Default(reqin.Array(multiplier, reqin.Max(200)), []any{}))).Strict()
+		field("firstOrderBonusPoints", bonus(0)), field("birthdayBonusPoints", bonus(0)), field("productMultipliers", reqin.Default(reqin.Array(multiplier, reqin.Max(200)), []any{})),
+		field("expected", reqin.Any())).Strict()
 }
 
 // SetLoyaltySettings is PUT /v1/admin/loyalty/settings. The sign-up bonus pays only accounts made after it was switched on, so
 // that moment is kept while it stays on.
 func (s *Service) SetLoyaltySettings() adminreq.Handler {
 	return s.desk.Route(adminreq.Input{Body: loyaltyBody(), May: []adminreq.May{adminreq.Write, adminreq.Manage}}, func(c *call) error {
-		sent := adminreq.Fields(c.Body)
+		sent := adminreq.Drop(adminreq.Fields(c.Body), "expected")
 		var before money.LoyaltySettings
 		after, err := s.configs.Edit(c.Context(), c.Store.StoreID, adminreq.Edit{
 			Change: func(config obj) obj {
@@ -77,6 +78,17 @@ func (s *Service) SetLoyaltySettings() adminreq.Handler {
 				return adminreq.Set(config, "loyalty", adminreq.Set(sent, "signupBonusSince", since))
 			},
 			Record: func(ctx context.Context, tx *tenancy.Tx, _, _ obj) error {
+				shown, err := adminreq.Encoded(before)
+				if err != nil {
+					return err
+				}
+				loaded, err := reqin.Decode([]byte(shown))
+				if err != nil {
+					return err
+				}
+				if err := adminreq.Unchanged(c.Body.Value("expected"), adminreq.Object(loaded)); err != nil {
+					return err
+				}
 				return c.Audit(ctx, tx, "store", tx.StoreID(), "settings_update", obj{kv("section", "loyalty"), kv("before", before), kv("after", sent)})
 			},
 		})

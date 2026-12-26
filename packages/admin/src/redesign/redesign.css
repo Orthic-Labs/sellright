@@ -355,8 +355,9 @@
 
   .rd .ch,.rd .setsub,.rd .strip{flex-wrap:wrap}
   .rd .setrow{grid-template-columns:minmax(0,1fr);gap:6px;justify-items:start;overflow-wrap:anywhere}
-
-  /* ResourceTable stackOnPhone */
+}
+/* ResourceTable stackOnPhone: cards until the table has room for all its columns beside the sidebar. */
+@media (max-width:1199.98px){
   .stacktable{min-width:0!important}
   .stacktable,.stacktable tbody,.stacktable thead{display:block}
   .stacktable thead tr{display:flex;align-items:center;min-height:36px;background:rgb(var(--surface-2))}
@@ -371,6 +372,12 @@
   .stacktable tbody td:not([data-label]):not([data-select]){grid-column:1/-1}
   .stacktable tbody td[data-label]:before{content:attr(data-label);content:attr(data-label)/"";display:block;margin-bottom:2px;font-size:11px;font-weight:600;color:rgb(var(--text-muted))}
   .stacktable tbody td>.justify-center{justify-content:flex-start;flex-wrap:wrap}
+}
+@media (min-width:760px) and (max-width:1199.98px){
+  .stacktable tbody tr{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media (min-width:1200px){
+  .stacktable :is(.th,.td):not([data-select]):not(:nth-child(2)){padding-inline:8px}
 }
 .skip-link{position:absolute;left:8px;top:-48px;z-index:100;padding:8px 12px;border-radius:8px;background:rgb(var(--surface));color:rgb(var(--text));border:2px solid rgb(var(--accent));font-weight:600;text-decoration:none}
 .skip-link:focus{top:8px}
