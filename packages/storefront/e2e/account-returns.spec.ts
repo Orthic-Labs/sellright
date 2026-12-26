@@ -1,7 +1,7 @@
 import { test, expect, skipExternal } from './fixtures';
 import { registerAndVerify, signInWithPassword } from './support/account';
 import { SKU, paidOrder, readRows, sentEmails, uniq } from './support/api';
-import { mock } from './support/mock';
+import { mock, type MockMail } from './support/mock';
 
 /**
  * Plan 1.3 P2 #21 — returns, end to end: the customer asks from their account order page, the merchant approves (or
@@ -49,6 +49,12 @@ test.describe('#21 customer return request -> admin approve -> refund -> custome
 		await panel.getByRole('button', { name: /send return request/i }).click();
 		await expect(panel.getByTestId('return-status')).toHaveText('Return requested', { timeout: 15_000 });
 		await expect(panel).toContainText('1 × E2E Shirt');
+
+		// Both are told: the customer gets a receipt, the store's inbox a note whose answer goes to the customer.
+		await sentEmails(api, email, 'return_ack');
+		const mails = async () => (await mock.mails()).filter((m: MockMail) => JSON.stringify(m).includes(placed.code) && /return/i.test(JSON.stringify(m)));
+		await expect.poll(async () => (await mails()).filter((m) => m.envelopeTo.some((t) => t.toLowerCase() === email.toLowerCase())).length).toBe(1);
+		await expect.poll(async () => (await mails()).filter((m) => m.envelopeTo.every((t) => t.toLowerCase() !== email.toLowerCase())).length).toBe(1);
 
 		// The merchant's queue has exactly that request.
 		const queued = (await returnsFor(api, 'requested')).items.filter((r) => r.orderCode === placed.code);

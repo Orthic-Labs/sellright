@@ -1,10 +1,13 @@
 package account
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
+	"net/url"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account/mail"
@@ -14,6 +17,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog/shopreq"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
+	"github.com/Orthic-Labs/sellright/engine/internal/stores"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
@@ -212,7 +216,10 @@ func (s *Service) RequestReturn(w http.ResponseWriter, r *http.Request) error {
 		if keyed {
 			data.Add("idempotencyKey", key)
 		}
-		return audit(ctx, tx, c.Email, "return", id, "create", data)
+		if err := audit(ctx, tx, c.Email, "return", id, "create", data); err != nil {
+			return err
+		}
+		return s.mailReturn(ctx, tx, st, c, code, id, in.Text("reason"), returned(o, lines, quantities))
 	}); err != nil {
 		return err
 	}
@@ -220,6 +227,30 @@ func (s *Service) RequestReturn(w http.ResponseWriter, r *http.Request) error {
 		ID     string `json:"id"`
 		Status string `json:"status"`
 	}{id, "requested"})
+}
+
+// returned names what was asked for, one entry per SKU.
+func returned(o *returnable, lines []string, quantities []int64) (out []mail.ReturnedLine) {
+	for i, id := range lines {
+		l := o.lines[slices.IndexFunc(o.lines, func(l soldLine) bool { return l.id == id })]
+		if k := slices.IndexFunc(out, func(x mail.ReturnedLine) bool { return x.SKU == l.sku }); k >= 0 {
+			out[k].Quantity += quantities[i]
+		} else {
+			out = append(out, mail.ReturnedLine{Name: l.name, SKU: l.sku, Quantity: quantities[i]})
+		}
+	}
+	return out
+}
+
+// mailReturn queues the note to the store's inbox and the customer's receipt, once per request.
+func (s *Service) mailReturn(ctx context.Context, tx *tenancy.Tx, st *stores.Store, c *auth.Customer, code, id, reason string, lines []mail.ReturnedLine) error {
+	from := s.sender(st)
+	admin := cmp.Or(strings.TrimRight(s.cfg.AdminURL, "/"), from.StorefrontURL+"/admin")
+	if err := from.SendTeam(ctx, tx, "return_team", mail.TeamAddress(s.cfg.Mail, st.Config, s.cfg.ContactEmail), c.Email, "return:"+id+":team",
+		from.ReturnTeam(code, c.Email, reason, lines, admin+"/returns")); err != nil {
+		return err
+	}
+	return from.Send(ctx, tx, "return_ack", c.Email, "return:"+id+":ack", from.ReturnAck(code, reason, lines, from.StorefrontURL+"/account/orders/"+url.PathEscape(code)))
 }
 
 // pickReturn spreads each asked SKU over its lines.

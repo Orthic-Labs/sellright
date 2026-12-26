@@ -21,7 +21,6 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/account/reqin"
 	"github.com/Orthic-Labs/sellright/engine/internal/account/turnstile"
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
-	"github.com/Orthic-Labs/sellright/engine/internal/catalog/jsval"
 	"github.com/Orthic-Labs/sellright/engine/internal/effects"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/outbound"
@@ -173,9 +172,4 @@ func trimmedEmail(max int64) reqin.Type {
 		types = append(types, reqin.String(reqin.Max(max)))
 	}
 	return reqin.Pipe(types...)
-}
-
-func configText(config json.RawMessage, path ...string) string {
-	s, _ := jsval.Text(jsval.Get(jsval.Parse(config), path...))
-	return s
 }

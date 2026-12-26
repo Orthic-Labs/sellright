@@ -1,16 +1,44 @@
 package mail
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"strconv"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/effects"
+	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
+	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
 // Send queues a message in the caller's transaction: a rolled-back request mails nothing. dedupeKey "" is none.
 func (s Sender) Send(ctx context.Context, tx *tenancy.Tx, kind, to, dedupeKey string, m Message) error {
 	_, err := effects.EnqueueEmail(ctx, tx, effects.Email{Kind: kind, Recipient: to, From: s.From, DedupeKey: dedupeKey, Message: m})
+	return err
+}
+
+// TeamAddress is the store's own inbox: its setting, then the deployment's. contactEmail is CONTACT_EMAIL.
+func TeamAddress(cfg effects.Config, config json.RawMessage, contactEmail string) string {
+	own, _ := nested(object(config), "notifications")["contactEmail"].(string)
+	return cmp.Or(jsnum.Trim(own), configText(config, "contactEmail"), contactEmail, cfg.SMTPFrom)
+}
+
+// SendTeam queues a message for the store's own inbox. A reply to it goes to replyTo, the customer.
+func (s Sender) SendTeam(ctx context.Context, tx *tenancy.Tx, kind, to, replyTo, dedupeKey string, m Message) error {
+	payload, err := jsonx.Marshal(struct {
+		To      string `json:"to"`
+		From    string `json:"from,omitempty"`
+		ReplyTo string `json:"replyTo"`
+		Subject string `json:"subject"`
+		HTML    string `json:"html"`
+		Text    string `json:"text"`
+	}{to, s.From, replyTo, m.Subject, m.HTML, m.Text})
+	if err != nil {
+		return err
+	}
+	_, err = tx.Exec(ctx, "INSERT INTO email_outbox (store_id, kind, recipient, payload, dedupe_key) VALUES ($1, $2, $3, $4::text::jsonb, nullif($5, '')) ON CONFLICT DO NOTHING",
+		tx.StoreID(), kind, to, string(payload), dedupeKey)
 	return err
 }
 
