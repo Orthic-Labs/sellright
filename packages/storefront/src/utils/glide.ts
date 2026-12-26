@@ -1,0 +1,49 @@
+/** Smooth scrolling that the page starts by itself. It must never move what the shopper is about to press (#679): a press whose target
+ *  moves away before the release is a click on neither element. So it waits until the shopper has left the field without pressing or
+ *  going on to anything ("Done" on a phone's keyboard), and it stops at the first press, key or wheel. */
+const HANDS = ['pointerdown', 'touchstart', 'wheel', 'keydown'] as const;
+const QUIET_MS = 1000;
+const LEFT_MS = 120;
+let pressedAt = -Infinity;
+
+/** Notes presses and scrolling, so that a glide does not start right after one. Typing does not count: "Done" comes right after it.
+ *  Returns the undo. */
+export function watchPresses(): () => void {
+	const note = () => { pressedAt = performance.now(); };
+	const presses = HANDS.filter((e) => e !== 'keydown');
+	for (const e of presses) window.addEventListener(e, note, { capture: true, passive: true });
+	return () => { for (const e of presses) window.removeEventListener(e, note, { capture: true }); };
+}
+
+const busy = () => !!document.activeElement && document.activeElement !== document.body;
+
+/** Glides to the element once the shopper is idle, at most once. Returns the undo. */
+export function glideTo(id: string): () => void {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let moving = false;
+	const end = () => {
+		clearTimeout(timer);
+		window.removeEventListener('focusout', left);
+		window.removeEventListener('scrollend', end);
+		for (const e of HANDS) window.removeEventListener(e, stop, { capture: true });
+	};
+	const stop = () => {
+		if (!moving) return;
+		end();
+		window.scrollTo({ top: window.scrollY, behavior: 'instant' });
+	};
+	const go = () => {
+		if (performance.now() - pressedAt < QUIET_MS) return end();
+		if (busy()) return; // went on to another field with the keyboard: leaving that one asks again
+		moving = true;
+		window.removeEventListener('focusout', left);
+		window.addEventListener('scrollend', end);
+		timer = setTimeout(end, 2000);
+		document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+	};
+	const left = () => { clearTimeout(timer); timer = setTimeout(go, LEFT_MS); };
+	window.addEventListener('focusout', left);
+	for (const e of HANDS) window.addEventListener(e, stop, { capture: true, passive: true });
+	if (!busy()) left();
+	return end;
+}

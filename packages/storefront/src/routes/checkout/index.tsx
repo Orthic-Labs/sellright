@@ -28,6 +28,7 @@ import { decideCheckoutEntry, defaultPaymentMethod, shouldApplyConfigDefault, sh
 import { getShopConfig, getShippingQuote, type ShippingQuote } from '~/providers/shop/checkout/checkout';
 import type { ShopConfig, ShopShippingMethod } from '~/sellright/types/checkout';
 import { phoneRequiredFor, validateBillingSection, validateCustomerSection, validateShippingSection } from '~/utils/checkout-section-validation';
+import { glideTo, watchPresses } from '~/utils/glide';
 import { CheckoutPageView } from '~/components/checkout/CheckoutPageView';
 import { CHECKOUT_STYLES } from './checkout-styles';
 import { recoverCheckoutPaymentError, classifyResumePaymentError } from './checkout-payment-recovery';
@@ -674,7 +675,8 @@ const CheckoutContent = component$(() => {
 
   const paymentScrollMounted = useSignal(false);
   const paymentWasValid = useSignal(false);
-  useVisibleTask$(({ track }) => {
+  useVisibleTask$(({ track, cleanup }) => {
+    cleanup(watchPresses());
     const valid = track(() => checkoutValidation.isCustomerValid && checkoutValidation.isShippingAddressValid);
     if (!paymentScrollMounted.value) {
       paymentScrollMounted.value = true;
@@ -683,9 +685,7 @@ const CheckoutContent = component$(() => {
     }
     if (valid && !paymentWasValid.value) {
       paymentWasValid.value = true;
-      setTimeout(() => {
-        document.getElementById('checkout-payment-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }, 120);
+      cleanup(glideTo('checkout-payment-section'));
     } else if (!valid && paymentWasValid.value) {
       paymentWasValid.value = false;
     }
