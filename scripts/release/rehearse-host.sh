@@ -35,7 +35,7 @@ fi
 step "Install $OLD"
 sh "/releases/download/v$OLD/install.sh" --domain $ADMIN --storefront $SHOP | tee /tmp/installed
 version_is "$OLD"; sellright status
-curl -fsS "https://$ADMIN/" | grep -qi '<div id="root"' || fail "the admin does not answer"
+grep -qi '<div id="root"' <<<"$(curl -fsS "https://$ADMIN/")" || fail "the admin does not answer"
 code=$(curl -sS -o /dev/null -w '%{http_code}' "https://$SHOP/"); [ "$code" -lt 500 ] || fail "the shop answers $code"
 [ "$(curl -sS -o /dev/null -w '%{redirect_url}' "http://$ADMIN/x")" = "https://$ADMIN/x" ] || fail "no redirect to https"
 [ "$(stat -c %a /etc/sellright/sellright.env /etc/sellright/database.env /etc/sellright/recovery-kit.json | xargs)" = "640 600 600" ] || fail "file permissions"

@@ -24,7 +24,7 @@ public_routes() {
     answer=$(ask "$host" /v1/health | jq -r .version) || true
     [ -n "$answer" ] && [ "$answer" != null ] || fail "$host has no /v1/health"
   done
-  ask "$ADMIN" /releases/other | grep -qi '<div id="root"' || fail "the admin lost its other pages"
+  grep -qi '<div id="root"' <<<"$(ask "$ADMIN" /releases/other)" || fail "the admin lost its other pages"
 }
 
 # shell_is STATUS TITLE: every page of the shop is that one closed page, and no cache keeps it.

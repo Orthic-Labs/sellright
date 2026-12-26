@@ -21,7 +21,7 @@ docker compose up -d --wait --wait-timeout 120
 ask() { curl -sS -H "Host: $1" -H 'X-Forwarded-Proto: https' -H 'X-Real-IP: 203.0.113.9' "http://127.0.0.1:3300$2" "${@:3}"; } # as the proxy does
 db() { docker compose exec -T postgres psql -U postgres -d sellright -qXAt -c "$1"; }
 [ "$(ask "$ADMIN" /v1/health | jq -r .version)" = "$old" ]
-ask "$ADMIN" / | grep -qi '<div id="root"'
+grep -qi '<div id="root"' <<<"$(ask "$ADMIN" /)"
 public_routes; shell_is 404 "Not open yet"
 token=$(docker compose exec -T sellright sellright-engine setup-link)
 session=$(ask "$ADMIN" /v1/setup/claim -f -H 'content-type: application/json' -d "$(jq -n --arg t "$token" '{token: $t, email: "owner@sellright.test", name: "Owner", password: "rehearsal-password"}')")
