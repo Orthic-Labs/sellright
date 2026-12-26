@@ -55,22 +55,42 @@ func (s *Service) expiry(st *Store, now time.Time) (time.Time, error) {
 	return Expiry(now, s.Lifecycle.ForStore(st.Config).TTLDays)
 }
 
-// admit resolves the store and spends one request of the caller's budget for it: 60 a minute, before the input is read.
+// Requests a minute. A cart has its own budget, so that the shoppers of one address (an office, a carrier's shared address)
+// do not spend each other's. The address has a ceiling over all its carts, known or made up, and a budget for requests
+// without a cart: a new one, an estimate.
+const (
+	perCart    = 60
+	perAddress = 300
+	longToken  = 64 // no cart's token is longer
+)
+
+// admit resolves the store and spends one request of the caller's budgets for it, before the input is read.
 func (s *Service) admit(r *http.Request) (*Store, error) {
 	st, err := s.StoreFor(r)
 	if err != nil {
 		return nil, err
 	}
-	key, err := jsonx.Marshal([]string{st.ID, s.ClientIP(r)})
-	if err != nil {
-		return nil, err
+	ip := s.ClientIP(r)
+	own := []string{st.ID, "address", ip}
+	if token := pathToken(r); token != "" && len(token) <= longToken {
+		own = []string{st.ID, "cart", token}
 	}
-	retry, err := s.Limiter.Backend().Consume(r.Context(), "apps-cart-public", string(key), time.Minute, 60)
-	if err != nil {
-		return nil, err
-	}
-	if retry > 0 {
-		return nil, httpx.NewError(http.StatusTooManyRequests, "RATE_LIMITED", "too many attempts — try again in "+jsonInt(retry)+"s")
+	for _, budget := range []struct {
+		bucket string
+		key    []string
+		limit  int
+	}{{"apps-cart-address", []string{st.ID, ip}, perAddress}, {"apps-cart-public", own, perCart}} {
+		key, err := jsonx.Marshal(budget.key)
+		if err != nil {
+			return nil, err
+		}
+		retry, err := s.Limiter.Backend().Consume(r.Context(), budget.bucket, string(key), time.Minute, budget.limit)
+		if err != nil {
+			return nil, err
+		}
+		if retry > 0 {
+			return nil, httpx.NewError(http.StatusTooManyRequests, "RATE_LIMITED", "too many attempts — try again in "+jsonInt(retry)+"s")
+		}
 	}
 	return st, nil
 }

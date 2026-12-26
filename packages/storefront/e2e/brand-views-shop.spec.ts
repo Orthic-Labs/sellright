@@ -44,6 +44,24 @@ test.describe('brand views PR2 (fixture build)', () => {
 		expect(await browserStock(before)).toHaveLength(0); // the add's own response is the live check: no extra stock read
 	});
 
+	test('shop: a failed add closes the drawer, so the view\'s own message is not hidden behind an empty cart (#668)', async ({ apiProxyPage: page }) => {
+		await page.goto('/shop/');
+		await page.getByTestId('view-shop-product-shirt').click();
+		await expect(page.getByTestId('view-shop')).toHaveAttribute('data-eligible', 'true', { timeout: 15_000 });
+		let refuse = () => {};
+		const refused = new Promise<void>((done) => { refuse = done; });
+		await page.route((url) => url.pathname.startsWith('/v1/shop/cart'), async (route) => {
+			if (route.request().method() === 'GET') return route.fallback();
+			await refused;
+			await route.fulfill({ status: 429, contentType: 'application/json', body: JSON.stringify({ error: { code: 'RATE_LIMITED', message: 'too many attempts — try again in 20s' } }) });
+		});
+		await page.getByTestId('view-shop-add').click();
+		await expect(page.getByRole('dialog', { name: 'Shopping cart' })).toBeVisible(); // open on the tap, before the answer
+		refuse();
+		await expect(page.getByTestId('view-shop-outcome')).toHaveText(/^rejected:/);
+		await expect(page.getByRole('dialog', { name: 'Shopping cart' })).toHaveCount(0);
+	});
+
 	test('shop: one platform ProductGroup per configurator product, with the declared facts and no availability', async ({ request }) => {
 		const html = await (await request.get('/shop/')).text();
 		const groups = [...html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1])).filter((j) => j['@type'] === 'ProductGroup');

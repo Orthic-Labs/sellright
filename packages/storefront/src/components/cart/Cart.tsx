@@ -71,6 +71,7 @@ export default component$(() => {
 			document.removeEventListener('keydown', onKey);
 			// Closing (not a re-run while open): give focus back to the control that opened the drawer, if it is still there.
 			if (!appState.showCart) {
+				cartState.changeError = null;
 				const back = opener.value as HTMLElement | null;
 				opener.value = null;
 				if (back?.isConnected) requestAnimationFrame(() => back.focus());
@@ -371,6 +372,11 @@ export default component$(() => {
 										Dismiss
 									</button>
 								</div>
+							)}
+
+							{/* #668: a refused change jumped back without a word. */}
+							{cartState.changeError && cartState.hasLoadedOnce && (
+								<div class="my-2 px-3 py-2 bg-[#FBEFE3] text-[13px] leading-snug text-[#7a3b1d]" role="alert">{cartState.changeError}</div>
 							)}
 
 							{cartState.isRefreshingStock && (
