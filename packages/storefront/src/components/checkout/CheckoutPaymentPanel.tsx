@@ -40,6 +40,8 @@ interface CheckoutPaymentPanelProps {
 	srState: { phase: CheckoutPhase; code: string; receiptToken: string; clientSecret: string; grandTotal: number; shownTotal: number };
 	state: { loading: boolean; error: string | null };
 	stripeConfirmTrigger: Signal<number>;
+	/** The wallet buttons above the form are shown, or are known not to come (#682). */
+	walletsSettled: Signal<boolean>;
 	stripePublishableKey: Signal<string>;
 	/** #372: the order PAY charges — created on the first PAY, before that the controls are mounted with no order. */
 	ensureOrder$: QRL<() => Promise<PayableOrder | null>>;
@@ -209,6 +211,7 @@ export const CheckoutPaymentPanel = component$<CheckoutPaymentPanelProps>((props
 													confirmTrigger={props.stripeConfirmTrigger}
 													onError$={props.onPaymentError$}
 													onProcessingChange$={props.onPaymentProcessingChange$}
+													start={props.walletsSettled.value || (props.checkoutValidation.isCustomerValid && props.checkoutValidation.isShippingAddressValid)}
 													onReadyChange$={$((ready: boolean) => { stripeReady.value = ready; })}
 													billingDefaults={billingDefaults.value}
 												/>

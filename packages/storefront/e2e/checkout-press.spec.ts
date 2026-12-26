@@ -85,3 +85,18 @@ for (const [width, height] of [[1280, 800], [393, 852]] as const) {
 		expect((await order).status()).toBe(200);
 	});
 }
+
+test('the card form does not take the line from the wallet buttons: it starts after them (#682)', async ({ apiProxyPage: page }) => {
+	test.skip(!STRIPE_ENABLED, 'needs E2E_STRIPE=1 (Stripe seeded as the checkout card method): did not run, missing coverage');
+	await page.setViewportSize({ width: 393, height: 852 });
+	const stub = await installStripeStub(page);
+	await page.addInitScript(() => { Object.assign(window, { __STRIPE_WALLETS: { applePay: true }, __STRIPE_WALLETS_MS: 3000 }); });
+	const made = async (type: string) => (await stub.calls()).filter((c) => c.fn === 'elements.create' && c.type === type).length;
+	await addToCart(page, PRODUCT.mug.slug);
+	await page.goto('/checkout/');
+	await expect.poll(() => made('expressCheckout'), { timeout: 15_000 }).toBe(1);
+	await page.waitForTimeout(1500);
+	expect(await made('payment'), 'the wallet buttons are still loading').toBe(0);
+	await expect(page.getByTestId('checkout-express')).toHaveAttribute('data-express-methods', /applePay/);
+	await expect.poll(() => made('payment')).toBe(1); // nothing typed, nothing scrolled
+});

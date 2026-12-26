@@ -16,7 +16,8 @@ must update the matching changelog in the same push.
   lost. The pay-later line above the form was taken away and made again after every change of the address or the total; it is made once now.
   Where the browser does not do so by itself (WebKit), the page also keeps the form in its place when something above it changes height (#682).
 - Fixed: Stripe's card form began to load only once it was scrolled into view, and a press on PLACE ORDER before it was ready did nothing. It
-  loads as soon as the address is complete, and the button says that the form is loading until it can be used (#682).
+  loads once the wallet buttons are there, at the latest when the address is complete, and the button says that the form is loading until it
+  can be used (#682).
 
 ## 0.4.13 - 2026-12-26
 

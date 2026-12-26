@@ -45,6 +45,8 @@ export interface StripePaymentElementProps {
 	onProcessingChange$?: QRL<(processing: boolean, mountGen?: number) => void>;
 	/** The form is usable (true) or gone (false): the page keeps PLACE ORDER disabled until true, as with NMI (#682). */
 	onReadyChange$?: QRL<(ready: boolean) => void>;
+	/** False = do not load the form yet, unless the shopper scrolls to it. On a slow line it would delay the wallet buttons (#682). */
+	start?: boolean;
 	/** #400: billing country/ZIP defaults (see billingDefaultValues); applied at mount and whenever they change. */
 	billingDefaults?: StripePaymentElementOptions['defaultValues'];
 }
@@ -69,8 +71,13 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 	// payment-init state and take the healthy replacement's controls away.
 	const disposed = useSignal(false);
 
+	const begun = useSignal(false);
+	useVisibleTask$(({ track }) => { if (track(() => props.start) !== false) begun.value = true; }, { strategy: 'document-ready' });
+	useVisibleTask$(() => { begun.value = true; }); // in view
+
 	// Mount: load Stripe + Elements + Payment Element.
-	useVisibleTask$(async ({ cleanup }) => {
+	useVisibleTask$(async ({ track, cleanup }) => {
+		if (!track(() => begun.value)) return;
 		let paymentElement: StripePaymentElementHandle | null = null;
 		cleanup(() => {
 			disposed.value = true;
@@ -120,7 +127,7 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 		} catch (e) {
 			await reportInitError(e instanceof Error ? e.message : 'Stripe init failed.');
 		}
-	}, { strategy: 'document-ready' }); // as soon as the details are complete, not when the form is scrolled into view (#682)
+	}, { strategy: 'document-ready' });
 
 	// #400: billing defaults follow the checkout address (the shopper changing the shipping country after the form mounted).
 	useVisibleTask$(({ track }) => {

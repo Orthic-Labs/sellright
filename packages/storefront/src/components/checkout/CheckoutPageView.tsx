@@ -85,6 +85,7 @@ interface CheckoutPageViewProps {
 export const CheckoutPageView = component$<CheckoutPageViewProps>((props) => {
   const identity = useStoreIdentityLoader();
   const lead = useSignal<HTMLElement>();
+  const walletsSettled = useSignal(false);
   useVisibleTask$(({ track, cleanup }) => {
     const el = track(() => lead.value);
     if (el) cleanup(holdPlace(el));
@@ -138,7 +139,7 @@ export const CheckoutPageView = component$<CheckoutPageViewProps>((props) => {
               onRedeemToggle$={props.onRedeemToggle$}
               shippingCents={props.shippingCents}
             />
-            <CheckoutPaymentPanel {...props}>
+            <CheckoutPaymentPanel {...props} walletsSettled={walletsSettled}>
               {/* Express row + pay-later messaging: below the order summary, inside the form column's gutter (#338). */}
               <div q:slot="lead" ref={lead}>
                 <ExpressCheckout
@@ -154,6 +155,7 @@ export const CheckoutPageView = component$<CheckoutPageViewProps>((props) => {
                   cartKey={`${props.localCart.cart.token}:${props.localCart.cart.revision}:${props.localCart.cart.quoteHash ?? ''}`}
                   onPlaceOrder$={props.onExpressPlaceOrder$}
                   onError$={props.onExpressError$}
+                  onSettled$={$(() => { walletsSettled.value = true; })}
                 />
                 <CheckoutPaymentMessaging options={props.paymentMessaging.value} />
               </div>
