@@ -143,11 +143,11 @@ var ownAccount = []string{
 }
 
 func TestWhoMayUseAdminRoutes(t *testing.T) {
-	resolver := *net.DefaultResolver
+	resolver := net.DefaultResolver
 	net.DefaultResolver = &net.Resolver{PreferGo: true, Dial: func(context.Context, string, string) (net.Conn, error) {
 		return nil, errors.New("this test asks nobody outside")
 	}}
-	defer func() { net.DefaultResolver = &resolver }()
+	defer func() { net.DefaultResolver = resolver }()
 
 	testdb.Reset(t)
 	db := testdb.Owner(t)
