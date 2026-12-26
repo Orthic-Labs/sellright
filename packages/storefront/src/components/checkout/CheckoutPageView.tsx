@@ -1,4 +1,4 @@
-import { $, component$, type QRL, type ReadonlySignal, type Signal } from '@qwik.dev/core';
+import { $, component$, useSignal, useVisibleTask$, type QRL, type ReadonlySignal, type Signal } from '@qwik.dev/core';
 import { useStoreIdentityLoader } from '~/routes/layout';
 import { OrderProcessingModal, platformAction } from '~/platform/gateway';
 import { CheckoutEmptyCart } from './CheckoutEmptyCart';
@@ -17,6 +17,7 @@ import { showsEmptyCart, type ServerCartValue } from '~/routes/checkout/summary-
 import type { CheckoutPhase, PaymentMethod, ResumeView } from '~/hooks/useCheckout';
 import type { LoyaltyViewData } from '~/platform/controllers/loyalty';
 import type { ActionResult } from '~/platform/views';
+import { holdPlace } from '~/utils/glide';
 
 interface CheckoutPageViewProps {
   checkoutState: any;
@@ -83,6 +84,11 @@ interface CheckoutPageViewProps {
 
 export const CheckoutPageView = component$<CheckoutPageViewProps>((props) => {
   const identity = useStoreIdentityLoader();
+  const lead = useSignal<HTMLElement>();
+  useVisibleTask$(({ track, cleanup }) => {
+    const el = track(() => lead.value);
+    if (el) cleanup(holdPlace(el));
+  }, { strategy: 'document-ready' });
   return (
   <div class="checkout-layout">
     {props.srState.resume !== 'none' ? (
@@ -134,7 +140,7 @@ export const CheckoutPageView = component$<CheckoutPageViewProps>((props) => {
             />
             <CheckoutPaymentPanel {...props}>
               {/* Express row + pay-later messaging: below the order summary, inside the form column's gutter (#338). */}
-              <div q:slot="lead">
+              <div q:slot="lead" ref={lead}>
                 <ExpressCheckout
                   reserve={props.pageLoading.value || !!props.expressCheckout.value}
                   gateway={props.expressCheckout.value}

@@ -1,7 +1,9 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { PRODUCT } from './support/api';
-import { addToCart } from './support/flows';
+import { STRIPE_ENABLED } from './support/env.mjs';
+import { addToCart, payButton } from './support/flows';
+import { installStripeStub } from './support/stripe-stub';
 
 /** #679: when the address becomes complete the checkout glides to the payment section. It must not do so under the shopper's finger:
  *  a press that starts on a button and ends beside it is lost. */
@@ -51,3 +53,35 @@ test('the page stays still while the shopper is in a field, and glides to the pa
 	await page.locator('#postalCode').evaluate((el) => (el as HTMLInputElement).blur());
 	await expect.poll(top, { timeout: 4000 }).toBeLessThan(before - 100);
 });
+
+test('the pay-later line stays when the address becomes complete: it is made once (#682)', async ({ apiProxyPage: page }) => {
+	test.skip(!STRIPE_ENABLED, 'needs E2E_STRIPE=1 (Stripe seeded as the checkout card method): did not run, missing coverage');
+	const stub = await installStripeStub(page);
+	await addToCart(page, PRODUCT.mug.slug);
+	await fillAddress(page);
+	await complete(page);
+	const line = page.getByTestId('checkout-payment-messaging');
+	await expect(line).toHaveCSS('display', 'block', { timeout: 15_000 });
+	await page.waitForTimeout(1500); // the shipping quote and the total follow the address
+	await expect(line).toHaveCSS('display', 'block');
+	expect((await stub.calls()).filter((c) => c.fn === 'elements.create' && c.type === 'paymentMethodMessaging')).toHaveLength(1);
+});
+
+for (const [width, height] of [[1280, 800], [393, 852]] as const) {
+	test(`the card form loads without being scrolled to, and PLACE ORDER waits for it (${width} px, #682)`, async ({ apiProxyPage: page }) => {
+		test.skip(!STRIPE_ENABLED, 'needs E2E_STRIPE=1 (Stripe seeded as the checkout card method): did not run, missing coverage');
+		await page.setViewportSize({ width, height });
+		const stub = await installStripeStub(page);
+		await page.addInitScript(() => { (window as unknown as { __STRIPE_READY_MS: number }).__STRIPE_READY_MS = 2500; });
+		await addToCart(page, PRODUCT.mug.slug);
+		await fillAddress(page);
+		// Nothing has scrolled: the shopper is still in the last field.
+		await expect.poll(async () => (await stub.calls()).filter((c) => c.fn === 'elements.create' && c.type === 'payment').length).toBe(1);
+		const button = page.locator('#checkout-payment-section .checkout-cta, .checkout-cta').filter({ hasText: /loading payment form|place order/i }).last();
+		await expect(button).toBeDisabled(); // a press now would do nothing, and says so
+		await expect(payButton(page)).toBeEnabled({ timeout: 10_000 });
+		const order = page.waitForResponse((r) => r.url().endsWith('/v1/shop/checkout') && r.request().method() === 'POST');
+		await payButton(page).click();
+		expect((await order).status()).toBe(200);
+	});
+}

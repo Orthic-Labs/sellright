@@ -67,6 +67,7 @@ export const CheckoutPaymentPanel = component$<CheckoutPaymentPanelProps>((props
 	const methods = availableMethods(props.shopConfig.value);
 	// NMI hosted fields: PLACE ORDER stays disabled until Collect.js reports them usable (a press before that did nothing).
 	const cardFieldsReady = useSignal(false);
+	const stripeReady = useSignal(false); // the same for Stripe's form
 	const locked = props.srState.phase === 'paying' || props.srState.phase === 'placing';
 	// Once the order exists the amount charged is ITS server-priced grandTotal — never the estimate the shopper
 	// saw while filling the form. When the two differ, charging waits for the shopper's explicit confirmation.
@@ -208,6 +209,7 @@ export const CheckoutPaymentPanel = component$<CheckoutPaymentPanelProps>((props
 													confirmTrigger={props.stripeConfirmTrigger}
 													onError$={props.onPaymentError$}
 													onProcessingChange$={props.onPaymentProcessingChange$}
+													onReadyChange$={$((ready: boolean) => { stripeReady.value = ready; })}
 													billingDefaults={billingDefaults.value}
 												/>
 												<button
@@ -219,13 +221,15 @@ export const CheckoutPaymentPanel = component$<CheckoutPaymentPanelProps>((props
 														if (props.srState.phase === 'paying' && needsTotalConsent(props.srState.shownTotal, props.srState.grandTotal, props.totalConfirmed.value)) return;
 														props.stripeConfirmTrigger.value = props.stripeConfirmTrigger.value + 1;
 													})}
-													disabled={props.state.loading || props.isOrderProcessing.value || needsConsent}
+													disabled={props.state.loading || props.isOrderProcessing.value || needsConsent || !stripeReady.value}
 													class="checkout-cta"
 													style="margin-top:14px;"
 												>
 													{props.state.loading
 														? 'Processing...'
-														: (payLabel ? `PLACE ORDER — ${payLabel}` : 'PLACE ORDER')}
+														: !stripeReady.value
+															? 'Loading payment form…'
+															: (payLabel ? `PLACE ORDER — ${payLabel}` : 'PLACE ORDER')}
 												</button>
 											</>
 										) : controls && props.paymentMethod.value === 'nmi' && props.shopConfig.value?.gateways?.nmi ? (

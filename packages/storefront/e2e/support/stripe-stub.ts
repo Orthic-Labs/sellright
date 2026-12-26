@@ -16,6 +16,7 @@
  * Steering from a spec (all page-side globals, set via page.evaluate / addInitScript):
  *   __STRIPE_OUTCOME      'succeeded' (default) | 'declined'
  *   __STRIPE_LOADERROR    message -> mounting a payment element fires 'loaderror' ({ error: { message } }) instead of 'ready'
+ *   __STRIPE_READY_MS     how long the payment element takes to load (default 0)
  *   __STRIPE_SUBMIT_ERROR message -> elements.submit() resolves { error }
  *   __stripeEmit(event, payload)  fire a registered element handler, e.g. ('change', { complete: true })
  *   __STRIPE_WALLETS      e.g. { applePay: true } -> the express checkout element's 'ready' reports these wallets
@@ -81,7 +82,7 @@ export function stripeStubScript(): string {
 											? Object.assign({ applePay: false, googlePay: false, link: false, paypal: false, amazonPay: false, klarna: false }, window.__STRIPE_WALLETS)
 											: undefined }
 										: {}));
-								}, 0);
+								}, type === 'payment' ? window.__STRIPE_READY_MS || 0 : 0);
 							},
 							on(event, cb) { (handlers[event] ||= []).push(cb); },
 							update(o) {

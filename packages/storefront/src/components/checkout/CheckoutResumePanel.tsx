@@ -47,6 +47,8 @@ interface CheckoutResumePanelProps {
  */
 export const CheckoutResumePanel = component$<CheckoutResumePanelProps>((props) => {
 	const switchingMethod = useSignal(false);
+	// A press before the card form can take it did nothing: the button waits for the form (#682).
+	const formReady = useSignal(false);
 	const view = props.srState.resume;
 	const methods = availableMethods(props.shopConfig.value);
 	const total = props.srState.grandTotal > 0 ? formatCents(props.srState.grandTotal) : null;
@@ -160,6 +162,7 @@ export const CheckoutResumePanel = component$<CheckoutResumePanelProps>((props) 
 									confirmTrigger={props.stripeConfirmTrigger}
 									onError$={props.onPaymentError$}
 									onProcessingChange$={props.onPaymentProcessingChange$}
+									onReadyChange$={$((ready: boolean) => { formReady.value = ready; })}
 								/>
 								<button
 									type="button"
@@ -167,11 +170,11 @@ export const CheckoutResumePanel = component$<CheckoutResumePanelProps>((props) 
 										if (props.state.loading || switchingMethod.value) return;
 										props.stripeConfirmTrigger.value = props.stripeConfirmTrigger.value + 1;
 									})}
-									disabled={props.state.loading || switchingMethod.value}
+									disabled={props.state.loading || switchingMethod.value || !formReady.value}
 									class="checkout-cta"
 									style="margin-top:14px;"
 								>
-									{props.state.loading ? 'Processing...' : payLabel}
+									{props.state.loading ? 'Processing...' : !formReady.value ? 'Loading payment form…' : payLabel}
 								</button>
 							</>
 						) : props.paymentMethod.value === 'nmi' && props.shopConfig.value?.gateways?.nmi ? (
@@ -188,6 +191,7 @@ export const CheckoutResumePanel = component$<CheckoutResumePanelProps>((props) 
 									confirmTrigger={props.gatewayConfirmTrigger}
 									onError$={props.onPaymentError$}
 									onProcessingChange$={props.onPaymentProcessingChange$}
+									onReadyChange$={$((ready: boolean) => { formReady.value = ready; })}
 									onSuccess$={props.onGatewaySuccess$}
 								/>
 								<button
@@ -196,11 +200,11 @@ export const CheckoutResumePanel = component$<CheckoutResumePanelProps>((props) 
 										if (props.state.loading || switchingMethod.value) return;
 										props.gatewayConfirmTrigger.value = props.gatewayConfirmTrigger.value + 1;
 									})}
-									disabled={props.state.loading || switchingMethod.value}
+									disabled={props.state.loading || switchingMethod.value || !formReady.value}
 									class="checkout-cta"
 									style="margin-top:14px;"
 								>
-									{props.state.loading ? 'Processing...' : payLabel}
+									{props.state.loading ? 'Processing...' : !formReady.value ? 'Loading payment form…' : payLabel}
 								</button>
 							</>
 						) : props.paymentMethod.value === INSTALLMENT_PROVIDER ? (

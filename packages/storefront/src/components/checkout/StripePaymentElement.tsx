@@ -43,6 +43,8 @@ export interface StripePaymentElementProps {
 	/** The Payment Element could not be LOADED/mounted (SDK, network) — distinct from a declined payment; falls back to `onError$`. */
 	onInitError$?: QRL<(message: string, mountGen?: number) => void>;
 	onProcessingChange$?: QRL<(processing: boolean, mountGen?: number) => void>;
+	/** The form is usable (true) or gone (false): the page keeps PLACE ORDER disabled until true, as with NMI (#682). */
+	onReadyChange$?: QRL<(ready: boolean) => void>;
 	/** #400: billing country/ZIP defaults (see billingDefaultValues); applied at mount and whenever they change. */
 	billingDefaults?: StripePaymentElementOptions['defaultValues'];
 }
@@ -72,6 +74,7 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 		let paymentElement: StripePaymentElementHandle | null = null;
 		cleanup(() => {
 			disposed.value = true;
+			void props.onReadyChange$?.(false);
 			paymentElementRef.value = null;
 			try { paymentElement?.destroy(); } catch { /* already destroyed */ }
 		});
@@ -103,16 +106,21 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 				paymentElement = null;
 				paymentElementRef.value = null;
 				ready.value = false;
+				void props.onReadyChange$?.(false);
 				void reportInitError(event.error?.message || 'Stripe payment form failed to load.');
 			});
-			element.on('ready', () => { if (!disposed.value) ready.value = true; });
+			element.on('ready', () => {
+				if (disposed.value) return;
+				ready.value = true;
+				void props.onReadyChange$?.(true);
+			});
 			element.mount(`#${containerId.value}`);
 			stripeRef.value = stripe as unknown;
 			elementsRef.value = elements as unknown;
 		} catch (e) {
 			await reportInitError(e instanceof Error ? e.message : 'Stripe init failed.');
 		}
-	});
+	}, { strategy: 'document-ready' }); // as soon as the details are complete, not when the form is scrolled into view (#682)
 
 	// #400: billing defaults follow the checkout address (the shopper changing the shipping country after the form mounted).
 	useVisibleTask$(({ track }) => {
@@ -120,7 +128,7 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 		const element = track(() => paymentElementRef.value) as StripePaymentElementHandle | null;
 		if (!element || disposed.value || key === 'null') return;
 		element.update({ defaultValues: props.billingDefaults });
-	});
+	}, { strategy: 'document-ready' });
 
 	// Deferred mode: the element's amount follows the total shown (shipping, coupons, the order's own total once it exists).
 	useVisibleTask$(({ track }) => {
@@ -128,7 +136,7 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 		const elements = track(() => elementsRef.value) as StripeElements | null;
 		if (!deferred.value || !elements || disposed.value || !amount) return;
 		elements.update({ amount: Math.max(1, Math.round(amount)) });
-	});
+	}, { strategy: 'document-ready' });
 
 	// Confirm: when confirmTrigger flips, run confirmPayment.
 	useVisibleTask$(async ({ track }) => {
@@ -179,7 +187,7 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 				if (!disposed.value) await props.onProcessingChange$?.(false, mountGen.value);
 			}
 		}
-	});
+	}, { strategy: 'document-ready' });
 
 	return (
 		<div>
