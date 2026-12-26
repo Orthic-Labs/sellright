@@ -61,6 +61,44 @@ describe('warm graph (#425 step 3)', () => {
 		expect(warmGroups(m).cart).toEqual(['/build/q-cart.js']);
 	});
 
+	it('shop warms the listing with a brand\'s tiles and their handlers, not a brand\'s content pages; brand cart parts warm with the cart', () => {
+		const m = {
+			symbols: {
+				a: sym('platform/controllers/shop.tsx', 'useVisibleTask$'),
+				b: sym('brand-slots/route.shop.tsx'),
+				c: sym('brand/tiles.tsx', 'onClick$', 'eventHandler'),
+				d: sym('brand/pages/AboutPage.tsx'),
+				e: sym('brand-slots/cart.free-shipping-progress.tsx'),
+				f: sym('routes/account/index.tsx'),
+			},
+			mapping: { a: 'q-a.js', b: 'q-b.js', c: 'q-c.js', d: 'q-d.js', e: 'q-e.js', f: 'q-f.js' },
+			bundles: {},
+		};
+		const g = warmGroups(m);
+		expect(g.shop).toEqual(['/build/q-a.js', '/build/q-b.js', '/build/q-c.js']);
+		expect(g.cart).toEqual(['/build/q-e.js']);
+		const s = warmScript(g);
+		// After load on a shop page that has such a button, and at a press on a tile's own size button (never on hover or focus).
+		expect(s).toContain("else if(p==='/shop/'){if(document.querySelector('button[data-live-sku]'))w('shop',1)}");
+		expect(s).toContain("e.type!=='pointerover'&&e.type!=='focusin'&&location.pathname==='/shop/'&&e.target.closest&&e.target.closest('button[data-live-sku]')");
+	});
+
+	it('on /shop/, a page whose tiles have an add button warms after load; a plain listing does not (#617)', async () => {
+		const run = async (html: string) => {
+			document.head.innerHTML = '';
+			document.body.innerHTML = html;
+			history.replaceState(null, '', '/shop/');
+			new Function(warmScript({ cart: ['/build/c.js'], home: [], shop: ['/build/s.js'], product: [], checkout: [] }))();
+			await new Promise((r) => setTimeout(r, 300));
+			return [...document.querySelectorAll('link')].map((l) => l.getAttribute('href'));
+		};
+		expect(await run('<a href="/products/x/">x</a>')).toEqual([]);
+		expect(await run('<button data-live-sku="A-S">S</button>')).toEqual(['/build/s.js']);
+		document.querySelector('button')!.dispatchEvent(new Event('touchstart', { bubbles: true }));
+		// Both runs above listen on this one document, so each file is asked for by both: compare the set.
+		expect([...new Set([...document.querySelectorAll('link')].map((l) => l.getAttribute('href')))]).toEqual(['/build/s.js', '/build/c.js']);
+	});
+
 	it('emits a script that only warms after load (no work at parse) and respects Save-Data', () => {
 		const s = warmScript(warmGroups(manifest));
 		expect(s).toContain("addEventListener('load',after,{once:true})");
