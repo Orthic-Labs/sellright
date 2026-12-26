@@ -6591,12 +6591,20 @@ export interface paths {
                             stores?: {
                                 currency: string;
                                 name: string;
+                                permissions: {
+                                    [key: string]: boolean;
+                                } | null;
                                 portfolio?: boolean;
+                                /** @description absent for an API token */
+                                requireTotp?: boolean;
                                 role: string;
                                 /** @description false for a site that sells nothing; absent otherwise */
                                 selling?: boolean;
+                                shippingTaxable: boolean;
                                 slug: string;
                                 storeId: string;
+                                /** @description basis points */
+                                taxRate: number;
                             }[];
                             token?: string;
                             totpEnrollmentRequired?: boolean;
@@ -6674,12 +6682,20 @@ export interface paths {
                             stores?: {
                                 currency: string;
                                 name: string;
+                                permissions: {
+                                    [key: string]: boolean;
+                                } | null;
                                 portfolio?: boolean;
+                                /** @description absent for an API token */
+                                requireTotp?: boolean;
                                 role: string;
                                 /** @description false for a site that sells nothing; absent otherwise */
                                 selling?: boolean;
+                                shippingTaxable: boolean;
                                 slug: string;
                                 storeId: string;
+                                /** @description basis points */
+                                taxRate: number;
                             }[];
                             token?: string;
                             totpEnrollmentRequired?: boolean;
@@ -7406,12 +7422,20 @@ export interface paths {
                             stores: {
                                 currency: string;
                                 name: string;
+                                permissions: {
+                                    [key: string]: boolean;
+                                } | null;
                                 portfolio?: boolean;
+                                /** @description absent for an API token */
+                                requireTotp?: boolean;
                                 role: string;
                                 /** @description false for a site that sells nothing; absent otherwise */
                                 selling?: boolean;
+                                shippingTaxable: boolean;
                                 slug: string;
                                 storeId: string;
+                                /** @description basis points */
+                                taxRate: number;
                             }[];
                             totpEnabled: boolean;
                             totpEnrollmentRequired: boolean;
@@ -22530,6 +22554,8 @@ export interface paths {
                                 availableAmount?: number;
                                 code: string;
                                 kind?: string;
+                                /** @description null for a code nobody knows */
+                                promotionId?: string | null;
                                 reason?: string;
                                 remainingAmount?: number;
                             }[];
@@ -22637,6 +22663,8 @@ export interface paths {
                                 availableAmount?: number;
                                 code: string;
                                 kind?: string;
+                                /** @description null for a code nobody knows */
+                                promotionId?: string | null;
                                 reason?: string;
                                 remainingAmount?: number;
                             }[];
@@ -22763,6 +22791,8 @@ export interface paths {
                                 availableAmount?: number;
                                 code: string;
                                 kind?: string;
+                                /** @description null for a code nobody knows */
+                                promotionId?: string | null;
                                 reason?: string;
                                 remainingAmount?: number;
                             }[];
@@ -22836,6 +22866,8 @@ export interface paths {
                                     availableAmount?: number;
                                     code: string;
                                     kind?: string;
+                                    /** @description null for a code nobody knows */
+                                    promotionId?: string | null;
                                     reason?: string;
                                     remainingAmount?: number;
                                 }[];
@@ -22933,6 +22965,7 @@ export interface paths {
                             pointsDiscount: number;
                             pointsRedeemed: number;
                             receiptToken: string;
+                            replay?: boolean;
                             state: string;
                         };
                     };
@@ -23006,6 +23039,8 @@ export interface paths {
                                     availableAmount?: number;
                                     code: string;
                                     kind?: string;
+                                    /** @description null for a code nobody knows */
+                                    promotionId?: string | null;
                                     reason?: string;
                                     remainingAmount?: number;
                                 }[];
@@ -23148,6 +23183,8 @@ export interface paths {
                                 availableAmount?: number;
                                 code: string;
                                 kind?: string;
+                                /** @description null for a code nobody knows */
+                                promotionId?: string | null;
                                 reason?: string;
                                 remainingAmount?: number;
                             }[];
@@ -23221,6 +23258,8 @@ export interface paths {
                                     availableAmount?: number;
                                     code: string;
                                     kind?: string;
+                                    /** @description null for a code nobody knows */
+                                    promotionId?: string | null;
                                     reason?: string;
                                     remainingAmount?: number;
                                 }[];
@@ -23325,6 +23364,8 @@ export interface paths {
                                 availableAmount?: number;
                                 code: string;
                                 kind?: string;
+                                /** @description null for a code nobody knows */
+                                promotionId?: string | null;
                                 reason?: string;
                                 remainingAmount?: number;
                             }[];
@@ -23407,6 +23448,8 @@ export interface paths {
                                     availableAmount?: number;
                                     code: string;
                                     kind?: string;
+                                    /** @description null for a code nobody knows */
+                                    promotionId?: string | null;
                                     reason?: string;
                                     remainingAmount?: number;
                                 }[];
@@ -23513,6 +23556,8 @@ export interface paths {
                                 availableAmount?: number;
                                 code: string;
                                 kind?: string;
+                                /** @description null for a code nobody knows */
+                                promotionId?: string | null;
                                 reason?: string;
                                 remainingAmount?: number;
                             }[];
@@ -23639,6 +23684,8 @@ export interface paths {
                                 availableAmount?: number;
                                 code: string;
                                 kind?: string;
+                                /** @description null for a code nobody knows */
+                                promotionId?: string | null;
                                 reason?: string;
                                 remainingAmount?: number;
                             }[];
@@ -23739,6 +23786,8 @@ export interface paths {
                                     availableAmount?: number;
                                     code: string;
                                     kind?: string;
+                                    /** @description null for a code nobody knows */
+                                    promotionId?: string | null;
                                     reason?: string;
                                     remainingAmount?: number;
                                 }[];
@@ -24444,6 +24493,8 @@ export interface paths {
                                     availableAmount?: number;
                                     code: string;
                                     kind?: string;
+                                    /** @description null for a code nobody knows */
+                                    promotionId?: string | null;
                                     reason?: string;
                                     remainingAmount?: number;
                                 }[];
@@ -24500,6 +24551,8 @@ export interface paths {
                                     availableAmount?: number;
                                     code: string;
                                     kind?: string;
+                                    /** @description null for a code nobody knows */
+                                    promotionId?: string | null;
                                     reason?: string;
                                     remainingAmount?: number;
                                 }[];
@@ -25543,6 +25596,8 @@ export interface paths {
                                 lineTotal: number;
                                 name: string;
                                 productName?: string | null;
+                                /** @description null when the product is gone or not on sale */
+                                productSlug?: string | null;
                                 quantity: number;
                                 shipDate: string | null;
                                 shipDateLabel?: string | null;
@@ -26129,6 +26184,8 @@ export interface paths {
                                 signature: string | null;
                             };
                             ok: boolean;
+                        } & {
+                            [key: string]: unknown;
                         };
                     };
                 };
@@ -27347,7 +27404,11 @@ export interface components {
             /** Format: uuid */
             attemptId: string;
             checkoutUrl?: string;
+            /** @description why this attempt did not pay, for the shopper */
+            error?: string;
             message?: string;
+            /** @description what the payment row says: Pending, Settled, Declined, Failed */
+            payment?: string;
             state?: string;
             status: string;
         };
@@ -27355,7 +27416,11 @@ export interface components {
             /** Format: uuid */
             attemptId: string;
             checkoutUrl?: string;
+            /** @description why this attempt did not pay, for the shopper */
+            error?: string;
             message?: string;
+            /** @description what the payment row says: Pending, Settled, Declined, Failed */
+            payment?: string;
             refundId?: string;
             refundState?: string;
             state?: string;

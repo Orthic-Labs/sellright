@@ -37,7 +37,7 @@ type DB struct {
 	alarm    time.Duration
 	log      *slog.Logger
 
-	waiting                 map[*pgxpool.Pool]*atomic.Int64 // callers without a connection yet; the map never changes
+	queues                  map[*pgxpool.Pool]*queue // the map never changes
 	listener                *pgx.ConnConfig
 	leaseTerm, leaseRenewal time.Duration
 }
@@ -47,8 +47,8 @@ var ErrPoolBusy = errors.New("database pool busy")
 
 // Open creates the pools. It does not verify the role or the schema; see AssertUnprivileged and package migrations.
 func Open(ctx context.Context, c config.Config, log *slog.Logger) (*DB, error) {
-	db := &DB{connWait: c.PoolConnTimeout, alarm: c.AdvisoryAlarm, log: log, waiting: map[*pgxpool.Pool]*atomic.Int64{}, leaseTerm: leaseTerm, leaseRenewal: leaseRenewal}
-	open := func(name string, max int, params map[string]string) (*pgxpool.Pool, error) {
+	db := &DB{connWait: c.PoolConnTimeout, alarm: c.AdvisoryAlarm, log: log, queues: map[*pgxpool.Pool]*queue{}, leaseTerm: leaseTerm, leaseRenewal: leaseRenewal}
+	open := func(use, name string, max int, params map[string]string) (*pgxpool.Pool, error) {
 		pc, err := pgxpool.ParseConfig(c.DatabaseURL)
 		if err != nil {
 			return nil, errors.New("DATABASE_URL cannot be parsed") // the driver error can carry the password
@@ -67,19 +67,19 @@ func Open(ctx context.Context, c config.Config, log *slog.Logger) (*DB, error) {
 		}
 		p, err := pgxpool.NewWithConfig(ctx, pc)
 		if err == nil {
-			db.waiting[p] = &atomic.Int64{}
+			db.queues[p] = &queue{name: use}
 		}
 		return p, err
 	}
 	var err error
-	if db.requests, err = open(c.AppName, c.PoolMax, nil); err == nil {
-		db.jobs, err = open(c.AppName+"-jobs", c.JobsMax(), map[string]string{"statement_timeout": "120000"})
+	if db.requests, err = open("requests", c.AppName, c.PoolMax, nil); err == nil {
+		db.jobs, err = open("jobs", c.AppName+"-jobs", c.JobsMax(), map[string]string{"statement_timeout": "120000"})
 	}
 	if err == nil {
-		db.locks, err = open(c.AppName+"-lease", c.LocksPoolMax, nil)
+		db.locks, err = open("locks", c.AppName+"-lease", c.LocksPoolMax, nil)
 	}
 	if err == nil {
-		db.advisory, err = open(c.AppName+"-locks", c.AdvisoryMax(), map[string]string{
+		db.advisory, err = open("advisory", c.AppName+"-locks", c.AdvisoryMax(), map[string]string{
 			"statement_timeout": "30000", "lock_timeout": strconv.FormatInt(c.AdvisoryLockWait.Milliseconds(), 10)})
 	}
 	if err != nil {
@@ -233,6 +233,32 @@ func (db *DB) inPool(ctx context.Context, pool *pgxpool.Pool, storeID string, fn
 	return nil
 }
 
+const (
+	longWait     = time.Second // for a connection; the statement itself takes milliseconds
+	warningEvery = time.Minute
+)
+
+// queue is who waits, and has waited, for a connection of one pool.
+type queue struct {
+	name    string
+	waiting atomic.Int64 // callers without a connection yet
+	long    atomic.Int64 // callers that waited longWait or more, since the start
+	warned  atomic.Int64 // when the log last said so, in Unix nanoseconds
+}
+
+// waited counts a long wait and tells the log, at most once in warningEvery for a pool. A caller that went away by itself counts, but is
+// no reason for a warning.
+func (db *DB) waited(q *queue, d time.Duration, stayed bool) {
+	if d < longWait {
+		return
+	}
+	n, now, last := q.long.Add(1), time.Now().UnixNano(), q.warned.Load()
+	if stayed && now-last >= int64(warningEvery) && q.warned.CompareAndSwap(last, now) {
+		db.log.Warn("requests wait for a database connection: this pool is too small for the load, or something holds its connections", "alert", "db_pool_wait",
+			"pool", q.name, "waited_ms", d.Milliseconds(), "waiting", q.waiting.Load(), "long_waits_since_start", n)
+	}
+}
+
 func (db *DB) acquire(ctx context.Context, pool *pgxpool.Pool) (*pgxpool.Conn, error) {
 	wait := ctx
 	if db.connWait > 0 {
@@ -240,14 +266,17 @@ func (db *DB) acquire(ctx context.Context, pool *pgxpool.Pool) (*pgxpool.Conn, e
 		wait, cancel = context.WithTimeout(ctx, db.connWait)
 		defer cancel()
 	}
-	db.waiting[pool].Add(1)
+	q, started := db.queues[pool], time.Now()
+	q.waiting.Add(1)
 	conn, err := pool.Acquire(wait)
-	db.waiting[pool].Add(-1)
+	q.waiting.Add(-1)
+	db.waited(q, time.Since(started), ctx.Err() == nil)
 	if err == nil {
 		return conn, nil
 	}
 	var pgErr *pgconn.PgError
-	if (wait.Err() != nil && ctx.Err() == nil) || (errors.As(err, &pgErr) && pgErr.Code == "53300") {
+	// A new connection has the same time limit as the wait for one, so either may end first.
+	if (ctx.Err() == nil && (wait.Err() != nil || pgconn.Timeout(err))) || (errors.As(err, &pgErr) && pgErr.Code == "53300") {
 		return nil, fmt.Errorf("%w: %w", ErrPoolBusy, err)
 	}
 	return nil, err

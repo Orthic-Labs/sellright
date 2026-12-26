@@ -14,6 +14,8 @@ type Gauge struct {
 	Total   int   `json:"total"`
 	Idle    int   `json:"idle"`
 	Waiting int64 `json:"waiting"`
+	// LongWaits counts the callers that waited a second or more since the start.
+	LongWaits int64 `json:"-"`
 }
 
 // Gauges returns every pool's state by its name: requests, jobs, locks, advisory.
@@ -21,7 +23,7 @@ func (db *DB) Gauges() map[string]Gauge {
 	out := map[string]Gauge{}
 	for name, p := range map[string]*pgxpool.Pool{"requests": db.requests, "jobs": db.jobs, "locks": db.locks, "advisory": db.advisory} {
 		s := p.Stat()
-		out[name] = Gauge{Max: int(s.MaxConns()), Total: int(s.TotalConns()), Idle: int(s.IdleConns()), Waiting: db.waiting[p].Load()}
+		out[name] = Gauge{Max: int(s.MaxConns()), Total: int(s.TotalConns()), Idle: int(s.IdleConns()), Waiting: db.queues[p].waiting.Load(), LongWaits: db.queues[p].long.Load()}
 	}
 	return out
 }

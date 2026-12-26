@@ -35,9 +35,20 @@ func (s *Service) GiftCards() adminreq.Handler {
 		}
 		for i := range items {
 			items[i].Expires = jsval.ISOOrNil(items[i].expires)
+			if c.Admin.Kind == auth.KindAgent || auth.RequireWrite(c.Store) != nil {
+				items[i].Code = masked(items[i].Code)
+			}
 		}
 		return c.OK(obj{kv("items", items)})
 	})
+}
+
+// masked is what readers and agents see of a code: whoever has the whole of it can spend the card.
+func masked(code string) string {
+	if r := []rune(code); len(r) > 8 {
+		return "••••" + string(r[len(r)-4:])
+	}
+	return "••••"
 }
 
 func newCardCode() string {

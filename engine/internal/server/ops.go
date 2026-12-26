@@ -219,6 +219,10 @@ func (s *Server) render(ctx context.Context) string {
 			fmt.Fprintf(&b, "sellright_db_pool_connections{pool=%q,state=%q} %d\n", name, state.name, state.n)
 		}
 	}
+	head("sellright_db_pool_long_waits_total", "counter", "Callers that waited a second or more for a pooled connection")
+	for _, name := range []string{"requests", "jobs", "locks", "advisory"} {
+		fmt.Fprintf(&b, "sellright_db_pool_long_waits_total{pool=%q} %d\n", name, all[name].LongWaits)
+	}
 	if n, ok := residentBytes(); ok {
 		gauge("sellright_process_resident_memory_bytes", "Resident set size", n)
 	}

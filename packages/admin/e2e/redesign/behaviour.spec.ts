@@ -79,6 +79,7 @@ test.describe('orders list', () => {
       await page.getByRole('button', { name: 'Save view' }).click();
       await page.locator('#orders-view-name').fill(`Long saved view ${i + 1}`);
       await page.locator('#orders-view-name').press('Enter');
+      await expect(page.locator('#orders-view-name')).toHaveCount(0); // saved on the server, then closed
     }
     const overflow = await page.evaluate(() => ({ doc: document.documentElement.scrollWidth - document.documentElement.clientWidth,
       tabs: (() => { const t = document.querySelector('[role=tablist]') as HTMLElement; return getComputedStyle(t).overflowX; })() }));

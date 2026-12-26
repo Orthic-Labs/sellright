@@ -19,6 +19,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/cart"
 	"github.com/Orthic-Labs/sellright/engine/internal/checkout"
+	"github.com/Orthic-Labs/sellright/engine/internal/contract"
 	"github.com/Orthic-Labs/sellright/engine/internal/credit"
 	"github.com/Orthic-Labs/sellright/engine/internal/effects"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
@@ -139,7 +140,7 @@ func (a *App) Use(scripts ...Script) error {
 			}
 		})
 	}
-	a.handler = httpx.CachePolicy(httpx.RequestIDs(auth.ShopCSRF(mux)))
+	a.handler = contract.Checked(httpx.CachePolicy(httpx.RequestIDs(auth.ShopCSRF(mux))))
 	return nil
 }
 

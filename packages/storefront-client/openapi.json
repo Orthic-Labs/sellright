@@ -165,6 +165,14 @@
           },
           "message": {
             "type": "string"
+          },
+          "payment": {
+            "type": "string",
+            "description": "what the payment row says: Pending, Settled, Declined, Failed"
+          },
+          "error": {
+            "type": "string",
+            "description": "why this attempt did not pay, for the shopper"
           }
         },
         "required": [
@@ -196,6 +204,14 @@
           },
           "refundState": {
             "type": "string"
+          },
+          "payment": {
+            "type": "string",
+            "description": "what the payment row says: Pending, Settled, Declined, Failed"
+          },
+          "error": {
+            "type": "string",
+            "description": "why this attempt did not pay, for the shopper"
           }
         },
         "required": [
@@ -1751,6 +1767,11 @@
                           },
                           "remainingAmount": {
                             "type": "integer"
+                          },
+                          "promotionId": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "null for a code nobody knows"
                           }
                         },
                         "required": [
@@ -2044,6 +2065,11 @@
                               },
                               "remainingAmount": {
                                 "type": "integer"
+                              },
+                              "promotionId": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "null for a code nobody knows"
                               }
                             },
                             "required": [
@@ -2410,6 +2436,11 @@
                           },
                           "remainingAmount": {
                             "type": "integer"
+                          },
+                          "promotionId": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "null for a code nobody knows"
                           }
                         },
                         "required": [
@@ -2741,6 +2772,11 @@
                           },
                           "remainingAmount": {
                             "type": "integer"
+                          },
+                          "promotionId": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "null for a code nobody knows"
                           }
                         },
                         "required": [
@@ -3119,6 +3155,11 @@
                           },
                           "remainingAmount": {
                             "type": "integer"
+                          },
+                          "promotionId": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "null for a code nobody knows"
                           }
                         },
                         "required": [
@@ -3402,6 +3443,11 @@
                                   },
                                   "remainingAmount": {
                                     "type": "integer"
+                                  },
+                                  "promotionId": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "null for a code nobody knows"
                                   }
                                 },
                                 "required": [
@@ -3769,6 +3815,11 @@
                               },
                               "remainingAmount": {
                                 "type": "integer"
+                              },
+                              "promotionId": {
+                                "type": "string",
+                                "nullable": true,
+                                "description": "null for a code nobody knows"
                               }
                             },
                             "required": [
@@ -4139,6 +4190,11 @@
                           },
                           "remainingAmount": {
                             "type": "integer"
+                          },
+                          "promotionId": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "null for a code nobody knows"
                           }
                         },
                         "required": [
@@ -4422,6 +4478,11 @@
                                   },
                                   "remainingAmount": {
                                     "type": "integer"
+                                  },
+                                  "promotionId": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "null for a code nobody knows"
                                   }
                                 },
                                 "required": [
@@ -4719,6 +4780,11 @@
                           },
                           "remainingAmount": {
                             "type": "integer"
+                          },
+                          "promotionId": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "null for a code nobody knows"
                           }
                         },
                         "required": [
@@ -5003,6 +5069,11 @@
                           },
                           "remainingAmount": {
                             "type": "integer"
+                          },
+                          "promotionId": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "null for a code nobody knows"
                           }
                         },
                         "required": [
@@ -5296,6 +5367,11 @@
                                   },
                                   "remainingAmount": {
                                     "type": "integer"
+                                  },
+                                  "promotionId": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "null for a code nobody knows"
                                   }
                                 },
                                 "required": [
@@ -5860,6 +5936,11 @@
                                   },
                                   "remainingAmount": {
                                     "type": "integer"
+                                  },
+                                  "promotionId": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "null for a code nobody knows"
                                   }
                                 },
                                 "required": [
@@ -6091,6 +6172,11 @@
                                   },
                                   "remainingAmount": {
                                     "type": "integer"
+                                  },
+                                  "promotionId": {
+                                    "type": "string",
+                                    "nullable": true,
+                                    "description": "null for a code nobody knows"
                                   }
                                 },
                                 "required": [
@@ -6330,6 +6416,9 @@
                     },
                     "pointsDiscount": {
                       "type": "integer"
+                    },
+                    "replay": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -13442,6 +13531,11 @@
                           "shipLabel": {
                             "type": "string",
                             "nullable": true
+                          },
+                          "productSlug": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "null when the product is gone or not on sale"
                           }
                         },
                         "required": [
@@ -13769,7 +13863,9 @@
                     "ok",
                     "activationToken",
                     "lease"
-                  ]
+                  ],
+                  "additionalProperties": true,
+                  "description": "An app's own purchase policy may add fields."
                 }
               }
             }
@@ -15876,8 +15972,26 @@
                           "currency": {
                             "type": "string"
                           },
+                          "taxRate": {
+                            "type": "integer",
+                            "description": "basis points"
+                          },
+                          "shippingTaxable": {
+                            "type": "boolean"
+                          },
                           "role": {
                             "type": "string"
+                          },
+                          "permissions": {
+                            "type": "object",
+                            "nullable": true,
+                            "additionalProperties": {
+                              "type": "boolean"
+                            }
+                          },
+                          "requireTotp": {
+                            "type": "boolean",
+                            "description": "absent for an API token"
                           },
                           "selling": {
                             "type": "boolean",
@@ -15892,7 +16006,10 @@
                           "slug",
                           "name",
                           "currency",
-                          "role"
+                          "taxRate",
+                          "shippingTaxable",
+                          "role",
+                          "permissions"
                         ]
                       }
                     },
@@ -16020,8 +16137,26 @@
                           "currency": {
                             "type": "string"
                           },
+                          "taxRate": {
+                            "type": "integer",
+                            "description": "basis points"
+                          },
+                          "shippingTaxable": {
+                            "type": "boolean"
+                          },
                           "role": {
                             "type": "string"
+                          },
+                          "permissions": {
+                            "type": "object",
+                            "nullable": true,
+                            "additionalProperties": {
+                              "type": "boolean"
+                            }
+                          },
+                          "requireTotp": {
+                            "type": "boolean",
+                            "description": "absent for an API token"
                           },
                           "selling": {
                             "type": "boolean",
@@ -16036,7 +16171,10 @@
                           "slug",
                           "name",
                           "currency",
-                          "role"
+                          "taxRate",
+                          "shippingTaxable",
+                          "role",
+                          "permissions"
                         ]
                       }
                     },
@@ -16459,8 +16597,26 @@
                           "currency": {
                             "type": "string"
                           },
+                          "taxRate": {
+                            "type": "integer",
+                            "description": "basis points"
+                          },
+                          "shippingTaxable": {
+                            "type": "boolean"
+                          },
                           "role": {
                             "type": "string"
+                          },
+                          "permissions": {
+                            "type": "object",
+                            "nullable": true,
+                            "additionalProperties": {
+                              "type": "boolean"
+                            }
+                          },
+                          "requireTotp": {
+                            "type": "boolean",
+                            "description": "absent for an API token"
                           },
                           "selling": {
                             "type": "boolean",
@@ -16475,7 +16631,10 @@
                           "slug",
                           "name",
                           "currency",
-                          "role"
+                          "taxRate",
+                          "shippingTaxable",
+                          "role",
+                          "permissions"
                         ]
                       }
                     },

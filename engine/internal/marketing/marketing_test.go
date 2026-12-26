@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -86,6 +87,17 @@ func TestMatchesTypeScript(t *testing.T) {
 	db := testdb.Open(t, "4")
 	replay.Run(t, "marketing.jsonl.gz", "ENGINE_MARKETING_CORPUS", owner(t), func(w *replay.World) (http.Handler, func()) {
 		_, h, wait := open(t, db, w)
-		return h, wait
+		return cardsAsRecorded(h), wait
+	})
+}
+
+// cardsAsRecorded lets the owner ask for the gift cards in place of readers and agents: the TypeScript engine showed all of them the
+// whole codes. TestReadersSeeTheEndOfAGiftCardCode has what they see now.
+func cardsAsRecorded(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if who := strings.Split(r.Header.Get("Authorization"), "-"); r.Method == http.MethodGet && r.URL.Path == "/v1/admin/gift-cards" && len(who) == 3 && (who[2] == "reader" || who[2] == "agent") {
+			r.Header.Set("Authorization", "Bearer synthetic-"+who[1]+"-owner")
+		}
+		next.ServeHTTP(w, r)
 	})
 }

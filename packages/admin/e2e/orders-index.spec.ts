@@ -113,6 +113,49 @@ test.describe('orders index', () => {
 		await expect(page.getByRole('tab', { name: viewName, exact: true })).toHaveCount(0);
 	});
 
+	test('saved views follow the person to another computer, and two computers do not drop each other\'s (#646)', async ({ page, browser, api }) => {
+		const KEY = 'sr_orders_views_v3';
+		const names = [`Old ${u}`, `Here ${u}`, `There ${u}`];
+		const view = (on: typeof page, name: string) => on.getByRole('tab', { name, exact: true });
+		const save = async (on: typeof page, name: string) => {
+			await on.getByRole('button', { name: 'Save view', exact: true }).click();
+			await on.getByLabel('View name').fill(name);
+			await on.getByRole('button', { name: 'Save view', exact: true }).last().click();
+			await expect(view(on, name)).toHaveAttribute('aria-selected', 'true');
+		};
+		await api.put('/preferences/orders.views', { value: null });
+		// A view from the time they stayed in one browser comes along.
+		await page.addInitScript(([key, name]) => localStorage.setItem(key!, JSON.stringify([{ id: 'v1', name, tab: 'unpaid', paymentStatus: '', shippingMethod: '', from: '', to: '' }])), [KEY, names[0]!]);
+		await page.goto('/orders');
+		await expect(view(page, names[0]!)).toBeVisible();
+
+		const other = await browser.newContext({ storageState: await page.context().storageState() });
+		try {
+			const there = await other.newPage();
+			await there.addInitScript((key) => localStorage.removeItem(key), KEY);
+			await there.goto('/orders');
+			await expect(view(there, names[0]!)).toBeVisible();
+			await save(page, names[1]!); // the other computer has not seen this one yet
+			await save(there, names[2]!);
+			await expect(view(there, names[1]!)).toBeVisible();
+			await page.reload();
+			for (const name of names) await expect(view(page, name)).toBeVisible();
+			if (process.env.E2E_SHOTS) await page.screenshot({ path: `${process.env.E2E_SHOTS}/order-views.png` });
+
+			// A view that could not be saved is said so, and the form keeps its name.
+			await page.route('**/preferences/orders.views', (route) => (route.request().method() === 'PUT' ? route.abort() : route.continue()));
+			await page.getByRole('button', { name: 'Save view', exact: true }).click();
+			await page.getByLabel('View name').fill(`Lost ${u}`);
+			await page.getByRole('button', { name: 'Save view', exact: true }).last().click();
+			await expect(toast(page, /The view was not saved/)).toBeVisible();
+			await expect(page.getByLabel('View name')).toHaveValue(`Lost ${u}`);
+			await expect(view(page, `Lost ${u}`)).toHaveCount(0);
+		} finally {
+			await other.close();
+			await api.put('/preferences/orders.views', { value: [] });
+		}
+	});
+
 	test('bulk fulfill marks selected paid orders shipped and consumes live stock', async ({ page, api }) => {
 		const before = await api.stock(SKU.tee);
 		await page.goto('/orders');

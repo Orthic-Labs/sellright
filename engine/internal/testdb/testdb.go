@@ -40,7 +40,7 @@ func Env(t *testing.T) (app, owner string) {
 // Config is a test configuration for url with a small pool.
 func Config(t *testing.T, databaseURL string, poolMax string) config.Config {
 	t.Helper()
-	env := map[string]string{"NODE_ENV": "test", "DATABASE_URL": databaseURL, "PGPOOL_MAX": poolMax, "PGPOOL_CONNECTION_TIMEOUT_MS": "500"}
+	env := map[string]string{"NODE_ENV": "test", "DATABASE_URL": databaseURL, "PGPOOL_MAX": poolMax, "PGPOOL_CONNECTION_TIMEOUT_MS": "5000"}
 	c, err := config.FromLookup(func(k string) (string, bool) { v, ok := env[k]; return v, ok })
 	if err != nil {
 		t.Fatal(err)

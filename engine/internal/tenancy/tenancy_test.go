@@ -3,6 +3,9 @@ package tenancy_test
 import (
 	"context"
 	"errors"
+	"log/slog"
+	"net"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -170,6 +173,81 @@ func TestPoolBusyIsDistinguishable(t *testing.T) {
 	if !errors.Is(err, tenancy.ErrPoolBusy) {
 		t.Fatalf("got %v, want ErrPoolBusy", err)
 	}
+}
+
+// A database that does not answer in time is busy, whether the wait for a connection ends first or the attempt to open one.
+func TestSilentDatabaseIsBusy(t *testing.T) {
+	silent, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer silent.Close()
+	c := testdb.Config(t, "postgres://nobody@"+silent.Addr().String()+"/silent_test?sslmode=disable", "1")
+	c.PoolConnTimeout = 100 * time.Millisecond
+	db, err := tenancy.Open(t.Context(), c, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for range 20 {
+		err := db.WithStore(t.Context(), "00000000-0000-4000-8000-000000000000", func(context.Context, *tenancy.Tx) error { return nil })
+		if !errors.Is(err, tenancy.ErrPoolBusy) {
+			t.Fatalf("got %v, want ErrPoolBusy", err)
+		}
+	}
+}
+
+// A shortage of connections is counted, and told once: not for every request that waits, and not for a caller that gave up at once.
+func TestLongWaitsForAConnectionAreTold(t *testing.T) {
+	a, _, _, _ := seedTwo(t)
+	var out lockedBuffer
+	c := testdb.Config(t, os.Getenv("ENGINE_TEST_DATABASE_URL"), "1")
+	c.PoolConnTimeout = 1200 * time.Millisecond
+	db, err := tenancy.Open(t.Context(), c, slog.New(slog.NewTextHandler(&out, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	nothing := func(context.Context, *tenancy.Tx) error { return nil }
+	if err := db.WithStore(t.Context(), a, func(ctx context.Context, _ *tenancy.Tx) error {
+		short, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+		defer cancel()
+		_ = db.WithStore(short, a, nothing)
+		if n := db.Gauges()["requests"].LongWaits; n != 0 {
+			t.Errorf("%d long waits after one of 50 ms", n)
+		}
+		var all sync.WaitGroup
+		for range 3 {
+			all.Go(func() { _ = db.WithStore(ctx, a, nothing) })
+		}
+		all.Wait()
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if n := db.Gauges()["requests"].LongWaits; n != 3 {
+		t.Errorf("%d long waits, want 3", n)
+	}
+	if told := out.String(); strings.Count(told, "wait for a database connection") != 1 || !strings.Contains(told, "pool=requests") {
+		t.Errorf("the log says %q", told)
+	}
+}
+
+type lockedBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *lockedBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lockedBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
 }
 
 func TestAdvisoryLocksExcludeAndRelease(t *testing.T) {

@@ -76,6 +76,28 @@ func TestRefusalsAreNotFailures(t *testing.T) {
 	x.want(400, "too large", "PATCH", "/v1/admin/gift-cards/"+card, `{"adjust":1}`)
 }
 
+// Whoever has the whole code can spend the card: readers and agents see the end of it only.
+func TestReadersSeeTheEndOfAGiftCardCode(t *testing.T) {
+	x := newShop(t, "marketing-readers", "{}")
+	x.want(200, "LONGENOUGH-1234", "POST", "/v1/admin/gift-cards", `{"balance":5,"code":"LONGENOUGH-1234"}`)
+	x.want(200, "TINY", "POST", "/v1/admin/gift-cards", `{"balance":5,"code":"TINY"}`)
+	for _, role := range []string{"owner", "manager", "staff"} {
+		x.texts("update admin_user_store set role = '" + role + "' where store_id = $store returning role::text")
+		x.want(200, `"LONGENOUGH-1234"`, "GET", "/v1/admin/gift-cards", "")
+	}
+	short := func(who string) {
+		if all := x.want(200, `"••••1234"`, "GET", "/v1/admin/gift-cards", ""); strings.Contains(all, "LONG") || strings.Contains(all, "TINY") {
+			t.Errorf("%s sees %s", who, all)
+		}
+	}
+	x.texts("update admin_user_store set role = 'read_only' where store_id = $store returning role::text")
+	short("a reader")
+	x.token = "sra_synthetic-reader"
+	x.texts(`with u as (insert into admin_user (email, kind) values ('agent@example.com', 'agent') returning id), m as (insert into admin_user_store (admin_user_id, store_id, role) select id, $store, 'manager' from u)
+		insert into admin_api_token (admin_user_id, store_id, name, token_hash) select id, $store, 'agent', encode(sha256('` + x.token + `'), 'hex') from u returning id::text`)
+	short("an agent")
+}
+
 func TestListServerTrouble(t *testing.T) {
 	x := newShop(t, "marketing-lists", `{"listmonk":{"url":"http://lists.example.com","apiUser":"api","apiToken":"synthetic-hidden","listId":7}}`)
 	x.w.Answer(http.StatusInternalServerError, "stack trace of the list server", 9)
