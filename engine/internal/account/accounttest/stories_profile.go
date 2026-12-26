@@ -131,6 +131,37 @@ func licenseList(r *R) {
 	r.Do(Req{Method: "GET", Path: "/v1/shop/account/licenses", As: r.Session(r.Customer(2, nil), "no-licenses")})
 }
 
+// returnMailsOnce checks that the store and the customer are told of each return request once, and of a refused or repeated
+// one never. The recorded engine told nobody, so the rows are then taken out of the comparison.
+func (r *R) returnMailsOnce(email string) {
+	requests := r.Value("SELECT count(*)::text FROM return_request")
+	for kind, to := range map[string]string{"return_team": "team@default.example.com", "return_ack": email} {
+		if n := r.Value("SELECT count(*)::text FROM email_outbox WHERE kind = '" + kind + "' AND recipient = '" + to + "'"); n != requests || n == "0" {
+			r.fail("%s %s mails for %s requests", n, kind, requests)
+		}
+	}
+	r.SQL("DELETE FROM email_outbox WHERE kind IN ('return_team', 'return_ack')")
+}
+
+// returnMailText checks what the two mails say.
+func (r *R) returnMailText(email string) {
+	for kind, link := range map[string]string{"return_team": "https://default.example.com/admin/returns", "return_ack": "https://default.example.com/account/orders/R%201%2F%C3%A9"} {
+		at := " FROM email_outbox WHERE kind = '" + kind + "' AND payload->>'text' LIKE '%two of <them>%'"
+		text := r.Value("SELECT payload->>'subject' || E'\\n' || (payload->>'text')" + at)
+		for _, want := range []string{"R 1/é", "3 × Product · Large (TEE)", "1 × Loose (ZED)", "two of <them>", link} {
+			if !strings.Contains(text, want) {
+				r.fail("%s does not say %q:\n%s", kind, want, text)
+			}
+		}
+		if strings.Contains(r.Value("SELECT payload->>'html'"+at), "<them>") {
+			r.fail("%s: the customer's words stand in it as markup", kind)
+		}
+	}
+	if got := r.Value("SELECT DISTINCT payload->>'replyTo' FROM email_outbox WHERE kind = 'return_team'"); got != email {
+		r.fail("a reply from the store's inbox goes to %q, not to the customer", got)
+	}
+}
+
 func returns1(r *R) {
 	r.Shop(M{})
 	r.catalog()
@@ -173,6 +204,8 @@ func returns1(r *R) {
 	ask("key-2", "more", M{"sku": "TEE", "quantity": 4})
 	ask("", "more", M{"sku": "TEE", "quantity": 1})
 	r.Do(Req{Method: "POST", Path: at, Body: M{"lines": []M{{"sku": "TEE", "quantity": 1}}, "reason": "broken"}})
+	r.returnMailText(r.Mail("c1"))
+	r.returnMailsOnce(r.Mail("c1"))
 	see()
 }
 
@@ -187,6 +220,7 @@ func returnsTogether(r *R) {
 	one.H = map[string]string{"Idempotency-Key": "same"}
 	one.Body = M{"lines": []M{{"sku": "TEE", "quantity": 1}}, "reason": "broken"}
 	r.Together(one, one, one)
+	r.returnMailsOnce(r.Mail("c1"))
 }
 
 func points(r *R) {

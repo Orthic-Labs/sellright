@@ -52,6 +52,8 @@ type Config struct {
 	MagicLinkMinutes float64
 	MagicLinkPath    string
 	Passkeys         bool
+	ContactEmail     string // CONTACT_EMAIL: the inbox of stores that name none
+	AdminURL         string // ADMIN_PUBLIC_URL; "" is the store's address + "/admin"
 }
 
 // ConfigFromLookup reads the variables with env.ts's names and defaults. mail is the deployment's mail identity.
@@ -60,7 +62,7 @@ func ConfigFromLookup(get func(string) (string, bool), mail effects.Config) (Con
 	c := Config{Mail: mail, Turnstile: turnstile.ConfigFromLookup(get), Production: v("NODE_ENV") == "production",
 		LinkSecret:     cmp.Or(v("COOKIE_SECRET"), v("LICENSING_HMAC_SECRET"), v("DOWNLOAD_URL_SECRET")),
 		GoogleClientID: v("GOOGLE_CLIENT_ID"), AppleClientIDs: v("APPLE_CLIENT_IDS"), MagicLink: v("MAGIC_LINK_ENABLED") == "true", MagicLinkMinutes: 15,
-		MagicLinkPath: "/account/magic-link", Passkeys: v("PASSKEYS_ENABLED") != "0"}
+		MagicLinkPath: "/account/magic-link", Passkeys: v("PASSKEYS_ENABLED") != "0", ContactEmail: v("CONTACT_EMAIL"), AdminURL: v("ADMIN_PUBLIC_URL")}
 	if raw, set := get("MAGIC_LINK_TTL_MINUTES"); set {
 		n, ok := jsnum.Number(raw)
 		if !ok || !(n > 0) || math.IsInf(n, 0) {

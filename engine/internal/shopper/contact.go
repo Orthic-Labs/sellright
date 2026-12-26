@@ -2,7 +2,6 @@ package shopper
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -20,7 +19,6 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog/jsval"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
-	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
 	"github.com/Orthic-Labs/sellright/engine/internal/stores"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
@@ -100,25 +98,11 @@ func (s *Service) Contact(w http.ResponseWriter, r *http.Request) error {
 // deliver queues the message for the store's inbox and the acknowledgment. prefix makes a repeat do nothing.
 func (s *Service) deliver(ctx context.Context, tx *tenancy.Tx, st *stores.Store, m submission, prefix string) error {
 	from := mail.ForApp(s.cfg.Mail, st.Name, "")
-	team := cmp.Or(configText(st.Config, "notifications", "contactEmail"), configText(st.Config, "contactEmail"), s.cfg.ContactEmail, s.cfg.Mail.SMTPFrom)
-	note := from.ContactTeam(m.Name, m.Email, m.Subject, m.Message)
-	payload, err := jsonx.Marshal(struct {
-		To      string `json:"to"`
-		From    string `json:"from,omitempty"`
-		ReplyTo string `json:"replyTo"` // a reply from the inbox answers the customer
-		Subject string `json:"subject"`
-		HTML    string `json:"html"`
-		Text    string `json:"text"`
-	}{team, from.From, m.Email, note.Subject, note.HTML, note.Text})
-	if err != nil {
-		return err
-	}
 	var teamKey, ackKey string
 	if prefix != "" {
 		teamKey, ackKey = prefix+":team", prefix+":ack"
 	}
-	if _, err := tx.Exec(ctx, "INSERT INTO email_outbox (store_id, kind, recipient, payload, dedupe_key) VALUES ($1, 'contact_team', $2, $3::text::jsonb, $4) ON CONFLICT DO NOTHING",
-		st.ID, team, string(payload), text(teamKey)); err != nil {
+	if err := from.SendTeam(ctx, tx, "contact_team", mail.TeamAddress(s.cfg.Mail, st.Config, s.cfg.ContactEmail), m.Email, teamKey, from.ContactTeam(m.Name, m.Email, m.Subject, m.Message)); err != nil {
 		return err
 	}
 	return from.Send(ctx, tx, "contact_ack", m.Email, ackKey, from.ContactAck(m.Name, m.Subject))

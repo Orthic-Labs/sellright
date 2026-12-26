@@ -37,7 +37,7 @@ SellRight is a commerce backend for operators who want ownership, multi-store co
 | Balance payments | Built | Paid orders with an amount due accept `/pay`, NMI, Sezzle and Stripe payments for the balance only; `balance_due` payment status. |
 | Points and rewards | Built | Earn/redeem ledger, bonus rules (review, sign-up, first order, birthday), product multipliers, admin settings and liability dashboard, `/account/rewards`. |
 | Product reviews | Built | Moderated reviews with verified-buyer flag, admin reply, review bonus, rating aggregate. |
-| Customer returns | Built | Customer return requests in the storefront account; admin approves with optional restock. |
+| Customer returns | Built | Customer return requests in the storefront account; admin approves with optional restock. The store's inbox and the customer are mailed on a request. |
 | Agent access | Built | Admin identities with API tokens and ordinary roles, for scripts and AI operators (`docs/ADMIN-AGENTS.md`). |
 | Two-factor and passkeys | Built | Second factor and passkey sign-in for admin users. |
 | Warehouse sync | Built | VeraCore: paid orders go out, tracking and stock come back. |
