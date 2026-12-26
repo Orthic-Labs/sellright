@@ -104,21 +104,21 @@ func findOrCreateCustomer(ctx context.Context, tx *tenancy.Tx, email string) (id
 }
 
 func accountAccessMessage(store, url string, created bool) Message {
-	heading, name := "Your purchase is linked to your account", escape(store)
-	lead := "Your purchase was linked to the " + name + " account for this email. Use the link below within 72 hours to access it — it works once."
+	heading := "Your purchase is linked to your account"
+	lead := "Your purchase was linked to the " + store + " account for this email. Use the link below within 72 hours to access it — it works once."
 	if created {
 		heading = "Your account is ready"
-		lead = "Your purchase created a " + name + " account for this email. Set a password within 72 hours to claim it — the link works once."
+		lead = "Your purchase created a " + store + " account for this email. Set a password within 72 hours to claim it — the link works once."
 	}
 	return Message{
 		Subject: subject(store, heading),
 		HTML: `<!doctype html><html><body style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#222">
     <h2 style="margin:0 0 16px">` + heading + `</h2>
-    <p>` + lead + `</p>
+    <p>` + escape(lead) + `</p>
     <p><a href="` + escape(url) + `" style="display:inline-block;padding:10px 16px;background:#222;color:#fff;text-decoration:none;border-radius:6px">Access your account</a></p>
     <p>If you didn't make this purchase, ignore this email.</p>
     <hr style="border:none;border-top:1px solid #eee;margin:24px 0">
-    <p style="color:#888;font-size:12px">` + name + `</p>
+    <p style="color:#888;font-size:12px">` + escape(store) + `</p>
   </body></html>`,
 		Text: heading + "\n\n" + lead + " " + url + "\n\n— " + store,
 	}

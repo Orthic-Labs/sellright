@@ -10,6 +10,10 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.3.9 - 2026-12-26
+
+- Fixed: the plain-text part of every mail showed `&`, `<` and `>` as `&amp;`, `&lt;` and `&gt;`, so a link such as "Pay the balance" opened
+  without its last parameter in a mail program that shows that part. The formatted part, which nearly every program shows, was and is right (#539).
 - Fixed: when Stripe's card form could not load, the checkout destroyed it before Stripe did, which raised an uncaught page error. The message and
   "Try again" are unchanged (#613).
 - Changed: far pages of the admin's order list open quickly in a store with many orders. The database worked out every column for all the orders
