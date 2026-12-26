@@ -16,7 +16,7 @@ import { homepageStyles } from '~/platform/gateway/home-styles';
 import { hasView, HomeHero, HomeTeeSection, HomeServiceSection, HomeTrustBar, PortfolioHome, Price, ProductCard } from '~/platform/gateway';
 import { useStoreIdentityLoader } from '~/routes/layout';
 import { fetchGalleries } from '~/sellright/catalog';
-import { sells } from '~/utils/selling';
+import { isPortfolio, sells } from '~/utils/selling';
 import { BrandHomeMount, useNewsletterForm } from '~/platform/controllers/content';
 import { projectHeroPolicies, projectPolicies, projectFeatureProduct, projectFeatureVariant, projectPrice, projectProductTiles } from '~/platform/controllers/project';
 import HeroImage_1024 from '~/media/hero.jpg?format=avif&w=1024&quality=75&url';
@@ -264,16 +264,17 @@ const ShopHomePage = component$(() => {
   );
 });
 
-/** The galleries on the home page of a site that does not sell; a shop's home page does not ask for them. */
+/** The galleries on the home page of a portfolio; a shop's home page does not ask for them. */
 export const useHomeGalleries = routeLoader$(async ({ resolveValue }) => {
   const { identity } = await resolveValue(useStoreIdentityLoader);
-  return sells(identity) || hasView('route.home') ? [] : fetchGalleries();
+  return !isPortfolio(identity) || hasView('route.home') ? [] : fetchGalleries();
 }, { serializationStrategy: 'always' });
 
 const BaseHomePage = component$(() => {
   const { identity } = useStoreIdentityLoader().value;
   const galleries = useHomeGalleries();
-  return sells(identity) ? <ShopHomePage /> : <PortfolioHome name={identity.storeName} tagline={identity.tagline} galleries={galleries.value} />;
+  return isPortfolio(identity)
+    ? <PortfolioHome name={identity.storeName} tagline={identity.tagline} galleries={galleries.value} selling={sells(identity)} /> : <ShopHomePage />;
 });
 
 export default hasView('route.home') ? BrandHomeMount : BaseHomePage;

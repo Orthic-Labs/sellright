@@ -172,6 +172,31 @@ func TestASiteThatDoesNotSell(t *testing.T) {
 	x.want(200, `{"selling":true}`, "PATCH", selling, `{"selling":true}`)
 }
 
+// A portfolio stays one when it starts to sell, until it is told to be a shop.
+func TestAPortfolioThatSells(t *testing.T) {
+	x := newShop(t, "portfolio-prints", `{"published":false}`)
+	const identity, selling = "/v1/admin/settings/identity", "/v1/admin/settings/selling"
+	for _, step := range []struct {
+		body             string
+		sells, portfolio bool
+	}{
+		{`{"selling":false}`, false, true},
+		{`{"selling":true}`, true, false}, // nobody said what it is
+		{`{"selling":false,"portfolio":true}`, false, true},
+		{`{"selling":true}`, true, true},
+		{`{"selling":true,"portfolio":false}`, true, false},
+		{`{"selling":true,"portfolio":true}`, true, true},
+	} {
+		x.want(200, "", "PATCH", selling, step.body)
+		_, body := x.ask("GET", identity, "")
+		if strings.Contains(body, `"selling":false`) == step.sells || strings.Contains(body, `"portfolio":true`) != step.portfolio {
+			t.Errorf("%s: %s", step.body, body)
+		}
+	}
+	x.want(400, "", "PATCH", selling, `{"selling":true,"portfolio":"yes"}`)
+	x.want(400, "", "PATCH", selling, `{"portfolio":true}`)
+}
+
 // sellsWithNMI gives checkout everything it needs to take real money through NMI.
 func (x *shop) sellsWithNMI() {
 	x.t.Helper()

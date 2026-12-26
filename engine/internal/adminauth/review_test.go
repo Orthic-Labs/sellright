@@ -152,10 +152,10 @@ func TestAPortfolioIsNamedInTheStoreList(t *testing.T) {
 	l, _ := newLab(t)
 	session := "tok-portfolio-" + l.ids["tag"]
 	l.exec("insert into session (admin_user_id, token_hash, expires_at) values ('" + l.ids["totp"] + "', '" + sha256Hex(session) + "', now() + interval '1 day')")
-	for config, want := range map[string]bool{`{}`: false, `{"selling":true}`: false, `{"selling":false}`: true} {
+	for config, want := range map[string][2]bool{`{}`: {}, `{"selling":true}`: {}, `{"selling":false}`: {true, true}, `{"portfolio":true}`: {false, true}, `{"selling":true,"portfolio":true}`: {false, true}} {
 		l.exec("update store set config = '" + config + "' where id = '" + l.store + "'")
 		status, body := l.send("GET", "/v1/admin/me", nil, map[string]string{"Authorization": "Bearer " + session})
-		if status != 200 || strings.Contains(body, `"selling":false`) != want || strings.Contains(body, `"selling"`) != want {
+		if status != 200 || strings.Contains(body, `"selling":false`) != want[0] || strings.Contains(body, `"selling"`) != want[0] || strings.Contains(body, `"portfolio":true`) != want[1] {
 			t.Errorf("%s: %d %s", config, status, body)
 		}
 	}

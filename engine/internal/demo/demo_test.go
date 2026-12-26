@@ -232,7 +232,7 @@ func emptyDemo(t *testing.T) *Demo {
 		_, _ = w.Write(stringify(newObject("url", r.URL.RequestURI(), "host", r.Host, "cookie", r.Header.Get("Cookie"), "body", string(body))))
 	}))
 	t.Cleanup(storefront.Close)
-	return &Demo{db: db, api: engine.Server.Handler(), settlement: engine.Settlement(), log: log, bindHost: "127.0.0.1", now: time.Now,
+	return &Demo{db: db, api: engine.Server.Handler(), settlement: engine.Settlement(), changed: engine.StoreChanged, log: log, bindHost: "127.0.0.1", now: time.Now,
 		assetDir: filepath.Join(root, "assets"), adminRoot: filepath.Join(root, "admin"), demoDir: filepath.Join(root, "demo"),
 		storefront: strings.TrimPrefix(storefront.URL, "http://"), proxy: &http.Transport{}, functions: map[string]bool{"abc": true}}
 }
@@ -257,7 +257,7 @@ func TestVisitorJourney(t *testing.T) {
 	}
 	w, page := a.send("GET", "/shop?q=1", "", "Cookie", "sr_demo=forged; sr_cart=00000000-0000-4000-8000-000000000000; countryCode=US; other=1")
 	cookie, _ := get(page, "cookie").(string)
-	if w.Code != 200 || len(w.Result().Cookies()) != 3 || get(page, "url") != "/shop?q=1" || get(page, "host") != d.storefront {
+	if w.Code != 200 || len(w.Result().Cookies()) != 4 || get(page, "url") != "/shop?q=1" || get(page, "host") != d.storefront {
 		t.Fatalf("document: %d %s", w.Code, w.Body)
 	}
 	if !strings.Contains(cookie, "sr_demo="+a.cookies["sr_demo"]) || !strings.Contains(cookie, "countryCode=US") || !strings.Contains(cookie, "sr_cart=0000") || strings.Contains(cookie, "other") || strings.Contains(cookie, "forged") {
@@ -342,7 +342,7 @@ func TestVisitorJourney(t *testing.T) {
 	// Reset removes this visitor's rows and nothing else.
 	before := count(t, d, "SELECT count(*) FROM store")
 	a.want(200, "POST", "/demo/reset", "{}")
-	if len(a.cookies) != 0 || count(t, d, "SELECT count(*) FROM store") != before-1 || count(t, d, `SELECT count(*) FROM "order" WHERE store_id=$1`, storeID) != 0 ||
+	if len(a.cookies) != 1 || a.cookies[siteCookie] != shopSite || count(t, d, "SELECT count(*) FROM store") != before-1 || count(t, d, `SELECT count(*) FROM "order" WHERE store_id=$1`, storeID) != 0 ||
 		count(t, d, "SELECT count(*) FROM admin_user WHERE email=$1", slug+"@demo.invalid") != 0 {
 		t.Fatal("reset left rows behind")
 	}
@@ -357,7 +357,7 @@ func TestVisitorCapExpiryAndSafety(t *testing.T) {
 	a.want(200, "POST", "/demo/session", "{}")
 	owner := testdb.Owner(t)
 	fill := `INSERT INTO store(slug,name,currency,config) SELECT 'demo-v-'||replace(gen_random_uuid()::text,'-',''),'x','USD',
-    jsonb_build_object('demo',true,'demoSession',1,'expiresAt','2090-01-01T00:00:00.000Z') FROM generate_series(1,39)`
+    jsonb_build_object('demo',true,'demoSession',1,'expiresAt','2090-01-01T00:00:00.000Z') FROM generate_series(1,59)`
 	if _, err := owner.Exec(t.Context(), fill); err != nil {
 		t.Fatal(err)
 	}
@@ -366,7 +366,7 @@ func TestVisitorCapExpiryAndSafety(t *testing.T) {
 	if v := other.want(503, "GET", "/shop", ""); get(v, "error") != errCapacity.Error() {
 		t.Fatal(string(stringify(v)))
 	}
-	if n := count(t, d, "SELECT count(*) FROM store"); n != 41 {
+	if n := count(t, d, "SELECT count(*) FROM store"); n != 61 {
 		t.Fatal("stores:", n)
 	}
 	// The activity limit.
@@ -403,7 +403,7 @@ func TestVisitorCapExpiryAndSafety(t *testing.T) {
 func TestProvisioningLeavesNothingWhenItFails(t *testing.T) {
 	d := newDemo(t)
 	d.api = http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(500) })
-	if _, err := d.provision(t.Context(), shopHost); err != errSample {
+	if _, err := d.provision(t.Context(), shopSite); err != errSample {
 		t.Fatal(err)
 	}
 	if n := count(t, d, "SELECT count(*) FROM store"); n != 1 {
@@ -454,11 +454,11 @@ func TestConcurrentVisitors(t *testing.T) {
 	}
 }
 
-// The second address makes a site without a shop, and the visitor may arrange its galleries.
+// A visitor may ask for a site without a shop, and arrange its galleries.
 func TestPortfolioVisitor(t *testing.T) {
 	d := newDemo(t)
-	a := &client{t: t, d: d, host: portfolioHost, cookies: map[string]string{}}
-	if w, _ := a.send("GET", "/", ""); w.Code != 200 || len(w.Result().Cookies()) != 3 || !strings.Contains(w.Header().Values("Set-Cookie")[0], "; Secure") {
+	a := &client{t: t, d: d, host: demoHost, cookies: map[string]string{}}
+	if w, _ := a.send("GET", "/?site=portfolio", ""); w.Code != 200 || len(w.Result().Cookies()) != 4 || !strings.Contains(w.Header().Values("Set-Cookie")[0], "; Secure") {
 		t.Fatalf("document: %d %v", w.Code, w.Header())
 	}
 	slugs := func() (out []string) {
@@ -476,9 +476,9 @@ func TestPortfolioVisitor(t *testing.T) {
 	if site := a.want(200, "GET", "/v1/shop/identity", ""); get(site, "selling") != false || get(site, "galleries") != true || get(site, "storeName") != "Northlight Studio" {
 		t.Fatal(string(stringify(site)))
 	}
-	shop := &client{t: t, d: d, host: shopHost, cookies: map[string]string{}}
+	shop := &client{t: t, d: d, host: demoHost, cookies: map[string]string{}}
 	shop.send("GET", "/shop", "")
-	if site := shop.want(200, "GET", "/v1/shop/identity", ""); get(site, "selling") != (absent{}) || get(site, "storeName") != sampleName(shopHost) {
+	if site := shop.want(200, "GET", "/v1/shop/identity", ""); get(site, "selling") != (absent{}) || get(site, "storeName") != sampleName(shopSite) {
 		t.Fatal(string(stringify(site)))
 	}
 	stores := get(a.want(200, "POST", "/v1/admin/login", `{"email":"admin","password":"admin"}`), "stores").([]any)
@@ -507,8 +507,8 @@ func TestPortfolioVisitor(t *testing.T) {
 	a.want(403, "DELETE", "/v1/admin/collections/"+ids["dunes"], "")
 	a.want(403, "PATCH", "/v1/admin/settings/selling", `{"selling":true}`)
 
-	// The shop's address still makes shops.
-	b := &client{t: t, d: d, host: shopHost, cookies: map[string]string{}}
+	// Another visitor still starts with a shop.
+	b := &client{t: t, d: d, host: demoHost, cookies: map[string]string{}}
 	b.send("GET", "/shop", "")
 	if !strings.Contains(string(stringify(b.want(200, "GET", "/v1/shop/catalog/products", ""))), "studio-notebook") {
 		t.Fatal("the shop demo has no products")
@@ -516,5 +516,90 @@ func TestPortfolioVisitor(t *testing.T) {
 	a.want(200, "POST", "/demo/reset", "{}")
 	if n := count(t, d, "SELECT count(*) FROM asset WHERE path LIKE 'demo-seed/portfolio-%'"); n != 0 {
 		t.Fatal("reset left pictures:", n)
+	}
+}
+
+// One visitor turns the demo from a shop into a portfolio, lets it sell prints, and comes back to the shop as they left it.
+func TestVisitorSwitchesTheKindOfSite(t *testing.T) {
+	d := newDemo(t)
+	a := &client{t: t, d: d, host: demoHost, cookies: map[string]string{}}
+	a.send("GET", "/shop", "")
+	turn := func(path, to, site string) {
+		t.Helper()
+		if w, _ := a.send("GET", path, ""); w.Code != 303 || w.Header().Get("Location") != to {
+			t.Fatalf("%s: %d %q %s", path, w.Code, w.Header().Get("Location"), w.Body)
+		}
+		if s := a.want(200, "GET", "/demo/session", ""); get(s, "site") != site {
+			t.Fatal(string(stringify(s)))
+		}
+	}
+	name := func() any { return get(a.want(200, "GET", "/v1/shop/identity", ""), "storeName") }
+	me := func() string { return string(stringify(a.want(200, "GET", "/v1/admin/me", ""))) }
+	product := get(a.want(200, "GET", "/v1/admin/products", ""), "items").([]any)[0]
+	a.want(200, "PATCH", "/v1/admin/products/"+get(product, "id").(string), `{"name":"My own cup"}`)
+	shopToken := a.cookies["sr_demo"]
+
+	// The admin follows, and nothing is for sale yet.
+	turn("/admin/collections?site=portfolio&tab=a", "/admin/collections?tab=a", portfolioSite)
+	if name() != "Northlight Studio" || !strings.Contains(me(), `"selling":false,"portfolio":true`) {
+		t.Fatal(name(), me())
+	}
+	a.want(403, "POST", "/v1/shop/cart", `{"items":[{"sku":"DEMO-PRINT-DUNES","quantity":1}]}`)
+
+	// The same site with prints: galleries and a shop.
+	turn("/?site=prints", "/", printsSite)
+	site := a.want(200, "GET", "/v1/shop/identity", "")
+	if get(site, "portfolio") != true || get(site, "selling") != (absent{}) || get(site, "galleries") != true {
+		t.Fatal(string(stringify(site)))
+	}
+	a.want(200, "POST", "/v1/shop/cart", `{"items":[{"sku":"DEMO-PRINT-DUNES","quantity":1}]}`)
+	turn("/?site=portfolio", "/", portfolioSite)
+	a.want(403, "POST", "/v1/shop/cart", `{"items":[{"sku":"DEMO-PRINT-DUNES","quantity":1}]}`)
+
+	// Back in the shop everything is as it was, and it took no third store.
+	turn("/shop?site=shop", "/shop", shopSite)
+	if products := string(stringify(a.want(200, "GET", "/v1/admin/products", ""))); a.cookies["sr_demo"] != shopToken || !strings.Contains(products, "My own cup") {
+		t.Fatal("another shop: ", products)
+	}
+	turn("/?site=portfolio", "/", portfolioSite)
+	if n := count(t, d, "SELECT count(*) FROM store"); n != 3 {
+		t.Fatal("stores:", n)
+	}
+	// A reset takes the site in view and makes the same kind again.
+	a.want(200, "POST", "/demo/reset", "{}")
+	a.send("GET", "/", "")
+	if name() != "Northlight Studio" {
+		t.Fatal(name())
+	}
+	turn("/shop?site=shop", "/shop", shopSite)
+	if a.cookies["sr_demo"] != shopToken {
+		t.Fatal("the reset took the other store too")
+	}
+}
+
+// What a link may ask for, and what a stranger's cookie cannot do.
+func TestSiteLinks(t *testing.T) {
+	d := newDemo(t)
+	a := &client{t: t, d: d, host: demoHost, cookies: map[string]string{}}
+	if w, _ := a.send("GET", "/admin?site=prints", ""); w.Code != 200 || a.cookies["sr_admin"] == "" { // a first visit is not sent on
+		t.Fatal(w.Code, w.Header())
+	}
+	if s := a.want(200, "GET", "/demo/session", ""); get(s, "site") != printsSite {
+		t.Fatal(string(stringify(s)))
+	}
+	before := count(t, d, "SELECT count(*) FROM store")
+	a.send("GET", "/?site=other", "")
+	bot := &client{t: t, d: d, host: demoHost, cookies: map[string]string{}}
+	bot.send("GET", "/?site=portfolio", "", "User-Agent", "Googlebot/2.1")
+	if n := count(t, d, "SELECT count(*) FROM store"); n != before {
+		t.Fatal("stores:", n)
+	}
+	// A parked store needs its CSRF token as well.
+	b := &client{t: t, d: d, host: demoHost, cookies: map[string]string{}}
+	b.send("GET", "/shop", "")
+	b.cookies[parkedCookie] = a.cookies["sr_demo"] + "." + strings.Repeat("0", 48)
+	b.send("GET", "/?site=portfolio", "")
+	if b.cookies["sr_demo"] == a.cookies["sr_demo"] {
+		t.Fatal("a token without its CSRF token was adopted")
 	}
 }

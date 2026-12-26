@@ -229,6 +229,7 @@ type identity struct {
 	Policies     policies `json:"policies"`
 	Galleries    bool     `json:"galleries,omitempty"` // there are pictures to show under /galleries/
 	Selling      *bool    `json:"selling,omitempty"`   // false for a site without cart, checkout and products; else absent
+	Portfolio    bool     `json:"portfolio,omitempty"` // its home page is its galleries, whether it sells or not
 }
 
 // identityFor builds the public brand block. A store that never set one gets neutral values.
@@ -261,7 +262,7 @@ func identityFor(st *Store) identity {
 	}
 	name = trimmed("storeName", name)
 	tagline := "Quality products, delivered."
-	if !Selling(st.Config) {
+	if Portfolio(st.Config) {
 		tagline = "Galleries and pictures."
 	}
 	out := identity{StoreName: name, LegalName: trimmed("legalName", name), Tagline: trimmed("tagline", tagline),
@@ -298,6 +299,7 @@ func (s *Service) Identity(w http.ResponseWriter, r *http.Request) error {
 		return errNotPublished
 	}
 	out := identityFor(st)
+	out.Portfolio = Portfolio(st.Config)
 	if sells := Selling(st.Config); !sells {
 		out.Selling = &sells
 	}

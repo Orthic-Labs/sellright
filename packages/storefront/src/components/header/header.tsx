@@ -6,7 +6,7 @@ import { APP_STATE, CUSTOMER_NOT_DEFINED_ID } from '~/constants';
 import { useStoreIdentityLoader } from '~/routes/layout';
 import { logout as logoutAccount } from '~/providers/shop/account/account';
 import { isCheckoutPage } from '~/utils/route-helpers';
-import { sells } from '~/utils/selling';
+import { isPortfolio, sells } from '~/utils/selling';
 import LogoImage from '~/media/logo.svg?jsx';
 import { useLoginModalActions } from '~/contexts/LoginModalContext';
 import { warmLoginModal, warmMenu } from '~/utils/warm-chunks';
@@ -63,7 +63,7 @@ export default component$(() => {
 
 	// CSS animation-timeline: scroll() handles transparent→solid on compositor (zero latency).
 	// JS fallback only fires on browsers without support.
-	const headerClass = !isHomePage || !selling
+	const headerClass = !isHomePage || isPortfolio(identity)
 		? 'header-scrolled'
 		: isScrolledFallback.value
 			? 'header-scrolled'

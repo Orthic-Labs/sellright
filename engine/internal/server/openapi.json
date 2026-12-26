@@ -10082,6 +10082,9 @@
                         false
                       ],
                       "description": "False for a site without cart, checkout and products; absent otherwise."
+                    },
+                    "portfolio": {
+                      "type": "boolean"
                     }
                   },
                   "required": [
@@ -15863,6 +15866,9 @@
                           "selling": {
                             "type": "boolean",
                             "description": "false for a site that sells nothing; absent otherwise"
+                          },
+                          "portfolio": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -16004,6 +16010,9 @@
                           "selling": {
                             "type": "boolean",
                             "description": "false for a site that sells nothing; absent otherwise"
+                          },
+                          "portfolio": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -16440,6 +16449,9 @@
                           "selling": {
                             "type": "boolean",
                             "description": "false for a site that sells nothing; absent otherwise"
+                          },
+                          "portfolio": {
+                            "type": "boolean"
                           }
                         },
                         "required": [
@@ -30044,7 +30056,7 @@
     },
     "/v1/admin/settings/selling": {
       "patch": {
-        "summary": "Say whether the site sells: without it there is no cart, checkout or product page",
+        "summary": "Say what kind of site it is and whether it sells: without selling there is no cart, checkout or product page",
         "requestBody": {
           "content": {
             "application/json": {
@@ -30052,6 +30064,9 @@
                 "type": "object",
                 "properties": {
                   "selling": {
+                    "type": "boolean"
+                  },
+                  "portfolio": {
                     "type": "boolean"
                   }
                 },

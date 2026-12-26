@@ -173,6 +173,8 @@ export interface SrStoreIdentity {
   galleries?: boolean;
   /** False for a site without cart, checkout and products; absent otherwise. */
   selling?: boolean;
+  /** True for a site of galleries, whether it sells or not; absent otherwise. */
+  portfolio?: boolean;
   storeName: string;
   legalName: string;
   tagline: string;

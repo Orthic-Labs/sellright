@@ -38,12 +38,26 @@ describe('the store', () => {
     done();
   });
 
-  it('a portfolio is told not to sell; a shop is left as it is', async () => {
+  it('a portfolio does not sell at first; a shop is left as it is', async () => {
     const { container, done } = await open({ 'PATCH /settings/selling': () => json({ selling: false }) });
     await click(container.querySelector('input[value=portfolio]'));
     expect(container.textContent).not.toContain('Currency');
     await submit(container);
-    expect(sent.filter((x) => x.method === 'PATCH').map((x) => [x.path, x.body])).toEqual([['/settings/store', { name: 'My Store' }], ['/settings/selling', { selling: false }]]);
+    expect(sent.filter((x) => x.method === 'PATCH').map((x) => [x.path, x.body])).toEqual([['/settings/store', { name: 'My Store' }], ['/settings/selling', { portfolio: true, selling: false }]]);
+    done();
+  });
+
+  it('a portfolio that also sells asks for a currency; without it nothing about money is asked', async () => {
+    const { container, done } = await open({ 'PATCH /settings/selling': () => json({ selling: true }) });
+    expect(container.querySelector('input[name=selling]')).toBeNull(); // a shop always sells
+    await click(container.querySelector('input[value=portfolio]'));
+    const sells = () => container.querySelector<HTMLInputElement>('input[name=selling]')!;
+    expect([sells().checked, container.textContent!.includes('Currency')]).toEqual([false, false]);
+    await click(sells());
+    expect(field(container, 'Currency').value).toBe('EUR');
+    await submit(container);
+    expect(sent.filter((x) => x.method === 'PATCH').map((x) => [x.path, x.body])).toEqual([
+      ['/settings/store', { name: 'My Store', currency: 'EUR' }], ['/settings/selling', { portfolio: true, selling: true }]]);
     done();
   });
 

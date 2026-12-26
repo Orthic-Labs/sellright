@@ -135,3 +135,18 @@ test('a site that does not sell shows its galleries at home and has nothing to b
 	}
 	await expect.poll(async () => (await page.request.get(`${STORE_URL}/shop/`, { maxRedirects: 0 })).status(), { timeout: 60_000 }).toBe(200);
 });
+
+test('a portfolio that sells keeps its galleries at home and has a shop beside them', async ({ apiProxyPage: page, api }) => {
+	const { outer } = await festival(api, 1);
+	await stubPictures(page);
+	await api.patch('/settings/selling', { selling: true, portfolio: true });
+	try {
+		await expect.poll(async () => { await page.goto('/'); return page.locator('.sr-home').count(); }, { timeout: 60_000 }).toBe(1);
+		await expect(page.locator(`a[href="/galleries/${outer}/"]`)).toBeVisible();
+		await expect(page.locator('button[aria-label$="items in cart"]')).toBeVisible();
+		await page.getByRole('link', { name: 'See what is for sale' }).click();
+		await page.waitForURL(`${STORE_URL}/shop/`);
+	} finally {
+		await api.patch('/settings/selling', { selling: true, portfolio: false });
+	}
+});

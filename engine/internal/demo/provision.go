@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	maxVisitors = 40
+	maxVisitors = 60 // stores: a visitor who switches has two
 	lifetime    = time.Hour
 )
 
@@ -60,21 +60,20 @@ func uuid() string {
 }
 
 // provisionStore creates one visitor's sandbox in one transaction: store, admin, session, catalogue and customers.
-func (d *Demo) provisionStore(ctx context.Context, hostname string) (*visitor, error) {
+func (d *Demo) provisionStore(ctx context.Context, site string) (*visitor, error) {
 	id, adminID := uuid(), uuid()
-	v := &visitor{id: id, slug: "demo-v-" + strings.ReplaceAll(id, "-", ""), token: randomHex(32), csrf: randomHex(24), adminID: adminID,
+	v := &visitor{id: id, site: site, slug: "demo-v-" + strings.ReplaceAll(id, "-", ""), token: randomHex(32), csrf: randomHex(24), adminID: adminID,
 		expiresAt: d.now().Add(lifetime).UTC().Format("2006-01-02T15:04:05.000Z")}
 	v.csrfHash = sha(v.csrf)
-	portfolio := hostname == portfolioHost
-	start, kind := "https://"+shopHost+"/shop", ""
+	portfolio := site == portfolioSite
+	start, kind := "https://"+demoHost+"/shop", ""
 	if portfolio {
-		start, kind = "https://"+portfolioHost+"/", `,"selling":false,"identity":{"tagline":"Landscapes, drawn by a program for this demo."}`
+		start, kind = "https://"+demoHost+"/", `,"portfolio":true,"selling":false,"identity":{"tagline":"Landscapes, drawn by a program for this demo."}`
 	}
 	config := `{"demo":true,"demoSession":1,"expiresAt":"` + v.expiresAt + `","adminId":"` + adminID + `","csrfHash":"` + v.csrfHash +
 		`","storefrontUrl":"` + start + `","payments":{"stripe":false,"nmi":false,"sezzle":false,"cod":false,"manual":false},"loyalty":` +
 		loyaltyDefaults + `,"reviews":` + reviewDefaults + kind + `}`
 	err := d.scoped(ctx, id, func(ctx context.Context, tx *tenancy.Tx) error {
-		v.skus = nil
 		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended('demo-visitor-capacity',0))"); err != nil {
 			return err
 		}
@@ -93,7 +92,7 @@ func (d *Demo) provisionStore(ctx context.Context, hostname string) (*visitor, e
 			err = tx.QueryRow(ctx, sql, args...).Scan(&created)
 			return created, err
 		}
-		if err := exec("INSERT INTO store(id,slug,name,currency,config) VALUES($1,$2,$3,$4,$5::jsonb)", id, v.slug, sampleName(hostname), "USD", config); err != nil {
+		if err := exec("INSERT INTO store(id,slug,name,currency,config) VALUES($1,$2,$3,$4,$5::jsonb)", id, v.slug, sampleName(site), "USD", config); err != nil {
 			return err
 		}
 		// A visitor holds the public password: is_installation_admin is written out, so no edit can admit true unseen.
@@ -106,28 +105,41 @@ func (d *Demo) provisionStore(ctx context.Context, hostname string) (*visitor, e
 		if err := exec("INSERT INTO session(admin_user_id,token_hash,expires_at) VALUES($1,$2,$3::timestamptz)", adminID, sha(v.token), v.expiresAt); err != nil {
 			return err
 		}
-		if portfolio {
-			return seedPortfolio(ctx, tx, id)
-		}
 		categories := map[string]string{}
-		for _, c := range [][2]string{{"Desk & Paper", "desk"}, {"Everyday Carry", "carry"}, {"At Home", "home"}} {
-			collection, err := insert("INSERT INTO collection(store_id,slug,name,description) VALUES($1,$2,$3,$4) RETURNING id::text", id, c[1], c[0], "Considered essentials for everyday rituals.")
-			if err != nil {
+		products, pictureOf, bigger := seedProducts, func(p seedProduct) string { return "demo-seed/" + p.slug + ".webp" }, 200
+		if portfolio {
+			if err := seedPortfolio(ctx, tx, id); err != nil {
 				return err
 			}
-			categories[c[1]] = collection
+			products, pictureOf, bigger = seedPrints, func(p seedProduct) string {
+				return "demo-seed/portfolio-" + strings.TrimSuffix(p.slug, "-print") + "-1.webp"
+			}, 6000
+		} else {
+			for _, c := range [][2]string{{"Desk & Paper", "desk"}, {"Everyday Carry", "carry"}, {"At Home", "home"}} {
+				collection, err := insert("INSERT INTO collection(store_id,slug,name,description) VALUES($1,$2,$3,$4) RETURNING id::text", id, c[1], c[0], "Considered essentials for everyday rituals.")
+				if err != nil {
+					return err
+				}
+				categories[c[1]] = collection
+			}
 		}
-		for i, p := range seedProducts {
+		for i, p := range products {
 			product, err := insert("INSERT INTO product(store_id,slug,name,status,description,product_type,tags) VALUES($1,$2,$3,'active',$4,$5,$6) RETURNING id::text",
 				id, p.slug, p.name, p.description, p.category, []string{"demo", p.category})
 			if err != nil {
 				return err
 			}
-			if err := exec("INSERT INTO collection_product(store_id,collection_id,product_id,position) VALUES($1,$2,$3,$4)", id, categories[p.category], product, i); err != nil {
-				return err
+			if collection := categories[p.category]; collection != "" {
+				if err := exec("INSERT INTO collection_product(store_id,collection_id,product_id,position) VALUES($1,$2,$3,$4)", id, collection, product, i); err != nil {
+					return err
+				}
 			}
-			asset, err := insert("INSERT INTO asset(store_id,type,path,width,height,alt) VALUES($1,'image',$2,1000,1250,$3) RETURNING id::text",
-				id, "demo-seed/"+p.slug+".webp", p.name+" — synthetic demo product photo")
+			width, height := 1000, 1250
+			if portfolio {
+				width, height = 1800, 1200
+			}
+			asset, err := insert("INSERT INTO asset(store_id,type,path,width,height,alt) VALUES($1,'image',$2,$4,$5,$3) RETURNING id::text",
+				id, pictureOf(p), p.name+" — synthetic demo product photo", width, height)
 			if err != nil {
 				return err
 			}
@@ -143,7 +155,7 @@ func (d *Demo) provisionStore(ctx context.Context, hostname string) (*visitor, e
 					code += "-ALT"
 				}
 				variant, err := insert(`INSERT INTO product_variant(store_id,product_id,sku,name,price,fulfillment_type,weight_g)
-          VALUES($1,$2,$3,$4,$5,'physical',200) RETURNING id::text`, id, product, code, p.name+" / "+color, p.price+n*200)
+          VALUES($1,$2,$3,$4,$5,'physical',200) RETURNING id::text`, id, product, code, p.name+" / "+color, p.price+n*bigger)
 				if err != nil {
 					return err
 				}
@@ -153,7 +165,6 @@ func (d *Demo) provisionStore(ctx context.Context, hostname string) (*visitor, e
 				if err := exec("INSERT INTO variant_asset(store_id,variant_id,asset_id,position) VALUES($1,$2,$3,0)", id, variant, asset); err != nil {
 					return err
 				}
-				v.skus = append(v.skus, code)
 			}
 		}
 		if err := exec(`INSERT INTO shipping_method(store_id,code,name,calculator) VALUES($1,'standard','Standard delivery','{"flat":500}'),($1,'express','Express delivery','{"flat":1200}')`, id); err != nil {
@@ -207,7 +218,7 @@ func (d *Demo) settle(ctx context.Context, v *visitor, code string) (state strin
 // seedOrders places and pays three sample orders through the engine's own checkout.
 func (d *Demo) seedOrders(ctx context.Context, v *visitor) error {
 	for i := range 3 {
-		body := newObject("items", []any{newObject("sku", v.skus[i*2], "quantity", float64(i+1))}, "email", fmt.Sprintf("sample%d@demo.invalid", i),
+		body := newObject("items", []any{newObject("sku", "DEMO-"+seedProducts[i].sku, "quantity", float64(i+1))}, "email", fmt.Sprintf("sample%d@demo.invalid", i),
 			"shippingAddress", syntheticAddress(), "shippingMethodCode", "standard")
 		r := d.call(ctx, v, "/v1/shop/checkout", "POST", body, map[string]string{"idempotency-key": fmt.Sprintf("demo-seed-%d", i)})
 		if !r.ok() {
@@ -227,13 +238,13 @@ func (d *Demo) seedOrders(ctx context.Context, v *visitor) error {
 }
 
 // provision makes a seeded sandbox, one at a time, and leaves nothing behind when it cannot.
-func (d *Demo) provision(ctx context.Context, hostname string) (*visitor, error) {
+func (d *Demo) provision(ctx context.Context, site string) (*visitor, error) {
 	defer d.locks.lock("provision")()
-	v, err := d.provisionStore(ctx, hostname)
+	v, err := d.provisionStore(ctx, site)
 	if err != nil {
 		return nil, err
 	}
-	if hostname == portfolioHost { // nothing to order
+	if site == portfolioSite { // nothing to order
 		return v, nil
 	}
 	if err := d.seedOrders(ctx, v); err != nil {

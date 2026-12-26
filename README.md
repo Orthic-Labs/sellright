@@ -8,7 +8,7 @@ A self-hosted, multi-store commerce backend: a **Go server**, a **React admin se
 
 SellRight keeps catalog, carts, checkout, payments and order operations in one PostgreSQL-backed system. The included Qwik storefront resolves the store per request host; other storefronts consume the API independently. An isolated, synthetic demo storefront is included for evaluation, not merchant deployment.
 
-> **Demo:** Try the synthetic shop at [demo.sellright.cc](https://demo.sellright.cc).
+> **Demo:** Try it at [demo.sellright.cc](https://demo.sellright.cc) with its admin: a synthetic shop, [a portfolio](https://demo.sellright.cc/?site=portfolio), or [a portfolio that sells prints](https://demo.sellright.cc/?site=prints). The bar on top switches between them.
 
 > **Status:** Pre-1.0; suitable for development and evaluation. Production adoption requires gateway acceptance, migration rehearsal, backups and rollback verification. Implemented adapters do not mean every merchant deployment passed acceptance.
 
@@ -23,7 +23,7 @@ SellRight keeps catalog, carts, checkout, payments and order operations in one P
 | Checkout | Persistent carts separate from orders; server-authoritative prices; stock reserved in the database |
 | Payments | Stripe, NMI and Sezzle; reconciliation, refunds and dispute records. An implemented adapter is not a claim that every merchant deployment has passed acceptance |
 | Orders | Draft orders, order editing with balance payments, partial fulfillment, tracking import, customer returns, abandoned carts, warehouse sync (VeraCore) |
-| Customers and content | Accounts, Google sign-in, product reviews, affiliates, newsletter, blog, photo galleries (with or without a shop), SEO and sitemaps, transactional email |
+| Customers and content | Accounts, Google sign-in, product reviews, affiliates, newsletter, blog, photo galleries and portfolio sites, with or without a shop, SEO and sitemaps, transactional email |
 | Software sales | Licences with device activation, protected updates and downloads, Stripe subscriptions, App Store purchases |
 | Admin | Multiple stores, staff roles and permissions, two-factor and passkeys, reports, API tokens for [AI agents and scripts](docs/ADMIN-AGENTS.md) |
 | Integration | REST with an OpenAPI contract, webhooks, static catalog exports, typed storefront client |
@@ -51,7 +51,7 @@ You need Ubuntu 22.04, 24.04 or 26.04, or Debian 12 or 13, with systemd, on x86-
 curl -fsSL https://github.com/Orthic-Labs/sellright/releases/latest/download/install.sh | sudo sh -s -- --domain admin.example.com --storefront shop.example.com
 ```
 
-It installs SellRight and PostgreSQL, gets the HTTPS certificates, and prints a private link that works once. Open it, create the owner account, then name the store. Do not share the link, or the recovery kit. `sudo sellright update` installs new versions, and goes back by itself when one does not work.
+It installs SellRight and PostgreSQL, gets the HTTPS certificates, and prints a private link that works once. Open it, create the owner account, choose a shop or a portfolio (a portfolio can sell prints too), and name it. Do not share the link, or the recovery kit. `sudo sellright update` installs new versions, and goes back by itself when one does not work.
 
 To check and read the installer first, see [Read the installer before you run it](docs/runbooks/installation.md#read-the-installer-before-you-run-it). Backups are in [Backup and recovery](docs/runbooks/recovery.md).
 
@@ -61,7 +61,7 @@ To check and read the installer first, see [Read the installer before you run it
 
 ```sh
 mkdir sellright && cd sellright   # a new, empty folder
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" ghcr.io/orthic-labs/sellright:0.3.10 container init --domain admin.example.com --storefront shop.example.com
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" ghcr.io/orthic-labs/sellright:0.4.0 container init --domain admin.example.com --storefront shop.example.com
 docker compose up -d --wait
 docker compose exec -T sellright sellright-engine setup-link
 ```

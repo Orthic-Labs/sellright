@@ -31,6 +31,11 @@ func Published(config json.RawMessage) bool {
 // Selling reports whether the store sells. Only an explicit false says that it does not.
 func Selling(config json.RawMessage) bool { return jsval.Get(jsval.Parse(config), "selling") != false }
 
+// Portfolio reports whether a site is one of galleries: it says so, or it sells nothing. A portfolio may sell prints.
+func Portfolio(config json.RawMessage) bool {
+	return !Selling(config) || jsval.Get(jsval.Parse(config), "portfolio") == true
+}
+
 // CanView reports whether a request may see the store: it is published, or token is its preview token. Only the token's
 // SHA-256 is stored.
 func CanView(config json.RawMessage, token string) bool {

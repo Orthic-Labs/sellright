@@ -156,7 +156,7 @@ func open(ctx context.Context, e environment, log *slog.Logger) (_ *Demo, _ func
 		app.Close(end)
 		db.Close()
 	}
-	d.api, d.settlement = app.Server.Handler(), app.Settlement()
+	d.api, d.settlement, d.changed = app.Server.Handler(), app.Settlement(), app.StoreChanged
 	if err := d.clean(ctx); err != nil {
 		closeAll()
 		return nil, nil, err

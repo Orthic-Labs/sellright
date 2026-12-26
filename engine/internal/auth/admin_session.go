@@ -256,7 +256,8 @@ const resolveAdminSQL = `SELECT au.id::text, au.email, au.is_installation_admin,
        s.step_up_at, s.step_up_epoch, au.security_epoch, s.id::text, s.created_at, s.handoff_client_id,
        coalesce(s.last_seen_at, s.created_at), s.api_token_id::text,
        t.admin_user_id::text, t.store_id::text, t.revoked_at, t.expires_at,
-       st.id::text, st.slug, st.name, st.currency, st.tax_rate, st.shipping_taxable, aus.role::text, aus.permissions, coalesce(st.config->'selling' = 'false', false)
+       st.id::text, st.slug, st.name, st.currency, st.tax_rate, st.shipping_taxable, aus.role::text, aus.permissions, coalesce(st.config->'selling' = 'false', false),
+       coalesce(st.config->'portfolio' = 'true' or st.config->'selling' = 'false', false)
   FROM session s
   JOIN admin_user au ON au.id = s.admin_user_id
   LEFT JOIN admin_api_token t ON t.id = s.api_token_id
@@ -293,7 +294,7 @@ func (s *Service) resolveAdmin(ctx context.Context, tx *tenancy.Tx, token string
 	for rows.Next() {
 		var row AdminPrincipal
 		var stepUp *time.Time
-		var requireTOTP, sellsNothing bool
+		var requireTOTP, sellsNothing, portfolio bool
 		var storeID, slug, name, currency, role *string
 		var taxRate *int
 		var shippingTaxable *bool
@@ -301,7 +302,7 @@ func (s *Service) resolveAdmin(ctx context.Context, tx *tenancy.Tx, token string
 		if err := rows.Scan(&row.ID, &row.Email, &row.IsInstallationAdmin, &row.Kind, &row.TOTPEnabled, &row.PasskeyEnabled, &row.PasskeyReviewRequired,
 			&requireTOTP, &stepUp, &row.StepUpEpoch, &row.SecurityEpoch, &row.SessionID, &created, &row.HandoffClientID, &lastSeen, &row.APITokenID,
 			&tokenAdmin, &tokenStore, &tokenRevoked, &tokenExpires,
-			&storeID, &slug, &name, &currency, &taxRate, &shippingTaxable, &role, &permissions, &sellsNothing); err != nil {
+			&storeID, &slug, &name, &currency, &taxRate, &shippingTaxable, &role, &permissions, &sellsNothing, &portfolio); err != nil {
 			return nil, err
 		}
 		if p == nil {
@@ -312,7 +313,7 @@ func (s *Service) resolveAdmin(ctx context.Context, tx *tenancy.Tx, token string
 			continue
 		}
 		p.Stores = append(p.Stores, StoreAccess{StoreID: *storeID, Slug: *slug, Name: *name, Currency: *currency, TaxRate: *taxRate,
-			ShippingTaxable: *shippingTaxable, Role: Role(*role), Permissions: notNull(permissions), RequireTOTP: requireTOTP, SellsNothing: sellsNothing})
+			ShippingTaxable: *shippingTaxable, Role: Role(*role), Permissions: notNull(permissions), RequireTOTP: requireTOTP, SellsNothing: sellsNothing, Portfolio: portfolio})
 	}
 	if err := rows.Err(); err != nil || p == nil {
 		return nil, err

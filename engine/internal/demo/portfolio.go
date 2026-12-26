@@ -7,17 +7,11 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
-// The demo has two addresses. A visitor of the second gets a site without a shop.
-const (
-	shopHost      = "demo.sellright.cc"
-	portfolioHost = "portfolio.sellright.cc"
-)
-
-func publicHost(hostname string) bool { return hostname == shopHost || hostname == portfolioHost }
+const demoHost = "demo.sellright.cc"
 
 // sampleName is what a visitor's store is called at first.
-func sampleName(hostname string) string {
-	if hostname == portfolioHost {
+func sampleName(site string) string {
+	if kindOf(site) == portfolioSite {
 		return "Northlight Studio"
 	}
 	return "Everyday Supply"
@@ -38,6 +32,13 @@ var seedGalleries = []seedGallery{
 	{"Field Notes", "field-notes", "", "One walk, one gallery.", 0},
 	{"03.05.2026", "field-notes-2026-05-03", "field-notes", "", 3},
 	{"12.04.2026", "field-notes-2026-04-12", "field-notes", "", 3},
+}
+
+// seedPrints are what the portfolio sells once its visitor lets it: pictures of its own galleries.
+var seedPrints = []seedProduct{
+	{"First Light, print", "first-light-print", "PRINT-FIRST-LIGHT", 6500, "prints", "Ridges before the day begins, on heavy matte paper.", [2]string{"30 x 20 cm", "60 x 40 cm"}},
+	{"Dunes, print", "dunes-print", "PRINT-DUNES", 6500, "prints", "Sand, wind and long shadows, on heavy matte paper.", [2]string{"30 x 20 cm", "60 x 40 cm"}},
+	{"Nightfall, print", "nightfall-print", "PRINT-NIGHTFALL", 7500, "prints", "The same hills, hours later, on heavy matte paper.", [2]string{"30 x 20 cm", "60 x 40 cm"}},
 }
 
 func (g seedGallery) picture(n int) string {

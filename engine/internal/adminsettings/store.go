@@ -472,6 +472,9 @@ func (s *Service) Identity() adminreq.Handler {
 		if !sells(cfg) {
 			out = append(out, kv("selling", false))
 		}
+		if portfolio(cfg) {
+			out = append(out, kv("portfolio", true))
+		}
 		return c.OK(out)
 	})
 }
@@ -526,9 +529,10 @@ func (s *Service) ready(c *call, selling bool) error {
 	return nil
 }
 
-// SetSelling is PATCH /v1/admin/settings/selling. A published store starts to sell only when it could be published selling.
+// SetSelling is PATCH /v1/admin/settings/selling: what kind of site it is, and whether it sells. A published store starts to
+// sell only when it could be published selling. Without the field portfolio the kind stays as it is.
 func (s *Service) SetSelling() adminreq.Handler {
-	return s.desk.Route(managing("", reqin.Shape(field("selling", reqin.Bool()))), func(c *call) error {
+	return s.desk.Route(managing("", reqin.Shape(field("selling", reqin.Bool()), field("portfolio", reqin.Optional(reqin.Bool())))), func(c *call) error {
 		_, cfg, err := s.configOf(c)
 		if err != nil {
 			return err
@@ -539,8 +543,16 @@ func (s *Service) SetSelling() adminreq.Handler {
 				return err
 			}
 		}
-		if err := s.edited(c, "update-selling", func(cfg obj) obj { return adminreq.Set(cfg, "selling", selling) }, func(before, after obj) obj {
-			return obj{kv("before", sells(before)), kv("after", sells(after))}
+		if err := s.edited(c, "update-selling", func(cfg obj) obj {
+			cfg = adminreq.Set(cfg, "selling", selling)
+			if c.Body.Has("portfolio") {
+				if cfg = adminreq.Drop(cfg, "portfolio"); c.Body.Flag("portfolio") {
+					cfg = adminreq.Set(cfg, "portfolio", true)
+				}
+			}
+			return cfg
+		}, func(before, after obj) obj {
+			return obj{kv("before", sells(before)), kv("after", sells(after)), kv("portfolio", portfolio(after))}
 		}); err != nil {
 			return err
 		}
