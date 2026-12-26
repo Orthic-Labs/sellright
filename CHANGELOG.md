@@ -12,6 +12,8 @@ must update the matching changelog in the same push.
 
 - Fixed: when Stripe's card form could not load, the checkout destroyed it before Stripe did, which raised an uncaught page error. The message and
   "Try again" are unchanged (#613).
+- Changed: far pages of the admin's order list open quickly in a store with many orders. The database worked out every column for all the orders
+  before the page as well. With 100,000 orders page 1,000 now takes 0.01 s instead of 1.8 s, and the first page 9 ms instead of 51 (#573).
 
 ## 0.3.8 - 2026-12-26
 
