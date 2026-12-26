@@ -26,6 +26,9 @@ export interface CartContextState extends Live {
   cart: Cart;
   isLoading: boolean;
   lastError: string | null;
+  /** #668: why the shopper's last change to the cart (a quantity, a removal, "Edit cart") was refused; the drawer shows it. Null once
+   *  the next change starts or the drawer closes. A failed add on a product page is shown there instead. */
+  changeError?: string | null;
   hasLoadedOnce: boolean;
   isRefreshingStock: boolean;
   /** Non-null exactly once, right after a mutation dropped lines the caller
@@ -47,6 +50,7 @@ export const CartProvider = component$(() => {
     cart: EMPTY_CART,
     isLoading: true,
     lastError: null,
+    changeError: null,
     hasLoadedOnce: false,
     isRefreshingStock: false,
     notice: null,
@@ -151,11 +155,23 @@ function reportError(cartState: CartContextState, error: unknown, fallback: stri
   cartState.lastError = cartErrorMessage(error, fallback);
 }
 
+/** `reportError` for a change the shopper made: the drawer says it too (#668). */
+function reportChangeError(cartState: CartContextState, error: unknown, fallback: string): void {
+  reportError(cartState, error, fallback);
+  cartState.changeError = cartState.lastError;
+}
+
 /** #401: what the shopper reads when a cart call fails. The cart's own classified errors are written for shoppers; anything
  *  else (a 5xx, a network failure, a client exception) shows the plain fallback, never a transport message such as
  *  "Request failed with status 500". */
 export function cartErrorMessage(error: unknown, fallback: string): string {
-  return error instanceof CartError && error.message ? error.message : fallback;
+  if (error instanceof CartError && error.message) return error.message;
+  // #668: too many requests in a minute. The change was refused, not lost, and the answer says when the next one is taken.
+  if ((error as { status?: number } | null)?.status === 429) {
+    const seconds = Number(/(\d+)s\b/.exec(error instanceof Error ? error.message : '')?.[1]);
+    return seconds > 0 ? `Too many changes in a short time. Please try again in ${seconds} second${seconds === 1 ? '' : 's'}.` : 'Too many changes in a short time. Please try again in a minute.';
+  }
+  return fallback;
 }
 
 /** V27: the checkout page's own path (not confirmation, alias seeds or the payment redirect). */
@@ -279,11 +295,12 @@ export const addToCart = $(async (cartState: CartContextState, sku: string, quan
   await loadCartIfNeeded(cartState);
   cartState.isLoading = true;
   cartState.lastError = null;
+  cartState.changeError = null;
   try {
     const res = await CartService.addLine(sku, quantity, enrichment);
     applyResult(cartState, res);
   } catch (error) {
-    reportError(cartState, error, ADD_FAILED_MESSAGE);
+    reportChangeError(cartState, error, ADD_FAILED_MESSAGE);
   } finally {
     cartState.isLoading = false;
   }
@@ -388,11 +405,12 @@ export const updateCartLineQuantity = $(async (cartState: CartContextState, sku:
   await loadCartIfNeeded(cartState);
   cartState.isLoading = true;
   cartState.lastError = null;
+  cartState.changeError = null;
   try {
     const res = await CartService.updateLine(sku, quantity);
     applyResult(cartState, res);
   } catch (error) {
-    reportError(cartState, error, 'Failed to update quantity');
+    reportChangeError(cartState, error, "Couldn't change the quantity. Please try again.");
   } finally {
     cartState.isLoading = false;
   }
@@ -401,11 +419,12 @@ export const updateCartLineQuantity = $(async (cartState: CartContextState, sku:
 export const removeCartLine = $(async (cartState: CartContextState, sku: string) => {
   await loadCartIfNeeded(cartState);
   cartState.lastError = null;
+  cartState.changeError = null;
   try {
     const res = await CartService.removeLine(sku);
     applyResult(cartState, res);
   } catch (error) {
-    reportError(cartState, error, 'Failed to remove item');
+    reportChangeError(cartState, error, "Couldn't remove the item. Please try again.");
   }
 });
 
@@ -419,6 +438,7 @@ export const retireSettledCart = $(async (cartState: CartContextState, expectedC
     commitMirror(cartState);
     if (retired) {
       cartState.lastError = null;
+      cartState.changeError = null;
       cartState.notice = null;
     }
     return retired;
@@ -436,13 +456,15 @@ export const reopenCart = $(async (cartState: CartContextState): Promise<boolean
     commitMirror(cartState);
     if (res.ok) {
       cartState.lastError = null;
+      cartState.changeError = null;
       cartState.notice = null;
       return true;
     }
     cartState.lastError = res.message;
+    cartState.changeError = res.message;
     return false;
   } catch (error) {
-    reportError(cartState, error, 'Failed to update your cart');
+    reportChangeError(cartState, error, "Couldn't open your cart. Please try again.");
     return false;
   }
 });
@@ -463,6 +485,6 @@ export const removeCoupon = $(async (cartState: CartContextState, code?: string)
     const res = await CartService.removeCoupon(code);
     applyResult(cartState, res);
   } catch (error) {
-    reportError(cartState, error, 'Failed to remove coupon');
+    reportChangeError(cartState, error, "Couldn't remove the coupon. Please try again.");
   }
 });

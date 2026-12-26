@@ -42,6 +42,33 @@ test.describe('#401 polish', () => {
 		const alert = page.getByRole('alert').filter({ hasText: "Couldn't add to cart" });
 		await expect(alert).toBeVisible();
 		await expect(page.getByText(/Request failed with status/i)).toHaveCount(0);
+		await expect(dialog(page)).toHaveCount(0); // not hidden behind an empty cart
+	});
+
+	test('a refused quantity change says why in the drawer; the message is gone once the drawer was closed (#668)', async ({ apiProxyPage: page }) => {
+		await addToCart(page, 'e2e-shirt');
+		await expect(dialog(page)).toBeVisible();
+		let status = 429;
+		await page.route((url) => /^\/v1\/shop\/cart\/[^/]+\/lines\/?$/.test(url.pathname), (route) => route.fulfill({
+			status, contentType: 'application/json',
+			body: JSON.stringify({ error: status === 429 ? { code: 'RATE_LIMITED', message: 'too many attempts — try again in 20s' } : { code: 'INTERNAL', message: 'boom' } }),
+		}));
+		const line = dialog(page).locator('li', { hasText: 'E2E Shirt' }).first();
+		const setQuantity = async (n: number) => {
+			await line.locator('[aria-haspopup="listbox"]').click();
+			await line.getByRole('option', { name: String(n), exact: true }).click();
+		};
+		await setQuantity(3);
+		await expect(dialog(page).getByRole('alert')).toHaveText('Too many changes in a short time. Please try again in 20 seconds.');
+		await expect(line.locator('[aria-haspopup="listbox"]')).toContainText('1'); // the cart is as it was
+		status = 500;
+		await setQuantity(2);
+		await expect(dialog(page).getByRole('alert')).toHaveText("Couldn't change the quantity. Please try again.");
+		await page.keyboard.press('Escape');
+		await expect(dialog(page)).toHaveCount(0);
+		await page.locator('header button[aria-label$="items in cart"]').click();
+		await expect(line).toBeVisible();
+		await expect(dialog(page).getByRole('alert')).toHaveCount(0);
 	});
 
 	test('checkout: letters in the phone are refused with a message; coupon length capped; an unknown code is rejected and not kept', async ({ apiProxyPage: page }) => {

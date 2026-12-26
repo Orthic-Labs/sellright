@@ -160,11 +160,13 @@ export function useConfigurator(loader: ReadonlySignal<ConfiguratorLoaderValue>,
 			}
 			// #427 local first: the line shows and the drawer opens on the click; the server write runs behind it. `eligible`
 			// already came from this page's live stock read. The add's own response then replaces the line (server price,
-			// availability); a failed add drops it again (the mirror never had it) and the drawer shows the error.
+			// availability); a failed add drops it again (the mirror never had it) and the drawer closes, so that the
+			// view's own message (the result) is not hidden behind an empty cart (#668).
 			const enrichment = enrichmentFor(model, variant);
 			showAddedLine(cart, variant.sku, quantity, model.name, effectivePriceOf(variant), enrichment);
 			// routes.json cart.openAfterAddMs: the brand's own "Added" confirmation shows first.
-			if (CART_OPEN_AFTER_ADD_MS > 0) setTimeout(() => { appState.showCart = true; }, CART_OPEN_AFTER_ADD_MS);
+			let opening: ReturnType<typeof setTimeout> | undefined;
+			if (CART_OPEN_AFTER_ADD_MS > 0) opening = setTimeout(() => { appState.showCart = true; }, CART_OPEN_AFTER_ADD_MS);
 			else appState.showCart = true;
 			ctl.adding = true;
 			let result: AddResult;
@@ -178,6 +180,9 @@ export function useConfigurator(loader: ReadonlySignal<ConfiguratorLoaderValue>,
 				loadCountryOnDemand(appState);
 				announce(`${model.name} added to cart`);
 				track({ name: 'add_to_cart', sku: variant.sku, productName: model.name, price: effectivePriceOf(variant), currency: model.currencyCode, quantity });
+			} else {
+				clearTimeout(opening);
+				appState.showCart = false;
 			}
 			return result;
 		}),

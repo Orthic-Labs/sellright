@@ -10,6 +10,15 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.7 - 2026-12-26
+
+- Fixed: on a brand's own shop and product pages a failed add left the cart open on "Your cart is empty", over the message. The cart closes now, as
+  on the base product page (#668).
+- Fixed: a refused quantity change, removal, coupon removal or "Edit cart" jumped back without a word. The cart now says why, and after too many
+  requests also when to try again (#668).
+- Changed: the 60 cart requests a minute count per cart instead of per address, so shoppers behind one address (an office, a mobile carrier) no
+  longer spend each other's. An address has a ceiling of 300 a minute over all its carts, and 60 for requests without a cart (#668).
+
 ## 0.4.6 - 2026-12-26
 
 - Fixed: order tracking still listed a line by its variant alone. 0.4.4 taught the page to name the product, but the name was dropped before it got
