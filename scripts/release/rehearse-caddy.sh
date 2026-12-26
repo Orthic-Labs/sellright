@@ -40,7 +40,8 @@ cd "$work"; trap 'docker compose logs --tail 60; tail -n 20 "$TEST_CA_LOG"; dock
 echo "AASA_APP_IDS=$APPLE_APP" >> sellright.env
 grep -E '^SELLRIGHT_(DOMAIN|STOREFRONT_DOMAINS)=' sellright.env >> .env
 if grep -q '^COMPOSE_PROFILES=' .env; then sed -i 's/^COMPOSE_PROFILES=storefront$/COMPOSE_PROFILES=storefront,caddy/' .env; else echo 'COMPOSE_PROFILES=caddy' >> .env; fi
-docker compose config --services | grep -qx caddy || fail "the documented lines did not turn Caddy on"
+# Read whole, here and below: with pipefail, a grep -q that stops at its match fails the program that is still writing.
+grep -qx caddy <<<"$(docker compose config --services)" || fail "the documented lines did not turn Caddy on"
 # The rehearsal's own: which certificate authority, and that Caddy trusts it.
 echo "SELLRIGHT_ACME_DIRECTORY=$TEST_CA" >> .env
 printf 'services:\n  caddy:\n    volumes: ["/etc/ssl/certs/ca-certificates.crt:/etc/ssl/certs/ca-certificates.crt:ro"%s]\n' "${beside:+, \"$work/caddy:/usr/local/bin/caddy:ro\"}" > compose.override.yaml
@@ -57,7 +58,7 @@ up; answers; docker compose ps
 
 step "What the outside reaches"
 [ "$(ask "$ADMIN" /v1/health | jq -r .version)" = "$old" ] || fail "version"
-ask "$ADMIN" / | grep -qi '<div id="root"' || fail "the admin does not answer"
+grep -qi '<div id="root"' <<<"$(ask "$ADMIN" /)" || fail "the admin does not answer"
 public_routes; shell_is 404 "Not open yet"
 [ "$(curl -sS --resolve "$ADMIN:80:$visitor" -o /dev/null -w '%{http_code} %{redirect_url}' "http://$ADMIN/x")" = "308 https://$ADMIN/x" ] || fail "no redirect to https"
 [ "$(ask "$ADMIN" / -o /dev/null -w '%{http_code}' -H 'Host: elsewhere.example')" = 421 ] || fail "another name is served"
