@@ -10,6 +10,8 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.5 - 2026-12-26
+
 - Added: a customer's return request mails the store's contact address, with the articles, the reason and a link to Returns, and sends the customer a
   receipt. Before, staff only found it when they opened the admin (#663).
 
