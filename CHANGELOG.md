@@ -10,6 +10,14 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.9 - 2026-12-26
+
+- Added: a customer whose return is declined gets an email. Staff can write the reason the customer reads, or decline without an email (#664).
+- Fixed: moving to a product, article or content page inside a shop with pages of its own showed the base page until a reload (#669).
+- Fixed: the license checkout sent an order without the state that US, Canadian and some other addresses need, and filling it in after the refusal
+  did nothing. The page now names what is missing and goes on once it is there (#674).
+- Changed: the browser tests of shops with their own pages, of the license checkout and of the stock settings run in CI (#669).
+
 ## 0.4.8 - 2026-12-26
 
 - Fixed: on a phone the message after a failed add to cart was below the screen on the product page, so the tap seemed to do nothing. The page now

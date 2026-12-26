@@ -28,17 +28,18 @@ test.describe('compiled fixture slots', () => {
 	test('pdp slots: price and data props reach supplied slots; the absent guarantee slot renders nothing', async ({ apiProxyPage: page }) => {
 		await page.goto(`/products/${PRODUCT.shirt.slug}/`);
 		await expect(page.getByTestId('slot-pdp-payment-widget')).toHaveAttribute('data-price', /^\d+$/);
-		await expect(page.getByTestId('slot-pdp-waitlist')).toHaveAttribute('data-sold-out', 'false');
-		await expect(page.getByTestId('slot-pdp-waitlist-name')).toContainText('fixture-waitlist:');
 		await expect(page.getByTestId('slot-pdp-guarantee')).toHaveCount(0);
 		// the rest of the page is intact
-		await expect(page.getByRole('button', { name: /add to cart|select options/i }).first()).toBeVisible();
+		await expect(page.getByRole('button', { name: /add to cart|select options/i }).first()).toBeEnabled();
+		// in stock by the live read (the button is open): nothing to wait for
+		await expect(page.getByTestId('slot-pdp-waitlist')).toHaveCount(0);
 	});
 
 	test('a handler declared inside a slot runs after resume', async ({ apiProxyPage: page }) => {
-		await page.goto(`/products/${PRODUCT.shirt.slug}/`);
-		// the shell ships closed ('sold out') and the live stock read then settles the page: act on the settled slot, not the shell's
-		await expect(page.getByTestId('slot-pdp-waitlist')).toHaveAttribute('data-sold-out', 'false');
+		// the waiting list is there for a product that is sold out, and only then
+		await page.goto(`/products/${PRODUCT.soldOut.slug}/`);
+		await expect(page.getByTestId('slot-pdp-waitlist')).toHaveAttribute('data-sold-out', 'true');
+		await expect(page.getByTestId('slot-pdp-waitlist-name')).toHaveText('fixture-waitlist:E2E Out-of-Stock Tee');
 		const clicks = page.getByTestId('slot-pdp-waitlist-clicks');
 		await expect(clicks).toHaveText('0');
 		await page.getByTestId('slot-pdp-waitlist-button').click();

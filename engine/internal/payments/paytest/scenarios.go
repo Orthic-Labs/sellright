@@ -1167,7 +1167,8 @@ func refundStories() []Scenario {
 			r.Admin("approve", "POST", "/returns/"+a+"/approve", `{"restock":false}`)
 			r.Admin("approve again", "POST", "/returns/"+a+"/approve", `{}`)
 			r.Admin("reject refunded", "POST", "/returns/"+a+"/reject", "")
-			r.Admin("reject", "POST", "/returns/"+b+"/reject", "")
+			r.Admin("reject", "POST", "/returns/"+b+"/reject", `{"reason":"Worn <outside>, sorry."}`)
+			r.declinedReturn(b, "Worn <outside>, sorry.")
 			r.Admin("approve rejected", "POST", "/returns/"+b+"/approve", `{}`)
 			r.Admin("approve nothing", "POST", "/returns/"+ID(97, r.N)+"/approve", `{}`)
 			r.Admin("approve bad id", "POST", "/returns/x/approve", `{}`)
@@ -1498,4 +1499,26 @@ func differences() []Scenario {
 			r.Want(0, 0)
 		}},
 	}
+}
+
+// declinedReturn checks that the customer is told of a declined return once, in the words of staff (#664). The recorded engine told
+// nobody and kept no reason, so both are then taken out of the comparison.
+func (r *R) declinedReturn(id, reason string) {
+	from := "email_outbox WHERE kind = 'return_declined' AND store_id = " + q(r.Store)
+	r.Count("declined return mails", 1, from)
+	text := r.Value("SELECT recipient || E'\\n' || (payload->>'subject') || E'\\n' || (payload->>'text') FROM " + from)
+	for _, want := range []string{"@", "Your return request for order " + r.Code, "1 × ", reason, "/orders/" + r.Code} {
+		if !strings.Contains(text, want) {
+			r.fail("the mail about a declined return does not say %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(r.Value("SELECT payload->>'html' FROM "+from), "<outside>") {
+		r.fail("the words of staff stand in the mail as markup")
+	}
+	log := "audit_log WHERE action = 'reject' AND entity_id = " + q(id)
+	if got := r.Value("SELECT data->>'reason' FROM " + log); got != reason {
+		r.fail("the log keeps %q as the reason", got)
+	}
+	r.SQL("DELETE FROM " + from)
+	r.SQL("UPDATE audit_log SET data = NULL WHERE action = 'reject' AND entity_id = " + q(id))
 }

@@ -146,7 +146,7 @@ test.describe('brand views (fixture build)', () => {
 		// dispatcher); the first resolves later, after a deliberately held request. The view writes to every result it receives.
 		let release: () => void = () => undefined;
 		let held = 0;
-		await page.route('**/newsletter-signup', async (route) => {
+		await page.route('**/api/newsletter-signup/', async (route) => {
 			held++;
 			await new Promise<void>((r) => { release = r; });
 			await route.fulfill({ status: 200, body: '{}' });
@@ -209,7 +209,7 @@ test.describe('brand views (fixture build)', () => {
 
 	test('home view: an invalid email never posts, a double submit makes one request', async ({ page }) => {
 		let posts = 0;
-		await page.route('**/newsletter-signup', async (route) => { posts++; await new Promise((r) => setTimeout(r, 300)); await route.fulfill({ status: 200, body: '{}' }); });
+		await page.route('**/api/newsletter-signup/', async (route) => { posts++; await new Promise((r) => setTimeout(r, 300)); await route.fulfill({ status: 200, body: '{}' }); });
 		await page.goto('/');
 		await page.getByTestId('view-home-email').fill('not-an-email');
 		await page.getByTestId('view-home-subscribe').click();

@@ -1,4 +1,4 @@
-import { component$, useStore, useSignal, useVisibleTask$, $, noSerialize, type NoSerialize } from '@qwik.dev/core';
+import { component$, useComputed$, useStore, useSignal, useVisibleTask$, $, noSerialize, type NoSerialize } from '@qwik.dev/core';
 import { routeLoader$, useNavigate, type DocumentHead } from '@qwik.dev/router';
 import { BRAND_LICENSE } from '~/platform/brand-data';
 import { apiErrorCode, checkout, createPaymentIntent, payOrder, getProduct, getCollection, getUpgradeEligibility, type ApiError, type VariantDetail, type CheckoutBody, type UpgradeEligibility } from '../../api';
@@ -8,6 +8,7 @@ import { confirmCheckoutPayment, type CheckoutPaymentRuntime } from '../../check
 import { checkoutLegalContract, isCheckoutPaused, legalLinks, sellerLine, supportEmailFor, type CheckoutEligibilityBasis } from '../../legal';
 import { fmtMoney as fmt } from '../../variant';
 import { useHostVariant } from '../layout';
+import { regionRequired } from '~/utils/address-rules';
 
 interface CheckoutItem {
   sku: string;
@@ -73,8 +74,11 @@ export default component$(() => {
   const state = useStore({ ready: false, paymentReady: false, inert: false, starting: false, reserved: false, resuming: false, orderCode: '', receiptToken: '', grandTotal: 0, clientSecret: '', paying: false, error: '', idemKey: '' });
   const upgrade = useStore({ checked: !(mobileUpgrade.value && !!UPGRADE && item.value?.sku === UPGRADE.sku && item.value?.appKey === UPGRADE.appKey), offer: null as UpgradeEligibility | null, error: '' });
 
-  const billingValid = $(() =>
-    f.email.includes('@') && !!f.firstName && !!f.lastName && !!f.address && !!f.city && !!f.postal && !!f.country);
+  // What the order still needs, as the form names it; the server refuses an order without one of these.
+  const missing = useComputed$(() => ([
+    ['Email address', f.email.includes('@')], ['First name', f.firstName], ['Last name', f.lastName], ['Billing address', f.address], ['City', f.city],
+    ['State / Province', !regionRequired(f.country) || f.province.trim()], ['Postal code', f.postal], ['Country', f.country],
+  ] as const).filter(([, given]) => !given).map(([label]) => label));
 
   const requiresLegal = Boolean(item.value && ['license', 'update_pass'].includes(item.value.fulfillmentType));
   const legalContract = checkoutLegalContract(item.value?.appKey);
@@ -91,7 +95,7 @@ export default component$(() => {
   const reveal = $(async () => {
     if (state.ready || state.inert || state.starting || state.clientSecret || !item.value) return;
     if (!state.resuming) {
-      if (!(await billingValid())) return;
+      if (missing.value.length) return;
       if (requiresUpgradeConsent && (!upgrade.checked || !upgrade.offer?.eligible || !f.upgradeConsent)) return;
       if (requiresLegal && (!f.legalAccepted || !f.eligibilityBasis)) return;
     }
@@ -351,7 +355,7 @@ export default component$(() => {
             <input class="ck-input ck-mt" disabled={locked} placeholder="Billing address" value={f.address} onInput$={(e) => (f.address = (e.target as HTMLInputElement).value)} onBlur$={reveal} />
             <div class="ck-grid ck-mt">
               <input class="ck-input" disabled={locked} placeholder="City" value={f.city} onInput$={(e) => (f.city = (e.target as HTMLInputElement).value)} onBlur$={reveal} />
-              <input class="ck-input" disabled={locked} placeholder="State / Province" value={f.province} onInput$={(e) => (f.province = (e.target as HTMLInputElement).value)} />
+              <input class="ck-input" disabled={locked} placeholder={regionRequired(f.country) ? 'State / Province' : 'State / Province (optional)'} value={f.province} onInput$={(e) => (f.province = (e.target as HTMLInputElement).value)} onBlur$={reveal} />
             </div>
             <div class="ck-grid ck-mt">
               <input class="ck-input" disabled={locked} placeholder="Postal code" value={f.postal} onInput$={(e) => (f.postal = (e.target as HTMLInputElement).value)} onBlur$={reveal} />
@@ -368,7 +372,7 @@ export default component$(() => {
               ) : state.inert ? (
                 <div class="ck-placeholder">Online payment isn't switched on yet (pre-launch). Order {state.orderCode} is reserved — checkout goes live the moment payments are enabled.</div>
               ) : (
-                <div class="ck-placeholder">Enter your details above to continue to payment.</div>
+                <div class="ck-placeholder">{f.legalAccepted && missing.value.length ? `Still needed: ${missing.value.join(', ')}.` : 'Enter your details above to continue to payment.'}</div>
               )}
             </div>
 

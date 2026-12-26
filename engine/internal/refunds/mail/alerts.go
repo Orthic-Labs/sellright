@@ -3,6 +3,8 @@ package mail
 import (
 	"context"
 	"encoding/json"
+	"strconv"
+	"strings"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/effects"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
@@ -167,6 +169,61 @@ func (s *Service) SendRefundConfirmation(ctx context.Context, tx *tenancy.Tx, or
 	_, err = effects.EnqueueEmail(ctx, tx, effects.Email{Kind: "order-refund-confirmation", Recipient: to, From: from.from,
 		DedupeKey: "refund_confirmation:" + refundID, Message: from.refundConfirmation(code, amount, refunded, total, currency, d)})
 	return err
+}
+
+// SendReturnDeclined tells the customer that the store will not take a return, once per request. reason is what staff wrote for
+// the customer, or "". An order without an address sends nothing.
+func (s *Service) SendReturnDeclined(ctx context.Context, tx *tenancy.Tx, returnID, reason string) error {
+	var orderID, code, storeName string
+	var metadata, config json.RawMessage
+	var customer *string
+	err := tx.QueryRow(ctx, `SELECT o.id::text, o.code, o.metadata, c.email, s.name, s.config FROM return_request q JOIN "order" o ON o.id = q.order_id
+		JOIN store s ON s.id = o.store_id LEFT JOIN customer c ON c.id = o.customer_id WHERE q.id = $1 AND q.store_id = $2`, returnID, tx.StoreID()).
+		Scan(&orderID, &code, &metadata, &customer, &storeName, &config)
+	if err != nil {
+		return err
+	}
+	contact, _ := nested(object(metadata), "contact")["email"].(string)
+	to := normalizeEmail(first(contact, deref(customer)))
+	if to == "" {
+		return nil
+	}
+	rows, err := tx.Query(ctx, `SELECT coalesce(l.product_name, ''), l.variant_name, l.variant_sku, sum(r.quantity)::bigint FROM return_line r JOIN order_line l ON l.id = r.order_line_id
+		WHERE r.return_id = $1 AND r.store_id = $2 GROUP BY 1, 2, 3 ORDER BY 3`, returnID, tx.StoreID())
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var items strings.Builder
+	for rows.Next() {
+		var product, variant, sku string
+		var quantity int64
+		if err := rows.Scan(&product, &variant, &sku, &quantity); err != nil {
+			return err
+		}
+		if product != "" && product != variant {
+			variant = product + " · " + variant
+		}
+		items.WriteString("<li>" + strconv.FormatInt(quantity, 10) + " × " + escape(variant) + " (" + escape(sku) + ")</li>")
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	from := s.storeSender(storeName, config, "")
+	_, err = effects.EnqueueEmail(ctx, tx, effects.Email{Kind: "return_declined", Recipient: to, From: from.from, DedupeKey: "return:" + returnID + ":declined",
+		Message: from.returnDeclined(code, reason, items.String())})
+	return err
+}
+
+func (s sender) returnDeclined(code, reason, items string) Message {
+	why := ""
+	if reason != "" {
+		why = s.panel(`<p style="margin:0;white-space:pre-wrap">`+escape(reason)+`</p>`) + "\n"
+	}
+	return s.shell("About your return request", `<p>We can't accept this return from order <strong>`+escape(code)+`</strong>:</p>
+<ul>`+items+`</ul>
+`+why+`<p>If you have a question about this, reply to this email.</p>
+`+s.button(s.storefrontURL+"/orders/"+encodeURIComponent(code), "View your order"), "", "Your return request for order "+code)
 }
 
 func (s sender) refundConfirmation(code string, amount, refunded, total int64, currency string, d orderDetails) Message {

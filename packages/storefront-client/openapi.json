@@ -22957,6 +22957,27 @@
             "in": "path"
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 1000,
+                    "description": "Why, for the customer to read; it is in the email they get."
+                  },
+                  "notify": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "false declines without an email."
+                  }
+                }
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "OK",

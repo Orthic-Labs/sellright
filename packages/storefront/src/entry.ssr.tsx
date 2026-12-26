@@ -51,6 +51,7 @@ function withInlineStylesheet(m: typeof manifest): typeof manifest {
 interface ExtendedRenderOptions extends RenderToStreamOptions {
 	serverData?: RenderToStreamOptions['serverData'] & {
 		requestHeaders?: Record<string, string>;
+		qwikrouter?: { response?: { status?: number } };
 	};
 }
 
@@ -62,7 +63,9 @@ export default function (opts: ExtendedRenderOptions) {
 
 	// F2: the render-blocking stylesheet first in <head>, Qwik's speculative preloads after it (platform/head-order.ts).
 	// #415: the parse-time live reads script, first in <head> (platform/early-reads.server.ts).
-	const stream = headOrderWriter(earlyReadsStream(opts.stream, opts.serverData?.url, nonce));
+	// Not on an error page (#669): a missing product has no stock to read, and nothing on the page would take the answer.
+	const errorPage = (opts.serverData?.qwikrouter?.response?.status ?? 200) >= 400;
+	const stream = headOrderWriter(errorPage ? opts.stream : earlyReadsStream(opts.stream, opts.serverData?.url, nonce));
 	const base = withInlineStylesheet((opts.manifest as typeof manifest | undefined) ?? manifest);
 	// Per request: the warm script carries this render's nonce (a shell render has none; the express layer hashes it instead).
 	// #425: Qwik's loader starts after the first frame (platform/deferred-loader.server.ts); the framework's own loader tag is off below.

@@ -1,8 +1,6 @@
-English · [简体中文](docs/i18n/README.zh-CN.md) · [日本語](docs/i18n/README.ja.md) · [한국어](docs/i18n/README.ko.md) · [Español](docs/i18n/README.es.md) · [Português (Brasil)](docs/i18n/README.pt-BR.md) · [Français](docs/i18n/README.fr.md) · [Deutsch](docs/i18n/README.de.md) · [हिन्दी](docs/i18n/README.hi.md)
-
 <picture><source media="(prefers-color-scheme: dark)" srcset=".github/banner-dark.svg"><img src=".github/banner.svg" alt="SellRight: multi-store commerce admin and REST API on your own PostgreSQL" style="max-width:100%;height:auto"></picture>
 
-<sub>Banner: the admin of the public demo, with synthetic data, captured 26 December 2026.</sub>
+<sub>Banner: new-product form in a development store, captured 13 June 2026.</sub>
 
 # SellRight
 
@@ -11,12 +9,6 @@ A self-hosted, multi-store commerce backend: a **Go server**, a **React admin se
 SellRight keeps catalog, carts, checkout, payments and order operations in one PostgreSQL-backed system. The included Qwik storefront resolves the store per request host; other storefronts consume the API independently. An isolated, synthetic demo storefront is included for evaluation, not merchant deployment.
 
 > **Demo:** Try it at [demo.sellright.cc](https://demo.sellright.cc) with its admin: a synthetic shop, [a portfolio](https://demo.sellright.cc/?site=portfolio), or [a portfolio that sells prints](https://demo.sellright.cc/?site=prints). The bar on top switches between them.
-
-| Admin | Storefront |
-|---|---|
-| [![Admin home of the demo shop: orders to fulfil, revenue and recent orders](.github/demo-admin.png)](https://demo.sellright.cc/admin) | [![Storefront of the demo shop: four products with prices](.github/demo-storefront.png)](https://demo.sellright.cc) |
-
-<sub>Both from [demo.sellright.cc](https://demo.sellright.cc), captured 26 December 2026.</sub>
 
 > **Status:** Pre-1.0; suitable for development and evaluation. Production adoption requires gateway acceptance, migration rehearsal, backups and rollback verification. Implemented adapters do not mean every merchant deployment passed acceptance.
 
@@ -69,7 +61,7 @@ To check and read the installer first, see [Read the installer before you run it
 
 ```sh
 mkdir sellright && cd sellright   # a new, empty folder
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" ghcr.io/orthic-labs/sellright:0.4.8 container init --domain admin.example.com --storefront shop.example.com
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" ghcr.io/orthic-labs/sellright:0.4.9 container init --domain admin.example.com --storefront shop.example.com
 docker compose up -d --wait
 docker compose exec -T sellright sellright-engine setup-link
 ```
@@ -168,4 +160,4 @@ SellRight is licensed under the **Apache License 2.0**. See [LICENSE](LICENSE) a
 
 ---
 
-<picture><source media="(prefers-color-scheme: dark)" srcset=".github/orthic-labs-mark.svg"><img src=".github/orthic-labs-mark-light.svg" alt="Orthic Labs" width="22" style="max-width:100%;height:auto"></picture> **[Orthic Labs](https://orthiclabs.com)** · [github.com/Orthic-Labs](https://github.com/Orthic-Labs) · More: [Legion](https://github.com/Orthic-Labs/legion) · [Ember](https://github.com/Orthic-Labs/ember) · [SwiftRight](https://github.com/Orthic-Labs/swiftright) · [RightKit](https://github.com/bogusyogi/rightkit) · [RustRight](https://github.com/bogusyogi/rustright)
+<picture><source media="(prefers-color-scheme: dark)" srcset=".github/orthic-labs-mark.svg"><img src=".github/orthic-labs-mark-light.svg" alt="Orthic Labs" width="22" style="max-width:100%;height:auto"></picture> **[Orthic Labs](https://orthiclabs.com)** · [github.com/Orthic-Labs](https://github.com/Orthic-Labs) · More: [Legion](https://github.com/Orthic-Labs/legion) · [Ember](https://github.com/Orthic-Labs/ember) · [SwiftRight](https://github.com/Orthic-Labs/swiftright) · [Pulse](https://github.com/Orthic-Labs/pulse) · [RightKit](https://github.com/Orthic-Labs/rightkit) · [RustRight](https://github.com/Orthic-Labs/rustright)

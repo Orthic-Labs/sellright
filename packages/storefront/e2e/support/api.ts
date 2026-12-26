@@ -76,7 +76,7 @@ export const SKU = { shirt: 'E2E-SHIRT-1', mug: 'E2E-MUG-1', book: 'E2E-BOOK-1',
 export const SHIPPING = { flat: 'e2e-flat', free: 'e2e-free' } as const;
 export const PRODUCT = {
 	shirt: { slug: 'e2e-shirt', price: 2500 }, mug: { slug: 'e2e-mug', price: 1200 }, book: { slug: 'e2e-book', price: 1800 },
-	inStock: { slug: 'e2e-in-stock-tee', price: 2500 },
+	inStock: { slug: 'e2e-in-stock-tee', price: 2500 }, soldOut: { slug: 'e2e-out-of-stock-tee', price: 2500 },
 } as const;
 
 /** Place an order through the real public checkout route (what the storefront calls). The order lands PendingPayment

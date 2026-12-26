@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { test, expect } from './fixtures';
 import { PRODUCT } from './support/api';
 import { apiLog, STOCK_PATTERNS } from './support/api-log';
@@ -15,6 +16,10 @@ const ON = process.env.E2E_STOCK_SETTINGS === '1';
 const browser = { origin: 'browser' as const };
 const pdp = `/products/${PRODUCT.shirt.slug}/`;
 
+/** Long enough for a second read to show up. Not 'networkidle': the page fetches the shop's settings early, and that request stays open
+ *  when nothing on the page reads the answer (the fixture's shop view has no pay-later line). */
+const settled = async (page: Page) => { await page.waitForLoadState('load'); await page.waitForTimeout(1500); };
+
 test.describe('stock settings (non-default build)', () => {
 	test.skip(!ON, 'needs E2E_STOCK_SETTINGS=1 and a build with the non-default settings: did not run, missing coverage');
 
@@ -24,7 +29,7 @@ test.describe('stock settings (non-default build)', () => {
 			const mark = apiLog.mark();
 			if (round === 0) await page.goto('/shop/');
 			else await page.reload();
-			await page.waitForLoadState('networkidle');
+			await settled(page);
 			await expect.poll(async () => (await apiLog.since(mark, STOCK_PATTERNS.shopCatalog, browser)).length).toBe(1);
 		}
 	});
@@ -32,14 +37,14 @@ test.describe('stock settings (non-default build)', () => {
 	test('shop.stockOnLoad=live: a same-component SPA navigation (query only) is a new view with one new listing read', async ({ apiProxyPage: page }) => {
 		apiLog.require();
 		await page.goto('/shop/?style=shirt');
-		await page.waitForLoadState('networkidle');
+		await settled(page);
 		const link = page.getByTestId('view-shop-query-oos');
 		test.skip((await link.count()) === 0, 'the base shop has no query link: covered by the brand-view build run of this spec');
 		const mark = apiLog.mark();
 		await link.click();
 		await page.waitForURL(/\?style=oos$/);
 		await expect.poll(async () => (await apiLog.since(mark, STOCK_PATTERNS.shopCatalog, browser)).length).toBe(1);
-		await page.waitForLoadState('networkidle');
+		await settled(page);
 		expect((await apiLog.since(mark, STOCK_PATTERNS.shopCatalog, browser)).length).toBe(1);
 	});
 
@@ -52,14 +57,14 @@ test.describe('stock settings (non-default build)', () => {
 		const mark = apiLog.mark();
 		await page.goto(pdp);
 		await expect.poll(async () => (await apiLog.since(mark, STOCK_PATTERNS.productStock, browser)).length, { timeout: 15_000 }).toBe(1);
-		await page.waitForLoadState('networkidle');
+		await settled(page);
 		expect((await apiLog.since(mark, STOCK_PATTERNS.productStock, browser)).length).toBe(1);
 	});
 
 	test('pdp.bfcacheRefresh=true: a persisted pageshow reads live stock again; a plain pageshow does not', async ({ apiProxyPage: page }) => {
 		apiLog.require();
 		await page.goto(pdp);
-		await page.waitForLoadState('networkidle');
+		await settled(page);
 		const mark = apiLog.mark();
 		// Both events go through the same listener, in order: had the plain one read, there would be two requests.
 		await page.evaluate(() => {
@@ -67,7 +72,7 @@ test.describe('stock settings (non-default build)', () => {
 			window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
 		});
 		await expect.poll(async () => (await apiLog.since(mark, STOCK_PATTERNS.productStock, browser)).length).toBeGreaterThanOrEqual(1);
-		await page.waitForLoadState('networkidle');
+		await settled(page);
 		expect((await apiLog.since(mark, STOCK_PATTERNS.productStock, browser)).length).toBe(1);
 	});
 });

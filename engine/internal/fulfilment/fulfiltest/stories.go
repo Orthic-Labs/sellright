@@ -820,6 +820,7 @@ func returns(r *R) {
 	s.staff("POST", "/v1/admin/returns/"+first+"/approve", M{}) // comes back on the shelf
 	s.staff("POST", "/v1/admin/returns/"+first+"/approve", M{})
 	s.staff("POST", "/v1/admin/returns/"+second+"/reject", nil)
+	r.SQL("DELETE FROM email_outbox WHERE kind = 'return_declined'") // #664: the recorded engine told nobody
 	third := ask(1, false)
 	s.staff("POST", "/v1/admin/returns/"+third+"/approve", M{"restock": true})
 	s.staff("POST", order(code, "fulfill"), M{"trackingCode": "REST"})
