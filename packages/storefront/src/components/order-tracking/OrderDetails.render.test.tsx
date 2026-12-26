@@ -22,6 +22,19 @@ describe('shipping copy rendering', () => {
   });
 });
 
+describe('line name', () => {
+  const named = async (line: Partial<TrackedOrder['lines'][number]>) => {
+    const { document } = await ssrRenderToDom(<OrderDetails order={{ ...order, lines: [{ ...order.lines[0]!, ...line }] }} />, {});
+    return [document.querySelector('h4')?.textContent, document.querySelector('img')?.getAttribute('alt')];
+  };
+  it('names the product and its variant, on the photo too', async () => {
+    expect(await named({ productName: 'Camp Shirt', name: 'Medium - Cloud white', image: 'a/b.webp' })).toEqual(['Camp Shirt · Medium · Cloud white', 'Camp Shirt · Medium · Cloud white']);
+  });
+  it('an older order without the product keeps its line name', async () => {
+    expect((await named({ productName: null, name: 'Medium' }))[0]).toBe('Medium');
+  });
+});
+
 describe('order summary', () => {
   it('shows discount and tax so the rows add up to the total (#393)', async () => {
     const { document } = await ssrRenderToDom(<OrderDetails order={{ ...order, subtotal: 21940, discountTotal: 2194, shippingTotal: 0, taxTotal: 1810, grandTotal: 21556 }} />, {});

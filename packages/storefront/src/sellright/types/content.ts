@@ -59,6 +59,8 @@ export interface TrackedFulfillment {
 export interface TrackedOrderLine {
 	sku: string;
 	name: string;
+	/** The product the variant belongs to; null on orders from before it was kept. */
+	productName?: string | null;
 	quantity: number;
 	unitPrice: number;
 	lineTotal: number;
