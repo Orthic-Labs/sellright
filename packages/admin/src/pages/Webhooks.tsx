@@ -131,8 +131,9 @@ export default function WebhooksPage() {
           onSubmit={(e) => { e.preventDefault(); create.mutate(); }}
         >
           <div className="flex-1 min-w-52">
-            <label className="label">Endpoint URL</label>
+            <label htmlFor="wh-url" className="label">Endpoint URL</label>
             <input
+              id="wh-url"
               className="input w-full"
               type="url"
               placeholder="https://example.com/hooks/sellright"
@@ -142,13 +143,14 @@ export default function WebhooksPage() {
             />
           </div>
           <div className="flex-1 min-w-64">
-            <label className="label">
+            <label htmlFor="wh-topics" className="label">
               Topics{' '}
               <span className="text-gray-400 font-normal">
                 (comma-separated — e.g. <code className="font-mono">order.created,order.paid</code> or <code className="font-mono">*</code>)
               </span>
             </label>
             <input
+              id="wh-topics"
               className="input w-full"
               placeholder="order.created, order.paid, *"
               value={formTopics}
@@ -235,7 +237,7 @@ export default function WebhooksPage() {
                   </td>
                   <td className="td">
                     <button
-                      onClick={() => toggle.mutate(w)}
+                      onClick={async () => { if (!w.enabled || await confirm({ title: 'Disable this webhook endpoint?', description: `${w.url} gets no more events until you enable it again.`, confirmLabel: 'Disable' })) toggle.mutate(w); }}
                       disabled={toggle.isPending}
                       title={w.enabled ? 'Click to disable' : 'Click to enable'}
                       aria-label={`Webhook ${w.url}: ${w.enabled ? 'enabled' : 'disabled'}. Click to ${w.enabled ? 'disable' : 'enable'}`}

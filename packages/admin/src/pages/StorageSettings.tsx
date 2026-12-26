@@ -8,7 +8,7 @@ type Config = { endpoint: string; region: string; bucket: string; accessKeyId: s
 type Status = { config: Config | null; secretConfigured: boolean; watermark: { assetId: string; path: string } | null };
 
 /** What lets a browser on this admin's address send files to the bucket. */
-const corsRule = () => JSON.stringify([{ AllowedOrigins: [window.location.origin], AllowedMethods: ['PUT'], AllowedHeaders: ['content-type'], MaxAgeSeconds: 3600 }], null, 2);
+export const corsRule = () => JSON.stringify([{ AllowedOrigins: [window.location.origin], AllowedMethods: ['PUT'], AllowedHeaders: ['content-type'], MaxAgeSeconds: 3600 }], null, 2);
 
 type Wrong = { assetId: string; path: string; name: string; reason: 'missing' | 'size' | 'other-bucket' };
 const REASON = { missing: 'not in the bucket', size: 'has another size than when it was uploaded', 'other-bucket': 'in a bucket that is no longer connected' };

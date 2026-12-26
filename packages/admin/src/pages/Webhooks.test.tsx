@@ -46,6 +46,8 @@ describe('Webhook network paths', () => {
     await fill('input[placeholder="order.created, order.paid, *"]', 'order.paid, order.created');
     await act(async () => { document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); }); await flush();
     await act(async () => { document.querySelector<HTMLButtonElement>('button[title="Click to disable"]')!.click(); }); await flush();
+    expect(network.mock.calls.some(([, init]) => init?.method === 'PATCH'), 'a click alone switches nothing off').toBe(false);
+    await act(async () => { button('Disable').click(); }); await flush();
     await act(async () => { document.querySelector<HTMLButtonElement>('button[title="Delete endpoint"]')!.click(); });
     await act(async () => { button('Delete').click(); }); await flush();
 

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { api, type CollectionRow } from '../api';
 import { useAuth } from '../auth';
@@ -83,7 +83,9 @@ export default function Collections() {
                 const inside = sorts(cl.id, `the ${words.Many.toLowerCase()} inside`);
                 return (
                 <tr key={cl.id} className="row-link" onClick={() => nav(`/collections/${cl.id}`)}>
-                  <td className="td font-medium" style={cl.depth ? { paddingLeft: `${1 + cl.depth * 1.25}rem` } : undefined}>{cl.name}</td>
+                  <td className="td font-medium" style={cl.depth ? { paddingLeft: `${1 + cl.depth * 1.25}rem` } : undefined}>
+                    <Link to={`/collections/${cl.id}`} onClick={(e) => e.stopPropagation()}>{cl.name}</Link>
+                  </td>
                   <td className="td font-mono text-xs text-gray-500">{cl.slug}</td>
                   {!noShop && <td className="td text-right text-gray-600">{cl.products}</td>}
                   <td className="td text-right rd" onClick={(e) => e.stopPropagation()}>{/* the menu's styles live in this scope */}

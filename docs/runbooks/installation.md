@@ -56,7 +56,7 @@ The installer checks the signature of the release, installs PostgreSQL 17 from t
 Piped into `sudo sh`, the script itself is protected by HTTPS from GitHub only; it then checks the signature of the program before it runs it. To check the script too, download one version of it, verify and read it, then run it. This needs [cosign](https://docs.sigstore.dev/cosign/system_config/installation/).
 
 ```bash
-v=0.4.0   # the version you want, from the releases page
+v=0.4.1   # the version you want, from the releases page
 base=https://github.com/Orthic-Labs/sellright/releases/download/v$v
 curl -fsSL -O "$base/install.sh" -O "$base/SHA256SUMS" -O "$base/SHA256SUMS.sigstore.json"
 cosign verify-blob --bundle SHA256SUMS.sigstore.json \
@@ -141,7 +141,7 @@ What you need: Docker Engine with the Compose plugin, on x86-64 or ARM64; a doma
 Use a new, empty folder, and name the version. The [Caddy in the example](#https-with-the-caddy-in-the-example) needs 0.2.0 or newer.
 
 ```bash
-v=0.4.0   # the version you want, from the releases page; for the Caddy in the example, 0.2.0 or newer
+v=0.4.1   # the version you want, from the releases page; for the Caddy in the example, 0.2.0 or newer
 mkdir sellright && cd sellright
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" ghcr.io/orthic-labs/sellright:$v container init --domain admin.example.com --storefront shop.example.com
 docker compose up -d --wait

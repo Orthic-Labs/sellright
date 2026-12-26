@@ -398,6 +398,40 @@ func TestEmailsOnce(t *testing.T) {
 	}
 }
 
+// A queue longer than one batch goes out in one run, and one that a refusing relay keeps full does not hold it (#563).
+func TestEmailsDrain(t *testing.T) {
+	owner, ctx := testdb.Owner(t), t.Context()
+	testdb.Reset(t)
+	for _, slug := range []string{"long", "short"} {
+		id := testdb.Store(t, owner, slug, "{}")
+		n := map[string]int{"long": 45, "short": 3}[slug]
+		if _, err := owner.Exec(ctx, `INSERT INTO email_outbox (store_id, kind, recipient, payload) SELECT $1, 'k', 'a@example.com', '{"to":"a@example.com","from":"b@example.com","subject":"s","text":"t","html":""}' FROM generate_series(1, $2::int)`, id, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, refuse := range []bool{true, false} {
+		box := startRelay(t, &testRelay{before: func(net.Conn) bool { return !refuse }})
+		m, err := NewMailer(MailConfig{Host: "x", Port: 25, From: "x@example.com", Env: "test"}, nil, secrets.Key{}, quiet, box.hooks(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sent, _, err := (&Emails{DB: testdb.Open(t, "2"), Mailer: m, Log: quiet, Limit: 10}).Drain(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var tried, left int
+		if err := owner.QueryRow(ctx, "SELECT max(attempts), count(*) FILTER (WHERE status <> 'sent') FROM email_outbox").Scan(&tried, &left); err != nil {
+			t.Fatal(err)
+		}
+		if refuse && (sent != 0 || tried != 1 || left != 48) || !refuse && (sent != 48 || left != 0) {
+			t.Errorf("refuse %v: %d sent, %d left, tried up to %d times", refuse, sent, left, tried)
+		}
+		if _, err := owner.Exec(ctx, "UPDATE email_outbox SET next_attempt_at = now()"); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // While one mail hangs, the claims of the rest of its batch can run out. A mail that another worker has taken since is
 // that worker's to send (#511).
 func TestEmailTakenMeanwhile(t *testing.T) {

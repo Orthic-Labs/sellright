@@ -64,7 +64,7 @@ func (*Client) RequiresRedirect() bool { return false }
 // each attempt is unique for the duplicate check and the recovery query. The attempt row stores the same value.
 func OrderReference(orderCode, attemptID string) string {
 	suffix := gateway.SliceUTF16(strings.ReplaceAll(attemptID, "-", ""), 8)
-	return gateway.SliceUTF16(orderCode+"-"+suffix, 64)
+	return gateway.SliceUTF16(orderCode, 64-1-len(suffix)) + "-" + suffix // NMI takes 64 characters; a long code gives way, never the suffix (#476)
 }
 
 // host refuses to send a live account anywhere but the production host.

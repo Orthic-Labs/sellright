@@ -22,6 +22,8 @@ const (
 	outboxBatch = 50
 	// claimLife is how old a claim must be before another pass takes it: its owner has died.
 	claimLife = 10 * time.Minute
+	// drainFor is how long Drain starts new batches: the job runs every minute.
+	drainFor = 45 * time.Second
 )
 
 func outboxWait(attempts int) time.Duration {
@@ -86,27 +88,45 @@ type emailRow struct {
 	payload         []byte
 }
 
+// Drain passes until no store has a full batch waiting, or a minute's job has had its time: an import can queue thousands (#563).
+// The stores take turns, a batch each.
+func (e *Emails) Drain(ctx context.Context) (sent, dead int, err error) {
+	for start, more := time.Now(), true; more && err == nil && ctx.Err() == nil && time.Since(start) < drainFor; {
+		var s, d int
+		s, d, more, err = e.pass(ctx)
+		sent, dead = sent+s, dead+d
+	}
+	return sent, dead, err
+}
+
 // Pass sends every store's due mail once. When ctx ends it finishes the mail in hand and gives the others back.
 func (e *Emails) Pass(ctx context.Context) (sent, dead int, err error) {
+	sent, dead, _, err = e.pass(ctx)
+	return sent, dead, err
+}
+
+// pass is Pass; more says that some store had a full batch.
+func (e *Emails) pass(ctx context.Context) (sent, dead int, more bool, err error) {
 	stores, err := storeIDs(ctx, e.DB)
 	if err != nil {
-		return 0, 0, err
+		return 0, 0, false, err
 	}
 	for _, store := range stores {
 		if ctx.Err() != nil {
-			return sent, dead, nil
+			return sent, dead, more, nil
 		}
 		due, err := e.claim(ctx, store)
 		if err != nil {
-			return sent, dead, err
+			return sent, dead, false, err
 		}
+		more = more || len(due) == batch(e.Limit, outboxBatch)
 		for i, row := range due {
 			if ctx.Err() != nil {
-				return sent, dead, e.release(ctx, store, due[i:])
+				return sent, dead, false, e.release(ctx, store, due[i:])
 			}
 			// Once it is this mail's turn a stop waits for it: a cancelled renewal would leave the rest of the batch claimed.
 			if ours, err := e.renew(context.WithoutCancel(ctx), store, row.claimed); err != nil {
-				return sent, dead, err
+				return sent, dead, false, err
 			} else if !ours {
 				continue
 			}
@@ -118,7 +138,7 @@ func (e *Emails) Pass(ctx context.Context) (sent, dead int, err error) {
 			gone, ours, err := e.finish(context.WithoutCancel(ctx), store, row, failure)
 			switch {
 			case err != nil:
-				return sent, dead, err
+				return sent, dead, false, err
 			case ours && failure == nil:
 				sent++
 			case gone:
@@ -129,7 +149,7 @@ func (e *Emails) Pass(ctx context.Context) (sent, dead int, err error) {
 			e.Log.Info("emails attempted", "storeId", store, "attempted", len(due))
 		}
 	}
-	return sent, dead, nil
+	return sent, dead, more, nil
 }
 
 func (e *Emails) claim(ctx context.Context, store string) (rows []emailRow, err error) {

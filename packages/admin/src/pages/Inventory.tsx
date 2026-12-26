@@ -221,7 +221,7 @@ function StockAdjustModal({ row, onClose, onAdjusted }: { row: InventoryRow; onC
   const canSubmit = delta.trim() !== '' && Number.isInteger(deltaNum) && deltaNum !== 0 && reason.trim().length > 0;
 
   return (
-    <Modal open title={`Adjust stock — ${row.sku}`} onClose={onClose} width="max-w-lg">
+    <Modal open title={`Adjust stock — ${row.sku}`} onClose={onClose} width="max-w-lg" busy={adjust.isPending}>
       <div className="stack-y-4">
         <div className="text-sm text-gray-500">
           {row.name} · On hand <span className="font-medium text-ink tnum">{row.onHand}</span> · Committed <span className="font-medium text-ink tnum">{row.allocated}</span> · {(row.incoming ?? 0) > 0 && <>Incoming <span className="font-medium text-ink tnum">{row.incoming}</span> · </>}Sellable <span className="font-medium text-ink tnum">{row.available}</span>

@@ -51,7 +51,7 @@ You need Ubuntu 22.04, 24.04 or 26.04, or Debian 12 or 13, with systemd, on x86-
 curl -fsSL https://github.com/Orthic-Labs/sellright/releases/latest/download/install.sh | sudo sh -s -- --domain admin.example.com --storefront shop.example.com
 ```
 
-It installs SellRight and PostgreSQL, gets the HTTPS certificates, and prints a private link that works once. Open it, create the owner account, choose a shop or a portfolio (a portfolio can sell prints too), and name it. Do not share the link, or the recovery kit. `sudo sellright update` installs new versions, and goes back by itself when one does not work.
+It installs SellRight and PostgreSQL, gets the HTTPS certificates, and prints a private link that works once. Open it, create the owner account, choose a shop or a portfolio (a portfolio can sell prints too), name it, and connect Cloudflare and picture storage if you want them. Do not share the link, or the recovery kit. `sudo sellright update` installs new versions, and goes back by itself when one does not work.
 
 To check and read the installer first, see [Read the installer before you run it](docs/runbooks/installation.md#read-the-installer-before-you-run-it). Backups are in [Backup and recovery](docs/runbooks/recovery.md).
 
@@ -61,7 +61,7 @@ To check and read the installer first, see [Read the installer before you run it
 
 ```sh
 mkdir sellright && cd sellright   # a new, empty folder
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" ghcr.io/orthic-labs/sellright:0.4.0 container init --domain admin.example.com --storefront shop.example.com
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" ghcr.io/orthic-labs/sellright:0.4.1 container init --domain admin.example.com --storefront shop.example.com
 docker compose up -d --wait
 docker compose exec -T sellright sellright-engine setup-link
 ```
