@@ -8,7 +8,7 @@ const order: TrackedOrder = {
   code: 'LABEL', state: 'Paid', displayStatus: 'Processing', placedAt: null, currency: 'USD',
   subtotal: 1000, shippingTotal: 0, taxTotal: 0, discountTotal: 0, grandTotal: 1000,
   shippingAddress: null, fulfillments: [], payments: [],
-  lines: [{ sku: 'LABEL', name: 'Label fixture', quantity: 1, unitPrice: 1000, lineTotal: 1000,
+  lines: [{ sku: 'LABEL', name: 'Label fixture', productName: null, quantity: 1, unitPrice: 1000, lineTotal: 1000,
     isPreOrder: true, shipDate: '2027-01-01T00:00:00Z', shipDateLabel: 'Fall & <script>unsafe()</script>' }],
 };
 

@@ -79,11 +79,12 @@ function normalizeTrackedOrder(raw: Record<string, unknown>): TrackedOrder {
 			updatedAt: f.updatedAt ?? null,
 		})),
 		payments: (Array.isArray(raw.payments) ? raw.payments : []) as TrackedPayment[],
-		lines: (Array.isArray(raw.lines) ? raw.lines : []).map((l) => {
+		lines: (Array.isArray(raw.lines) ? raw.lines : []).map((l): TrackedOrderLine => {
 			const line = l as Record<string, unknown>;
 			return {
 				sku: String(line.sku ?? ''),
 				name: String(line.name ?? ''),
+				productName: typeof line.productName === 'string' ? line.productName : null,
 				quantity: Number(line.quantity ?? 0),
 				unitPrice: Number(line.unitPrice ?? 0),
 				lineTotal: Number(line.lineTotal ?? 0),
@@ -94,7 +95,7 @@ function normalizeTrackedOrder(raw: Record<string, unknown>): TrackedOrder {
 				backorder: line.backorder === true,
 				shipLabel: typeof line.shipLabel === 'string' && line.shipLabel.trim() ? line.shipLabel.trim() : null,
 			};
-		}) as TrackedOrderLine[],
+		}),
 		hasBackorder: raw.hasBackorder === true,
 	};
 }
