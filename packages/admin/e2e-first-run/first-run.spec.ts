@@ -180,6 +180,7 @@ test.describe.serial('first run', () => {
 		await page.getByLabel('Store name').fill(STORE_NAME);
 		await page.getByLabel('Suggest a currency for').selectOption('DE');
 		await page.getByRole('button', { name: 'Continue' }).click();
+		await page.getByRole('button', { name: 'Continue to the preview' }).click();
 		await expect(page.getByText('points at this admin')).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Create a preview link' })).toHaveCount(0);
 		expect(await read('/settings/store')).toMatchObject({ name: STORE_NAME, currency: 'EUR' });
@@ -193,6 +194,7 @@ test.describe.serial('first run', () => {
 
 		await page.goto('/onboarding');
 		await page.getByRole('button', { name: 'Continue' }).click();
+		await page.getByRole('button', { name: 'Continue to the preview' }).click();
 		await page.getByRole('button', { name: 'Create a preview link' }).click();
 		const link = page.getByRole('link', { name: /^Open storefront preview/ });
 		await expect(link).toHaveAttribute('href', new RegExp(`^${SHOP_URL}/\\?preview_token=`));

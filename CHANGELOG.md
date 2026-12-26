@@ -12,6 +12,8 @@ must update the matching changelog in the same push.
 
 ## 0.4.1 - 2026-12-26
 
+- Added: the first setup has a step for services, which can be left out: connect Cloudflare, and for a portfolio the private bucket for original
+  pictures. Both were only in Settings (#645).
 - Fixed: switching off a gift card, a webhook endpoint or a tax zone asks first; one click on the badge did it. The labels on those forms belong
   to their fields, a collection opens from the list with the keyboard, and Escape no longer closes a dialog whose save is still running (#646).
 - Changed: the mail job goes on until its queue is empty, for up to 45 seconds a minute, a batch per store in turn. It sent at most 50 mails per

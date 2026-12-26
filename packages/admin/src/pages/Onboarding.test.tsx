@@ -1,7 +1,9 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter } from 'react-router-dom';
+import { ToastProvider } from '../components/Toast';
 import { button, click, description, field, json, link, mount, serve, settle, type, type Sent } from '../test/screen';
 
 const store = { storeId: '1', slug: 'main', name: 'My Store', currency: 'EUR', role: 'owner' };
@@ -14,12 +16,14 @@ type Routes = Parameters<typeof serve>[0];
 const saved = { 'PATCH /settings/store': () => json({ ok: true }) };
 async function open(routes: Routes) {
   sent = serve({ ...saved, ...routes });
-  return mount(<MemoryRouter><Onboarding /></MemoryRouter>);
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return mount(<QueryClientProvider client={client}><ToastProvider><MemoryRouter><Onboarding /></MemoryRouter></ToastProvider></QueryClientProvider>);
 }
 const submit = async (c: HTMLElement) => { await act(async () => { c.querySelector('form')!.requestSubmit(); }); await settle(); };
 async function preview(storefront: unknown, token: Routes[string] = () => json({ token: 't', previewUrl: null })) {
-  const s = await open({ 'GET /settings/identity': () => json(storefront === undefined ? {} : { storefront }), 'POST /settings/preview-token': token });
+  const s = await open({ 'GET /cloudflare/settings': () => json({ address: null, reason: 'No address yet.', managedByServer: false, connection: null }), 'GET /settings/identity': () => json(storefront === undefined ? {} : { storefront }), 'POST /settings/preview-token': token });
   await submit(s.container);
+  await click(button(s.container, 'Continue to the preview'));
   return s;
 }
 const tokens = () => sent.filter((x) => x.path === '/settings/preview-token').length;
@@ -58,6 +62,24 @@ describe('the store', () => {
     await submit(container);
     expect(sent.filter((x) => x.method === 'PATCH').map((x) => [x.path, x.body])).toEqual([
       ['/settings/store', { name: 'My Store', currency: 'EUR' }], ['/settings/selling', { portfolio: true, selling: true }]]);
+    done();
+  });
+
+  it('services come next and are optional: Cloudflare for every site, the bucket for a portfolio', async () => {
+    const services = { 'PATCH /settings/selling': () => json({ selling: false }), 'GET /settings/identity': () => json({}),
+      'GET /cloudflare/settings': () => json({ address: 'https://pictures.example.com', reason: null, managedByServer: false, connection: null }),
+      'GET /storage/settings': () => json({ config: null, secretConfigured: false, watermark: null }) };
+    const shop = await open(services);
+    await submit(shop.container);
+    expect([shop.container.textContent!.includes('Make a key at Cloudflare'), shop.container.textContent!.includes('bucket')]).toEqual([true, false]);
+    shop.done();
+    const { container, done } = await open(services);
+    await click(container.querySelector('input[value=portfolio]'));
+    await submit(container);
+    expect([container.textContent!.includes('Make a key at Cloudflare'), container.textContent!.includes('A private bucket for your originals')]).toEqual([true, true]);
+    await click(button(container, 'Continue to the preview'));
+    expect(container.textContent).toContain('Your site preview');
+    expect(sent.filter((x) => x.method === 'PUT')).toEqual([]);
     done();
   });
 
