@@ -3,6 +3,7 @@ import { useNavigate } from '@qwik.dev/router';
 import { getOrders } from '~/services/customer';
 import type { AccountOrderSummary } from '~/sellright/types/account';
 import { OptimizedImage } from '~/components/ui/LazyImage';
+import { lineImageSrc } from '~/components/order-tracking/order-details-utils';
 import { formatPrice, formatShippingPrice } from '~/utils';
 import { productPath } from '~/platform/product-path';
 import { reviewEntryPath } from '~/utils/rewards';
@@ -166,7 +167,7 @@ export default component$(() => {
 																width={40}
 																height={40}
 																class="w-10 h-10 object-cover rounded-lg flex-shrink-0"
-																src={item.image as string}
+																src={lineImageSrc(item) ?? '/asset_placeholder.webp'}
 																alt={orderLineLabel({ productName: item.productName, variantName: item.name })}
 																loading="lazy"
 															/>
@@ -186,7 +187,7 @@ export default component$(() => {
 																	width={40}
 																	height={40}
 																	class="w-10 h-10 object-cover rounded-lg flex-shrink-0"
-																	src={item.image || '/asset_placeholder.webp'}
+																	src={lineImageSrc(item) ?? '/asset_placeholder.webp'}
 																	alt={orderLineLabel({ productName: item.productName, variantName: item.name }) || 'Product'}
 																	loading="lazy"
 																/>

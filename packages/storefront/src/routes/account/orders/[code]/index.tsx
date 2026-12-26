@@ -3,6 +3,7 @@ import { $, component$, useOnDocument, useSignal } from '@qwik.dev/core';
 import { useLocation } from '@qwik.dev/router';
 import { OrderReturnsPanel } from '~/components/account/OrderReturns';
 import { OptimizedImage } from '~/components/ui/LazyImage';
+import { lineImageSrc } from '~/components/order-tracking/order-details-utils';
 import { getOrderByCode } from '~/services/customer';
 import type { AccountOrderDetail } from '~/sellright/types/account';
 import { formatPrice, formatShippingPrice } from '~/utils';
@@ -98,7 +99,7 @@ export default component$(() => {
 										width={100}
 										height={100}
 										class="rounded-sm object-cover max-w-max h-full"
-										src={line.image || '/asset_placeholder.webp'}
+										src={lineImageSrc(line) ?? '/asset_placeholder.webp'}
 										alt={orderLineLabel({ productName: line.productName, variantName: line.name }) || 'Product image'}
 										loading="lazy"
 										responsive="thumbnail"
@@ -128,7 +129,8 @@ export default component$(() => {
 							</li>
 						))
 						: [0, 1, 2].map((i) => (
-							<li key={i} class="py-6 flex">
+							// Keys of their own: with the lines' keys the placeholder rows were reused and kept their grey bars.
+							<li key={`loading-${i}`} class="py-6 flex">
 								<div class="shrink-0 w-24 h-24 bg-gray-200 rounded-md animate-pulse" />
 								<div class="ml-4 flex-1 flex flex-col space-y-3">
 									<div class="flex justify-between">

@@ -1,5 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { test, expect, prepareShopperPage, skipExternal } from './fixtures';
 import { registerAndVerify, signInWithPassword, startSignIn } from './support/account';
+import { API_URL } from './support/env.mjs';
 import { SKU, mailTo, paidOrder, readRows, sentEmails, uniq } from './support/api';
 import { linkInMail, mock } from './support/mock';
 
@@ -184,6 +186,39 @@ test.describe('#19 order history and guest tracking', () => {
 		await page.goto(`/orders/${placed.code}`);
 		await page.waitForURL(`**/account/orders/${placed.code}**`, { timeout: 20_000 });
 		expect((await api.order(placed.code)).state).toBe('Paid');
+	});
+
+	test.describe('product photos', () => {
+		// The service worker fetches pictures itself, past page.route: without it the photo below really reaches the page.
+		test.use({ serviceWorkers: 'block' });
+		test('their own orders show the product photo, and the loading bars are gone once the order is there (#654)', async ({ apiProxyPage: page }) => {
+			await page.setViewportSize({ width: 390, height: 844 });
+			const email = `${uniq('photo')}@example.net`;
+			await registerAndVerify(page, email);
+			const placed = await paidOrder({ email, items: [{ sku: SKU.mug, quantity: 1 }] });
+			await signInWithPassword(page, email);
+			// The test products have no photo: give the lines the stored path the API sends for one, and serve it where the shop keeps its pictures.
+			const stored = 'e2e/2026-12/mug.webp';
+			const photo = readFileSync('public/asset_placeholder.webp');
+			await page.route(/\/v1\/shop\/account\/orders(\/|\?|$)/, async (route) => {
+				const url = new URL(route.request().url());
+				const response = await route.fetch({ url: `${API_URL}${url.pathname}${url.search}` });
+				const body = (await response.text()).replaceAll('"image":null', `"image":"${stored}"`);
+				await route.fulfill({ response, body });
+			});
+			await page.route((url) => url.pathname.includes('mug.webp'), (route) =>
+				new URL(route.request().url()).pathname.startsWith('/assets/') ? route.fulfill({ contentType: 'image/webp', body: photo }) : route.fulfill({ status: 404 }));
+			const shown = () => page.locator('main img[src*="mug.webp"]').evaluateAll((all) => all.map((i) => (i as HTMLImageElement).naturalWidth));
+
+			await page.goto('/account/orders');
+			await expect(page.getByRole('link', { name: new RegExp(`Order #${placed.code}`) })).toBeVisible({ timeout: 15_000 });
+			await expect.poll(async () => (await shown()).some((w) => w > 0), { message: 'photo in the order list' }).toBe(true);
+
+			await page.goto(`/account/orders/${placed.code}`);
+			await expect(page.getByText(/Qty: 1/)).toBeVisible({ timeout: 15_000 });
+			await expect.poll(async () => (await shown()).some((w) => w > 0), { message: 'photo on the order page' }).toBe(true);
+			await expect(page.locator('main .animate-pulse')).toHaveCount(0);
+		});
 	});
 
 	test('another customer cannot open that order from their own account', async ({ apiProxyPage: page }) => {
