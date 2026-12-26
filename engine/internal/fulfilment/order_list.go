@@ -202,12 +202,20 @@ func (s *Service) List(w http.ResponseWriter, r *http.Request) error {
 		return `(SELECT coalesce(sum(` + units + `), 0)::int FROM order_line ol ` + more + `)`
 	}
 	const ofOrder, open = `WHERE ol.order_id = "order".id`, `greatest(ol.quantity - ol.fulfilled_qty - ol.cancelled_qty, 0)`
-	page := strings.Join([]string{`SELECT "order".code`, `"order".state::text`, `"order".status`, orders.PaymentStatusWithBalanceColumnSQL(), `"order".shipping_method_name`, orders.FulfillmentStatusSQL(),
+	// The customer matters to the matches only for a search.
+	from := `"order"`
+	if b.Text("q") != "" {
+		from += ` LEFT JOIN customer cust ON cust.id = "order".customer_id`
+	}
+	// The page's orders come first, by id alone: in one query PostgreSQL works out every column for the orders before the page too,
+	// and far back in a large store that takes minutes.
+	const newestFirst = ` ORDER BY ` + effectiveDate + ` DESC, "order".id DESC`
+	page := `WITH page AS MATERIALIZED (SELECT "order".id, ` + total + ` AS total FROM ` + from + ` WHERE ` + filter + newestFirst +
+		` LIMIT ` + q.bind(out.PageSize) + ` OFFSET ` + q.bind((out.Page-1)*out.PageSize) + `) ` + strings.Join([]string{`SELECT "order".code`, `"order".state::text`, `"order".status`, orders.PaymentStatusWithBalanceColumnSQL(), `"order".shipping_method_name`, orders.FulfillmentStatusSQL(),
 		`"order".is_pre_order`, `"order".grand_total`, `"order".currency`, `"order".placed_at`, `"order".created_at`,
 		`EXISTS (SELECT 1 FROM order_line ol WHERE ol.order_id = "order".id AND ol.metadata->>'backorder' = 'true')`, contactEmailSQL, contactNameSQL, `cust.first_name`, `cust.last_name`,
-		sum(open, ofOrder), sum(open, `JOIN product_variant pv ON pv.id = ol.variant_id `+ofOrder+` AND pv.is_pre_order`), sum("ol.fulfilled_qty", ofOrder), sum("ol.cancelled_qty", ofOrder), total}, ", ") +
-		` FROM "order" LEFT JOIN customer cust ON cust.id = "order".customer_id WHERE ` + filter +
-		` ORDER BY ` + effectiveDate + ` DESC, "order".id DESC LIMIT ` + q.bind(out.PageSize) + ` OFFSET ` + q.bind((out.Page-1)*out.PageSize)
+		sum(open, ofOrder), sum(open, `JOIN product_variant pv ON pv.id = ol.variant_id `+ofOrder+` AND pv.is_pre_order`), sum("ol.fulfilled_qty", ofOrder), sum("ol.cancelled_qty", ofOrder), "page.total"}, ", ") +
+		` FROM page JOIN "order" ON "order".id = page.id LEFT JOIN customer cust ON cust.id = "order".customer_id` + newestFirst
 	err = s.DB.WithStore(r.Context(), st.StoreID, func(ctx context.Context, tx *tenancy.Tx) error {
 		rows, err := tx.Query(ctx, page, q.args...)
 		if err != nil {
@@ -227,11 +235,6 @@ func (s *Service) List(w http.ResponseWriter, r *http.Request) error {
 		}
 		if err := rows.Err(); err != nil || counted && len(out.Items) > 0 {
 			return err
-		}
-		// The customer matters to the count only for a search.
-		from := `"order"`
-		if b.Text("q") != "" {
-			from += ` LEFT JOIN customer cust ON cust.id = "order".customer_id`
 		}
 		return tx.QueryRow(ctx, `SELECT count(*) FROM `+from+` WHERE `+filter, q.args[:args]...).Scan(&out.Total)
 	})
