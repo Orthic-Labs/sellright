@@ -99,6 +99,37 @@ for (const [viewportName, viewport] of [
 				expect(checkoutPosts(), 'one order for the whole flow').toBe(1);
 				stub.assertReached();
 			});
+
+			test('the card form is given the ZIP the shopper typed, from the address the card is billed to (#633)', async ({ apiProxyPage: page }) => {
+				const stub = await installStripeStub(page);
+				// Every billing address the form was given, at its creation and after, in order.
+				const given = async () => (await stub.calls())
+					.filter((c) => (c.fn === 'elements.create' || c.fn === 'element.update') && c.type === 'payment')
+					.map((c) => (c.options as { defaultValues?: { billingDetails?: { address?: Record<string, string> } } } | null)?.defaultValues?.billingDetails?.address)
+					.filter((x) => x !== undefined);
+				await addToCart(page, PRODUCT.mug.slug);
+				await goToCheckout(page);
+				await fillShipping(page, `${uniq('zip')}@example.net`, undefined, { cardReady: false });
+				await selectMethod(page, 'Stripe');
+				await expect(payButton(page)).toBeVisible();
+				await expect.poll(async () => (await given()).at(-1)).toMatchObject({ country: 'US', postal_code: '78701', line1: '123 Main St' });
+
+				// Another billing address: its country at once, its ZIP once it is complete; closed again, the shipping address counts.
+				const toggle = page.getByRole('button', { name: /use different billing address/i });
+				await toggle.click();
+				await expect.poll(async () => (await given()).at(-1)).toEqual({ country: 'US' });
+				await page.locator('#billingFirstName').fill('Ada');
+				await page.locator('#billingLastName').fill('Lovelace');
+				await page.locator('#billingStreetLine1').fill('1 Market St');
+				await page.locator('#billingCity').fill('San Francisco');
+				await page.locator('#billingProvince').fill('CA');
+				await page.locator('#billingPostalCode').pressSequentially('94107');
+				await page.keyboard.press('Tab');
+				await expect.poll(async () => (await given()).at(-1)).toMatchObject({ country: 'US', postal_code: '94107', line1: '1 Market St' });
+				await toggle.click();
+				await expect.poll(async () => (await given()).at(-1)).toMatchObject({ country: 'US', postal_code: '78701' });
+				stub.assertReached();
+			});
 		});
 
 		test.describe('NMI Collect.js init timeout', () => {

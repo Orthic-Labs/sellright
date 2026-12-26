@@ -57,7 +57,13 @@ export const METHOD_LABEL: Readonly<Record<keyof typeof PROVIDER_LABELS, string>
 export const CheckoutPaymentPanel = component$<CheckoutPaymentPanelProps>((props) => {
 	// #400: the Payment Element's billing country/ZIP follow the checkout address (never the visitor's geo country).
 	const appState = useContext(APP_STATE);
-	const billingDefaults = useComputed$(() => billingDefaultValues(appState.billingAddress, appState.shippingAddress));
+	// Which address that is, the shopper's choice says: the closed billing form holds a country too, its select's.
+	const billingDefaults = useComputed$(() => {
+		const v = props.checkoutValidation;
+		return v.useDifferentBilling
+			? billingDefaultValues(appState.billingAddress, v.isBillingAddressValid)
+			: billingDefaultValues(appState.shippingAddress, v.isShippingAddressValid);
+	});
 	const methods = availableMethods(props.shopConfig.value);
 	// NMI hosted fields: PLACE ORDER stays disabled until Collect.js reports them usable (a press before that did nothing).
 	const cardFieldsReady = useSignal(false);
