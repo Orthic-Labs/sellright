@@ -10,6 +10,10 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Security: the keys of Listmonk and SheerID that are saved in the admin are sealed like the payment keys, no longer kept in the shop's
+  settings. Keys that are still there, a shop's own Turnstile key among them, keep working; `sellright-engine store-keys` lists them, and
+  `store-keys --apply` seals them and takes them out of the settings (#685).
+
 ## 0.4.14 - 2026-12-26
 
 - Fixed: on an iPhone the checkout's form jumped by up to 60 px about a second after the address was complete, and a press at that moment was

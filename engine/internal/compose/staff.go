@@ -120,7 +120,7 @@ func (b *build) staff() (err error) {
 	if err != nil {
 		return err
 	}
-	campaigns, err := marketing.New(marketing.Deps{DB: b.db, Auth: b.sessions, Cache: b.edge, Locker: b.locker, Loyalty: b.points, Credit: b.credits, Affiliates: partners, Outbound: outside, Limiter: b.limiter,
+	campaigns, err := marketing.New(marketing.Deps{DB: b.db, Key: b.key, Auth: b.sessions, Cache: b.edge, Locker: b.locker, Loyalty: b.points, Credit: b.credits, Affiliates: partners, Outbound: outside, Limiter: b.limiter,
 		ClientIP: b.clientIP, StoreFor: b.storeFor, Turnstile: turnstile.ConfigFromLookup(b.cfg.Lookup), HTTP: b.http, StoreChanged: forget, PublishReview: goods.PublishReview, RatingChanged: b.trigger.StockChanged,
 		AppIDs: b.text("AASA_APP_IDS"), Log: b.log})
 	if err != nil {

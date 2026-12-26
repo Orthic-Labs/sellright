@@ -21,6 +21,8 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/compose"
 	"github.com/Orthic-Labs/sellright/engine/internal/config"
 	"github.com/Orthic-Labs/sellright/engine/internal/operator"
+	"github.com/Orthic-Labs/sellright/engine/internal/secrets"
+	"github.com/Orthic-Labs/sellright/engine/internal/storekeys"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 	"github.com/Orthic-Labs/sellright/engine/internal/testdb"
 )
@@ -412,5 +414,44 @@ func TestSigningKey(t *testing.T) {
 	public := key.(ed25519.PrivateKey).Public().(ed25519.PublicKey)
 	if !strings.Contains(errOut.String(), "hex:        "+hex.EncodeToString(public)+"\n") || strings.Contains(errOut.String(), "BEGIN") {
 		t.Fatal(errOut.String())
+	}
+}
+
+// The keys in the settings move to store_secret, and everything else in the settings stays (#685).
+func TestStoreKeys(t *testing.T) {
+	w := newWorld(t)
+	w.exec(`INSERT INTO store (slug, name, currency, config) VALUES
+		('a', 'A', 'USD', '{"keep": 1.10, "listmonk": {"url": "https://lists.example.test", "apiUser": "u", "apiToken": "list-key", "listId": 7},
+			"sheerid": {"programId": "p", "clientId": "c", "webhookSecret": "hook-key", "clientSecret": "client-key"}, "turnstile": {"siteKey": "public", "secretKey": "bot-key"}}'),
+		('b', 'B', 'USD', '{"turnstileSecret": "one-form", "turnstile": {"secretKey": 5}}'), ('c', 'C', 'USD', NULL)`)
+	key := map[string]string{"SELLRIGHT_MASTER_KEY": masterKey}
+	if r := w.run(nil, "store-keys", "--apply"); r.code != 1 || !strings.Contains(r.err, "SELLRIGHT_MASTER_KEY is not configured") {
+		t.Fatalf("without a master key: %+v", r)
+	}
+	const found = "[store-keys] a: listmonk.apiToken, sheerid.webhookSecret, sheerid.clientSecret, turnstile.signInSecret, turnstile.formSecret\n[store-keys] b: turnstile.signInSecret, turnstile.formSecret\n"
+	before := w.query("SELECT string_agg(config::text, ' ' ORDER BY slug) FROM store")
+	expect(t, w.run(key, "store-keys"), 0, found+"[store-keys] dry run: 7 key(s) to seal; run again with --apply\n", "")
+	if w.query("SELECT string_agg(config::text, ' ' ORDER BY slug) FROM store") != before {
+		t.Fatal("the dry run changed something")
+	}
+	expect(t, w.run(key, "store-keys", "--apply"), 0, found+"[store-keys] sealed 7 key(s)\n", "")
+	expect(t, w.run(key, "store-keys", "--apply"), 0, "[store-keys] sealed 0 key(s)\n", "")
+	if got := w.query("SELECT config FROM store WHERE slug = 'a'"); got != `{"keep": 1.10, "sheerid": {"clientId": "c", "programId": "p"}, "listmonk": {"url": "https://lists.example.test", "listId": 7, "apiUser": "u"}, "turnstile": {"siteKey": "public"}}` {
+		t.Fatalf("the settings are now %s", got)
+	}
+	k, err := secrets.ParseKey(masterKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, err := tenancy.Open(t.Context(), testdb.Config(t, w.env["DATABASE_URL"], "2"), slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	for n, want := range map[storekeys.Name]string{storekeys.Listmonk: "list-key", storekeys.SheerIDWebhook: "hook-key", storekeys.SheerIDClient: "client-key", storekeys.TurnstileSignIn: "bot-key", storekeys.TurnstileForms: "bot-key"} {
+		got, err := storekeys.Reader{DB: db, Key: k}.Open(t.Context(), w.query("SELECT id FROM store WHERE slug = 'a'"), n, "")
+		if err != nil || got != want {
+			t.Errorf("%v: %q %v", n, got, err)
+		}
 	}
 }

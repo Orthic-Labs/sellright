@@ -39,6 +39,8 @@ Expand in release N, move readers in N+1, and drop the old shape in N+2 at the e
 - `0069_resolver_role_ownership` hands the two cross-store resolver functions to `sellright_resolver` when that role exists, and does nothing otherwise. See the [role runbook](postgres-app-role.md#resolver-role).
 - `0095_migration_journal_probe` lets the runtime role read how far the journal is, without access to schema `drizzle`.
 - `0097_admin_mfa`: before going back past it, run `sellright-engine totp-secrets --decrypt`.
+- `0132_store_secret_services`: an engine from before it does not see keys of Listmonk, SheerID or a shop's own Turnstile that were saved
+  or moved (`sellright-engine store-keys --apply`) after it. Run that command only once going back is no longer needed.
 
 ## Bootstrap settings
 

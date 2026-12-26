@@ -33,7 +33,9 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/loyalty"
 	"github.com/Orthic-Labs/sellright/engine/internal/outbound"
 	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
+	"github.com/Orthic-Labs/sellright/engine/internal/secrets"
 	"github.com/Orthic-Labs/sellright/engine/internal/shopper"
+	"github.com/Orthic-Labs/sellright/engine/internal/storekeys"
 	"github.com/Orthic-Labs/sellright/engine/internal/stores"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
@@ -186,13 +188,18 @@ func handler(db *tenancy.DB, fake string, log *slog.Logger, extra Extra) (http.H
 		return resolver.ForRequest(r.Context(), r.Header.Get("X-Store-Slug"), r.Header.Get("X-Forwarded-Host"), r.Host)
 	}
 	locker, sessions, limiter, client := locks.New(db), auth.New(authConfig, db, log), ratelimit.New(limits, db), &http.Client{Transport: redirect{at}}
+	master, _ := get("SELLRIGHT_MASTER_KEY")
+	key, err := secrets.ParseKey(master)
+	if err != nil {
+		return nil, err
+	}
 	points := loyalty.New(locker, func(context.Context, *tenancy.Tx, loyalty.PointsMail) error { return nil })
-	a, err := account.New(config, account.Deps{DB: db, StoreFor: storeFor, Auth: sessions, Gate: auth.NewPasswordGate(), Limiter: limiter, ClientIP: limits.ClientIP, Locker: locker, Loyalty: points, HTTP: client, Log: log})
+	a, err := account.New(config, account.Deps{DB: db, StoreFor: storeFor, Auth: sessions, Gate: auth.NewPasswordGate(), Limiter: limiter, ClientIP: limits.ClientIP, Locker: locker, Loyalty: points, HTTP: client, Log: log, Keys: storekeys.Reader{DB: db, Key: key}})
 	if err != nil {
 		return nil, err
 	}
 	s, err := shopper.New(shopper.ConfigFromLookup(get, mails), shopper.Deps{DB: db, StoreFor: storeFor, StoreBySlug: resolver.BySlug, Auth: sessions, Limiter: limiter, ClientIP: limits.ClientIP, HTTP: client,
-		SheerID: redirect{at}, Log: log})
+		SheerID: redirect{at}, Log: log, Key: key})
 	if err != nil {
 		return nil, err
 	}

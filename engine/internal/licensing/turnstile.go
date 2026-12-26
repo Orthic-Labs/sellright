@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
+	"github.com/Orthic-Labs/sellright/engine/internal/storekeys"
 )
 
 // Turnstile asks Cloudflare whether a person sent a request. It fails closed: with a secret, only an explicit yes
@@ -19,6 +20,7 @@ type Turnstile struct {
 	Disabled   bool   // TURNSTILE_DISABLED=true
 	Production bool
 	Client     *http.Client // nil: http.DefaultClient
+	Keys       storekeys.Reader
 }
 
 const siteVerify = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
@@ -35,8 +37,11 @@ func (t Turnstile) secretFor(config json.RawMessage) string {
 }
 
 // Verify checks a token against the store's secret.
-func (t Turnstile) Verify(ctx context.Context, storeConfig json.RawMessage, token, ip string) bool {
-	secret := jsnum.Trim(t.secretFor(storeConfig))
+func (t Turnstile) Verify(ctx context.Context, storeID string, storeConfig json.RawMessage, token, ip string) bool {
+	secret, err := t.Keys.Open(ctx, storeID, storekeys.TurnstileForms, jsnum.Trim(t.secretFor(storeConfig)))
+	if err != nil {
+		return false
+	}
 	if secret == "" {
 		return t.Disabled || !t.Production
 	}

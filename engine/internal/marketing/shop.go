@@ -18,6 +18,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog/shopreq"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
+	"github.com/Orthic-Labs/sellright/engine/internal/storekeys"
 	"github.com/Orthic-Labs/sellright/engine/internal/stores"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
@@ -79,8 +80,14 @@ func (s *Service) SubmitReview(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	if customer == nil && !s.Turnstile.Verify(r.Context(), s.HTTP, s.Turnstile.FormSecret(st.Config), b.Text("turnstileToken"), ip) {
-		return coded(http.StatusBadRequest, "SECURITY_CHECK_FAILED", "", "security verification failed — please try again")
+	if customer == nil {
+		secret, err := storekeys.Reader{DB: s.DB, Key: s.Key}.Open(r.Context(), st.ID, storekeys.TurnstileForms, s.Turnstile.FormSecret(st.Config))
+		if err != nil {
+			return err
+		}
+		if !s.Turnstile.Verify(r.Context(), s.HTTP, secret, b.Text("turnstileToken"), ip) {
+			return coded(http.StatusBadRequest, "SECURITY_CHECK_FAILED", "", "security verification failed — please try again")
+		}
 	}
 	var out submitted
 	if err := s.DB.WithStore(r.Context(), st.ID, func(ctx context.Context, tx *tenancy.Tx) (err error) {

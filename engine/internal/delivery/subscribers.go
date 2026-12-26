@@ -17,6 +17,8 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
 	"github.com/Orthic-Labs/sellright/engine/internal/outbound"
+	"github.com/Orthic-Labs/sellright/engine/internal/secrets"
+	"github.com/Orthic-Labs/sellright/engine/internal/storekeys"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
@@ -28,7 +30,8 @@ type Subscribers struct {
 	DB    *tenancy.DB
 	Send  Sender
 	Log   *slog.Logger
-	Limit int // per store and pass; 0 is 200
+	Key   secrets.Key // opens the store's key
+	Limit int         // per store and pass; 0 is 200
 
 	// failed rows wait here, in memory: a restart only means one early try. The pass runs one at a time.
 	failed map[string]failedRow
@@ -95,8 +98,17 @@ func (s *Subscribers) Pass(ctx context.Context) (synced, suppressed, failures in
 			break
 		}
 		var c listServer
-		if st.config == nil || json.Unmarshal([]byte(*st.config), &c) != nil || c.URL == "" || c.APIToken == "" {
+		if st.config == nil || json.Unmarshal([]byte(*st.config), &c) != nil || c.URL == "" {
 			continue // the rows wait until it is set up
+		}
+		var err error
+		if c.APIToken, err = (storekeys.Reader{DB: s.DB, Key: s.Key}).Open(ctx, st.id, storekeys.Listmonk, c.APIToken); err != nil {
+			s.Log.Error("listmonk-sync skipped: the key could not be read", "store", st.slug, "err", err)
+			failures++
+			continue
+		}
+		if c.APIToken == "" {
+			continue
 		}
 		if c.ListID <= 0 || c.ListID != math.Trunc(c.ListID) || c.ListID > jsnum.MaxSafeInteger {
 			s.Log.Info("listmonk-sync skipped: configure a positive listId; subscriber rows remain queued", "store", st.slug)

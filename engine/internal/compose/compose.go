@@ -51,6 +51,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/settlement"
 	"github.com/Orthic-Labs/sellright/engine/internal/sezzle"
 	"github.com/Orthic-Labs/sellright/engine/internal/shopper"
+	"github.com/Orthic-Labs/sellright/engine/internal/storekeys"
 	"github.com/Orthic-Labs/sellright/engine/internal/storekit"
 	"github.com/Orthic-Labs/sellright/engine/internal/stores"
 	"github.com/Orthic-Labs/sellright/engine/internal/subscriptions"
@@ -327,7 +328,7 @@ func (b *build) ledger() (err error) {
 		return err
 	}
 	if b.licences, err = licensing.New(settings, licensing.Deps{DB: b.db, Stores: b.stores, StoreFor: b.storeFor, Auth: b.sessions, Limiter: b.limiter, ClientIP: b.clientIP, Signer: signer,
-		Rules: b.ext.Licensing, Turnstile: licensing.Turnstile{Secret: b.text("TURNSTILE_SECRET_KEY"), Disabled: b.text("TURNSTILE_DISABLED") == "true", Production: b.cfg.Production(), Client: b.http},
+		Rules: b.ext.Licensing, Turnstile: licensing.Turnstile{Secret: b.text("TURNSTILE_SECRET_KEY"), Disabled: b.text("TURNSTILE_DISABLED") == "true", Production: b.cfg.Production(), Client: b.http, Keys: storekeys.Reader{DB: b.db, Key: b.key}},
 		Mail: b.mail, Log: b.log, SendTrial: func(ctx context.Context, storeID string, m effects.Email) error {
 			return b.mailer.Send(ctx, storeID, delivery.Mail{To: m.Recipient, From: m.From, Subject: m.Message.Subject, Text: m.Message.Text, HTML: m.Message.HTML})
 		}}); err != nil {
@@ -546,7 +547,7 @@ func (b *build) people() error {
 	if err != nil {
 		return err
 	}
-	members, err := account.New(settings, account.Deps{DB: b.db, StoreFor: b.storeFor, Auth: b.sessions, Gate: b.gate, Limiter: b.limiter, ClientIP: b.clientIP, Locker: b.locker,
+	members, err := account.New(settings, account.Deps{DB: b.db, Keys: storekeys.Reader{DB: b.db, Key: b.key}, StoreFor: b.storeFor, Auth: b.sessions, Gate: b.gate, Limiter: b.limiter, ClientIP: b.clientIP, Locker: b.locker,
 		Loyalty: b.points, HTTP: b.http, Log: b.log})
 	if err != nil {
 		return err
@@ -555,7 +556,7 @@ func (b *build) people() error {
 	if err != nil {
 		return err
 	}
-	contact, err := shopper.New(shopper.ConfigFromLookup(b.cfg.Lookup, b.mail), shopper.Deps{DB: b.db, StoreFor: b.storeFor, StoreBySlug: b.stores.BySlug, Auth: b.sessions, Limiter: b.limiter,
+	contact, err := shopper.New(shopper.ConfigFromLookup(b.cfg.Lookup, b.mail), shopper.Deps{DB: b.db, Key: b.key, StoreFor: b.storeFor, StoreBySlug: b.stores.BySlug, Auth: b.sessions, Limiter: b.limiter,
 		ClientIP: b.clientIP, HTTP: b.http, SheerID: outside, Log: b.log})
 	if err != nil {
 		return err

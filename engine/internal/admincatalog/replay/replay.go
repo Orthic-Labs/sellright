@@ -337,6 +337,29 @@ var (
 )
 
 // mask hides what two runs cannot share: random values and the clock. Its twin is in admincatalog-lib.vec.ts.
+var listKey = regexp.MustCompile(`"apiToken": "(?:\\.|[^"\\])*"(?:, )?|, "apiToken": "(?:\\.|[^"\\])*"(})`)
+
+// withoutListKey leaves the key of the Listmonk server out of the changed rows. The TypeScript engine kept it in the settings, this one
+// seals it (#685). A row that differed in the key alone is then no change.
+func withoutListKey(rows []string) (out []string) {
+	out = []string{}
+	for _, r := range rows {
+		if strings.HasPrefix(r[1:], "store {") {
+			r = listKey.ReplaceAllString(r, "$1")
+		}
+		out = append(out, r)
+	}
+	for i := 0; i < len(out); i++ {
+		if j := slices.Index(out, "+"+out[i][1:]); out[i][0] == '-' && j >= 0 {
+			out = slices.Delete(out, max(i, j), max(i, j)+1)
+			out = slices.Delete(out, min(i, j), min(i, j)+1)
+			i = -1
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
 func mask(s string, revised bool) string {
 	now := time.Now().UTC()
 	ago := func(t time.Time) int {
@@ -574,6 +597,7 @@ func Run(t *testing.T, file, env string, owner Owner, open func(w *World) (http.
 			slices.Sort(changed)
 			slices.Sort(s.Rows) // JavaScript sorts by UTF-16
 			rows += len(changed)
+			changed, s.Rows = withoutListKey(changed), withoutListKey(s.Rows)
 			if !slices.Equal(changed, s.Rows) {
 				problems = append(problems, "rows"+firstDiff(strings.Join(changed, "\n"), strings.Join(s.Rows, "\n")))
 			}

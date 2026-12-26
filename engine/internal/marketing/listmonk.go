@@ -18,6 +18,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
 	"github.com/Orthic-Labs/sellright/engine/internal/outbound"
 	"github.com/Orthic-Labs/sellright/engine/internal/secrets"
+	"github.com/Orthic-Labs/sellright/engine/internal/storekeys"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
@@ -29,13 +30,14 @@ type listServer struct {
 }
 
 // serverOf returns nil when the store has none.
-func serverOf(config any) *listServer {
+func (s *Service) serverOf(ctx context.Context, tx *tenancy.Tx, config any) (*listServer, error) {
 	l := &listServer{url: adminreq.TextAt(config, "listmonk", "url"), user: adminreq.TextAt(config, "listmonk", "apiUser"), token: secrets.Secret(adminreq.TextAt(config, "listmonk", "apiToken")),
 		list: adminreq.At(config, "listmonk", "listId")}
-	if l.url == "" || l.token == "" {
-		return nil
+	token, err := storekeys.Open(ctx, tx, s.Key, storekeys.Listmonk, l.token.Reveal())
+	if l.token = secrets.Secret(token); err != nil || l.url == "" || token == "" {
+		return nil, err
 	}
-	return l
+	return l, nil
 }
 
 func listID(v any) (int64, bool) {
@@ -54,7 +56,10 @@ func (s *Service) serverFor(ctx context.Context, storeID string) (l *listServer,
 			return err
 		}
 		config, err := reqin.Decode(raw)
-		l = serverOf(config)
+		if err != nil {
+			return err
+		}
+		l, err = s.serverOf(ctx, tx, config)
 		return err
 	})
 	return l, err
@@ -127,17 +132,23 @@ func managing(body reqin.Type) adminreq.Input {
 func (s *Service) SetListServer() adminreq.Handler {
 	body := reqin.Shape(field("url", reqin.String(reqin.URL())), field("apiUser", adminreq.Text(1, 255)), field("apiToken", adminreq.Text(1, 1024)), field("listId", reqin.Optional(reqin.Int(reqin.Positive()))))
 	return s.desk.Route(managing(body), func(c *call) error {
-		stored := func(ctx context.Context, tx *tenancy.Tx, sql string) (config obj, err error) {
+		stored := func(ctx context.Context, tx *tenancy.Tx, sql string) (config obj, token string, err error) {
 			var raw []byte
 			if err := tx.QueryRow(ctx, sql, tx.StoreID()).Scan(&raw); err != nil {
-				return nil, err
+				return nil, "", err
 			}
 			v, err := reqin.Decode(raw)
-			return adminreq.Object(v), err
+			if err != nil {
+				return nil, "", err
+			}
+			config = adminreq.Object(v)
+			token, err = storekeys.Open(ctx, tx, s.Key, storekeys.Listmonk, adminreq.TextAt(config, "listmonk", "apiToken"))
+			return config, token, err
 		}
 		var before obj
+		var tokenBefore string
 		if err := c.Tx(func(ctx context.Context, tx *tenancy.Tx) (err error) {
-			before, err = stored(ctx, tx, "select coalesce(config, '{}') from store where id = $1")
+			before, tokenBefore, err = stored(ctx, tx, "select coalesce(config, '{}') from store where id = $1")
 			return err
 		}); err != nil {
 			return err
@@ -174,24 +185,30 @@ func (s *Service) SetListServer() adminreq.Handler {
 			return refuse(http.StatusConflict, "Listmonk list ID was not found")
 		}
 		if err := c.Tx(func(ctx context.Context, tx *tenancy.Tx) error {
-			now, err := stored(ctx, tx, "select coalesce(config, '{}') from store where id = $1 for update")
+			now, token, err := stored(ctx, tx, "select coalesce(config, '{}') from store where id = $1 for update")
 			if err != nil {
 				return err
 			}
-			for _, key := range []string{"url", "apiUser", "apiToken", "listId"} {
+			if token != tokenBefore {
+				return refuse(http.StatusConflict, "Listmonk configuration changed; retry")
+			}
+			for _, key := range []string{"url", "apiUser", "listId"} {
 				if adminreq.At(now, "listmonk", key) != adminreq.At(before, "listmonk", key) {
 					return refuse(http.StatusConflict, "Listmonk configuration changed; retry")
 				}
 			}
-			text, err := adminreq.Encoded(adminreq.Set(now, "listmonk", obj{kv("url", l.url), kv("apiUser", l.user), kv("apiToken", l.token.Reveal()), kv("listId", id)}))
+			text, err := adminreq.Encoded(adminreq.Set(now, "listmonk", obj{kv("url", l.url), kv("apiUser", l.user), kv("listId", id)}))
 			if err != nil {
 				return err
 			}
 			if _, err = tx.Exec(ctx, "update store set config = $2::text::jsonb where id = $1", tx.StoreID(), text); err != nil {
 				return err
 			}
+			if err := storekeys.Save(ctx, tx, s.Key, storekeys.Listmonk, l.token.Reveal(), c.Admin.Email); err != nil {
+				return err
+			}
 			// The audit log never holds the login, only whether it changed.
-			changed := adminreq.At(now, "listmonk", "apiUser") != l.user || adminreq.At(now, "listmonk", "apiToken") != l.token.Reveal()
+			changed := adminreq.At(now, "listmonk", "apiUser") != l.user || token != l.token.Reveal()
 			return c.Audit(ctx, tx, "store", tx.StoreID(), "settings_update", obj{kv("section", "listmonk"),
 				kv("before", obj{kv("url", adminreq.At(now, "listmonk", "url")), kv("listId", adminreq.At(now, "listmonk", "listId"))}), kv("after", obj{kv("url", l.url), kv("listId", id)}), kv("loginChanged", changed)})
 		}); err != nil {
