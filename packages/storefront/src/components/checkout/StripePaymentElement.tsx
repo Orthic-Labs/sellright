@@ -1,6 +1,7 @@
 import { whenActivated } from '~/utils/prerender';
 import { $, component$, useSignal, useVisibleTask$, type QRL, type Signal } from '@qwik.dev/core';
 import { paymentElementOptions } from './payment-element-options';
+import { PaymentFormLoading } from './PaymentFormToCome';
 // S5: the `pure` entry injects Stripe.js only when loadStripe() is called; the package root injects it as soon as this
 // module is imported (it was loaded on every checkout, including stores with no Stripe gateway).
 import { loadStripe } from '@stripe/stripe-js/pure';
@@ -45,8 +46,6 @@ export interface StripePaymentElementProps {
 	onProcessingChange$?: QRL<(processing: boolean, mountGen?: number) => void>;
 	/** The form is usable (true) or gone (false): the page keeps PLACE ORDER disabled until true, as with NMI (#682). */
 	onReadyChange$?: QRL<(ready: boolean) => void>;
-	/** False = do not load the form yet, unless the shopper scrolls to it. On a slow line it would delay the wallet buttons (#682). */
-	start?: boolean;
 	/** #400: billing country/ZIP defaults (see billingDefaultValues); applied at mount and whenever they change. */
 	billingDefaults?: StripePaymentElementOptions['defaultValues'];
 }
@@ -71,13 +70,8 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 	// payment-init state and take the healthy replacement's controls away.
 	const disposed = useSignal(false);
 
-	const begun = useSignal(false);
-	useVisibleTask$(({ track }) => { if (track(() => props.start) !== false) begun.value = true; }, { strategy: 'document-ready' });
-	useVisibleTask$(() => { begun.value = true; }); // in view
-
 	// Mount: load Stripe + Elements + Payment Element.
-	useVisibleTask$(async ({ track, cleanup }) => {
-		if (!track(() => begun.value)) return;
+	useVisibleTask$(async ({ cleanup }) => {
 		let paymentElement: StripePaymentElementHandle | null = null;
 		cleanup(() => {
 			disposed.value = true;
@@ -200,7 +194,7 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 		<div>
 			<div id={containerId.value} />
 			{!ready.value && (
-				<div style="padding:12px 0;font-size:12px;color:rgba(100,85,65,0.5);">Loading secure payment…</div>
+				<PaymentFormLoading />
 			)}
 		</div>
 	);

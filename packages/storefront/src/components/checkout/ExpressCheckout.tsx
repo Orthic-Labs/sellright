@@ -246,7 +246,7 @@ export const ExpressCheckout = component$<ExpressCheckoutProps>((props) => {
 	// Shown, or known not to come: what waited for the wallet buttons may go on.
 	useVisibleTask$(({ track }) => {
 		if (track(() => unavailable.value || (walletAvailable.value && quoted.value && painted.value))) void props.onSettled$?.();
-	}, { strategy: 'document-ready' });
+	});
 
 	const visible = !!props.cartToken && walletAvailable.value && quoted.value && painted.value;
 	const reserved = !visible && !!props.reserve && !unavailable.value;
