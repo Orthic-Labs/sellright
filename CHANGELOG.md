@@ -17,6 +17,8 @@ must update the matching changelog in the same push.
   read; a request without it works as before (#647).
 - Fixed: the installer was silent while another program was installing packages or a download stood still. It now names what it waits for, says
   every half minute what is running, and drops a stalled download and tries again (#676).
+- Fixed: an App Store renewal or a reversed refund made a license active again that staff had revoked. It stays revoked until staff restore it,
+  with the time paid for in between (#510).
 - Changed: all admin menus work with the arrow keys, Home, End and Escape (#646).
 - Changed: the admin no longer offers staff pages that only owners and managers can use; Account credit appears once it is granted (#646).
 - Fixed: on a tablet the stock page cut product names to one letter and hid the save button. It shows cards up to 1200 px now (#646).

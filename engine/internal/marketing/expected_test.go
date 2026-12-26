@@ -31,7 +31,9 @@ func TestASaveDoesNotUndoSomebodyElses(t *testing.T) {
 
 	const program = "/v1/admin/loyalty/settings"
 	const settings = `"enabled":true,"earnRatePerDollar":%,"pointsPerDollarOff":100,"minRedeemPoints":0,"maxRedeemPercentOfSubtotal":null,"expiryDays":null`
-	with := func(rate, more string) string { return "{" + settings[:len(`"enabled":true,"earnRatePerDollar":`)] + rate + settings[len(`"enabled":true,"earnRatePerDollar":%`):] + more + "}" }
+	with := func(rate, more string) string {
+		return "{" + settings[:len(`"enabled":true,"earnRatePerDollar":`)] + rate + settings[len(`"enabled":true,"earnRatePerDollar":%`):] + more + "}"
+	}
 	first := x.want(200, "earnRatePerDollar", "GET", program, "")
 	x.want(200, `"earnRatePerDollar":2`, "PUT", program, with("2", `,"expected":`+first))
 	x.want(409, "CHANGED_SINCE_OPENED", "PUT", program, with("3", `,"expected":`+first))
