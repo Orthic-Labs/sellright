@@ -107,6 +107,8 @@ export function stripeStubScript(): string {
 				// Like Stripe.js: the intent comes from the Elements instance (elements({clientSecret})) unless passed explicitly.
 				const secret = String(args.clientSecret || (args.elements && args.elements.__clientSecret) || '');
 				calls.push({ fn: 'confirmPayment', clientSecret: secret, hasElements: !!args.elements, confirmParams: args.confirmParams ?? null, redirect: args.redirect ?? null });
+				// Like Stripe.js: Elements made without a secret (deferred) need it here; without one it throws, and nothing is sent (#652).
+				if (!secret) { const e = new Error('You must pass in a clientSecret when calling stripe.confirmPayment().'); e.name = 'IntegrationError'; throw e; }
 				const id = secret.split('_secret_')[0];
 				// An unbound confirm is an invalid Stripe.js request: fail it (never report success for an intent we cannot name).
 				if (!id) return { error: { type: 'invalid_request_error', code: 'parameter_missing', message: 'stub: confirmPayment without a client secret' } };

@@ -10,6 +10,11 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.2 - 2026-12-26
+
+- Fixed: after a declined card a shopper could not pay with another one in a store that takes cards through Stripe. The second press sent nothing and
+  the button stayed on "Processing" until the page was reloaded. It now pays the same order, and an error from Stripe always gives the button back
+  (#652).
 - Fixed: when an order page cannot be read, the shopper gets a plain sentence instead of the raw error, and a failed connection no longer reads as
   "Order not found". On the password page a refused link says so and offers a new one; a password that is too short is no longer headed as a
   problem with the account (#650).
