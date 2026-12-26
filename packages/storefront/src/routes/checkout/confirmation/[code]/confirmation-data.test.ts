@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('~/utils/seo', () => ({ createSEOHead: vi.fn() }));
-import { activeStepFromState, parseLineName, isOrderSettled, isOrderTerminalUnpaid, readOrderUntilSettled, CONFIRMATION_POLL_DELAYS_MS, resolveConfirmationEmail, sleepAbortable, gatewayReturnVerificationError, gatewayReturnProcessing, reverifyUntilSettled, PAYMENT_UNVERIFIED_MESSAGE, PAYMENT_VERIFY_FAILED_MESSAGE } from './confirmation-data';
+import { activeStepFromState, parseLineName, isOrderSettled, isOrderTerminalUnpaid, readOrderUntilSettled, CONFIRMATION_POLL_DELAYS_MS, resolveConfirmationEmail, sleepAbortable, gatewayReturnVerificationError, gatewayReturnProcessing, loadFailure, reverifyUntilSettled, PAYMENT_UNVERIFIED_MESSAGE, PAYMENT_VERIFY_FAILED_MESSAGE } from './confirmation-data';
 
 describe('SellRight confirmation progress', () => {
   it.each([
@@ -249,5 +249,15 @@ describe('reverifyUntilSettled', () => {
     const ac = new AbortController();
     ac.abort();
     expect(await reverifyUntilSettled(async () => {}, async () => ({ state: 'Paid' }), ac.signal, { delaysMs: [1], sleep: noSleep })).toBeNull();
+  });
+});
+
+describe('loadFailure', () => {
+  it('says "not found" only when the server refused the order', () => {
+    for (const status of [400, 401, 403, 404]) expect(loadFailure({ status }).title).toBe('Order not found');
+    for (const error of [{ status: 500 }, { status: 429 }, new TypeError('Failed to fetch'), null]) {
+      expect(loadFailure(error).title).toBe('We could not load your order');
+      expect(loadFailure(error).text).toContain('do not pay again');
+    }
   });
 });

@@ -48,6 +48,15 @@ export const activeStepFromState = (state?: string): number => {
  }
 };
 
+/** What the page says when the order cannot be read. Only an answer of the server that refuses the order means that it is
+ *  not there for this visitor; anything else says nothing about the order, and must not make a buyer pay again. */
+export const loadFailure = (error: unknown): { title: string; text: string } => {
+  const status = (error as { status?: unknown } | null)?.status;
+  return status === 400 || status === 401 || status === 403 || status === 404
+    ? { title: 'Order not found', text: 'Open the link in your confirmation email again, or look the order up with its number and your email address.' }
+    : { title: 'We could not load your order', text: 'If you have already paid, do not pay again. Reload this page in a moment, or look for the confirmation email.' };
+};
+
 /** The address the "confirmation is on its way" line names: the order's contact email (`contactEmail`, where the API
  *  sends order mail; guests have no customer record), then the linked account email, then the address this browser
  *  session just entered at checkout. */

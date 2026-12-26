@@ -10,6 +10,10 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Fixed: when an order page cannot be read, the shopper gets a plain sentence instead of the raw error, and a failed connection no longer reads as
+  "Order not found". On the password page a refused link says so and offers a new one; a password that is too short is no longer headed as a
+  problem with the account (#650).
+
 ## 0.4.1 - 2026-12-26
 
 - Changed: the first setup is one screen of its own, without the admin's menu around it: kind of site, name and currency, with a drawing of the
