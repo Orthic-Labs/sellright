@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { STRIPE_JS, warmGroups, warmScript } from './warm-graph.server';
+import { productData, STRIPE_JS, warmGroups, warmScript } from './warm-graph.server';
 
 const sym = (origin: string, ctxName = 'component$', ctxKind = 'function', displayName = 'x') => ({ origin, ctxName, ctxKind, displayName });
 const manifest = {
@@ -189,6 +189,23 @@ describe('warm graph (#425 step 3)', () => {
 		const before = asked.length;
 		a.dispatchEvent(new Event('touchstart', { bubbles: true }));
 		expect(document.querySelectorAll('link[rel="preload"]').length).toBe(before);
+	});
+
+	it('that touch asks for the page\'s own data as well, by the build\'s file names (#427)', () => {
+		const m = { symbols: {
+			s_Loader2: sym('platform/product.ts', 'routeLoader$'), s_Loader1: sym('platform/product-related.ts', 'routeLoader$'),
+			s_Other: sym('routes/layout.tsx', 'routeLoader$'), s_View: sym('platform/product.ts', 'component$'),
+		}, mapping: {}, bundles: {} };
+		expect(productData(m)).toEqual(['Loader1', 'Loader2']);
+		document.head.innerHTML = '';
+		document.body.innerHTML = '<a href="/products/ring/?v=2">Ring</a>';
+		history.replaceState(null, '', '/shop/');
+		document.documentElement.setAttribute('q:manifest-hash', 'abc');
+		new Function(warmScript({ cart: [], home: [], shop: [], product: [], checkout: [] }, productData(m)))();
+		document.querySelector('a')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+		expect([...new Set([...document.querySelectorAll('link[rel="preload"]')].map((l) => l.getAttribute('href')).filter((h) => h!.includes('/ring/')))])
+			.toEqual(['/products/ring/q-route.json?v=2', '/products/ring/q-loader-Loader1.abc.json?v=2', '/products/ring/q-loader-Loader2.abc.json?v=2']);
+		document.documentElement.removeAttribute('q:manifest-hash');
 	});
 
 	it('emits a script that only warms after load (no work at parse) and respects Save-Data', () => {

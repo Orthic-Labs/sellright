@@ -10,6 +10,13 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.21 - 2026-12-27
+
+- Faster: a tap on a product. The first touch asks for that page's own data together with the question which page it is, instead of one after the
+  other (#714).
+- Changed: after a tap a shop's tag manager container waits 1.5 seconds, so it does not share a phone's slow line with the page or the bag the tap
+  asked for. A scroll or a key still starts it at once. A page left by a full page load within that time is not counted (#714).
+
 ## 0.4.20 - 2026-12-27
 
 - Fixed: the card form is there at once after "Change details" on a shop that takes cards through Stripe. It said that it could not load, because it was made
