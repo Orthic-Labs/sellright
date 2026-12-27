@@ -172,7 +172,7 @@ describe('warm graph (#425 step 3)', () => {
 
 	it('a touch on a product link asks for the route answer once, hovering does not; the first scroll of a list warms the product code (#427)', async () => {
 		document.head.innerHTML = '';
-		document.body.innerHTML = '<a href="/products/bead/?v=2">Bead</a>';
+		document.body.innerHTML = '<a q:link href="/products/bead/?v=2">Bead</a>';
 		document.cookie = 'sr_cart=; path=/; max-age=0';
 		history.replaceState(null, '', '/shop/');
 		new Function(warmScript({ cart: ['/build/c2.js'], home: [], shop: [], product: ['/build/p2.js'], checkout: [] }))();
@@ -198,13 +198,24 @@ describe('warm graph (#425 step 3)', () => {
 		}, mapping: {}, bundles: {} };
 		expect(productData(m)).toEqual(['Loader1', 'Loader2']);
 		document.head.innerHTML = '';
-		document.body.innerHTML = '<a href="/products/ring/?v=2">Ring</a>';
+		document.body.innerHTML = '<a q:link href="/products/ring/?v=2">Ring</a>';
 		history.replaceState(null, '', '/shop/');
 		document.documentElement.setAttribute('q:manifest-hash', 'abc');
 		new Function(warmScript({ cart: [], home: [], shop: [], product: [], checkout: [] }, productData(m)))();
 		document.querySelector('a')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
 		expect([...new Set([...document.querySelectorAll('link[rel="preload"]')].map((l) => l.getAttribute('href')).filter((h) => h!.includes('/ring/')))])
 			.toEqual(['/products/ring/q-route.json?v=2', '/products/ring/q-loader-Loader1.abc.json?v=2', '/products/ring/q-loader-Loader2.abc.json?v=2']);
+		document.documentElement.removeAttribute('q:manifest-hash');
+	});
+
+	it('a touch on a plain link asks nothing: the page it loads takes none of the answers (#716)', () => {
+		document.head.innerHTML = '';
+		document.body.innerHTML = '<a href="/products/plain/">Plain</a>';
+		history.replaceState(null, '', '/shop/');
+		document.documentElement.setAttribute('q:manifest-hash', 'abc');
+		new Function(warmScript({ cart: [], home: [], shop: [], product: ['/build/plain.js'], checkout: [] }, ['Loader1']))();
+		document.querySelector('a')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+		expect([...document.querySelectorAll('link')].map((l) => l.getAttribute('href')).filter((h) => /plain/.test(h!))).toEqual(['/build/plain.js']);
 		document.documentElement.removeAttribute('q:manifest-hash');
 	});
 
@@ -217,7 +228,7 @@ describe('warm graph (#425 step 3)', () => {
 		expect(s).not.toContain("w('cart',1);w('checkout',1,pay)");
 		expect(s).toContain("getAttribute('data-warm')");
 		// A product link warms the product closure on intent (hover, focus, touch).
-		expect(s).toContain("{w('product');if(e.type==='pointerdown'||e.type==='touchstart')route(u)}");
+		expect(s).toContain("{w('product');if((e.type==='pointerdown'||e.type==='touchstart')&&a.hasAttribute('q:link'))route(u)}");
 		expect(s).toContain("'touchstart'");
 		expect(s).toContain("(e.type==='pointerdown'||e.type==='touchstart')");
 		// #617: that first touch warms the product page's own code too, before window load has.

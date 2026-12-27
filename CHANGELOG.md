@@ -10,6 +10,11 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.22 - 2026-12-27
+
+- Fixed: a tap on a plain product link, one that loads the whole page, no longer asks for answers only the router's own page changes use. They made
+  such a tap about 50 ms slower on a slow phone (#716).
+
 ## 0.4.21 - 2026-12-27
 
 - Faster: a tap on a product. The first touch asks for that page's own data together with the question which page it is, instead of one after the
