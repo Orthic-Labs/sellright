@@ -172,7 +172,7 @@ for (const [viewportName, viewport] of [
 				await expect(payButton(page)).toBeVisible();
 				await expect.poll(async () => (await given()).at(-1)).toMatchObject({ country: 'US', postal_code: '78701', line1: '123 Main St' });
 				// #691: and who pays, so that Klarna and others do not ask again.
-				const form = (await stub.calls()).filter((c) => c.type === 'payment' && c.fn.startsWith('element'));
+				const form = (await stub.calls()).filter((c) => c.type === 'payment' && String(c.fn).startsWith('element'));
 				expect(form.at(-1)!.options).toMatchObject({ defaultValues: { billingDetails: { email: expect.stringContaining('@example.net'), name: expect.any(String), phone: expect.any(String) } } });
 				expect(form.find((c) => c.fn === 'elements.create')!.options).toMatchObject({ wallets: { link: 'never' } });
 
