@@ -10,7 +10,9 @@
 // Not on a page with its own add button (#700): there the tap on it follows the scroll at once, a file is asked for only once, and
 // what the scroll asked for quietly would keep the tap waiting behind pictures.
 // A touch on a product link asks the router's question for that page (q-route.json: which page is this address?) at once. The router asks
-// it only when the page's code is there, and only then for the data: one round trip after the other (#427). The answer holds no price or stock.
+// it only when the page's code is there, and only then for the data: one round trip after the other (#427). The answer holds no stock.
+// The same touch asks for the page's own data (its route loaders' files, ~2 KB): the router uses these answers instead of asking after the other one.
+// They hold what the server rendered page holds: no live stock, which the page reads itself on every visit.
 // That first touch warms the product page's own code too: a tap before window load came before its warm, and cost one more round trip (#617).
 // Checkout's code warms on intent: a link to /checkout or an element marked
 // data-warm="checkout" (the cart's Checkout button; #427: warming it on every page load cost ~100 script files). A product link
@@ -81,10 +83,15 @@ export function warmGroups(m: Manifest, base = '/build/'): Record<WarmGroup, str
 	return out;
 }
 
+/** The product page's own data (its route loaders), by the id in the file name the router asks for. */
+export function productData(m: Manifest): string[] {
+	return Object.entries(m.symbols).filter(([, s]) => s.ctxName === 'routeLoader$' && /^platform\/product(-detail|-related)?\.ts$/.test(s.origin)).map(([hash]) => hash.replace(/^s_/, '')).sort();
+}
+
 /** The inline warm script. Home: `/`; product: /products/<slug>/ or /shop/<slug>/ (Rotten's PDP route). The shop page only when its tiles
  *  add to the cart themselves (a button with data-live-sku); other listings would load code they never run. Save-Data warms nothing. */
-export function warmScript(groups: Record<WarmGroup, string[]>): string {
-	return `(()=>{var g=${JSON.stringify(groups)},d={};function w(k,low,then){if(d[k])return;d[k]=1;var a=g[k]||[],n=a.length,one=function(){if(!--n&&then)then()};for(var i=0;i<a.length;i++){var l=document.createElement('link');l.rel='modulepreload';l.href=a[i];if(low)l.fetchPriority='low';if(then)l.onload=l.onerror=one;document.head.appendChild(l)}}` +
+export function warmScript(groups: Record<WarmGroup, string[]>, data: string[] = []): string {
+	return `(()=>{var g=${JSON.stringify(groups)},q=${JSON.stringify(data)},d={};function w(k,low,then){if(d[k])return;d[k]=1;var a=g[k]||[],n=a.length,one=function(){if(!--n&&then)then()};for(var i=0;i<a.length;i++){var l=document.createElement('link');l.rel='modulepreload';l.href=a[i];if(low)l.fetchPriority='low';if(then)l.onload=l.onerror=one;document.head.appendChild(l)}}` +
 		// #684: Stripe.js (330 KB, its own host) right after the checkout's own files, not after they have also run. Only with a bag and a Stripe
 		// shop (early-reads.ts sets `sj`), never beside our own files: two hosts share the phone's line without any order.
 		`function pay(){var s=window.${EARLY_READS_GLOBAL};if(s&&s.sj)s.sj.then(function(y){if(!y||location.pathname!=='/checkout/')return;var l=document.createElement('link');l.rel='preload';l.as='script';l.href='${STRIPE_JS}';document.head.appendChild(l)})}` +
@@ -93,7 +100,8 @@ export function warmScript(groups: Record<WarmGroup, string[]>): string {
 		`function after(){var f=function(){if(sd())return;var p=location.pathname;if(p==='/')w('home',1);else if(p.indexOf('/checkout')===0)w('checkout',1,pay);else if(p==='/shop/'){if(document.querySelector('button[data-live-sku]'))w('shop',1)}else if(/^\\/(products|shop)\\/[^/]+\\/?$/.test(p))w('product',1);if(/(^|; )sr_cart=/.test(document.cookie))bag()};'requestIdleCallback'in window?requestIdleCallback(f,{timeout:2000}):setTimeout(f,200)}` +
 		`document.readyState==='complete'?after():addEventListener('load',after,{once:true});` +
 		`addEventListener('scroll',function(){var f=function(){var p=location.pathname;if(sd()||document.querySelector('button[data-live-sku]')||/^\\/(products|shop)\\/[^/]+\\/?$/.test(p))return;if(/^\\/(shop|collections)\\//.test(p))w('product',1);bag()};'requestIdleCallback'in window?requestIdleCallback(f,{timeout:2000}):setTimeout(f,200)},{once:true,passive:true});` +
-		`function route(u){var h=u.pathname.replace(/\\/?$/,'/')+'q-route.json'+u.search;if(d[h]||u.pathname===location.pathname)return;d[h]=1;var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href=h;document.head.appendChild(l)}` +
+		`function ask(h){if(d[h])return;d[h]=1;var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href=h;document.head.appendChild(l)}` +
+		`function route(u){if(u.pathname===location.pathname)return;var p=u.pathname.replace(/\\/?$/,'/'),c=document.querySelector('[q\\\\:manifest-hash]'),v=c&&c.getAttribute('q:manifest-hash');ask(p+'q-route.json'+u.search);if(v&&!sd())q.forEach(function(i){ask(p+'q-loader-'+i+'.'+v+'.json'+u.search)})}` +
 		`function intent(e){if((e.type==='pointerdown'||e.type==='touchstart')&&/^\\/(products|shop)\\/[^/]+\\/?$/.test(location.pathname)){w('product');w('cart')}if(e.type!=='pointerover'&&e.type!=='focusin'&&location.pathname==='/shop/'&&e.target.closest&&e.target.closest('button[data-live-sku]')){w('shop');w('cart')}var t=e.target,b=t&&t.closest?t.closest('button'):null;if(b&&/cart|bag/i.test((b.getAttribute('aria-label')||'')+' '+b.textContent))w('cart');var a=t&&t.closest?t.closest('a[href],[data-warm]'):null;if(!a)return;var k=a.getAttribute('data-warm');if(k){w(k);return}try{var u=new URL(a.href,location.href);if(u.origin!==location.origin)return;if(u.pathname.indexOf('/checkout')===0)w('checkout');else if(/^\\/(products|shop)\\/[^/]+\\/?$/.test(u.pathname)){w('product');if(e.type==='pointerdown'||e.type==='touchstart')route(u)}}catch(x){}}` +
 		`['pointerover','focusin','pointerdown','touchstart'].forEach(function(t){document.addEventListener(t,intent,{capture:true,passive:true})})})()`;
 }
@@ -102,7 +110,8 @@ export function warmScript(groups: Record<WarmGroup, string[]>): string {
 export function loadWarmScript(distDir: string | null): string | null {
 	if (!distDir) return null;
 	try {
-		return warmScript(warmGroups(JSON.parse(readFileSync(join(distDir, 'q-manifest.json'), 'utf8')) as Manifest));
+		const manifest = JSON.parse(readFileSync(join(distDir, 'q-manifest.json'), 'utf8')) as Manifest;
+		return warmScript(warmGroups(manifest), productData(manifest));
 	} catch {
 		return null;
 	}

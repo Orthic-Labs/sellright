@@ -132,6 +132,9 @@ describe('user data (#375)', () => {
 			timers.forEach((x) => x.cb());
 			expect(inserted).toHaveLength(0);
 			handlers.pointerdown!.forEach((cb) => cb());
+			expect(inserted, '#714: after a tap it waits').toHaveLength(0);
+			expect(timers[timers.length - 1]!.ms).toBe(1500);
+			timers[timers.length - 1]!.cb();
 			expect(inserted).toHaveLength(1);
 			handlers.scroll!.forEach((cb) => cb());
 			expect(inserted).toHaveLength(1);

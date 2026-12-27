@@ -21,20 +21,24 @@ test('the route answer is there before the router asks, and the picture comes in
 	await card.scrollIntoViewIfNeeded();
 	await page.waitForTimeout(1500); // the links' code is loaded while they are in view
 
-	const questions: string[] = [], pictures: string[] = [];
+	const questions: string[] = [], data: string[] = [], pictures: string[] = [];
 	page.on('request', (r) => {
 		const url = new URL(r.url());
 		if (url.pathname.endsWith('/q-route.json')) questions.push(url.pathname);
+		if (url.pathname.startsWith(`/products/${slug}/q-loader-`)) data.push(url.pathname);
 		if (r.resourceType() === 'image' && url.pathname.includes('/assets/')) pictures.push(url.pathname.split('/').pop() + url.search);
 	});
 	await card.dispatchEvent('pointerover');
 	await page.waitForTimeout(300);
-	expect(questions, 'pointing at a product asks nothing').toEqual([]);
+	expect([...questions, ...data], 'pointing at a product asks nothing').toEqual([]);
 	await card.dispatchEvent('pointerdown');
 	await expect.poll(() => questions).toEqual([`/products/${slug}/q-route.json`]);
+	await expect.poll(() => data.length, 'the touch asks for the page\'s own data too').toBeGreaterThan(2);
+	const asked = [...data].sort();
 	await card.tap();
 	await expect(page.locator('main h1')).toHaveText(/Tapped bead/);
 	expect(questions, 'the router takes the answer that is already there').toHaveLength(1);
+	expect([...data].sort(), 'and the data that is already there: nothing twice, nothing left out').toEqual(asked);
 
 	await expect.poll(() => page.locator('.sr-mobile-carousel img').first().evaluate((i: HTMLImageElement) => i.complete && i.currentSrc.includes('/assets/'))).toBe(true);
 	const shown = await page.locator('.sr-mobile-carousel img').first().evaluate((i: HTMLImageElement) => i.currentSrc);

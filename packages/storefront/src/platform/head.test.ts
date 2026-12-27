@@ -253,6 +253,22 @@ describe('analytics: CSP and the GTM loader', () => {
 		expect(GTM_LOADER_SOURCE).toContain('https://www.googletagmanager.com/gtm.js?id=');
 		expect(GTM_LOADER_SOURCE).not.toMatch(/GTM-[A-Z0-9]/);
 	});
+
+	it('the container waits 1.5 s after a tap, for what the tap asked for; a scroll starts it at once (#427)', () => {
+		for (const [events, at0] of [[['pointerdown', 'touchstart'], 0], [['touchstart', 'scroll'], 1]] as const) {
+			const on: Record<string, () => void> = {}, added: unknown[] = [], timers: Array<[() => void, number]> = [];
+			const w = { addEventListener: (e: string, f: () => void) => { on[e] = f; }, setTimeout: (f: () => void, ms: number) => timers.push([f, ms]), localStorage: { getItem: () => null }, dataLayer: undefined as unknown };
+			const d = { currentScript: { getAttribute: (n: string) => (n === 'data-gtm-id' ? 'GTM-ABC123' : null) }, cookie: '', createElement: () => ({}),
+				getElementsByTagName: () => [{ parentNode: { insertBefore: (j: unknown) => added.push(j) } }] };
+			new Function('window', 'document', GTM_LOADER_SOURCE)(w, d);
+			expect(added).toHaveLength(0);
+			for (const e of events) on[e]!();
+			expect(added).toHaveLength(at0);
+			expect(timers.map(([, ms]) => ms)).toContain(1500);
+			for (const [f] of timers) f();
+			expect(added, 'once').toHaveLength(1);
+		}
+	});
 });
 
 describe('setMeta', () => {
