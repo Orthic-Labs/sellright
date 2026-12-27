@@ -10,6 +10,45 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.19 - 2026-12-27
+
+- Fixed: a card payment the gateway gives no clear answer to is no longer called declined, which invited a second payment. A lost
+  answer is asked for again with the same request, so the card is charged once; if the shop does not know the outcome yet, the page
+  says that it is checking and confirms by itself. Meanwhile the engine starts no other payment for that order, Stripe included (#708).
+- Fixed: once an order is placed its address and email are locked in the checkout. "Change details" takes the unpaid order back, keeps
+  the bag and lets the shopper place it again. Changes used to be typed in and ignored (#708).
+- Fixed: an order gets the address the form shows. One edited right before "Pay", or made incomplete, used to go out as it was before (#708).
+- Fixed: the measurement tag no longer sees private addresses: not the receipt token of a confirmation page, and it does not load on
+  password-reset, sign-in-link, order-lookup and order pages (#708).
+- Fixed: order lookups count per visitor, "Back" after a bag link no longer replaces the bag, and the measurement endpoint's limit no
+  longer trusts a header the browser sets (#708).
+- Changed: the checkout asks for Stripe's script about a second sooner on a slow phone (3,047 instead of 4,144 ms on a copy of a real shop). The
+  order summary no longer waits for the account pages' code (#684).
+- Fixed: in the admin, an amount or exchange rate typed with a decimal comma is refused; it was saved as a hundred times the shipping rate, or as a
+  rate without its decimals. A custom shipping amount that is no number no longer counts as no shipping (#707).
+- Fixed: each browser tab of the admin keeps its own store. Switching stores in one tab no longer sends another tab's changes to that store (#707).
+- Fixed: stock typed in the inventory list or on the bulk stock page is saved only over the number that was shown; if it moved meanwhile, the new
+  number is loaded first. The API takes `expectedOnHand` for a bulk write and an adjustment, and `expectedBalance` for a gift card (#707).
+- Fixed: loyalty points, a gift card, its balance, a stock adjustment and a manual order count once when they are sent again after a lost answer.
+  The refund, shipping and cancel dialogs say so when the outcome is not known, and load the order again (#707).
+- Fixed: bulk store credit refuses an amount with a comma; `1,500` was issued as 1 (#707).
+- Fixed: the NMI chargeback secret is stored for the keys it is shown for; the link to an affiliate's dashboard leads to the shop, not to the
+  admin; saving one card on the SEO page keeps what is typed in the other, and half-filled numbers there and for SheerID are named; choosing a
+  mail provider fills in its server; the order export does not replace settings it could not read; Enter in the search opens no result of the
+  text before (#707).
+- Fixed: the blog editor keeps what is typed while a picture uploads or a save runs, asks before unsaved text is dropped, and shows the current text when a
+  post is opened again. "Leave blank to publish now" sets the time, and a create sent again after a lost answer makes one post (#709).
+- Fixed: receiving a delivery again after a lost answer counts it once, option values somebody else set meanwhile are not removed, and changing the
+  prefix of the order numbers leaves the next number alone. The API takes `expectedIncoming` and `expectedOptionIds` (#709).
+- Fixed: the license checkout takes buyers from every country and asks for a postal code only where there is one (#709).
+- Fixed: a customer has one default shipping and one default billing address, and chooses them; every saved address used to become the default. Saving the
+  profile no longer replaces its phone number with the address's, and a failed save says so (#709).
+- Fixed: a checkbox that is not ticked is visible everywhere in the storefront; "Remember me" and "Use points" showed only their text (#709).
+- Fixed: the shop search shows the latest search, also after the in-stock switch; another variant asks for the pre-order consent again; the affiliate page names
+  the affiliate's own rate (#709).
+- Changed: a new agent token, another role and signing somebody out everywhere ask first; a picture removed from a gallery can be put back (#707).
+- Fixed: the container install with Caddy sends `Strict-Transport-Security` (#707).
+
 ## 0.4.18 - 2026-12-27
 
 - Security: customer accounts. Proving an e-mail address for the first time ends what was set up on the account before, unless that is done in

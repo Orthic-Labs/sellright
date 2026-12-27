@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { warmGroups, warmScript } from './warm-graph.server';
+import { readFileSync } from 'node:fs';
+import { STRIPE_JS, warmGroups, warmScript } from './warm-graph.server';
 
 const sym = (origin: string, ctxName = 'component$', ctxKind = 'function', displayName = 'x') => ({ origin, ctxName, ctxKind, displayName });
 const manifest = {
@@ -144,6 +145,31 @@ describe('warm graph (#425 step 3)', () => {
 		expect(await run('/shop/', '<a href="/products/bead/">Bead</a>')).toEqual([1, 1, 1]);
 	});
 
+	it('a checkout with a bag in a Stripe shop fetches Stripe.js once its own files are in, never beside them (#684)', async () => {
+		const run = async (path: string, sj: Promise<boolean> | undefined) => {
+			document.head.innerHTML = '';
+			history.replaceState(null, '', path);
+			(window as unknown as Record<string, unknown>).__srEarly = { h: path, r: {}, sj };
+			new Function(warmScript({ cart: [], home: [], shop: [], product: [], checkout: ['/build/o1.js', '/build/o2.js'] }))();
+			await new Promise((r) => setTimeout(r, 300));
+			const own = [...document.querySelectorAll('link[rel="modulepreload"]')], stripe = () => document.querySelectorAll(`link[rel="preload"][href="${STRIPE_JS}"]`).length;
+			const seen = [stripe()];
+			for (const l of own) { l.dispatchEvent(new Event(l === own[0] ? 'load' : 'error')); await new Promise((r) => setTimeout(r, 5)); seen.push(stripe()); }
+			delete (window as unknown as Record<string, unknown>).__srEarly;
+			return seen;
+		};
+		expect(await run('/checkout/', Promise.resolve(true))).toEqual([0, 0, 1]);
+		expect(await run('/checkout/', Promise.resolve(false))).toEqual([0, 0, 0]); // another gateway
+		expect(await run('/checkout/', undefined)).toEqual([0, 0, 0]); // no bag
+	});
+
+	it('the early Stripe.js address is the one the page loads, or it would come down twice (#684)', () => {
+		const loader = readFileSync('node_modules/@stripe/stripe-js/dist/pure.mjs', 'utf8');
+		const train = /RELEASE_TRAIN = '([a-z]+)'/.exec(loader)?.[1];
+		expect(STRIPE_JS).toBe(`https://js.stripe.com/${train}/stripe.js`);
+		expect(loader).toContain('.concat(ORIGIN, "/").concat(RELEASE_TRAIN, "/stripe.js")');
+	});
+
 	it('a touch on a product link asks for the route answer once, hovering does not; the first scroll of a list warms the product code (#427)', async () => {
 		document.head.innerHTML = '';
 		document.body.innerHTML = '<a href="/products/bead/?v=2">Bead</a>';
@@ -171,7 +197,7 @@ describe('warm graph (#425 step 3)', () => {
 		expect(s).toContain('saveData');
 		expect(s).toContain("l.rel='modulepreload'");
 		// #427: checkout warms on intent only (a /checkout link or data-warm="checkout"), not after every page load.
-		expect(s).not.toContain("w('cart',1);w('checkout',1)");
+		expect(s).not.toContain("w('cart',1);w('checkout',1,pay)");
 		expect(s).toContain("getAttribute('data-warm')");
 		// A product link warms the product closure on intent (hover, focus, touch).
 		expect(s).toContain("{w('product');if(e.type==='pointerdown'||e.type==='touchstart')route(u)}");
@@ -182,7 +208,7 @@ describe('warm graph (#425 step 3)', () => {
 		expect(s).toContain("/cart|bag/i.test(");
 		// Save-Data does not stop intent warming; the checkout page warms its own closure after load.
 		expect(s).toContain("function intent(e){if((e.type");
-		expect(s).toContain("else if(p.indexOf('/checkout')===0)w('checkout',1)");
+		expect(s).toContain("else if(p.indexOf('/checkout')===0)w('checkout',1,pay)");
 		expect(() => new Function(s)).not.toThrow();
 	});
 });

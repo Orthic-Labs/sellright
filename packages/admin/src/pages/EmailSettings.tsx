@@ -7,12 +7,13 @@ import { ErrorState, Field, FormSection, InlineAlert, Loading, PageHeader, Spinn
 type SmtpConfig = { preset: string; host: string; port: number; secure: boolean; user?: string; from?: string };
 type Status = { envManaged: boolean; config: Partial<SmtpConfig> | null; credentialConfigured: boolean };
 
-const PRESETS = [
+/** `relay`: what choosing it fills in, as the server knows it (presetRelay). Amazon's host depends on the region. */
+const PRESETS: { id: string; label: string; relay?: Pick<SmtpConfig, 'host' | 'port' | 'secure'> }[] = [
   { id: 'custom', label: 'Custom' },
-  { id: 'gmail', label: 'Gmail / Google Workspace' },
-  { id: 'ses', label: 'Amazon SES' },
-  { id: 'postmark', label: 'Postmark' },
-  { id: 'resend', label: 'Resend' },
+  { id: 'gmail', label: 'Gmail / Google Workspace', relay: { host: 'smtp.gmail.com', port: 587, secure: false } },
+  { id: 'ses', label: 'Amazon SES', relay: { host: '', port: 587, secure: false } },
+  { id: 'postmark', label: 'Postmark', relay: { host: 'smtp.postmarkapp.com', port: 587, secure: false } },
+  { id: 'resend', label: 'Resend', relay: { host: 'smtp.resend.com', port: 465, secure: true } },
 ];
 
 export default function EmailSettingsPage() {
@@ -54,7 +55,7 @@ export default function EmailSettingsPage() {
       ) : (
         <FormSection title="SMTP">
           <Field label="Preset">
-            <select className="input" value={form.preset} onChange={(e) => setForm({ ...form, preset: e.target.value })}>
+            <select className="input" value={form.preset} onChange={(e) => setForm({ ...form, preset: e.target.value, ...PRESETS.find((p) => p.id === e.target.value)?.relay })}>
               {PRESETS.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
             </select>
           </Field>

@@ -21,6 +21,12 @@ describe('shipping method form', () => {
     const all = calculatorFromForm({ ...f, countryMode: 'all' }, c);
     expect('countries' in all || 'exclude' in all).toBe(false);
   });
+  it('refuses a decimal comma instead of reading it as a hundred times the amount', () => {
+    const base = { ...emptyForm(), name: 'n', code: 'c' };
+    for (const rate of ['8,50', '8,5', '1,2345', '1.234,50', '8.505']) expect(validateForm({ ...base, rate }).join(' '), rate).toMatch(/Rate/);
+    expect(validateForm({ ...base, rate: '$1,250.00' })).toEqual([]);
+    expect(calculatorFromForm({ ...base, rate: '$1,250.00' }).flat).toBe(125000);
+  });
   it('validates', () => {
     expect(validateForm(emptyForm())).toEqual(['Name is required.', 'Code is required.']);
     const base = { ...emptyForm(), name: 'n', code: 'c' };

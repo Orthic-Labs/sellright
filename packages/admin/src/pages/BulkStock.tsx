@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Check, ChevronDown, ChevronRight } from 'lucide-react';
-import { api } from '../api';
+import { api, ApiError } from '../api';
 import { useAuth } from '../auth';
 import { useToast } from '../components/Toast';
 import { useConfirmDialog } from '../components/ConfirmDialog';
@@ -31,6 +31,7 @@ export default function BulkStock() {
   const toast = useToast();
   const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [newStock, setNewStock] = useState<Record<string, string>>({}); // variantId -> typed value
+  const [seen, setSeen] = useState<Record<string, number>>({}); // variantId -> the on-hand number the typing started from
   const [saved, setSaved] = useState<Record<string, number>>({}); // variantId -> confirmed value
   const [filter, setFilter] = useState('');
   const [showZero, setShowZero] = useState(true);
@@ -67,7 +68,7 @@ export default function BulkStock() {
   }, [data, filter, showZero, showDisabled, newStock]);
 
   const save = useMutation({
-    mutationFn: (items: { id: string; onHand: number }[]) => api.patch<{ updated: { id: string; onHand: number }[] }>('/variants/stock/bulk', { items }),
+    mutationFn: (items: { id: string; onHand: number; expectedOnHand?: number }[]) => api.patch<{ updated: { id: string; onHand: number }[] }>('/variants/stock/bulk', { items }),
     onSuccess: (d) => {
       const confirmed = new Map(d.updated.map((u) => [u.id, u.onHand]));
       // Reflect confirmed on-hand values in place; allocated is untouched by a set.
@@ -76,19 +77,25 @@ export default function BulkStock() {
         items: t.items.map((p) => ({ ...p, variants: p.variants.map((v) => (confirmed.has(v.id) ? { ...v, onHand: confirmed.get(v.id)! } : v)) })),
       }));
       setSaved((cur) => ({ ...cur, ...Object.fromEntries(confirmed) }));
-      setNewStock({});
+      setNewStock({}); setSeen({});
       setResult(`Updated ${d.updated.length} variant${d.updated.length === 1 ? '' : 's'} successfully.`);
       void qc.invalidateQueries({ queryKey: ['inventory', store?.slug] });
       toast.success('Stock saved', `${d.updated.length} variant${d.updated.length === 1 ? '' : 's'} updated`);
     },
     // The endpoint is atomic: on any failure nothing was written, so the typed values stay for a retry.
-    onError: (e) => { setResult(null); toast.error('Bulk stock save failed', (e as Error).message); },
+    // A number that moved meanwhile is loaded again and shown beside what was typed; saving once more is then a decision.
+    onError: (e) => {
+      setResult(null);
+      if (e instanceof ApiError && e.status === 409) { setSeen({}); void refetch(); }
+      toast.error('Bulk stock save failed', (e as Error).message);
+    },
   });
 
   const doSave = () => {
     if (!changedCount || invalidCount || tooMany) return;
     setResult(null);
-    save.mutate(filled.map(([id, v]) => ({ id, onHand: parseInt(v, 10) })));
+    const now = new Map((data?.items ?? []).flatMap((p) => p.variants).map((v) => [v.id, v.onHand]));
+    save.mutate(filled.map(([id, v]) => ({ id, onHand: parseInt(v, 10), expectedOnHand: seen[id] ?? now.get(id) })));
   };
 
   const refresh = async () => {
@@ -101,7 +108,7 @@ export default function BulkStock() {
       });
       if (!ok) return;
     }
-    setNewStock({}); setSaved({}); setResult(null); setExpanded({}); void refetch();
+    setNewStock({}); setSeen({}); setSaved({}); setResult(null); setExpanded({}); void refetch();
   };
 
   return (
@@ -183,7 +190,7 @@ export default function BulkStock() {
                               type="number" min={0} step={1}
                               aria-label={`New on-hand for ${v.sku}`} aria-invalid={bad}
                               placeholder={String(v.onHand)} value={typed}
-                              onChange={(e) => setNewStock((cur) => ({ ...cur, [v.id]: e.target.value }))}
+                              onChange={(e) => { setSeen((cur) => ({ [v.id]: v.onHand, ...cur })); setNewStock((cur) => ({ ...cur, [v.id]: e.target.value })); }}
                             />
                             {savedVal !== undefined && !hasChange && <span className="text-xs text-success ml-2">✓ saved</span>}
                           </td>
@@ -206,7 +213,7 @@ export default function BulkStock() {
               <button className="btn-primary" disabled={save.isPending || invalidCount > 0 || tooMany} onClick={doSave}>
                 {save.isPending ? <Spinner /> : <Check size={15} />} {save.isPending ? 'Saving…' : 'Save stock'}
               </button>
-              <button className="btn-ghost" disabled={save.isPending} onClick={() => setNewStock({})}>Clear changes</button>
+              <button className="btn-ghost" disabled={save.isPending} onClick={() => { setNewStock({}); setSeen({}); }}>Clear changes</button>
             </div>
           )}
 

@@ -32,6 +32,8 @@ export default function AffiliateDetailPage() {
 
   const key = ['affiliate', store?.slug, id];
   const { data: a, isLoading, error } = useQuery({ queryKey: key, queryFn: () => api.get<Detail>(`/affiliates/${id}`) });
+  // The dashboard is a page of the shop, not of this admin.
+  const identity = useQuery({ queryKey: ['settings-identity', store?.slug], queryFn: () => api.get<{ storefront?: { url?: string | null } } | null>('/settings/identity') });
   // Existing PATCH: same-email is a no-op; a new email rotates the token (old link dies) and mails the new recipient.
   const reassign = useMutation({
     mutationFn: (next: string) => api.patch<{ id: string; email: string }>(`/affiliates/${id}`, { email: next }),
@@ -41,7 +43,7 @@ export default function AffiliateDetailPage() {
   if (isLoading) return <Loading />;
   if (error) return <ErrorNote message={(error as Error).message} />;
   if (!a) return null;
-  const dashUrl = affiliateDashboardLink(location.origin, a.accessToken);
+  const dashUrl = identity.data?.storefront?.url ? affiliateDashboardLink(identity.data.storefront.url.replace(/\/+$/, ''), a.accessToken) : '';
   const lastEnd = a.settlements[0]?.periodEndAt ?? null;
   const canSettle = a.unsettled > 0 && a.status !== 'Deleted';
   const nextEmail = email.trim().toLowerCase();
@@ -72,7 +74,7 @@ export default function AffiliateDetailPage() {
       <div className="card p-4 mb-5">
         <div className="text-sm font-semibold mb-2">Self-serve dashboard link</div>
         <div className="flex items-center gap-2">
-          <input className="input font-mono text-xs" readOnly value={dashUrl} />
+          <input className="input font-mono text-xs" readOnly value={dashUrl} placeholder={identity.isLoading ? '' : "Set the shop's address in Settings to get the link"} />
           <button className="btn-ghost" aria-label="Copy dashboard link" onClick={copy}><Copy size={15} />{copied && <span className="ml-1 text-xs">Copied</span>}</button>
         </div>
         <div className="text-sm font-semibold mt-4 mb-2">Recipient</div>

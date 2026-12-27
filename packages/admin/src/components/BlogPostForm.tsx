@@ -9,7 +9,8 @@ const BlogEditor = lazy(() => import('./blog-editor/BlogEditor'));
 
 interface Props {
   value: BlogForm;
-  onChange: (next: BlogForm) => void;
+  /** Only the fields that changed: an upload that ends later must not bring the others back as they were. */
+  onChange: (patch: Partial<BlogForm>) => void;
   saving: boolean;
   error: string | null;
   onSave: () => void;
@@ -20,10 +21,11 @@ interface Props {
 /** Blog post detail form: field-for-field port of the Vendure BlogPostDetailPage. */
 export default function BlogPostForm({ value: f, onChange, saving, error, onSave, onCancel, onDelete }: Props) {
   // An existing post's slug is never re-derived from its title; a new post's follows the title until typed over.
-  const [slugManual, setSlugManual] = useState(!!f.id);
+  const [slugTyped, setSlugTyped] = useState(false);
+  const slugManual = slugTyped || !!f.id;
   const [uploading, setUploading] = useState(false);
   const [uploadErr, setUploadErr] = useState<string | null>(null);
-  const set = (patch: Partial<BlogForm>) => onChange({ ...f, ...patch });
+  const set = onChange;
 
   const upload = async (file: File) => {
     setUploadErr(null); setUploading(true);
@@ -46,7 +48,7 @@ export default function BlogPostForm({ value: f, onChange, saving, error, onSave
         </div>
         <Field label={`Slug${slugManual ? '' : ' (auto)'}`} htmlFor="blog-slug" hint="Used in the post URL. Must be unique.">
           <input id="blog-slug" className="input" value={f.slug} placeholder="post-url-slug"
-            onChange={(e) => { const v = e.target.value; setSlugManual(v !== ''); set({ slug: v === '' ? slugify(f.title) : v }); }} />
+            onChange={(e) => { const v = e.target.value; setSlugTyped(v !== ''); set({ slug: v === '' ? slugify(f.title) : v }); }} />
         </Field>
         <Field label="Author name" htmlFor="blog-author" hint="Shown as the byline (for E-E-A-T).">
           <input id="blog-author" className="input" value={f.authorName} placeholder="e.g. Editorial Team" onChange={(e) => set({ authorName: e.target.value })} />
@@ -60,7 +62,7 @@ export default function BlogPostForm({ value: f, onChange, saving, error, onSave
       <div>
         <label className="label">Body</label>
         <Suspense fallback={<Loading label="Loading editor" />}>
-          <BlogEditor key={f.id ?? 'new'} value={f.body} onChange={(body) => onChange({ ...f, body })} />
+          <BlogEditor value={f.body} onChange={(body) => set({ body })} />
         </Suspense>
       </div>
 

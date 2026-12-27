@@ -135,7 +135,10 @@ export default function StaffPage() {
                         className="input py-1 text-xs w-32"
                         value={m.role}
                         disabled={changeRole.isPending}
-                        onChange={(e) => changeRole.mutate({ id: m.adminUserId, role: e.target.value as Role })}
+                        onChange={async (e) => {
+                          const role = e.target.value as Role;
+                          if (await confirm({ title: `Make ${m.email} ${ROLE_LABELS[role]}?`, description: ROLE_DESC[role], confirmLabel: 'Change role', ...(role === 'owner' || m.role === 'owner' ? { tone: 'danger' as const } : {}) })) changeRole.mutate({ id: m.adminUserId, role });
+                        }}
                       >
                         {(m.kind === 'agent' ? AGENT_ROLES : ROLES).map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
                       </select>
@@ -161,7 +164,9 @@ export default function StaffPage() {
                               className="btn-ghost py-1 px-2 text-xs flex items-center gap-1"
                               title="Force-logout (revoke all sessions)"
                               disabled={revokeSessions.isPending}
-                              onClick={() => revokeSessions.mutate(m.adminUserId)}
+                              onClick={async () => {
+                                if (await confirm({ title: `Sign ${m.email} out everywhere?`, confirmLabel: 'Revoke sessions', tone: 'danger' })) revokeSessions.mutate(m.adminUserId);
+                              }}
                             >
                               <RefreshCw size={12} />
                               Revoke sessions

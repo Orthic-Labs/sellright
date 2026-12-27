@@ -21,7 +21,8 @@ interface Props {
   onTest: () => void;
   onToggle: () => void;
   onSwitchMode: () => void;
-  onKey: (f: FieldDef) => void;
+  /** `mode`: only when the row shows another mode than the one being viewed. */
+  onKey: (f: FieldDef, mode?: KeyMode) => void;
   /** Stripe only. */
   onWebhook?: () => void;
   webhookBusy?: boolean;
@@ -91,7 +92,7 @@ export function ProviderCard(p: Props) {
           <AlertTriangle size={14} aria-hidden="true" />
           <span><b>Chargeback webhook isn't set up.</b> Disputes won't appear on orders.</span>
           <span className="sp" />
-          <button className="btn sm" onClick={() => p.onKey(NMI_WEBHOOK)} disabled={!canManage}>Set up</button>
+          <button className="btn sm" onClick={() => p.onKey(NMI_WEBHOOK, inUse)} disabled={!canManage}>Set up</button>
         </div>
       )}
       {!on && (
@@ -125,7 +126,7 @@ export function ProviderCard(p: Props) {
           {nmiHook?.envManaged ? <span className="dot g">Set by server configuration</span>
             : nmiHook?.configured ? <span className="dot g">Connected · <span className="mono muted">{maskedKey(nmiHook.last4)}</span></span>
             : <span className="dot">Not set</span>}
-          {nmiHook?.envManaged ? <span /> : <button className="btn sm" onClick={() => p.onKey(NMI_WEBHOOK)} disabled={!canManage}>{nmiHook?.configured ? 'Replace' : 'Add key'}</button>}
+          {nmiHook?.envManaged ? <span /> : <button className="btn sm" onClick={() => p.onKey(NMI_WEBHOOK, inUse)} disabled={!canManage}>{nmiHook?.configured ? 'Replace' : 'Add key'}</button>}
         </div>
       )}
 

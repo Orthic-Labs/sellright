@@ -5,7 +5,7 @@ import { isServer } from '@qwik.dev/core/build';
 import { server$, useLocation } from '@qwik.dev/router';
 import { useStoreIdentityLoader } from '~/routes/layout';
 import { withVisitorIp } from '~/utils/sellright-visitor-ip.server';
-import { mountTurnstileOnIntent, resetTurnstile, TURNSTILE_SITE_KEY } from '~/utils/turnstile-widget';
+import { mountTurnstile, mountTurnstileOnIntent, resetTurnstile, TURNSTILE_SITE_KEY } from '~/utils/turnstile-widget';
 import { readHomeValues, useFeaturedProducts } from '~/platform/home';
 import { earlyJsonOr, liveReadUrl } from '~/platform/early-reads';
 import { useLiveRead } from '~/platform/live-values';
@@ -104,24 +104,9 @@ export function useContactForm() {
 	const ctl = useStore<ActionCtl>({ disposed: false, admitted: [] });
 
 	useVisibleTask$(({ cleanup }) => {
-		cleanup(() => { ctl.disposed = true; });
-		if (!TURNSTILE_SITE_KEY) return;
-		(window as any).onTurnstileLoad = () => {
-			const container = document.getElementById('turnstile-container');
-			if (!container) return;
-			(window as any).turnstile.render(container, {
-				sitekey: TURNSTILE_SITE_KEY,
-				theme: 'light',
-				// Hidden unless Cloudflare needs the shopper to interact.
-				appearance: 'interaction-only',
-				callback: (token: string) => { turnstileToken.value = token; },
-				'expired-callback': () => { turnstileToken.value = ''; },
-			});
-		};
-		const script = document.createElement('script');
-		script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoad';
-		script.async = true;
-		document.head.appendChild(script);
+		// The shared helper loads the script once per document, also when a form on an earlier page did.
+		const unmount = mountTurnstile('turnstile-container', (t) => { turnstileToken.value = t; }, () => { turnstileToken.value = ''; });
+		cleanup(() => { ctl.disposed = true; unmount(); });
 	});
 
 	// Ready = the same required fields the submit checks.

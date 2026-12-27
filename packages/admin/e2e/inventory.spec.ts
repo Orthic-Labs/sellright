@@ -83,6 +83,43 @@ test.describe('inventory', () => {
 		expect(hist.items.length).toBeGreaterThan(0);
 	});
 
+	test('a number that moved meanwhile is not overwritten, in the list and on the bulk page', async ({ page, api }) => {
+		const { variantId } = await api.stock(SKU_A);
+		const set = (onHand: number) => api.patch(`/variants/${variantId}/stock`, { onHand });
+		await set(30);
+		await page.goto('/inventory');
+		await page.getByLabel('Search SKU or name').fill(SKU_A);
+		const field = row(page, SKU_A).getByLabel(`On hand for ${SKU_A}`);
+		await expect(field).toHaveValue('30');
+		await field.fill('33');
+		await set(28); // two were shipped
+		await row(page, SKU_A).getByRole('button', { name: 'Save stock' }).click();
+		await expect(toast(page, 'Stock changed since you opened it')).toBeVisible();
+		await expect(field).toHaveValue('28');
+		await field.fill('31');
+		await row(page, SKU_A).getByRole('button', { name: 'Save stock' }).click();
+		await expect.poll(async () => (await api.stock(SKU_A)).onHand).toBe(31);
+		expect(((await api.raw('PATCH', '/variants/stock/bulk', { items: [{ id: variantId, onHand: 5, expectedOnHand: 30 }] })).status)).toBe(409);
+		expect((await api.stock(SKU_A)).onHand).toBe(31);
+	});
+
+	test('an adjustment sent again after a lost answer counts once', async ({ page, api }) => {
+		const before = (await api.stock(SKU_B)).onHand;
+		await page.goto('/inventory');
+		await page.getByLabel('Search SKU or name').fill(SKU_B);
+		await page.getByRole('button', { name: `Adjust stock and view history for ${SKU_B}` }).click();
+		const modal = page.getByRole('dialog', { name: `Adjust stock — ${SKU_B}` });
+		await page.route('**/stock/adjust', async (r) => { await r.fetch(); await r.abort(); }, { times: 1 }); // made, but the answer is lost
+		await modal.getByLabel('Stock adjustment delta').fill('10');
+		await modal.getByLabel('Reason for adjustment').fill('Count');
+		await modal.getByRole('button', { name: 'Apply' }).click();
+		await expect(toast(page, "We can't tell whether the stock was adjusted")).toBeVisible();
+		await expect(modal).toContainText('+10'); // the history says it was
+		await modal.getByRole('button', { name: 'Apply' }).click();
+		await expect(toast(page, 'Stock changed since you opened it')).toBeVisible();
+		expect((await api.stock(SKU_B)).onHand).toBe(before + 10);
+	});
+
 	test('low-stock filter lists variants with available <= 3 and reflects live reservations', async ({ page, api }) => {
 		await page.goto('/inventory');
 		await page.getByLabel('Search SKU or name').fill(u);

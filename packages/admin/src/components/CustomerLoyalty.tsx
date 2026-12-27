@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api';
+import { attempts, outcomeUnknown } from '../lib/attempt';
 import { useAuth } from '../auth';
 import { useToast } from './Toast';
 import { EmptyState, Field, FormSection, InlineAlert, Spinner } from './ui';
@@ -34,11 +35,14 @@ export function CustomerLoyalty({ customerId }: { customerId: string }) {
   const key = ['customer-loyalty', store?.slug, customerId];
   const { data, error } = useQuery({ queryKey: key, queryFn: () => api.get<CustomerLoyaltyData>(`/customers/${customerId}/loyalty`) });
   const [adj, setAdj] = useState<{ points: string; reason: string } | null>(null);
+  const [tries] = useState(attempts);
   const adjust = useMutation({
-    mutationFn: () => api.post<CustomerLoyaltyData>(`/customers/${customerId}/loyalty/adjust`, {
-      points: Number(adj!.points), reason: adj!.reason.trim(), idempotencyKey: crypto.randomUUID(),
-    }),
-    onSuccess: (next) => { qc.setQueryData(key, next); setAdj(null); toast.success('Points adjusted'); },
+    mutationFn: () => {
+      const change = { points: Number(adj!.points), reason: adj!.reason.trim() };
+      return api.post<CustomerLoyaltyData>(`/customers/${customerId}/loyalty/adjust`, { ...change, idempotencyKey: tries.key(change) });
+    },
+    onError: (e) => { if (outcomeUnknown(e)) void qc.invalidateQueries({ queryKey: key }); },
+    onSuccess: (next) => { tries.done(); qc.setQueryData(key, next); setAdj(null); toast.success('Points adjusted'); },
   });
 
   const reverse = useMutation({

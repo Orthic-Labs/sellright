@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, EyeOff, ExternalLink, RefreshCw } from 'lucide-react';
 import { api } from '../api';
@@ -7,7 +7,7 @@ import { useToast } from '../components/Toast';
 import { dateTime } from '../lib/format';
 import { describeRefresh, maskKey, seoSettingsPatch, validateIndexNowKey, validateSiteUrl, type RefreshResult } from '../lib/seo';
 import { EmptyState, ErrorState, Field, FormSection, InlineAlert, KpiCard, Loading, PageHeader, Spinner } from '../components/ui';
-import { seoDetailsForm, seoDetailsPatch, type SeoDetailsConfig, type SeoDetailsForm } from '../lib/seo-details';
+import { seoDetailsError, seoDetailsForm, seoDetailsPatch, type SeoDetailsConfig, type SeoDetailsForm } from '../lib/seo-details';
 
 interface SitemapFile { name: string; url: string; kind: string; count: number; urls: { loc: string; lastmod: string | null }[]; truncated: boolean }
 interface Sitemaps { configured: boolean; siteUrl: string | null; indexUrl: string | null; totalUrls: number; files: SitemapFile[]; indexNowConfigured: boolean; cloudflareConfigured: boolean }
@@ -28,8 +28,14 @@ function SeoSettingsCard({ onSaved }: { onSaved: () => void }) {
   const [reveal, setReveal] = useState(false);
   const [touched, setTouched] = useState(false);
 
+  // Both cards read the same answer. Saving one must not undo what is being typed in the other.
+  const was = useRef<SeoConfig | null>(null);
   useEffect(() => {
-    if (data) { setSiteUrl(data.siteUrl ?? ''); setIndexNowKey(data.indexNowKey ?? ''); }
+    if (!data) return;
+    const old = was.current;
+    was.current = data;
+    setSiteUrl((v) => (!old || v === (old.siteUrl ?? '') ? data.siteUrl ?? '' : v));
+    setIndexNowKey((v) => (!old || v === (old.indexNowKey ?? '') ? data.indexNowKey ?? '' : v));
   }, [data]);
 
   const urlError = touched ? validateSiteUrl(siteUrl) : null;
@@ -38,7 +44,7 @@ function SeoSettingsCard({ onSaved }: { onSaved: () => void }) {
   const dirty = Object.keys(patch).length > 0;
   const save = useMutation({
     mutationFn: () => api.patch<SeoConfig>('/seo/config', patch),
-    onSuccess: (r) => { qc.setQueryData(cfgKey, r); onSaved(); toast.success('SEO settings saved'); },
+    onSuccess: (r) => { was.current = null; qc.setQueryData(cfgKey, r); onSaved(); toast.success('SEO settings saved'); },
     onError: (e) => toast.error('Could not save SEO settings', (e as Error).message),
   });
 
@@ -77,10 +83,17 @@ function SeoDetailsCard() {
   const cfgKey = ['seo-config', store?.slug];
   const { data, isLoading, error } = useQuery({ queryKey: cfgKey, queryFn: () => api.get<SeoDetailsConfig & SeoConfig>('/seo/config') });
   const [f, setF] = useState<SeoDetailsForm | null>(null);
-  useEffect(() => { if (data) setF(seoDetailsForm(data)); }, [data]);
+  const was = useRef<SeoDetailsForm | null>(null);
+  useEffect(() => {
+    if (!data) return;
+    const old = was.current, next = seoDetailsForm(data);
+    was.current = next;
+    setF((p) => (p && old ? Object.fromEntries(Object.entries(next).map(([k, v]) => { const key = k as keyof SeoDetailsForm; return [k, p[key] === old[key] ? v : p[key]]; })) as unknown as SeoDetailsForm : next));
+  }, [data]);
+  const problem = f ? seoDetailsError(f) : null;
   const save = useMutation({
     mutationFn: () => api.patch<SeoDetailsConfig & SeoConfig>('/seo/config', seoDetailsPatch(f!)),
-    onSuccess: (r) => { qc.setQueryData(cfgKey, r); toast.success('Business details saved'); },
+    onSuccess: (r) => { was.current = null; qc.setQueryData(cfgKey, r); toast.success('Business details saved'); },
     onError: (e) => toast.error('Could not save business details', (e as Error).message),
   });
   const set = (k: keyof SeoDetailsForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>) => setF((p) => (p ? { ...p, [k]: e.target.value } : p));
@@ -93,7 +106,7 @@ function SeoDetailsCard() {
     <FormSection title="Business details for search results" description="What search engines show about your store: who you are, how to reach you, and the shipping and return policy on product results."
       actions={<button className="btn-primary" form="seo-details" disabled={!f || save.isPending || isLoading}>{save.isPending ? <Spinner /> : null} Save details</button>}>
       {error ? <InlineAlert tone="critical" title="Could not load SEO settings">{(error as Error).message}</InlineAlert> : (
-        <form id="seo-details" className="stack-y-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        <form id="seo-details" className="stack-y-4" onSubmit={(e) => { e.preventDefault(); if (problem) toast.error('Could not save business details', problem); else save.mutate(); }}>
           <div className="grid gap-4 sm:grid-cols-2">
             {input('name', 'Business name')}
             {input('telephone', 'Phone', undefined, '+1 555 0100')}

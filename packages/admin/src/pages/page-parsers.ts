@@ -9,6 +9,13 @@ export function parsePercentBps(raw: string): number | null {
   return Math.round(Number(v) * 100);
 }
 
+/** Exchange rate text ("1.0834") to ten-thousandths; null when it is not a plain number above 0. "1,08" is not 1. */
+export function parseRate(raw: string): number | null {
+  const v = raw.trim();
+  if (!/^\d{1,6}(\.\d{1,4})?$/.test(v)) return null;
+  return Math.round(Number(v) * 10_000) || null;
+}
+
 /** On-hand text to a whole number of 0 or more; empty or anything else is null. */
 export function parseOnHand(raw: string): number | null {
   const v = raw.trim();

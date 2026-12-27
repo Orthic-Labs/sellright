@@ -4,9 +4,10 @@ import { CartContextId, retireSettledCart } from '~/contexts/CartContext';
 import { getOrder, verifyGatewayPayment } from '~/providers/shop/checkout/checkout';
 import type { OrderSummary, OrderAddressSnapshot } from '~/sellright/types/checkout';
 import { formatPrice } from '~/utils';
+import { receiptOf } from '~/utils/receipt-link';
 import { OptimizedImage } from '~/components/ui/LazyImage';
 import { trackPurchaseOnce } from '~/platform/controllers/conversion';
-import { TIMELINE, activeStepFromState, parseLineName, isOrderSettled, isOrderTerminalUnpaid, isOrderUnpaid, unpaidOrderView, assetUrl, readOrderUntilSettled, resolveConfirmationEmail, gatewayReturnVerificationError, gatewayReturnProcessing, reverifyUntilSettled, loadFailure, type GatewayVerifyOutcome } from './confirmation-data';
+import { TIMELINE, activeStepFromState, parseLineName, isOrderSettled, isOrderTerminalUnpaid, isOrderUnpaid, unpaidOrderView, assetUrl, readOrderUntilSettled, resolveConfirmationEmail, gatewayReturnVerificationError, gatewayReturnProcessing, paymentRefused, paymentUnclear, reverifyUntilSettled, loadFailure, type GatewayVerifyOutcome } from './confirmation-data';
 import { PaymentVerificationError } from '~/components/checkout/PaymentVerificationError';
 import { PaymentNotCompleted } from '~/components/checkout/PaymentNotCompleted';
 import { PaymentProcessing } from '~/components/checkout/PaymentProcessing';
@@ -39,6 +40,8 @@ const ConfirmationPage = component$(() => {
 		verificationError?: string;
 		/** A hosted-gateway return that is approved but not captured yet: 'checking' while the page re-verifies, 'waiting' after. */
 		processing?: 'checking' | 'waiting';
+		/** The shop does not know yet whether that payment went through. */
+		unclear?: boolean;
 		/** The order is not paid: its payment was refused, or none has arrived. */
 		unpaid?: 'refused' | 'unpaid';
 	}>({
@@ -54,7 +57,7 @@ const ConfirmationPage = component$(() => {
 		try {
 			// Receipt-token scoped read (or authed owner). The token is carried as
 			// ?rt= from the placing session + the Stripe return_url.
-			const rt = loc.url.searchParams.get('rt') || undefined;
+			const rt = receiptOf(code, loc.url.searchParams);
 
 			// Sezzle's hosted checkout redirects back here with `paymentAttempt`
 			// (see engine/internal/payments's completeUrl) —
@@ -89,15 +92,26 @@ const ConfirmationPage = component$(() => {
 			// lands (the background return-verify job covers a shopper who closes the page).
 			if (paymentAttempt && gatewayReturnProcessing(true, verify, order.state)) {
 				store.processing = 'checking';
+				store.unclear = paymentUnclear(verify);
 				store.loading = false;
 				const later = await reverifyUntilSettled(
-					(signal) => verifyGatewayPayment(code, paymentAttempt, rt, signal),
+					async (signal) => {
+						const result = await verifyGatewayPayment(code, paymentAttempt, rt, signal);
+						verify = { kind: 'verified', status: result.status, message: result.message };
+						store.unclear = paymentUnclear(verify);
+						return result;
+					},
 					(signal) => getOrder(code, rt, signal),
 					ac.signal,
 				);
 				if (!later) return;
 				order = later;
 				store.order = order as ConfirmationOrder;
+				if (paymentRefused(verify, order.state)) {
+					store.processing = undefined;
+					store.unpaid = 'refused';
+					return;
+				}
 				if (order.state === 'PendingPayment') {
 					store.processing = 'waiting';
 					return;
@@ -189,7 +203,7 @@ const ConfirmationPage = component$(() => {
 
 			{/* ── Payment processing (approved at the gateway, capture not posted yet) ── */}
 			{store.order && !store.error && store.processing && (
-				<PaymentProcessing code={code} email={resolveConfirmationEmail(store.order, appState.customer?.emailAddress)} stillChecking={store.processing === 'checking'} />
+				<PaymentProcessing code={code} email={resolveConfirmationEmail(store.order, appState.customer?.emailAddress)} stillChecking={store.processing === 'checking'} unclear={store.unclear} />
 			)}
 
 			{/* ── Payment verification error (hosted-gateway return that could not be verified) ── */}

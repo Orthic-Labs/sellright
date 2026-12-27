@@ -93,6 +93,16 @@
     background-repeat: no-repeat !important;
   }
 
+  /* Without the browser's own box an unticked one shows nothing: a size and an outline unless a component sets its own. */
+  input[type="checkbox"] {
+    width: 1.125rem;
+    height: 1.125rem;
+    flex: none;
+    border: 1px solid rgba(100, 85, 65, 0.55);
+    border-radius: 2px;
+    background-color: #fff;
+  }
+
   /* Remove unwanted selection boxes and outlines from checkboxes */
   input[type="checkbox"] {
     outline: none !important;

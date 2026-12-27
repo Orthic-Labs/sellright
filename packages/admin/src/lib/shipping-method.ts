@@ -20,11 +20,11 @@ export interface MethodForm {
 }
 
 const dollars = (cents: number | undefined) => (cents == null ? '' : (cents / 100).toFixed(2));
+/** "8.50", "$1,250.00"; NaN for anything else. A comma only counts between thousands: "8,50" is not 850. */
 const toCents = (v: string): number | undefined => {
-  const t = v.trim().replace(/[$,]/g, '');
+  const t = v.trim().replace(/^\$/, '');
   if (!t) return undefined;
-  const n = Number(t);
-  return Number.isFinite(n) ? Math.round(n * 100) : NaN;
+  return /^(\d+|\d{1,3}(,\d{3})+)(\.\d{1,2})?$/.test(t) ? Math.round(Number(t.replaceAll(',', '')) * 100) : NaN;
 };
 
 export function formFromMethod(m: { name: string; code: string; enabled: boolean; calculator: unknown }): MethodForm {
@@ -52,9 +52,9 @@ export function validateForm(f: MethodForm): string[] {
   if (!f.name.trim()) errs.push('Name is required.');
   if (!f.code.trim()) errs.push('Code is required.');
   const rate = toCents(f.rate); const min = toCents(f.min); const max = toCents(f.max);
-  if (rate === undefined || Number.isNaN(rate) || rate < 0) errs.push('Rate must be an amount of 0 or more.');
-  if (Number.isNaN(min) || (min ?? 0) < 0) errs.push('Minimum subtotal must be an amount of 0 or more.');
-  if (Number.isNaN(max) || (max ?? 0) < 0) errs.push('Maximum subtotal must be an amount of 0 or more.');
+  if (rate === undefined || Number.isNaN(rate) || rate < 0) errs.push('Rate must be an amount of 0 or more, like 8.50.');
+  if (Number.isNaN(min) || (min ?? 0) < 0) errs.push('Minimum subtotal must be an amount of 0 or more, like 50.00.');
+  if (Number.isNaN(max) || (max ?? 0) < 0) errs.push('Maximum subtotal must be an amount of 0 or more, like 50.00.');
   if (min != null && max != null && !Number.isNaN(min) && !Number.isNaN(max) && min > max) errs.push('Minimum subtotal cannot be higher than the maximum.');
   if (f.countryMode !== 'all') {
     const list = parseCountries(f.countries);

@@ -404,6 +404,9 @@ func (s *Service) CreateIntent(w http.ResponseWriter, r *http.Request) error {
 	case errors.As(err, &pending):
 		return failWith(w, r, http.StatusConflict, refunds.PendingEditCode, err.Error(), state("OrderEditPending"))
 	case errors.As(err, &refused):
+		if refused.Code != "" {
+			return refused.write(w, r)
+		}
 		return failWith(w, r, refused.Status, "ORDER_NOT_PAYABLE", refused.Message, state("OrderEditPending"))
 	case errors.Is(err, locks.ErrUnstable):
 		out = busy()
@@ -531,6 +534,18 @@ func (s *Service) mint(ctx context.Context, storeID, code string, mode gateway.M
 	return "", "", notPayable(o.state), nil, nil
 }
 
+// assertNoOpenCharge refuses a second way to pay while a card charge of the order has no clear answer yet: it may have gone
+// through. A page opened at another provider and left is not such a charge.
+func assertNoOpenCharge(ctx context.Context, tx *tenancy.Tx, orderID string) error {
+	var open bool
+	err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM payment_attempt WHERE store_id = $1 AND order_id = $2 AND operation = 'charge' AND status IN ('processing', 'unknown', 'pending'))",
+		tx.StoreID(), orderID).Scan(&open)
+	if err == nil && open {
+		err = &Error{Status: http.StatusConflict, Code: "PAYMENT_IN_PROGRESS", Message: "An earlier card payment for this order is still being checked. Please do not pay again yet."}
+	}
+	return err
+}
+
 // preMint commits the attempt row an intent will belong to, so that a crash after the mint leaves something the sweep can
 // match to it. "" means the order stopped being payable.
 func (s *Service) preMint(ctx context.Context, tx *tenancy.Tx, o *order, tender *Tender, key string, amount int64, mode gateway.Mode) (string, error) {
@@ -539,6 +554,9 @@ func (s *Service) preMint(ctx context.Context, tx *tenancy.Tx, o *order, tender 
 		return "", err
 	}
 	if err := assertReconciled(now); err != nil {
+		return "", err
+	}
+	if err := assertNoOpenCharge(ctx, tx, o.id); err != nil {
 		return "", err
 	}
 	current, err := s.Edits.PreparedTender(ctx, tx, o.id)

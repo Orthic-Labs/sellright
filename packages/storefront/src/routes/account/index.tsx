@@ -21,6 +21,7 @@ export default component$(() => {
 	const showModal = useSignal(false);
 	const newEmail = useSignal('');
 	const errorMessage = useSignal('');
+	const saveError = useSignal('');
 	const currentPassword = useSignal('');
 	const orderCount = useSignal(0);
 	const statsLoaded = useSignal(false);
@@ -46,12 +47,18 @@ export default component$(() => {
 	const updateCustomer = $(async (): Promise<void> => {
 		// `title` is sent with the rest of the profile (PATCH /v1/shop/account/me accepts it); `UpdateProfileInput`
 		// (providers/shop/account/account.ts) does not declare it yet, hence the assertion.
-		await updateProfile({
-			title: appState.customer.title,
-			firstName: appState.customer.firstName,
-			lastName: appState.customer.lastName,
-			phone: appState.customer.phoneNumber,
-		} as Parameters<typeof updateProfile>[0]);
+		saveError.value = '';
+		try {
+			await updateProfile({
+				title: appState.customer.title,
+				firstName: appState.customer.firstName,
+				lastName: appState.customer.lastName,
+				phone: appState.customer.phoneNumber,
+			} as Parameters<typeof updateProfile>[0]);
+		} catch {
+			saveError.value = 'We could not save your details. Please try again.';
+			return;
+		}
 
 		appState.customer.emailAddress !== newEmail.value
 			? (showModal.value = true)
@@ -254,6 +261,7 @@ export default component$(() => {
 						</div>
 					</div>
 
+					{saveError.value !== '' && <p class="mt-4 text-sm text-red-700" role="alert">{saveError.value}</p>}
 					<div class="flex gap-3 mt-6">
 						<HighlightedButton
 							onClick$={platformAction('ui.press', $(() => {

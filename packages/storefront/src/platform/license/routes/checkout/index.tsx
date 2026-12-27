@@ -9,7 +9,8 @@ import { confirmCheckoutPayment, type CheckoutPaymentRuntime } from '../../check
 import { checkoutLegalContract, isCheckoutPaused, legalLinks, sellerLine, supportEmailFor, type CheckoutEligibilityBasis } from '../../legal';
 import { fmtMoney as fmt } from '../../variant';
 import { useHostVariant } from '../layout';
-import { regionRequired } from '~/utils/address-rules';
+import countries from '~/data/countries.json';
+import { postcodeRequired, regionRequired } from '~/utils/address-rules';
 
 interface CheckoutItem {
   sku: string;
@@ -61,8 +62,10 @@ const TARGET = UPGRADE?.targetName ?? '';
 const COUNTRIES: [string, string][] = [
   ['US', 'United States'], ['CA', 'Canada'], ['GB', 'United Kingdom'], ['AU', 'Australia'],
   ['DE', 'Germany'], ['FR', 'France'], ['NL', 'Netherlands'], ['IE', 'Ireland'], ['IN', 'India'],
-  ['SG', 'Singapore'], ['AE', 'United Arab Emirates'], ['NZ', 'New Zealand'], ['', 'Other'],
+  ['SG', 'Singapore'], ['AE', 'United Arab Emirates'], ['NZ', 'New Zealand'],
 ];
+/** Every other country, below the most usual ones. */
+const MORE_COUNTRIES = countries.filter(({ code }) => !COUNTRIES.some(([c]) => c === code));
 
 export default component$(() => {
   const nav = useNavigate();
@@ -78,7 +81,7 @@ export default component$(() => {
   // What the order still needs, as the form names it; the server refuses an order without one of these.
   const missing = useComputed$(() => ([
     ['Email address', f.email.includes('@')], ['First name', f.firstName], ['Last name', f.lastName], ['Billing address', f.address], ['City', f.city],
-    ['State / Province', !regionRequired(f.country) || f.province.trim()], ['Postal code', f.postal], ['Country', f.country],
+    ['State / Province', !regionRequired(f.country) || f.province.trim()], ['Postal code', !postcodeRequired(f.country) || f.postal.trim()], ['Country', f.country],
   ] as const).filter(([, given]) => !given).map(([label]) => label));
 
   const requiresLegal = Boolean(item.value && ['license', 'update_pass'].includes(item.value.fulfillmentType));
@@ -359,9 +362,11 @@ export default component$(() => {
               <input class="ck-input" disabled={locked} placeholder={regionRequired(f.country) ? 'State / Province' : 'State / Province (optional)'} value={f.province} onInput$={(e) => (f.province = (e.target as HTMLInputElement).value)} onBlur$={reveal} />
             </div>
             <div class="ck-grid ck-mt">
-              <input class="ck-input" disabled={locked} placeholder="Postal code" value={f.postal} onInput$={(e) => (f.postal = (e.target as HTMLInputElement).value)} onBlur$={reveal} />
+              <input class="ck-input" disabled={locked} placeholder={postcodeRequired(f.country) ? 'Postal code' : 'Postal code (optional)'} value={f.postal} onInput$={(e) => (f.postal = (e.target as HTMLInputElement).value)} onBlur$={reveal} />
               <select class="ck-input" disabled={locked} value={f.country} onChange$={(e) => { f.country = (e.target as HTMLSelectElement).value; }} onBlur$={reveal}>
                 {COUNTRIES.map(([c, n]) => <option key={c} value={c}>{n}</option>)}
+                <option disabled>──────────</option>
+                {MORE_COUNTRIES.map(({ code, name }) => <option key={code} value={code}>{name}</option>)}
               </select>
             </div>
             </>)}

@@ -34,6 +34,19 @@ function toCents(value: string, signed = false): number | null {
   const cents = Number(m[2]) * 100 + Number((m[3] ?? '').padEnd(2, '0') || 0);
   return m[1] === '-' ? -cents : cents;
 }
+/** "email, amount" lines of a bulk issue. A comma inside the amount is refused: "25,50" is not 25. */
+export function parseCreditRows(text: string): { email: string; amountCents: number }[] {
+  const rows: { email: string; amountCents: number }[] = [];
+  for (const [i, line] of text.split('\n').map((l) => l.trim()).entries()) {
+    if (!line) continue;
+    const [email, amount, more] = line.split(line.includes('\t') ? '\t' : ',').map((x) => x.trim());
+    const cents = more === undefined ? toCents(amount ?? '') : null;
+    if (!email || !cents) throw new Error(`Line ${i + 1}: expected "email, amount" with a plain amount such as 25.50`);
+    rows.push({ email, amountCents: cents });
+  }
+  if (!rows.length) throw new Error('Add at least one "email, amount" line');
+  return rows;
+}
 const newKey = () => crypto.randomUUID();
 
 export default function AccountCreditPage() {
@@ -116,21 +129,9 @@ function IssueForms({ onDone }: { onDone: () => void }) {
     onError: (e: Error) => setErr(e.message),
   });
 
-  const parsed = () => {
-    const rows: { email: string; amountCents: number }[] = [];
-    for (const [i, line] of batch.rows.split('\n').map((l) => l.trim()).entries()) {
-      if (!line) continue;
-      const [email, amount] = line.split(/[,\t]/).map((x) => x?.trim() ?? '');
-      const cents = toCents(amount ?? '');
-      if (!email || !cents) throw new Error(`Line ${i + 1}: expected "email, amount" in dollars`);
-      rows.push({ email, amountCents: cents });
-    }
-    if (!rows.length) throw new Error('Add at least one "email, amount" line');
-    return rows;
-  };
   const runBatch = useMutation({
     mutationFn: (apply: boolean) => api.post<BatchResult>('/account-credit/issue-batch', {
-      batch: batch.name.trim(), rows: parsed(), apply, reason: batch.reason.trim(), ...(apply && preview ? { digest: preview.digest } : {}),
+      batch: batch.name.trim(), rows: parseCreditRows(batch.rows), apply, reason: batch.reason.trim(), ...(apply && preview ? { digest: preview.digest } : {}),
     }),
     onSuccess: (r) => {
       setPreview(r); setErr(null);

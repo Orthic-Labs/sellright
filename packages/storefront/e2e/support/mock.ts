@@ -13,6 +13,8 @@ export interface SezzleSession { uuid: string; reference_id: string; amount: num
 
 export const mock = {
 	nmiCalls: async () => (await get<{ calls: Array<{ type: string; amount: string; orderid: string; token: string | null; transactionid: string | null }> }>('/calls?service=nmi')).calls,
+	/** Sales whose answer was lost (tok_lost) can be found from now on. */
+	nmiFind: () => post('/nmi/find'),
 	sezzleCalls: async () => (await get<{ calls: Array<{ method: string; path: string }> }>('/calls?service=sezzle')).calls,
 	mails: async () => (await get<{ mails: MockMail[] }>('/mails')).mails,
 	/** What the API sent to "api.indexnow.org" (rerouted to the mock; no search engine is ever contacted). */

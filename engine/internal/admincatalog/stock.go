@@ -20,6 +20,8 @@ import (
 // noVariant is the 404 of every stock route.
 const noVariant = "variant not found"
 
+const stockChanged = "Stock changed since you opened it"
+
 var known = "select 1 from product_variant where id = $1 limit 1"
 
 type level struct {
@@ -78,7 +80,7 @@ func (s *Service) SetStock() Handler {
 				had = cur.OnHand
 			}
 			if c.body.Has("expectedOnHand") && had != c.body.Int("expectedOnHand") {
-				return refuse(http.StatusConflict, "Stock changed since you opened it")
+				return refuse(http.StatusConflict, stockChanged)
 			}
 			if cur == nil {
 				if err := requireRow(ctx, tx, known, c.id); err != nil {
@@ -101,19 +103,24 @@ func (s *Service) SetStock() Handler {
 	})
 }
 
-// SetStocks is PATCH /v1/admin/variants/stock/bulk: all of it or nothing. The last entry of a repeated id counts.
+// SetStocks is PATCH /v1/admin/variants/stock/bulk: all of it or nothing. The last entry of a repeated id counts. With
+// expectedOnHand an entry is written only over the number the editor saw.
 func (s *Service) SetStocks() Handler {
-	item := reqin.Shape(field("id", reqin.String()), field("onHand", reqin.Int(reqin.AtLeast(0))))
+	item := reqin.Shape(field("id", reqin.String()), field("onHand", reqin.Int(reqin.AtLeast(0))), field("expectedOnHand", reqin.Optional(reqin.Int(reqin.AtLeast(0)))))
 	body := reqin.Shape(field("items", reqin.Array(item, reqin.Min(1), reqin.Max(500))))
 	return s.route(writing("", body), func(c *call) error {
 		var ids []string
-		want := map[string]int64{}
+		want, saw := map[string]int64{}, map[string]*int64{}
 		for _, v := range c.body.List("items") {
 			i := v.(*reqin.Object)
 			if _, seen := want[i.Text("id")]; !seen {
 				ids = append(ids, i.Text("id"))
 			}
-			want[i.Text("id")] = i.Int("onHand")
+			want[i.Text("id")], saw[i.Text("id")] = i.Int("onHand"), nil
+			if i.Has("expectedOnHand") {
+				n := i.Int("expectedOnHand")
+				saw[i.Text("id")] = &n
+			}
 		}
 		updated := make([]level, len(ids))
 		err := s.tx(c, func(ctx context.Context, tx *tenancy.Tx) error {
@@ -129,11 +136,31 @@ func (s *Service) SetStocks() Handler {
 				return err
 			}
 			order := slices.SortedFunc(slices.Values(ids), func(a, b string) int { return strings.Compare(jsnum.Lower(a), jsnum.Lower(b)) })
-			for _, id := range order {
-				var cur *locks.StockRow
+			row := func(id string) *locks.StockRow {
 				if i := slices.IndexFunc(rows, func(r locks.StockRow) bool { return r.VariantID == id }); i >= 0 {
-					cur = &rows[i]
+					return &rows[i]
 				}
+				return nil
+			}
+			var stale []string
+			for _, id := range order {
+				had := int64(0)
+				if cur := row(id); cur != nil {
+					had = cur.OnHand
+				}
+				if saw[id] != nil && *saw[id] != had {
+					stale = append(stale, id)
+				}
+			}
+			if len(stale) > 0 {
+				skus, err := scan(ctx, tx, func(sku *string) []any { return []any{sku} }, "select sku from product_variant where id = any($1::text[]::uuid[]) order by sku limit 20", stale)
+				if err != nil {
+					return err
+				}
+				return refuse(http.StatusConflict, stockChanged+": "+strings.Join(skus, ", "))
+			}
+			for _, id := range order {
+				cur := row(id)
 				out := level{ID: id, OnHand: want[id]}
 				if out.Warning, err = c.setOnHand(ctx, tx, id, out.OnHand, cur, "admin_bulk_adjust"); err != nil {
 					return err
@@ -156,10 +183,11 @@ func (s *Service) SetStocks() Handler {
 	})
 }
 
-// AdjustStock is POST /v1/admin/variants/{id}/stock/adjust: a signed change with the reason for it.
+// AdjustStock is POST /v1/admin/variants/{id}/stock/adjust: a signed change with the reason for it. Whoever
+// repeats one after a lost answer sends the number it started from as expectedOnHand, so that it counts once.
 func (s *Service) AdjustStock() Handler {
 	nonZero := reqin.Union(reqin.Int(reqin.AtLeast(1)), reqin.Int(reqin.AtMost(-1)))
-	body := reqin.Shape(field("delta", nonZero), field("reason", reqin.String(reqin.Trim(), reqin.Min(1), reqin.Max(500))))
+	body := reqin.Shape(field("delta", nonZero), field("reason", reqin.String(reqin.Trim(), reqin.Min(1), reqin.Max(500))), field("expectedOnHand", reqin.Optional(reqin.Int(reqin.AtLeast(0)))))
 	return s.route(writing("id", body), func(c *call) error {
 		delta, reason := c.body.Int("delta"), c.body.Text("reason")
 		out := level{ID: c.id}
@@ -178,6 +206,9 @@ func (s *Service) AdjustStock() Handler {
 						return err
 					}
 				}
+			}
+			if c.body.Has("expectedOnHand") && cur.OnHand != c.body.Int("expectedOnHand") {
+				return refuse(http.StatusConflict, stockChanged)
 			}
 			if out.OnHand = cur.OnHand + delta; out.OnHand < 0 {
 				return refuse(http.StatusConflict, "adjustment would take on-hand stock negative")
@@ -279,7 +310,7 @@ func (s *Service) SetIncoming() Handler {
 // ReceiveStock is POST /v1/admin/variants/{id}/stock/receive: units that were incoming have arrived. One statement moves them,
 // so the number for sale never changes.
 func (s *Service) ReceiveStock() Handler {
-	body := reqin.Shape(field("quantity", reqin.Int(reqin.AtLeast(1), reqin.AtMost(stockMax))))
+	body := reqin.Shape(field("quantity", reqin.Int(reqin.AtLeast(1), reqin.AtMost(stockMax))), field("expectedIncoming", reqin.Optional(reqin.Int(reqin.AtLeast(0)))))
 	return s.route(writing("id", body), func(c *call) error {
 		n := c.body.Int("quantity")
 		var onHand, incoming int64
@@ -290,6 +321,10 @@ func (s *Service) ReceiveStock() Handler {
 			}
 			if cur == nil {
 				return errMissing
+			}
+			// A delivery received twice, because the first answer was lost, would put units on the shelf that are not there.
+			if c.body.Has("expectedIncoming") && cur.Incoming != c.body.Int("expectedIncoming") {
+				return coded(http.StatusConflict, "INCOMING_CHANGED", "expectedIncoming", "incoming stock changed since it was loaded")
 			}
 			if cur.Incoming < n {
 				return coded(http.StatusConflict, "RECEIVE_EXCEEDS_INCOMING", "", fmt.Sprintf("cannot receive %d: fewer units are incoming", n))

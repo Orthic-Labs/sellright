@@ -190,6 +190,20 @@ func TestGiftCardAdjustmentsWait(t *testing.T) {
 	}
 }
 
+// A change sent twice, because its answer was lost, is made once.
+func TestARepeatedGiftCardChangeCountsOnce(t *testing.T) {
+	x := newShop(t, "marketing-repeat", "{}")
+	card := x.texts("insert into gift_card (store_id, code, initial_balance, balance) values ($store, 'TWICE', 100, 100) returning id::text")[0]
+	for _, want := range []int{200, 409} {
+		if c, b := x.ask("PATCH", "/v1/admin/gift-cards/"+card, `{"adjust":25,"expectedBalance":100}`); c != want {
+			t.Errorf("status %d %s, want %d", c, b, want)
+		}
+	}
+	if got := x.texts("select balance::text from gift_card where id = '" + card + "'")[0]; got != "125" {
+		t.Errorf("balance %s", got)
+	}
+}
+
 func TestAppSiteAssociation(t *testing.T) {
 	x := newShop(t, "marketing-aasa", "{}")
 	const path = "/.well-known/apple-app-site-association"

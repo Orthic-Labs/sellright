@@ -79,6 +79,7 @@ func TestCaddyfile(t *testing.T) {
 		"header_up -CF-Connecting-IP\n",
 		"\nhttp://, https:// {\n\trespond \"No such site.\" 421\n}\n",
 		"reverse_proxy 127.0.0.1:3300 {\n",
+		"header ?Strict-Transport-Security \"max-age=31536000\"\n",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in:\n%s", want, text)

@@ -3,6 +3,7 @@ import { Link, useLocation } from '@qwik.dev/router';
 import { StripePaymentElement } from '~/components/checkout/StripePaymentElement';
 import NMI from '~/components/payment/NMI';
 import Sezzle from '~/components/payment/Sezzle';
+import { CARD_DECLINED_MESSAGE, CHARGE_IN_PROGRESS_MESSAGE } from '~/components/payment/card-charge';
 import { createPaymentIntent, getOrder, getShopConfig, verifyGatewayPayment } from '~/providers/shop/checkout/checkout';
 import { settleStripeBalance } from '~/providers/shop/orders/balance';
 import { getMe } from '~/services/customer';
@@ -213,6 +214,26 @@ export default component$(() => {
 		state.justPaid = true;
 		state.formError = '';
 		await load(true);
+	});
+	// The shop has the payment but does not know yet whether it went through: ask until it does. Payment stays locked meanwhile.
+	const onUnresolved = $(async (attemptId: string) => {
+		state.processing = true;
+		state.formError = CHARGE_IN_PROGRESS_MESSAGE;
+		const rt = receiptTokenFrom(loc.url.searchParams);
+		for (let i = 0; i < 30; i++) {
+			await new Promise((resolve) => setTimeout(resolve, 6000));
+			const status = await verifyGatewayPayment(code, attemptId, rt).then((r) => r.status, () => '');
+			if (status === 'settled') {
+				state.processing = false;
+				await onSuccess();
+				return;
+			}
+			if (status === 'failed') {
+				state.processing = false;
+				state.formError = CARD_DECLINED_MESSAGE;
+				return;
+			}
+		}
 	});
 	const onError = $((message: string) => {
 		state.formError = message;
@@ -439,6 +460,7 @@ export default component$(() => {
 											onError$={onError}
 											onProcessingChange$={onProcessing}
 											onSuccess$={onSuccess}
+											onUnresolved$={onUnresolved}
 										/>
 										<button
 											type="button"

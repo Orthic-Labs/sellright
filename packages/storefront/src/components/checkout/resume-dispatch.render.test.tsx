@@ -68,7 +68,7 @@ const Host = component$(() => {
 	});
 	const ignore = $(() => {});
 	return <CheckoutResumePanel
-		gatewayConfirmTrigger={gatewayConfirmTrigger} onGatewaySuccess$={ignore}
+		gatewayConfirmTrigger={gatewayConfirmTrigger} onGatewaySuccess$={ignore} onGatewayUnresolved$={ignore}
 		onPaymentInitError$={ignore} onPaymentError$={ignore} onPaymentProcessingChange$={ignore}
 		onResumeMethod$={onResumeMethod$} onResumeRetry$={onResumeRetry$} onStartNewCart$={ignore}
 		paymentInit={paymentInit} paymentMethod={paymentMethod} shopConfig={shopConfig}

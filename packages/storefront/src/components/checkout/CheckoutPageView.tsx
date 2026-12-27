@@ -40,6 +40,10 @@ interface CheckoutPageViewProps {
   isOrderProcessing: Signal<boolean>;
   localCart: any;
   onGatewaySuccess$: QRL<() => void>;
+  /** A card payment the shop cannot resolve yet. */
+  onGatewayUnresolved$: QRL<(attemptId: string, mountGen?: number) => void>;
+  /** Take the placed, unpaid order back so that its address or email can be changed. */
+  onChangeDetails$: QRL<() => void>;
   onPaymentError$: QRL<(message: string, mountGen?: number) => void>;
   onPaymentFieldError$: QRL<(message: string, mountGen?: number) => void>;
   onPaymentInitError$: QRL<(message: string, mountGen?: number) => void>;
@@ -100,6 +104,7 @@ export const CheckoutPageView = component$<CheckoutPageViewProps>((props) => {
       <CheckoutResumePanel
         gatewayConfirmTrigger={props.gatewayConfirmTrigger}
         onGatewaySuccess$={props.onGatewaySuccess$}
+        onGatewayUnresolved$={props.onGatewayUnresolved$}
         onPaymentError$={props.onPaymentError$}
         onPaymentFieldError$={props.onPaymentFieldError$}
         onPaymentInitError$={props.onPaymentInitError$}

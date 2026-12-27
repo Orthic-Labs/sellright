@@ -5,6 +5,7 @@
 // Protocol copy is sent only when the browser's tag manager did not deliver the event and the store configured GA4_MEASUREMENT_ID
 // and GA4_API_SECRET. Every response is private, no-store.
 import type { RequestHandler } from '@qwik.dev/router';
+import { resolveVisitorIp } from '~/utils/sellright-visitor-ip.server';
 import { NO_STORE_CACHE_CONTROL } from '~/config/route-cache-policy';
 
 export const MAX_BODY_CHARS = 16_384;
@@ -99,10 +100,10 @@ export async function forwardToGa4(event: SinkEvent, env: { id?: string; secret?
 
 const limited = createRateLimiter();
 
-const clientIp = (request: Request): string => (request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for')?.split(',')[0] || 'unknown').trim();
+const clientIp = (request: Request, socketIp?: string): string => resolveVisitorIp({ headers: request.headers, socketIp }) ?? 'unknown';
 
 /** The sink's POST handler. */
-export const sinkPost: RequestHandler = async ({ request, headers, json, send, url }) => {
+export const sinkPost: RequestHandler = async ({ request, headers, json, send, url, clientConn }) => {
 	headers.set('Cache-Control', NO_STORE_CACHE_CONTROL);
 	const text = await request.text().catch(() => '');
 	if (text.length > MAX_BODY_CHARS) throw json(413, { error: 'Event too large' });
@@ -114,7 +115,7 @@ export const sinkPost: RequestHandler = async ({ request, headers, json, send, u
 	}
 	if (!body || typeof body !== 'object') throw json(400, { error: 'Invalid body' });
 	if (body.type !== 'ecommerce') throw send(204, '');
-	if (limited(clientIp(request))) throw json(429, { error: 'Too many events' });
+	if (limited(clientIp(request, clientConn?.ip))) throw json(429, { error: 'Too many events' });
 	const event = parseSinkEvent(body.event, url.host);
 	if (!event || event === 'purchase') throw json(400, { error: 'Invalid ecommerce event' });
 	// 202 Accepted at once: the GA4 copy finishes on its own (bounded by its timeout, never throws), so the beacon request

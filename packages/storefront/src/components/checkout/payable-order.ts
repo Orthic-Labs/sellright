@@ -16,6 +16,12 @@ export interface PayableOrder {
 export const confirmationUrl = (origin: string, code: string, receiptToken: string): string =>
 	`${origin}/checkout/confirmation/${encodeURIComponent(code)}${receiptToken ? `?rt=${encodeURIComponent(receiptToken)}` : ''}`;
 
+/** Where the shopper goes while the shop does not know yet whether a card payment went through: the page asks until it does. */
+export const checkingUrl = (code: string, receiptToken: string, attemptId: string): string => {
+	const q = new URLSearchParams({ ...(receiptToken ? { rt: receiptToken } : {}), paymentAttempt: attemptId });
+	return `/checkout/confirmation/${encodeURIComponent(code)}?${q.toString()}`;
+};
+
 export interface PaymentControlsInput {
 	phase: string;
 	code: string;

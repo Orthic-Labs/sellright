@@ -6,6 +6,7 @@
 import { useRef, useState, type RefObject } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from '../api';
+import { outcomeUnknown } from '../lib/attempt';
 import { useAuth } from '../auth';
 import { useToast } from '../components/Toast';
 import { money } from '../lib/format';
@@ -34,6 +35,7 @@ function CancelForm({ o, busy, setBusy, onClose, onDone }: {
   const [key] = useState(() => crypto.randomUUID());
   const [restock, setRestock] = useState(false);
   const [error, setError] = useState('');
+  const [unsure, setUnsure] = useState(false);
 
   const paid = o.state === 'Paid' || o.state === 'PartiallyRefunded';
   const unshipped = o.lines.reduce((n, l) => n + openQty(l), 0);
@@ -49,7 +51,7 @@ function CancelForm({ o, busy, setBusy, onClose, onDone }: {
 
   const submit = async () => {
     if (submitting.current || !canGo) return;
-    submitting.current = true; setBusy(true); setError('');
+    submitting.current = true; setBusy(true); setError(''); setUnsure(false);
     try {
       if (paid) {
         const lines = plan.lines.map((l) => ({ ...l, restock: restock && l.restock }));
@@ -66,8 +68,10 @@ function CancelForm({ o, busy, setBusy, onClose, onDone }: {
       onDone?.();
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong.');
-      if (e instanceof ApiError && e.status === 409) void qc.invalidateQueries({ queryKey: ['order', store?.slug, o.code] });
+      const lost = outcomeUnknown(e);
+      setUnsure(lost);
+      setError(lost ? 'Look at the order before you try again. Trying again here is safe: nothing is refunded twice.' : e instanceof Error ? e.message : 'Something went wrong.');
+      if (lost || e instanceof ApiError && e.status === 409) void qc.invalidateQueries({ queryKey: ['order', store?.slug, o.code] });
     } finally {
       submitting.current = false; setBusy(false);
     }
@@ -76,7 +80,7 @@ function CancelForm({ o, busy, setBusy, onClose, onDone }: {
   return (
     <form onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
       <div className="db">
-        {error && <DialogError title="The order was not cancelled.">{error}</DialogError>}
+        {error && <DialogError title={unsure ? "We can't tell whether the order was cancelled." : 'The order was not cancelled.'}>{error}</DialogError>}
         {paid ? (
           <>
             <p>

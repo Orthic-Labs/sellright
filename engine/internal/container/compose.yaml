@@ -112,6 +112,7 @@ services:
         	$$authority
         }
         $$(echo "$$sites" | sed 's/ /, /g') {
+        	header ?Strict-Transport-Security "max-age=31536000"
         	reverse_proxy 127.0.0.1:3300 {
         		header_up X-Real-IP {remote_host}
         		header_up -CF-Connecting-IP

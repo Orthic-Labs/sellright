@@ -151,9 +151,8 @@ describe('entry.express.tsx emits the built policy', () => {
 		expect(src).toContain('sheerIdEnabled: theme.sheerIdEnabled');
 	});
 
-	it('every Turnstile loader in the base (sign-in, login modal, contact controller, shared widget) uses the allowed origin', () => {
-		// the contact form's loader moved from routes/contact/index.tsx into the platform controller (brand views)
-		for (const f of ['src/routes/sign-in/index.tsx', 'src/components/auth/LoginModal.tsx', 'src/platform/controllers/content.tsx', 'src/utils/turnstile-widget.ts']) {
+	it('every Turnstile loader in the base (sign-in, login modal, shared widget) uses the allowed origin', () => {
+		for (const f of ['src/routes/sign-in/index.tsx', 'src/components/auth/LoginModal.tsx', 'src/utils/turnstile-widget.ts']) {
 			expect(readFileSync(join(process.cwd(), f), 'utf8')).toContain(`${TURNSTILE_ORIGIN}/turnstile/`);
 		}
 	});

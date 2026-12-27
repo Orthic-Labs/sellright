@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('~/utils/seo', () => ({ createSEOHead: vi.fn() }));
-import { activeStepFromState, parseLineName, isOrderSettled, isOrderTerminalUnpaid, readOrderUntilSettled, CONFIRMATION_POLL_DELAYS_MS, resolveConfirmationEmail, sleepAbortable, gatewayReturnVerificationError, gatewayReturnProcessing, loadFailure, reverifyUntilSettled, PAYMENT_UNVERIFIED_MESSAGE, PAYMENT_VERIFY_FAILED_MESSAGE, unpaidOrderView } from './confirmation-data';
+import { activeStepFromState, parseLineName, isOrderSettled, isOrderTerminalUnpaid, readOrderUntilSettled, CONFIRMATION_POLL_DELAYS_MS, resolveConfirmationEmail, sleepAbortable, gatewayReturnVerificationError, gatewayReturnProcessing, paymentRefused, paymentUnclear, loadFailure, reverifyUntilSettled, PAYMENT_UNVERIFIED_MESSAGE, PAYMENT_VERIFY_FAILED_MESSAGE, unpaidOrderView } from './confirmation-data';
 
 describe('SellRight confirmation progress', () => {
   it.each([
@@ -184,7 +184,6 @@ describe('gatewayReturnVerificationError (hosted-gateway return must never read 
 
   it('shows the error when a gateway return is still PendingPayment after polling and verify gave no pending answer', () => {
     expect(gatewayReturnVerificationError(true, none, 'PendingPayment')).toBe(PAYMENT_UNVERIFIED_MESSAGE);
-    expect(gatewayReturnVerificationError(true, { kind: 'verified', status: 'processing' }, 'PendingPayment')).toBe(PAYMENT_UNVERIFIED_MESSAGE);
   });
 
   it('a verified-pending return (approved, capture not posted yet — DD30367) is processing, not an error', () => {
@@ -192,9 +191,24 @@ describe('gatewayReturnVerificationError (hosted-gateway return must never read 
     expect(gatewayReturnProcessing(true, { kind: 'verified', status: 'pending' }, 'PendingPayment')).toBe(true);
   });
 
-  it('shows the API message for a failed or unknown verification, with a default when it has none', () => {
+  it('a payment nobody knows the outcome of is neither an error nor approved: the page keeps asking', () => {
+    for (const status of ['unknown', 'processing']) {
+      const verify = { kind: 'verified', status } as const;
+      expect(gatewayReturnVerificationError(true, verify, 'PendingPayment')).toBeNull();
+      expect([gatewayReturnProcessing(true, verify, 'PendingPayment'), paymentUnclear(verify)]).toEqual([true, true]);
+    }
+    expect(paymentUnclear({ kind: 'verified', status: 'pending' })).toBe(false);
+  });
+
+  it('once it turns out to have failed the order can be paid again', () => {
+    expect(paymentRefused({ kind: 'verified', status: 'failed' }, 'PendingPayment')).toBe(true);
+    expect(paymentRefused({ kind: 'verified', status: 'failed' }, 'Paid')).toBe(false);
+    expect(paymentRefused({ kind: 'verified', status: 'unknown' }, 'PendingPayment')).toBe(false);
+  });
+
+  it('shows the API message for a failed verification, with a default when it has none', () => {
     expect(gatewayReturnVerificationError(true, { kind: 'verified', status: 'failed', message: 'Declined by the provider' }, 'PendingPayment')).toBe('Declined by the provider');
-    expect(gatewayReturnVerificationError(true, { kind: 'verified', status: 'unknown' }, 'PendingPayment')).toBe(PAYMENT_VERIFY_FAILED_MESSAGE);
+    expect(gatewayReturnVerificationError(true, { kind: 'verified', status: 'failed' }, 'PendingPayment')).toBe(PAYMENT_VERIFY_FAILED_MESSAGE);
   });
 
   it('shows the unable-to-verify message when the verify call threw and the order is not settled', () => {
@@ -219,10 +233,10 @@ describe('gatewayReturnVerificationError (hosted-gateway return must never read 
 });
 
 describe('gatewayReturnProcessing', () => {
-  it('only for a verified-pending gateway return on a PendingPayment order', () => {
+  it('only for a gateway return without a final answer on a PendingPayment order', () => {
     expect(gatewayReturnProcessing(false, { kind: 'verified', status: 'pending' }, 'PendingPayment')).toBe(false);
     expect(gatewayReturnProcessing(true, { kind: 'threw' }, 'PendingPayment')).toBe(false);
-    expect(gatewayReturnProcessing(true, { kind: 'verified', status: 'unknown' }, 'PendingPayment')).toBe(false);
+    expect(gatewayReturnProcessing(true, { kind: 'verified', status: 'failed' }, 'PendingPayment')).toBe(false);
     expect(gatewayReturnProcessing(true, { kind: 'verified', status: 'pending' }, 'Paid')).toBe(false);
   });
 });
@@ -244,6 +258,13 @@ describe('reverifyUntilSettled', () => {
     const order = await reverifyUntilSettled(reverify, read, new AbortController().signal, { delaysMs: [1, 1, 1], sleep: noSleep });
     expect(order?.state).toBe('PendingPayment');
     expect(read).toHaveBeenCalledTimes(3);
+  });
+  it('stops when the payment turns out to have failed', async () => {
+    const answers = ['unknown', 'failed', 'failed'];
+    const reverify = vi.fn(async () => ({ status: answers.shift()! }));
+    const order = await reverifyUntilSettled(reverify, async () => ({ state: 'PendingPayment' }), new AbortController().signal, { delaysMs: [1, 1, 1], sleep: noSleep });
+    expect(order?.state).toBe('PendingPayment');
+    expect(reverify).toHaveBeenCalledTimes(2);
   });
   it('returns null once aborted', async () => {
     const ac = new AbortController();

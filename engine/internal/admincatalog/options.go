@@ -154,9 +154,11 @@ func (s *Service) ReorderOptions() Handler {
 		"order must be a permutation of the group's current option values", s.groupChanged)
 }
 
-// SetVariantOptions is PUT /v1/admin/variants/{id}/options. It replaces the whole set.
+// SetVariantOptions is PUT /v1/admin/variants/{id}/options. It replaces the whole set; with expectedOptionIds only while the variant
+// still has those.
 func (s *Service) SetVariantOptions() Handler {
-	return s.route(writing("id", reqin.Shape(field("optionIds", reqin.Array(reqin.String(reqin.Max(64)), reqin.Max(200))))), func(c *call) error {
+	return s.route(writing("id", reqin.Shape(field("optionIds", reqin.Array(reqin.String(reqin.Max(64)), reqin.Max(200))),
+		field("expectedOptionIds", reqin.Optional(reqin.Array(reqin.String(reqin.Max(64)), reqin.Max(200)))))), func(c *call) error {
 		var options []string
 		for _, id := range texts(c.body.List("optionIds")) {
 			if !slices.Contains(options, id) {
@@ -169,6 +171,11 @@ func (s *Service) SetVariantOptions() Handler {
 			}
 			if err := inStore(ctx, tx, ownOptions, "option not found", options...); err != nil {
 				return err
+			}
+			if c.body.Has("expectedOptionIds") {
+				if err := unchangedOptions(ctx, tx, c.id, texts(c.body.List("expectedOptionIds"))); err != nil {
+					return err
+				}
 			}
 			if _, err := tx.Exec(ctx, "delete from variant_option where variant_id = $1", c.id); err != nil {
 				return err
@@ -184,4 +191,19 @@ func (s *Service) SetVariantOptions() Handler {
 		}
 		return c.ok(obj{kv("id", c.id)})
 	})
+}
+
+// unchangedOptions refuses a write over values somebody else chose meanwhile. The variant stays locked until the write is done.
+func unchangedOptions(ctx context.Context, tx *tenancy.Tx, variant string, expected []string) error {
+	if _, err := tx.Exec(ctx, "select 1 from product_variant where id = $1 for update", variant); err != nil {
+		return err
+	}
+	has, err := scan(ctx, tx, func(id *string) []any { return []any{id} }, "select option_id::text from variant_option where variant_id = $1 order by 1", variant)
+	if err != nil {
+		return err
+	}
+	if want := slices.Compact(slices.Sorted(slices.Values(expected))); !slices.Equal(has, want) {
+		return coded(http.StatusConflict, "OPTIONS_CHANGED", "expectedOptionIds", "the options of this variant were changed meanwhile; they are shown again as they are now")
+	}
+	return nil
 }

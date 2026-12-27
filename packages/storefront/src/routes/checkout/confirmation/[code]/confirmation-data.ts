@@ -109,7 +109,7 @@ export type GatewayVerifyOutcome =
 export function gatewayReturnVerificationError(returnedFromGateway: boolean, verify: GatewayVerifyOutcome, orderState?: string): string | null {
   if (!returnedFromGateway) return null;
   if (isOrderSettled(orderState) || isOrderTerminalUnpaid(orderState)) return null;
-  if (verify.kind === 'verified' && (verify.status === 'failed' || verify.status === 'unknown')) return verify.message || PAYMENT_VERIFY_FAILED_MESSAGE;
+  if (verify.kind === 'verified' && verify.status === 'failed') return verify.message || PAYMENT_VERIFY_FAILED_MESSAGE;
   if (verify.kind === 'threw') return PAYMENT_UNVERIFIED_MESSAGE;
   if (gatewayReturnProcessing(returnedFromGateway, verify, orderState)) return null;
   return orderState === 'PendingPayment' ? PAYMENT_UNVERIFIED_MESSAGE : null;
@@ -121,8 +121,16 @@ export function gatewayReturnVerificationError(returnedFromGateway: boolean, ver
  * not an error: the page shows "Payment processing" and keeps re-verifying instead of "Payment verification error".
  */
 export function gatewayReturnProcessing(returnedFromGateway: boolean, verify: GatewayVerifyOutcome, orderState?: string): boolean {
-  return returnedFromGateway && verify.kind === 'verified' && verify.status === 'pending' && orderState === 'PendingPayment';
+  return returnedFromGateway && verify.kind === 'verified' && orderState === 'PendingPayment' && (verify.status === 'pending' || paymentUnclear(verify));
 }
+
+/** The shop has the payment but cannot say yet whether it went through (a card charge whose answer was lost). */
+export const paymentUnclear = (verify: GatewayVerifyOutcome): boolean =>
+  verify.kind === 'verified' && (verify.status === 'unknown' || verify.status === 'processing');
+
+/** What the page shows once re-verifying ended: the last answer said the payment failed, so the order can be paid again. */
+export const paymentRefused = (verify: GatewayVerifyOutcome, orderState?: string): boolean =>
+  verify.kind === 'verified' && verify.status === 'failed' && orderState === 'PendingPayment';
 
 /** Re-verify cadence while the "Payment processing" screen is up: every 6s for 3 minutes. After that the background
  *  return-verify job (every minute) settles it and the confirmation email goes out. */
@@ -130,10 +138,10 @@ export const PROCESSING_REVERIFY_DELAYS_MS: readonly number[] = Array.from({ len
 
 /**
  * While a gateway return is processing: wait, re-verify the attempt (best effort — a failed call is retried on the next
- * tick), re-read the order, and stop as soon as it leaves PendingPayment. Returns the last order read, or null if aborted.
+ * tick), re-read the order, and stop as soon as it leaves PendingPayment or the attempt turns out to have failed. Returns the last order read, or null if aborted.
  */
 export async function reverifyUntilSettled<T extends { state: string }>(
-  reverify: (signal: AbortSignal) => Promise<unknown>,
+  reverify: (signal: AbortSignal) => Promise<{ status?: string } | void>,
   read: (signal: AbortSignal) => Promise<T>,
   signal: AbortSignal,
   opts: { delaysMs?: readonly number[]; sleep?: (ms: number, signal: AbortSignal) => Promise<void> } = {},
@@ -143,10 +151,11 @@ export async function reverifyUntilSettled<T extends { state: string }>(
   for (const delay of delaysMs) {
     await sleep(delay, signal);
     if (signal.aborted) return null;
-    try { await reverify(signal); } catch { /* retried next tick */ }
+    let failed = false;
+    try { failed = (await reverify(signal))?.status === 'failed'; } catch { /* retried next tick */ }
     if (signal.aborted) return null;
     try { order = await read(signal); } catch { continue; }
-    if (order.state !== 'PendingPayment') break;
+    if (failed || order.state !== 'PendingPayment') break;
   }
   return signal.aborted ? null : order;
 }

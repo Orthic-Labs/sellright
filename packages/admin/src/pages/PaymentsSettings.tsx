@@ -32,7 +32,7 @@ export default function PaymentsSettingsPage() {
   // Which key set each card displays. Display only: the mode in use never changes from here.
   const [shown, setShown] = useState<Partial<Record<Provider, KeyMode>>>({});
   const [confirm, setConfirm] = useState<Confirm | null>(null);
-  const [keyDlg, setKeyDlg] = useState<{ def: ProviderDef; field: FieldDef } | null>(null);
+  const [keyDlg, setKeyDlg] = useState<{ def: ProviderDef; field: FieldDef; mode?: KeyMode } | null>(null);
   // What a provider answered, under the store, provider, mode and saved keys it was asked about (readoutKey). An answer
   // that arrives after any of them changed lands under the old key, and nothing shows it.
   const [tests, setTests] = useState<Record<string, TestState>>({});
@@ -120,7 +120,7 @@ export default function PaymentsSettingsPage() {
             test={tests[key]} testing={testing.has(key)} onTest={() => void runTest(def, modeOf(def), key)}
             onToggle={() => setConfirm({ kind: 'toggle', def, on: !providerEnabled(S.payments?.[def.id]) })}
             onSwitchMode={() => setConfirm({ kind: 'mode', def, to: modeInUse(def.id, S) === 'live' ? 'test' : 'live' })}
-            onKey={(field) => setKeyDlg({ def, field })}
+            onKey={(field, mode) => setKeyDlg({ def, field, mode })}
             onWebhook={() => webhook.mutate(modeOf(def))} webhookBusy={webhook.isPending && webhook.variables === modeOf(def)}
             onDomains={() => registerDomains.mutate({ mode: modeOf(def), key })} domainsBusy={registerDomains.isPending && registerDomains.variables?.key === key} domains={domains[key]} />
           );
@@ -153,7 +153,7 @@ export default function PaymentsSettingsPage() {
         </ConfirmDlg>
       )}
       {keyDlg && (
-        <KeyDialog def={keyDlg.def} mode={modeOf(keyDlg.def)} field={keyDlg.field}
+        <KeyDialog def={keyDlg.def} mode={keyDlg.mode ?? modeOf(keyDlg.def)} field={keyDlg.field}
           creds={C}
           invalidate={refresh} onClose={() => setKeyDlg(null)} />
       )}

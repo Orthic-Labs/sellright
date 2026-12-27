@@ -38,7 +38,7 @@ const rotten: EarlyReadsContext = {
 const urls = (pathname: string, ctx: EarlyReadsContext) => buildEarlyReadsPlan(pathname, ctx).get.map(([u]) => u);
 
 type W = Record<string, unknown>;
-const store = () => (window as unknown as W)[EARLY_READS_GLOBAL] as { h: string; r: Record<string, Promise<Response>> } | undefined;
+const store = () => (window as unknown as W)[EARLY_READS_GLOBAL] as { h: string; r: Record<string, Promise<Response>>; sj?: Promise<boolean> } | undefined;
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const clearCookies = () => { for (const c of document.cookie.split(';')) { const n = c.split('=')[0]!.trim(); if (n) document.cookie = `${n}=; Max-Age=0; Path=/`; } };
 
@@ -131,6 +131,21 @@ describe('the script in the browser', () => {
 		expect(started(runScript('/blog/', damned))).toEqual(['/v1/shop/cart/tok%2F1?shipCountry=DE']);
 		document.cookie = 'countryCode=CA; Path=/';
 		expect(started(runScript('/checkout/', damned))).toEqual([CHECKOUT_SUMMARY_URL, SHOP_CONFIG_URL, '/v1/shop/cart/tok%2F1?pricingIntent=checkout&shipCountry=CA&includeShippingMethods=1']);
+	});
+	it('#684: a checkout with a bag says whether the shop takes cards through Stripe, and leaves the config answer to its reader', async () => {
+		const config = (body: unknown) => (u: string) => Promise.resolve(json(u === SHOP_CONFIG_URL ? body : {}));
+		runScript('/checkout/', damned, config({ stripeConfigured: true, stripePublishableKey: 'pk_test_x' }));
+		expect(store()!.sj).toBeUndefined(); // no bag
+		document.cookie = 'sr_cart=tokA; Path=/';
+		runScript('/checkout/', damned, config({ stripeConfigured: true, stripePublishableKey: 'pk_test_x' }));
+		expect(await store()!.sj).toBe(true);
+		expect(await (await store()!.r[SHOP_CONFIG_URL]!).json()).toMatchObject({ stripeConfigured: true });
+		runScript('/checkout/', damned, config({ stripeConfigured: false, stripePublishableKey: null }));
+		expect(await store()!.sj).toBe(false);
+		runScript('/checkout/', damned, (u) => (u === SHOP_CONFIG_URL ? Promise.reject(new Error('offline')) : Promise.resolve(json({}))));
+		expect(await store()!.sj).toBe(false);
+		runScript('/blog/', damned);
+		expect(store()!.sj).toBeUndefined();
 	});
 	it('no cart read while a legacy cart or a pending intent migration means writes come first', () => {
 		document.cookie = 'sr_cart=t1; Path=/';

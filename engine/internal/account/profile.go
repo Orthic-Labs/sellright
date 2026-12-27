@@ -116,7 +116,24 @@ type created struct {
 	ID string `json:"id"`
 }
 
+// onlyDefault takes the default marks that in sets away from the customer's other addresses: with two of them, checkout would take
+// whichever came first.
+func onlyDefault(ctx context.Context, tx *tenancy.Tx, customerID, except string, in *reqin.Object) error {
+	for _, f := range [][2]string{{"isDefaultShipping", "is_default_shipping"}, {"isDefaultBilling", "is_default_billing"}} {
+		if !in.Flag(f[0]) {
+			continue
+		}
+		if _, err := tx.Exec(ctx, "UPDATE address SET "+f[1]+" = false WHERE store_id = $1 AND customer_id = $2 AND "+f[1]+" AND id::text <> $3", tx.StoreID(), customerID, except); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func addAddress(ctx context.Context, tx *tenancy.Tx, customerID string, in *reqin.Object) (id string, err error) {
+	if err := onlyDefault(ctx, tx, customerID, "", in); err != nil {
+		return "", err
+	}
 	err = tx.QueryRow(ctx, `INSERT INTO address (store_id, customer_id, full_name, line1, line2, city, province, postal_code, country, phone, is_default_shipping, is_default_billing)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id::text`, tx.StoreID(), customerID, in.Ptr("fullName"), in.Text("line1"), in.Ptr("line2"), in.Text("city"),
 		in.Ptr("province"), in.Ptr("postalCode"), jsval.Upper(in.Text("country")), in.Ptr("phone"), in.Flag("isDefaultShipping"), in.Flag("isDefaultBilling")).Scan(&id)
@@ -287,7 +304,10 @@ func (s *Service) UpdateAddress(w http.ResponseWriter, r *http.Request) error {
 		if err == nil && n == 0 {
 			err = errAddress()
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		return onlyDefault(ctx, tx, c.ID, id, in)
 	}); err != nil {
 		return err
 	}
