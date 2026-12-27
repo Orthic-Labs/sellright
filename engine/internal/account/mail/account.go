@@ -69,7 +69,8 @@ func (s Sender) detailRows(rows ...[2]string) string {
 func (s Sender) VerifyEmail(url string) Message {
 	return s.shell("Verify your email", `<p>Welcome to `+escape(s.Name)+`! Please confirm this is your email address:</p>
 `+s.button(url, "Verify email")+`
-`+s.linkFallback(url), "One click to confirm your email address", "")
+`+s.linkFallback(url)+`
+`+s.note("If you didn't create this account, ignore this email and don't press the button."), "One click to confirm your email address", "")
 }
 
 func (s Sender) PasswordReset(url string, hours int) Message {

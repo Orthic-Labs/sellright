@@ -71,6 +71,14 @@ func dropInvites(ctx context.Context, tx *tenancy.Tx, adminID string) error {
 	return err
 }
 
+// dropIssued ends the open invitations a person sent, once they may not invite any more: one could be to themselves,
+// under another address.
+func dropIssued(ctx context.Context, tx *tenancy.Tx, adminID string) error {
+	_, err := tx.Exec(ctx, `delete from staff_invite i where i.store_id = $1 and i.accepted_at is null and exists (select 1 from audit_log a where a.store_id = $1
+		and a.entity = 'staff_invite' and a.entity_id = i.id::text and a.action = 'create' and a.actor = (select email from admin_user where id = $2))`, tx.StoreID(), adminID)
+	return err
+}
+
 // kindOf reads the kind of an account by "id" or "email"; "" when there is none.
 func (s *Service) kindOf(ctx context.Context, sql, value string) (k auth.Kind, err error) {
 	err = s.DB.WithoutStore(ctx, func(ctx context.Context, tx *tenancy.Tx) error { return tx.QueryRow(ctx, sql, value).Scan(&k) })
@@ -237,6 +245,11 @@ func (s *Service) ChangeRole() adminreq.Handler {
 			if err := dropInvites(ctx, tx, c.ID); err != nil {
 				return err
 			}
+			if to != auth.RoleOwner && to != auth.RoleManager {
+				if err := dropIssued(ctx, tx, c.ID); err != nil {
+					return err
+				}
+			}
 			return s.staffAudit(ctx, tx, c, c.ID, "role_change", string(from), string(to), nil)
 		}); err != nil {
 			return err
@@ -275,6 +288,9 @@ func (s *Service) RemoveStaff() adminreq.Handler {
 				return err
 			}
 			if err := dropInvites(ctx, tx, c.ID); err != nil {
+				return err
+			}
+			if err := dropIssued(ctx, tx, c.ID); err != nil {
 				return err
 			}
 			if _, _, err := s.Auth.RevokeAgentTokens(ctx, tx, c.ID); err != nil {

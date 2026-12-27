@@ -17,6 +17,12 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
+// notHidden leaves out an empty collection, such as a gallery, inside one that is not published. One with products is a
+// page of the shop wherever it stands.
+const notHidden = `(collection.rules is not null or exists (select 1 from collection_product cp where cp.collection_id = collection.id) or not exists (
+	with recursive above as (select c.id, c.parent_id, c.published from collection c where c.id = collection.parent_id
+		union select c.id, c.parent_id, c.published from above join collection c on c.id = above.parent_id) select 1 from above where not published))`
+
 // Collections is GET /v1/shop/catalog/collections. products counts stored memberships only, as in the source.
 func (s *Service) Collections(w http.ResponseWriter, r *http.Request) error {
 	st, err := s.StoreFor(r)
@@ -33,7 +39,7 @@ func (s *Service) Collections(w http.ResponseWriter, r *http.Request) error {
 	}{[]item{}}
 	err = s.DB.WithStore(r.Context(), st.ID, func(ctx context.Context, tx *tenancy.Tx) error {
 		rows, err := tx.Query(ctx, `select slug, name, (select count(*) from collection_product cp join product on product.id = cp.product_id
-			where cp.collection_id = collection.id and `+active+`) from collection where published = true order by name, id limit 500`)
+			where cp.collection_id = collection.id and `+active+`) from collection where published = true and `+notHidden+` order by name, id limit 500`)
 		if err != nil {
 			return err
 		}
@@ -95,7 +101,7 @@ func (s *Service) Collection(w http.ResponseWriter, r *http.Request) error {
 		var id string
 		var published bool
 		var rules *string
-		err := tx.QueryRow(ctx, "select id::text, slug, name, description, seo_title, seo_description, published, rules::text from collection where slug = $1 limit 1", slug).
+		err := tx.QueryRow(ctx, `select id::text, slug, name, description, seo_title, seo_description, published and `+notHidden+`, rules::text from collection where slug = $1 limit 1`, slug).
 			Scan(&id, &out.Slug, &out.Name, &out.Description, &out.SEOTitle, &out.SEODescription, &published, &rules)
 		if tenancy.NoRows(err) || err == nil && !published {
 			return errCollection

@@ -50,6 +50,15 @@ type planner struct {
 
 func (p *planner) plan(ctx context.Context, tx *tenancy.Tx, rows []TrackingRow, lock bool, start int) ([]planned, error) {
 	out := make([]planned, len(rows))
+	if lock { // in one order for everybody: two imports of the same orders must not wait for each other
+		codes := make([]string, len(rows))
+		for i, in := range rows {
+			codes[i] = normalCode(in.Code)
+		}
+		if _, err := tx.Exec(ctx, `SELECT 1 FROM "order" WHERE store_id = $1 AND code = ANY($2::text[]) ORDER BY id FOR UPDATE`, tx.StoreID(), codes); err != nil {
+			return nil, err
+		}
+	}
 	for i, in := range rows {
 		if err := p.row(ctx, tx, in, lock, start+i, &out[i]); err != nil {
 			return nil, err

@@ -5,6 +5,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+
+	"github.com/Orthic-Labs/sellright/engine/internal/maintenance"
 )
 
 // update moves to a newer release. Everything that can be proven is proven before the shop closes: the download, its
@@ -37,6 +39,8 @@ func (h *Host) update(args []string) error {
 		return err
 	}
 	switch order := compareVersions(want, have); {
+	case order == 0 && !only && interrupted():
+		return h.finish(have)
 	case order == 0:
 		fmt.Fprintf(h.out, "SellRight %s is the newest version.\n", have)
 		return nil
@@ -130,13 +134,37 @@ func (h *Host) tellUpdate(have, want string, problem error) error {
 	return nil
 }
 
-// closeShop turns maintenance on, and says whether it was on before.
-func (h *Host) closeShop(release string) (was bool, err error) {
-	was = exists(flagFile)
-	if was {
-		return true, nil
+// updating is the reason an update gives when it closes the shop. A person who closes it by hand gives another.
+const updating = "sellright update"
+
+// interrupted reports whether the shop is closed by an update that never came to its end.
+func interrupted() bool { return maintenance.Read(flagFile).Reason == updating }
+
+// finish ends an update that was interrupted after its release had been put in place, and opens the shop again.
+func (h *Host) finish(version string) error {
+	unlock, err := h.lock()
+	if err != nil {
+		return err
 	}
-	return false, h.engine(programIn(release), serviceUser, io.Discard, nil, "maintenance", "on", "update")
+	defer unlock()
+	h.say("The last update was interrupted. Finishing it...")
+	release := releasesDir + "/" + version
+	if err := h.move(release, version); err != nil {
+		return err
+	}
+	if err := h.engine(programIn(release), serviceUser, nil, nil, "maintenance", "off"); err != nil {
+		return err
+	}
+	h.say("SellRight %s is running.", version)
+	return nil
+}
+
+// closeShop turns maintenance on, and says whether somebody else had closed the shop before.
+func (h *Host) closeShop(release string) (was bool, err error) {
+	if exists(flagFile) {
+		return !interrupted(), nil
+	}
+	return false, h.engine(programIn(release), serviceUser, io.Discard, nil, "maintenance", "on", updating)
 }
 
 // move makes a release the running one: its service files, the link, a restart, and the proof that it works.

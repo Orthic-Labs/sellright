@@ -10,6 +10,32 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.18 - 2026-12-27
+
+- Security: customer accounts. Proving an e-mail address for the first time ends what was set up on the account before, unless that is done in
+  the browser that is signed in to it; a new password ends every open sign-in, reset and address-change link; a sign-in code stops working after
+  eight wrong guesses (#701).
+- Security: a cart is tied to an account only by that account's own session, not by its e-mail address (#701).
+- Security: limits on repeated attempts count an IPv6 network as one address on every public route (#702).
+- Security: invitations sent by a manager end when that manager is removed or loses the right to invite (#702).
+- Security: a product that is not published cannot be put in a cart or bought through its SKU; the collections list and sitemap leave out a gallery
+  inside one that is not published (#703).
+- Fixed: a licence now ends when the order is refunded at the payment provider's own page or charged back, and an App Store refund counts when it
+  arrives before the purchase is linked to an account (#704).
+- Fixed: two refunds of the same amount on one payment, one made at Stripe's dashboard, are both recorded; repeating the commit of an order change
+  no longer hides a later attempt at its refund (#704).
+- Fixed: a subscription's first invoice in another currency than its order is held for review; a payment that belongs to another order is refused
+  without keeping its reference (#704).
+- Fixed: when a pre-order product goes into normal sale, the units still owed are reserved (#705).
+- Fixed: deleting a cancelled order for good no longer counts its discount as used again (#705).
+- Fixed: a tracking number typed with spaces is recognised as the one the warehouse sends; two tracking imports of the same orders no longer block
+  each other (#705).
+- Fixed: a webhook whose delivery was cut off is sent again after two minutes (#705).
+- Fixed: `sellright update` after an interrupted update finishes it and opens the shop again (#705).
+- Fixed: a tap on Add to bag right after the first scroll is as fast as in 0.4.16 again. On a page with its own add button, a scroll no longer
+  loads the bag's code quietly ahead of the tap (#700).
+- Changed: CI fails on a known vulnerability in code the engine calls.
+
 ## 0.4.17 - 2026-12-27
 
 - Changed: from a product list to a product, and opening the bag, on a slow phone (#427). The router's question for the page goes out at the

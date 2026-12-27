@@ -620,7 +620,19 @@ func lookupPrincipal(ctx context.Context, tx *tenancy.Tx, e Effect, p EditReconc
 	return unknown("actor_kind_unknown")
 }
 
-// entitlementReversal hands an order whose money went back to the policies. The refund or chargeback is recorded.
+// RevokeLicences ends every licence that an order issued, and the devices that use them.
+func RevokeLicences(ctx context.Context, tx *tenancy.Tx, orderID string) error {
+	now := effects.Now()
+	if _, err := tx.Exec(ctx, "UPDATE license SET status = 'revoked', updated_at = $3 WHERE store_id = $1 AND order_id = $2 AND status <> 'revoked'", tx.StoreID(), orderID, now); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `UPDATE license_activation SET state = 'revoked', revoked_at = $3, updated_at = $3, generation = generation + 1
+		WHERE store_id = $1 AND state = 'active' AND license_id IN (SELECT id FROM license WHERE store_id = $1 AND order_id = $2)`, tx.StoreID(), orderID, now)
+	return err
+}
+
+// entitlementReversal ends the licences of an order whose money went back, wherever that was done, and tells the
+// policies. The refund or chargeback is recorded.
 func (s *Service) entitlementReversal(ctx context.Context, tx *tenancy.Tx, e Effect) (outcome, error) {
 	p, err := decode[EntitlementReversalPayload](e.Payload)
 	if err != nil {
@@ -632,7 +644,11 @@ func (s *Service) entitlementReversal(ctx context.Context, tx *tenancy.Tx, e Eff
 		return outcome{}, fmt.Errorf("unknown reversal reason %q", p.Reason)
 	}
 	return s.underLocks(ctx, tx, orderSubject(p.OrderID), func(ctx context.Context, tx *tenancy.Tx, held *locks.Held) (outcome, error) {
+		// The policies first: what they end in their own way is left alone after them.
 		err := s.Policies.ReverseEntitlement(ctx, tx, policy.ReversalInput{OrderID: p.OrderID, Reason: p.Reason, OperationID: e.OperationID, Held: held})
+		if err == nil {
+			err = RevokeLicences(ctx, tx, p.OrderID)
+		}
 		return unavailable(done(map[string]any{"reason": p.Reason}), err)
 	})
 }

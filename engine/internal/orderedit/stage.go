@@ -674,6 +674,11 @@ func attemptsOf(n string) string {
 	return "(a.idempotency_key = " + n + " OR starts_with(a.idempotency_key, " + n + " || ':retry:'))"
 }
 
+// retried reports whether staff have asked for this edit's refund again.
+func (e *editRow) retried(ctx context.Context, tx *tenancy.Tx) (bool, error) {
+	return exists(ctx, tx, "SELECT 1 FROM payment_attempt WHERE store_id = $1 AND starts_with(idempotency_key, $2)", tx.StoreID(), e.refundKey()+":retry:")
+}
+
 func (e *editRow) refundKey() string { return "refund:order-edit:" + or(e.key, "null") }
 
 // ownRefunds are the refund the edit is bound to and those of its attempts that the provider refused.

@@ -108,6 +108,17 @@ type purged struct {
 	Reason *string `json:"reason"`
 }
 
+// returnUses gives back the discount uses of a cancelled order for good. Until now they were given back by counting its
+// usage rows, which go with the order.
+func returnUses(ctx context.Context, tx *tenancy.Tx, orderID string) error {
+	const used = "SELECT promotion_id FROM promotion_usage WHERE store_id = $1 AND order_id = $2"
+	if _, err := tx.Exec(ctx, "SELECT 1 FROM promotion WHERE id IN ("+used+") ORDER BY id FOR UPDATE", tx.StoreID(), orderID); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, "UPDATE promotion SET used_count = greatest(used_count - 1, 0) WHERE id IN ("+used+")", tx.StoreID(), orderID)
+	return err
+}
+
 // purge deletes the order and what belongs to it alone. What records money or outlives the order (credit and gift card
 // movements, imported history, disputes, stock movements, carts, subscriptions) only loses its link. The audit row comes
 // first and stays.
@@ -122,6 +133,11 @@ func (s *Service) purge(ctx context.Context, tx *tenancy.Tx, held *locks.Held, a
 			}
 		}
 		return nil
+	}
+	if o.state == orderstate.Cancelled {
+		if err := returnUses(ctx, tx, o.id); err != nil {
+			return false, err
+		}
 	}
 	if err := run(
 		"UPDATE imported_order_modification SET order_id = NULL WHERE store_id = $1 AND order_id = $2",

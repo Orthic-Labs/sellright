@@ -70,7 +70,7 @@ func (s *Service) admit(r *http.Request) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	ip := s.ClientIP(r)
+	ip := ratelimit.IPKey(s.ClientIP(r))
 	own := []string{st.ID, "address", ip}
 	if token := pathToken(r); token != "" && len(token) <= longToken {
 		own = []string{st.ID, "cart", token}

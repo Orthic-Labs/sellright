@@ -18,6 +18,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/ordernumber"
 	"github.com/Orthic-Labs/sellright/engine/internal/orders"
 	"github.com/Orthic-Labs/sellright/engine/internal/orderstate"
+	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
@@ -105,18 +106,19 @@ func (s *Service) Track(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx, ip, code, email := r.Context(), s.ClientIP(r), q.Text("code"), q.Text("email")
+	network := ratelimit.IPKey(ip)
 	limits := s.Limiter.Backend()
-	retry, err := limits.Consume(ctx, "tracking-ip", trackKey(st.ID, ip), time.Hour, 30)
+	retry, err := limits.Consume(ctx, "tracking-ip", trackKey(st.ID, network), time.Hour, 30)
 	if err != nil {
 		return err
 	}
-	emailKey := trackKey(st.ID, ip, jsval.Slice(jsnum.Lower(jsnum.Trim(email)), 254))
+	emailKey := trackKey(st.ID, network, jsval.Slice(jsnum.Lower(jsnum.Trim(email)), 254))
 	if retry == 0 {
 		if retry, err = limits.Check(ctx, "tracking-email-fail", emailKey, time.Hour, 5); err != nil {
 			return err
 		}
 	}
-	codeKey := trackKey(st.ID, ip, jsval.Slice(jsnum.Lower(strings.TrimPrefix(jsnum.Trim(code), "#")), 100))
+	codeKey := trackKey(st.ID, network, jsval.Slice(jsnum.Lower(strings.TrimPrefix(jsnum.Trim(code), "#")), 100))
 	if retry == 0 {
 		if retry, err = limits.Consume(ctx, "tracking", codeKey, time.Hour, 10); err != nil {
 			return err

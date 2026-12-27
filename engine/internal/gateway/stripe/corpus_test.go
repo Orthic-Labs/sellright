@@ -49,6 +49,14 @@ func slim(pi Intent) map[string]any {
 	return map[string]any{"id": opt(pi.ID), "amount": pi.Amount, "currency": opt(pi.Currency), "status": pi.Status, "orderCode": opt(pi.Metadata["orderCode"])}
 }
 
+// named puts back the reference that this engine leaves out of a payment made for another order (#250).
+func named(f *gatewaytest.Flat, pi Intent, order string, rep *gatewaytest.Report) {
+	if code, ok := pi.Metadata["orderCode"]; (!ok || code != order) && f.State == gateway.Failed && f.ProviderRef == nil && pi.ID != "" {
+		f.ProviderRef = &pi.ID
+		rep.Rows["another order's"]++
+	}
+}
+
 // Every row was produced by the TypeScript client and the official SDK. Requests, retries, outcomes, messages and
 // stored metadata text must match. User-Agent is the one intended difference: it names the client library.
 func TestMatchesTypeScriptCorpus(t *testing.T) {
@@ -81,8 +89,14 @@ func TestMatchesTypeScriptCorpus(t *testing.T) {
 		var err error
 		switch r.Kind {
 		case "stripe.pay":
-			got = gatewaytest.Flatten(s.CreatePayment(ctx, gateway.PaymentInput{OrderCode: in.OrderCode, StoreID: in.StoreID, Amount: in.Amount,
+			f := gatewaytest.Flatten(s.CreatePayment(ctx, gateway.PaymentInput{OrderCode: in.OrderCode, StoreID: in.StoreID, Amount: in.Amount,
 				Currency: in.Currency, Token: in.Token, StripeMode: in.StripeMode}))
+			if len(r.Replies) > 0 {
+				if pi, err := ParseIntent([]byte(r.Replies[len(r.Replies)-1].Body)); err == nil {
+					named(&f, pi, in.OrderCode, rep)
+				}
+			}
+			got = f
 		case "stripe.refund":
 			got = gatewaytest.FlattenRefund(s.RefundPayment(ctx, gateway.RefundInput{StoreID: in.StoreID, ProviderRef: in.ProviderRef, Amount: in.Amount,
 				Currency: in.Currency, StripeMode: in.StripeMode, IdempotencyKey: in.IdempotencyKey}))
@@ -129,7 +143,9 @@ func TestMatchesTypeScriptCorpus(t *testing.T) {
 			if perr != nil {
 				t.Fatal(perr)
 			}
-			got = gatewaytest.Flatten(VerifyIntent(pi, in.OrderCode, in.Amount, in.Currency, in.StripeMode))
+			f := gatewaytest.Flatten(VerifyIntent(pi, in.OrderCode, in.Amount, in.Currency, in.StripeMode))
+			named(&f, pi, in.OrderCode, rep)
+			got = f
 		case "sig.stripe":
 			now := time.UnixMilli(in.NowMs)
 			if shape := PrecheckSignature(in.H, now); string(shape) != r.Shape {
@@ -177,7 +193,7 @@ func TestMatchesTypeScriptCorpus(t *testing.T) {
 			}
 		}
 	}
-	rep.Done("stripe.pay", "stripe.refund", "stripe.retrieve", "stripe.cancel", "stripe.search", "stripe.refunds", "stripe.create",
+	rep.Done("another order's", "stripe.pay", "stripe.refund", "stripe.retrieve", "stripe.cancel", "stripe.search", "stripe.refunds", "stripe.create",
 		"stripe.checkout", "stripe.portal", "stripe.verify", "sig.stripe", "deadlines")
 }
 

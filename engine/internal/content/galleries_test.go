@@ -68,6 +68,9 @@ func TestGallerySitemap(t *testing.T) {
 	gallery("day-1", "festival", true, "s/b&b.webp", "s/a.webp")
 	gallery("secret", "", false, "s/x.webp")
 	gallery("inside", "secret", true, "s/y.webp")
+	if m := get("seo/sitemap-collections.xml"); strings.Contains(m, "inside") || strings.Contains(m, "secret") || !strings.Contains(m, "clothes") {
+		t.Errorf("the collections sitemap names a gallery that is not published, or lacks a collection: %s", m)
+	}
 	if !strings.Contains(get("identity"), `"galleries":true`) {
 		t.Error("the storefront is not told of the galleries")
 	}

@@ -97,7 +97,7 @@ type done struct {
 
 // throttle counts one use of a public form per address.
 func (s *Service) throttle(ctx context.Context, bucket, ip string, limit int, refusal func(seconds int) error) error {
-	b := s.Limiter.Backend()
+	b, ip := s.Limiter.Backend(), ratelimit.IPKey(ip)
 	retry, err := b.Check(ctx, bucket, ip, time.Hour, limit)
 	if err != nil {
 		return err

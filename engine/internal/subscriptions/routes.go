@@ -115,7 +115,7 @@ func (s *Service) Subscribe(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	ctx := context.WithoutCancel(r.Context()) // the order must not be left without its page because the browser went away
-	budget, err := jsonx.Marshal([]string{st.ID, s.ClientIP(r)})
+	budget, err := jsonx.Marshal([]string{st.ID, ratelimit.IPKey(s.ClientIP(r))})
 	if err != nil {
 		return err
 	}

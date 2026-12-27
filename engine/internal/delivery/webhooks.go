@@ -24,6 +24,7 @@ const (
 	webhookWindow  = 40 * time.Second // after this a pass starts no further delivery
 	webhookTimeout = 10 * time.Second
 	webhookTx      = 2 * time.Second
+	webhookLost    = 2 * time.Minute // a claim this old belongs to a process that ended: the longest delivery takes 14 seconds
 	webhookWorkers = 2
 )
 
@@ -143,9 +144,10 @@ func (w *Webhooks) next(ctx context.Context, s webhookStore, deadline time.Time)
 		}, `UPDATE webhook_delivery wd SET status = 'processing', attempts = wd.attempts + 1, claimed_at = now(), updated_at = now()
 			FROM webhook_endpoint we
 			WHERE we.id = wd.endpoint_id AND wd.store_id = $1 AND we.store_id = $1 AND wd.id = ANY(ARRAY(
-			  SELECT id FROM webhook_delivery WHERE store_id = $1 AND status = 'pending' AND next_attempt_at <= $2
+			  SELECT id FROM webhook_delivery WHERE store_id = $1 AND (status = 'pending' AND next_attempt_at <= $2
+			    OR status = 'processing' AND claimed_at < $2::timestamptz - make_interval(secs => $3))
 			  ORDER BY next_attempt_at, id LIMIT 1 FOR UPDATE SKIP LOCKED))
-			RETURNING wd.id::text, wd.topic, wd.payload::text, we.url, we.secret, wd.attempts`, s.id, s.cutoff)
+			RETURNING wd.id::text, wd.topic, wd.payload::text, we.url, we.secret, wd.attempts`, s.id, s.cutoff, webhookLost.Seconds())
 		return err
 	})
 	if err != nil || len(due) == 0 {

@@ -149,7 +149,7 @@ func (r *R) credited(a, b, c int) {
 
 // Scenarios is every story, in a fixed order: a scenario's number names its rows.
 func Scenarios() []Scenario {
-	return slicesOf(paymentStories(), gatewayStories(), webhookStories(), refundStories(), disputeStories(), adminStories(), differences(), editStories(), agentStories())
+	return slicesOf(paymentStories(), gatewayStories(), webhookStories(), refundStories(), disputeStories(), adminStories(), differences(), editStories(), agentStories(), moreDifferences())
 }
 
 func slicesOf(lists ...[]Scenario) (out []Scenario) {
@@ -1497,6 +1497,38 @@ func differences() []Scenario {
 			}
 			r.Count("attempts", 0, "payment_attempt WHERE store_id = "+q(r.Store))
 			r.Want(0, 0)
+		}},
+	}
+}
+
+// moreDifferences stands last: a story's number is part of what was recorded.
+func moreDifferences() []Scenario {
+	return []Scenario{
+		{Name: "webhooks/two refunds of one amount", Case: "dashboard refund beside one under way", GoOnly: true, Run: func(r *R) {
+			r.Seed(seed{paid: "stripe"})
+			r.Fake().Fail("stripe POST /v1/refunds", DropAfter, 2)
+			r.Refund("k", `,"amount":1000`)
+			r.Fake().AddRefund("re_dash", "pi_seed", 1000, "succeeded", nil)
+			r.Hook("evt_1", "refund.created", r.RefundEvent(1)) // it takes the place of the one whose answer was lost
+			r.Hook("evt_2", "refund.created", r.RefundEvent(0))
+			r.Hook("evt_3", "refund.updated", r.RefundEvent(0))
+			r.Count("both refunds", 2, "refund WHERE state = 'Settled' AND amount = 1000 AND provider_ref IS NOT NULL AND store_id = "+q(r.Store))
+			r.State("PartiallyRefunded")
+			r.Want(0, 1)
+		}},
+		{Name: "refunds/a second attempt under way is not asked again", Case: "commit repeated after a retry", GoOnly: true, Run: func(r *R) {
+			r.paidOrder("stripe", true)
+			r.Fake().Fail("stripe POST /v1/refunds", Refused, 1)
+			r.edit("e", r.line(0), 1, back)
+			r.Fake().Fail("stripe POST /v1/refunds", Pending, 1)
+			r.retryEdit("retry")
+			r.commit("commit again")
+			r.retryEdit("retry")
+			r.Count("refunds asked for", 2, "refund WHERE store_id = "+q(r.Store))
+			r.Fake().SetRefund(1, "succeeded")
+			r.Hook("evt_1", "refund.updated", r.RefundEvent(1))
+			r.quantity(r.line(0), 1)
+			r.Want(1, 1)
 		}},
 	}
 }

@@ -70,7 +70,9 @@ func (s *Service) reconcileRefund(ctx context.Context, tx *tenancy.Tx, r refundE
 		if err != nil {
 			return false, err
 		}
-		if bound != nil {
+		// A refund made at the dashboard for the same amount may have taken this reservation first. Then this is a second
+		// refund, and it is recorded beside the first.
+		if bound != nil && (bound.ProviderRef == nil || *bound.ProviderRef == "" || *bound.ProviderRef == r.id) {
 			return finalize(r.attemptID)
 		}
 	} else {

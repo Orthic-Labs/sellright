@@ -277,10 +277,15 @@ func VerifyIntent(pi Intent, orderCode string, amount int64, currency string, mo
 			Gateway json.RawMessage `json:"gateway"`
 		}{gw}
 	}
+	code, ok := pi.Metadata["orderCode"]
+	foreign := !ok || code != orderCode
+	if foreign { // somebody else's payment: its reference is not kept, it would stand in the way of the order it belongs to
+		pi.ID = ""
+	}
 	if pi.Amount == nil || *pi.Amount != amount || pi.Currency == "" || !strings.EqualFold(pi.Currency, currency) {
 		return result(gateway.Failed, gateway.Ptr("amount/currency mismatch"), identity)
 	}
-	if code, ok := pi.Metadata["orderCode"]; !ok || code != orderCode {
+	if foreign {
 		return result(gateway.Failed, gateway.Ptr("order mismatch"), identity)
 	}
 	status := "undefined"

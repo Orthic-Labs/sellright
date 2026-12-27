@@ -101,6 +101,8 @@ jobs:
         run: files=$(gofmt -l .); [ -z "$files" ] || { echo "$files"; exit 1; }
       - run: go mod tidy -diff
       - run: go vet ./...
+      - name: No known hole in code the engine calls
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
       - run: for arch in amd64 arm64; do CGO_ENABLED=0 GOARCH=$arch go build -trimpath -o /dev/null ./cmd/sellright-engine; done
 
   web:

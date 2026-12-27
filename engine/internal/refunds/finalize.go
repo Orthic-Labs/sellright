@@ -224,7 +224,7 @@ func (s *Service) settle(ctx context.Context, tx *tenancy.Tx, o *order, attempt 
 		}
 	}
 	if full {
-		if err := revokeLicences(ctx, tx, o.id); err != nil {
+		if err := settlement.RevokeLicences(ctx, tx, o.id); err != nil {
 			return nil, err
 		}
 	}
@@ -536,7 +536,7 @@ func (s *Service) completeMerchandise(ctx context.Context, tx *tenancy.Tx, o *or
 		done := completion{State: "incomplete"}
 		if covered && b.Refunded >= b.Captured {
 			done.State = "applied"
-			if err := revokeLicences(ctx, tx, o.id); err != nil {
+			if err := settlement.RevokeLicences(ctx, tx, o.id); err != nil {
 				return err
 			}
 			if o.state != orderstate.Cancelled {
@@ -563,16 +563,6 @@ func (s *Service) completeMerchandise(ctx context.Context, tx *tenancy.Tx, o *or
 		return err
 	}
 	return s.setMetadata(ctx, tx, r, m)
-}
-
-func revokeLicences(ctx context.Context, tx *tenancy.Tx, orderID string) error {
-	now := effects.Now()
-	if _, err := tx.Exec(ctx, "UPDATE license SET status = 'revoked', updated_at = $3 WHERE store_id = $1 AND order_id = $2", tx.StoreID(), orderID, now); err != nil {
-		return err
-	}
-	_, err := tx.Exec(ctx, `UPDATE license_activation SET state = 'revoked', revoked_at = $3, updated_at = $3, generation = generation + 1
-		WHERE store_id = $1 AND state = 'active' AND license_id IN (SELECT id FROM license WHERE store_id = $1 AND order_id = $2)`, tx.StoreID(), orderID, now)
-	return err
 }
 
 func creditGiftCard(ctx context.Context, tx *tenancy.Tx, orderID string, amount int64) error {

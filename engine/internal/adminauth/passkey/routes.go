@@ -13,6 +13,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/adminreq"
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
+	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
@@ -134,7 +135,7 @@ func (s *Service) sessionBudget(c *call, sessionHash string) (*refusal, error) {
 // LoginOptions is POST /v1/admin/passkeys/login/options.
 func (s *Service) LoginOptions(w http.ResponseWriter, r *http.Request) error {
 	return s.open(anyObject, func(c *call) error {
-		retry, err := s.budget(c.ctx(), "pk-admin-options", s.ClientIP(r), quarter, 60)
+		retry, err := s.budget(c.ctx(), "pk-admin-options", ratelimit.IPKey(s.ClientIP(r)), quarter, 60)
 		if err != nil {
 			return err
 		}
@@ -206,7 +207,7 @@ func storeJSON(st auth.StoreAccess) obj {
 
 func (s *Service) verifyLogin(c *call) (token string, refused *refusal, err error) {
 	ctx := c.ctx()
-	retry, err := s.budget(ctx, "pk-admin-verify", s.ClientIP(c.r), quarter, 30)
+	retry, err := s.budget(ctx, "pk-admin-verify", ratelimit.IPKey(s.ClientIP(c.r)), quarter, 30)
 	if err != nil || retry > 0 {
 		return "", &refusal{code: "RATE_LIMITED", retry: retry}, err
 	}

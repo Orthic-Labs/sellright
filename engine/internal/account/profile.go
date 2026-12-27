@@ -396,6 +396,9 @@ func (s *Service) ChangePassword(w http.ResponseWriter, r *http.Request) error {
 		if err := deletePasskeys(ctx, tx, owner); err != nil {
 			return err
 		}
+		if err := burnLinks(ctx, tx, owner); err != nil {
+			return err
+		}
 		_, err = tx.Exec(ctx, "DELETE FROM session WHERE customer_id = $1 AND token_hash <> $2", owner, sessionHash)
 		return err
 	}); err != nil {

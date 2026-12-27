@@ -9,6 +9,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/account/reqin"
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
+	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
 	"github.com/Orthic-Labs/sellright/engine/internal/stores"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
@@ -67,7 +68,7 @@ func (s *Service) Register(w http.ResponseWriter, r *http.Request) error {
 		return reqin.Answer(w, err)
 	}
 	ctx, ip, email := r.Context(), s.ClientIP(r), auth.NormalizeEmail(in.Text("email"))
-	bucket := "register:" + ip + ":" + email
+	bucket := "register:" + ratelimit.IPKey(ip) + ":" + email
 	retry, err := s.credentialBudget(ctx, ip, bucket)
 	if err != nil {
 		return err
