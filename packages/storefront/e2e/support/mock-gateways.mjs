@@ -22,7 +22,8 @@ const readBody = (req) => new Promise((resolve) => { const c = []; req.on('data'
 const money = (cents, currency = 'USD') => ({ amount_in_cents: cents, currency });
 
 // ── NMI ──────────────────────────────────────────────────────────────────────────────────────────────────
-// payment_token decides the outcome: tok_decline -> declined, anything else approves. Amounts are taken verbatim
+// payment_token decides the outcome: tok_decline -> declined; tok_lost -> the sale is made but its answer never arrives, and a look-up
+// finds it only after /control/nmi/find; anything else approves. Amounts are taken verbatim
 // from the API's request (that is what the specs assert on).
 function nmi(req, res, path, raw) {
   if (path === '/api/transact.php') {
@@ -34,13 +35,20 @@ function nmi(req, res, path, raw) {
     if (f.get('type') === 'sale') {
       if (f.get('payment_token') === 'tok_decline') return out({ response: '2', responsetext: 'DECLINE', response_code: '200', transactionid: `NMI-${++state.seq}` });
       const id = `NMI-${++state.seq}`;
-      state.nmiTx.set(id, { amount: f.get('amount'), orderid: f.get('orderid') });
+      state.nmiTx.set(id, { amount: f.get('amount'), orderid: f.get('orderid'), hidden: f.get('payment_token') === 'tok_lost' });
+      if (f.get('payment_token') === 'tok_lost') return req.socket.destroy();
       return out({ response: '1', responsetext: 'SUCCESS', response_code: '100', transactionid: id, avsresponse: 'Y', cvvresponse: 'M' });
     }
     if (f.get('type') === 'refund' || f.get('type') === 'void') {
       return out({ response: '1', responsetext: 'SUCCESS', response_code: '100', transactionid: `NMI-${++state.seq}` });
     }
     return out({ response: '3', responsetext: 'Unsupported type', response_code: '300' });
+  }
+  if (path === '/api/query.php') {
+    const f = new URLSearchParams(raw);
+    const found = [...state.nmiTx].filter(([, t]) => !t.hidden && t.orderid === f.get('order_id'));
+    res.writeHead(200, { 'content-type': 'text/xml' });
+    return res.end(`<?xml version="1.0"?><nm_response>${found.map(([id, t]) => `<transaction><transaction_id>${id}</transaction_id><order_id>${t.orderid}</order_id><condition>pendingsettlement</condition><currency>USD</currency><action><action_type>sale</action_type><amount>${t.amount}</amount><success>1</success></action></transaction>`).join('')}</nm_response>`);
   }
   json(res, 404, { error: 'unknown nmi path ' + path });
 }
@@ -157,6 +165,7 @@ function control(req, res, path, raw) {
     if (!o.captures.length) o.captures.push({ uuid: randomUUID(), amount: money(o.amount, o.currency) });
     return json(res, 200, sezzleOrderView(o));
   }
+  if (path === '/nmi/find' && req.method === 'POST') { for (const t of state.nmiTx.values()) t.hidden = false; return json(res, 200, { ok: true }); }
   if (path === '/stripe/intents') return json(res, 200, { intents: [...state.stripeIntents.values()].map(intentView) });
   if (path === '/stripe/confirm' && req.method === 'POST') {
     // What Stripe.js does in the browser: the shopper confirmed; outcome 'succeeded' or 'declined'.

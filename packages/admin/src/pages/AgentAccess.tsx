@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Bot, KeyRound, RefreshCw } from 'lucide-react';
 import { api, type AgentRow } from '../api';
 import { useAuth } from '../auth';
+import { useConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState, ErrorNote, Loading, Spinner } from '../components/ui';
 import { AGENT_ROLES, ROLE_LABELS, type Role } from './staff-permissions';
 
@@ -14,6 +15,7 @@ export default function AgentAccess() {
   const canManage = store?.role === 'owner' || store?.role === 'manager';
   const key = ['agents', store?.slug];
   const q = useQuery({ queryKey: key, queryFn: () => api.get<{ items: AgentRow[] }>('/agents'), enabled: canManage });
+  const { confirm, dialog: confirmDialog } = useConfirmDialog();
   const [name, setName] = useState('');
   const [role, setRole] = useState<Role>('staff');
   const [issued, setIssued] = useState<{ name: string; token: string } | null>(null);
@@ -25,6 +27,7 @@ export default function AgentAccess() {
   const err = (q.error ?? create.error ?? rotate.error) as Error | null;
   return (
     <div className="card overflow-hidden mb-5">
+      {confirmDialog}
       <div className="px-5 py-3 border-b border-gray-100 flex items-center justify-between">
         <h2 className="text-sm font-semibold flex items-center gap-2"><Bot size={15} /> Agent access</h2>
         <span className="text-xs text-gray-400">API tokens for automation. Same roles and grants as staff; never delete, cancel or manage staff, and refund only orders paid in test mode. Edit role and grants in the staff list above.</span>
@@ -53,7 +56,9 @@ export default function AgentAccess() {
               <td className="td text-xs">{fmt(a.lastUsedAt)}</td>
               <td className="td text-xs">{fmt(a.createdAt)}{a.createdBy ? ` by ${a.createdBy}` : ''}</td>
               <td className="td text-right whitespace-nowrap">
-                <button className="btn-ghost btn-sm" disabled={rotate.isPending} onClick={() => rotate.mutate(a)} title="Revoke the current token and issue a new one"><RefreshCw size={13} /> Rotate</button>
+                <button className="btn-ghost btn-sm" disabled={rotate.isPending} onClick={async () => {
+                  if (await confirm({ title: `New token for ${a.name}?`, description: 'The token it uses now stops working at once.', tone: 'danger', confirmLabel: 'Rotate token' })) rotate.mutate(a);
+                }} title="Revoke the current token and issue a new one"><RefreshCw size={13} /> Rotate</button>
               </td>
             </tr>))}</tbody>
         </table>

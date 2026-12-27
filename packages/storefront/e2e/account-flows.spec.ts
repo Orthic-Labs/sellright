@@ -120,8 +120,26 @@ test.describe.serial('#19 account: address book and order history', () => {
 		expect(await rows()).toMatchObject([{ line1: '2 Debugger Drive', city: 'Reno' }]);
 		expect(await rows()).toHaveLength(1); // an edit updates in place, it never duplicates
 
+		// The first address became the default one; a second does only when that is asked for, and then it alone (#709).
+		const marks = () => readRows<{ line1: string; s: boolean; b: boolean }>(api, `SELECT a.line1, a.is_default_shipping AS s, a.is_default_billing AS b FROM address a JOIN customer c ON c.id = a.customer_id WHERE c.email = $1 ORDER BY a.line1`, [email]);
+		expect(await marks()).toEqual([{ line1: '2 Debugger Drive', s: true, b: true }]);
+		for (const [street, chosen] of [['3 Gift Street', false], ['4 New Home', true]] as const) {
+			await page.goto('/account/address-book/add/');
+			await fillAddress(page, { street, city: 'Reno', state: 'NV', zip: '89501' });
+			const box = page.getByLabel('Use as my default shipping address');
+			await expect(box).not.toBeChecked();
+			if (chosen) await box.check();
+			await page.getByRole('button', { name: /^\s*save/i }).click();
+			await page.waitForURL(/\/account\/address-book\/?$/, { timeout: 20_000 });
+			await expect(page.getByText(street)).toBeVisible({ timeout: 15_000 });
+		}
+		expect(await marks()).toEqual([{ line1: '2 Debugger Drive', s: false, b: true }, { line1: '3 Gift Street', s: false, b: false }, { line1: '4 New Home', s: true, b: false }]);
+
 		// Delete
-		await page.getByRole('button', { name: /delete/i }).first().click();
+		for (let left = 2; left >= 0; left--) {
+			await page.getByRole('button', { name: /delete/i }).first().click();
+			await expect.poll(async () => (await rows()).length).toBe(left);
+		}
 		await expect(page.getByText(/no saved addresses yet/i)).toBeVisible({ timeout: 15_000 });
 		expect(await rows()).toHaveLength(0);
 	});

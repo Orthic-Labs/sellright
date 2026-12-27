@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
-import { api } from '../api';
+import { api, ApiError } from '../api';
+import { attempts, outcomeUnknown } from '../lib/attempt';
 import { useAuth } from '../auth';
 import { Loading, ErrorNote, PageHeader, EmptyState, Badge, Spinner } from '../components/ui';
 import { useToast } from '../components/Toast';
@@ -39,16 +40,22 @@ export default function GiftCardsPage() {
   });
   const invalidate = () => qc.invalidateQueries({ queryKey: key });
 
+  const [tries] = useState(attempts);
   const issue = useMutation({
     mutationFn: () => {
       const cents = parseMoney(form.amount);
       if (cents === null || cents <= 0) return Promise.reject(new Error('Enter the amount as a plain number such as 25 or 25.00 (no commas or symbols).'));
-      const body: { balance: number; code?: string } = { balance: cents };
-      if (form.code.trim()) body.code = form.code.trim().toUpperCase();
-      return api.post<{ id: string; code: string }>('/gift-cards', body);
+      // A code of our own when none is typed: sent again after a lost answer it is refused, not a second card.
+      const own = tries.key({ cents }).replaceAll('-', '').slice(0, 12).toUpperCase();
+      const code = form.code.trim().toUpperCase() || `GC-${own.slice(0, 4)}-${own.slice(4, 8)}-${own.slice(8)}`;
+      return api.post<{ id: string; code: string }>('/gift-cards', { balance: cents, code });
     },
-    onSuccess: (d) => { setForm({ amount: '', code: '' }); setShowForm(false); setFormErr(null); invalidate(); toast.success('Gift card issued', d.code); },
-    onError: (e: Error) => { setFormErr(e.message); toast.error('Could not issue gift card', e.message); },
+    onSuccess: (d) => { tries.done(); setForm({ amount: '', code: '' }); setShowForm(false); setFormErr(null); invalidate(); toast.success('Gift card issued', d.code); },
+    onError: (e: Error) => {
+      const message = outcomeUnknown(e) ? 'We can\'t tell whether the card was issued. Look for it in the list below before you try again.' : e.message;
+      if (outcomeUnknown(e)) invalidate();
+      setFormErr(message); toast.error('Could not issue gift card', message);
+    },
   });
 
   const toggle = useMutation({
@@ -58,12 +65,16 @@ export default function GiftCardsPage() {
   });
 
   const adjust = useMutation({
-    mutationFn: (delta: number) => {
+    mutationFn: ({ delta, was }: { delta: number; was: number }) => {
       if (!adjusting) return Promise.reject(new Error('no card'));
-      return api.patch<{ id: string; balance: number }>(`/gift-cards/${adjusting.id}`, { adjust: delta });
+      return api.patch<{ id: string; balance: number }>(`/gift-cards/${adjusting.id}`, { adjust: delta, expectedBalance: was });
     },
     onSuccess: (d) => { setAdjusting(null); setAdjustErr(null); invalidate(); toast.success('Balance adjusted', `New balance ${money(d.balance, cur)}`); },
-    onError: (e: Error) => { setAdjustErr(e.message); toast.error('Could not adjust balance', e.message); },
+    onError: (e: Error) => {
+      const message = outcomeUnknown(e) ? 'We can\'t tell whether the balance was changed. Check it before you try again.' : e.message;
+      if (outcomeUnknown(e) || e instanceof ApiError && e.status === 409) invalidate();
+      setAdjustErr(message); toast.error('Could not adjust balance', message);
+    },
   });
 
   /** Validate, show the resulting balance and ask before the adjustment is sent. */
@@ -78,7 +89,7 @@ export default function GiftCardsPage() {
       description: `${money(gc.balance, cur)} ${delta < 0 ? '-' : '+'} ${money(Math.abs(delta), cur)} = ${money(next, cur)}`,
       confirmLabel: 'Adjust balance',
     });
-    if (ok) adjust.mutate(delta);
+    if (ok) adjust.mutate({ delta, was: gc.balance });
   };
 
   return (

@@ -206,7 +206,9 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
       if (!known || !availableForGroup(product.variants, groups.value, idx, []).has(val)) return btn.removeAttribute('data-held');
     }
     // #408: any order; choices the new value cannot pair with are cleared (it used to clear every later group on a first-group pick).
+    const before = selectedValues.value.join('\n');
     selectedValues.value = selectOptionValue(product.variants, groups.value, selectedValues.value, idx, val);
+    if (selectedValues.value.join('\n') !== before) preOrderConsent.value = false; // it was given for the other choice's date
     btn.removeAttribute('data-held');
     if (idx === 0 && hasVariantAssets) {
       const firstGroupName = groups.value[0]?.groupName;

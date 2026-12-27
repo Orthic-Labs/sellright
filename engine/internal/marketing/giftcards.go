@@ -91,9 +91,9 @@ func (s *Service) IssueGiftCard() adminreq.Handler {
 }
 
 // EditGiftCard is PATCH /v1/admin/gift-cards/{id}. Enabling a card or changing its balance takes a person; an agent may only
-// disable one.
+// disable one. With expectedBalance the change is made only to the balance the person saw, so a repeated one counts once.
 func (s *Service) EditGiftCard() adminreq.Handler {
-	in := managing(reqin.Shape(field("enabled", reqin.Optional(reqin.Bool())), field("adjust", reqin.Optional(reqin.Int(reqin.AtLeast(-100_000_000), reqin.AtMost(100_000_000))))))
+	in := managing(reqin.Shape(field("enabled", reqin.Optional(reqin.Bool())), field("adjust", reqin.Optional(reqin.Int(reqin.AtLeast(-100_000_000), reqin.AtMost(100_000_000)))), field("expectedBalance", reqin.Optional(reqin.Int(reqin.AtLeast(0))))))
 	in.Param = "id"
 	return s.desk.Route(in, func(c *call) error {
 		if c.Body.Flag("enabled") || c.Body.Int("adjust") != 0 {
@@ -108,6 +108,9 @@ func (s *Service) EditGiftCard() adminreq.Handler {
 			var was bool
 			if err := tx.QueryRow(ctx, "select balance, enabled from gift_card where id = $1 for update", c.ID).Scan(&before, &was); err != nil {
 				return found(err, "gift card not found")
+			}
+			if c.Body.Has("expectedBalance") && before != c.Body.Int("expectedBalance") {
+				return refuse(http.StatusConflict, "The balance changed since you opened it")
 			}
 			enabled := was
 			if c.Body.Has("enabled") {

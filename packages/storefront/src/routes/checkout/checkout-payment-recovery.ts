@@ -9,6 +9,8 @@ interface RecoverCheckoutPaymentErrorOptions {
   state: { error: string | null };
   /** The PendingPayment order the failed attempt was against. */
   order?: { code: string; receiptToken?: string };
+  /** What to say when the order is still unpaid, instead of asking for another card. */
+  message?: string;
   /** False once a newer view/generation (or the page being left) superseded this recovery: its result is dropped. */
   isCurrent?: () => boolean;
 }
@@ -20,7 +22,7 @@ interface RecoverCheckoutPaymentErrorOptions {
  * the shopper to retry; only reset the form for a genuinely payable order.
  */
 export async function recoverCheckoutPaymentError(options: RecoverCheckoutPaymentErrorOptions): Promise<void> {
-  const { isOrderProcessing, navigate, showProcessingModal, state, order, isCurrent = () => true } = options;
+  const { isOrderProcessing, navigate, showProcessingModal, state, order, message, isCurrent = () => true } = options;
 
   if (order?.code) {
     try {
@@ -41,7 +43,7 @@ export async function recoverCheckoutPaymentError(options: RecoverCheckoutPaymen
   // Order still payable (or its state couldn't be confirmed) — reset and let
   // the shopper retry the payment.
   showProcessingModal.value = false;
-  state.error = 'Please try a different card or payment method.';
+  state.error = message ?? RESUME_PAYMENT_RETRY_MESSAGE;
   isOrderProcessing.value = false;
 }
 

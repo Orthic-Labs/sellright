@@ -200,6 +200,7 @@ export default component$(() => {
 				fail();
 			}
 		};
+		if ((window as any).turnstile) return void (window as any).onTurnstileLoad(); // loaded by a form on an earlier page
 		const script = document.createElement('script');
 		script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?onload=onTurnstileLoad';
 		script.async = true;

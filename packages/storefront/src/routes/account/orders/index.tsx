@@ -31,6 +31,7 @@ export default component$(() => {
 	const total = useSignal(0);
 	const offset = useSignal(0);
 	const loadingMore = useSignal(false);
+	const loadError = useSignal(false);
 	// Order codes whose card is expanded (items + totals), as the previous platform's history page toggled per order.
 	const expanded = useSignal<string[]>([]);
 
@@ -51,8 +52,10 @@ export default component$(() => {
 
 	const loadMore = $(async () => {
 		loadingMore.value = true;
-		await loadPage(offset.value);
-		loadingMore.value = false;
+		loadError.value = false;
+		try { await loadPage(offset.value); }
+		catch { loadError.value = true; }
+		finally { loadingMore.value = false; }
 	});
 
 	return (
@@ -241,7 +244,8 @@ export default component$(() => {
 							</div>
 
 							{offset.value < total.value && (
-								<div class="flex justify-center mt-8">
+								<div class="flex flex-col items-center gap-2 mt-8">
+									{loadError.value && <p class="text-sm text-red-700" role="alert">We could not load more orders. Please try again.</p>}
 									<button
 										onClick$={loadMore}
 										disabled={loadingMore.value}

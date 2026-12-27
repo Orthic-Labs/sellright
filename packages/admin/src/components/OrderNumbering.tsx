@@ -9,7 +9,7 @@ export interface OrderNumberingSettings {
   prefix: string; suffix: string; minDigits: number; nextNumber: number;
   preview: string; highestExisting: string | null;
 }
-interface Draft { prefix: string; suffix: string; minDigits: string; nextNumber: string; loaded?: Omit<OrderNumberingSettings, 'nextNumber'> }
+interface Draft { prefix: string; suffix: string; minDigits: string; nextNumber: string; shownNext?: string; loaded?: Omit<OrderNumberingSettings, 'nextNumber'> }
 
 /** Mirrors the API's formatOrderCode (engine/internal/ordernumber): prefix + zero-padded number + suffix. */
 export function previewOrderCode(d: Draft): string | null {
@@ -18,7 +18,7 @@ export function previewOrderCode(d: Draft): string | null {
   return d.prefix + String(n).padStart(digits, '0') + d.suffix;
 }
 
-const toDraft = (s: OrderNumberingSettings): Draft => ({ prefix: s.prefix, suffix: s.suffix, minDigits: String(s.minDigits), nextNumber: String(s.nextNumber),
+const toDraft = (s: OrderNumberingSettings): Draft => ({ prefix: s.prefix, suffix: s.suffix, minDigits: String(s.minDigits), nextNumber: String(s.nextNumber), shownNext: String(s.nextNumber),
   loaded: { prefix: s.prefix, suffix: s.suffix, minDigits: s.minDigits, preview: s.preview, highestExisting: s.highestExisting } }); // not the next number: every order moves it
 
 /** Settings > Order numbers (#309): the store's sequential order code format and next number. */
@@ -30,7 +30,8 @@ export function OrderNumbering({ canManage }: { canManage: boolean }) {
   const [draft, setDraft] = useState<Draft | null>(null);
   const save = useMutation({
     mutationFn: (d: Draft) => api.patch<OrderNumberingSettings>('/settings/order-numbering', over({
-      prefix: d.prefix.trim(), suffix: d.suffix.trim(), minDigits: Number(d.minDigits || '0'), nextNumber: Number(d.nextNumber),
+      prefix: d.prefix.trim(), suffix: d.suffix.trim(), minDigits: Number(d.minDigits || '0'),
+      ...(d.nextNumber === d.shownNext ? {} : { nextNumber: Number(d.nextNumber) }), // orders placed meanwhile moved it: sent back unchanged it would go backwards
     }, d.loaded)),
     onSuccess: (saved) => { qc.setQueryData(key, saved); setDraft(null); },
   });

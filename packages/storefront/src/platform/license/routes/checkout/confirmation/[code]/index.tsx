@@ -2,6 +2,7 @@ import { component$, useStore, useVisibleTask$ } from '@qwik.dev/core';
 import { useLocation, Link, type DocumentHead } from '@qwik.dev/router';
 import { getOrder, type ApiError } from '../../../../api';
 import { confirmationLegalLinks, sellerLine, supportEmailFor } from '../../../../legal';
+import { receiptOf } from '~/utils/receipt-link';
 import { useHostVariant } from '../../../layout';
 
 type View = 'checking' | 'paid' | 'pending' | 'failed' | 'unknown';
@@ -24,7 +25,7 @@ export default component$(() => {
   useVisibleTask$(async ({ cleanup }) => {
     let stopped = false;
     cleanup(() => { stopped = true; });
-    const rt = new URLSearchParams(window.location.search).get('rt') ?? undefined;
+    const rt = receiptOf(code, new URLSearchParams(window.location.search));
     for (let i = 0; i < POLLS && !stopped; i++) {
       try {
         const order = await getOrder(code, rt);

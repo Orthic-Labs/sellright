@@ -68,7 +68,7 @@ export default component$(() => {
 
 					if (addresses.length > 0) {
 						const defaultShipping = addresses.find(a => a.isDefaultShipping) || addresses[0];
-						if (defaultShipping && defaultShipping.phone) {
+						if (defaultShipping?.phone && !appState.customer.phoneNumber) {
 							appState.customer.phoneNumber = sanitizePhoneNumber(defaultShipping.phone);
 						}
 

@@ -49,7 +49,21 @@ export function GalleryCard({ collectionId, storeSlug, name, sells }: { collecti
   };
   const remove = (p: GalleryPicture) => save('Remove', async () => {
     await api.del(`${base}/${p.assetId}`);
-    if (data?.coverAssetId === p.assetId) await api.patch(`/collections/${collectionId}`, { imageAssetId: null });
+    const wasCover = data?.coverAssetId === p.assetId, order = items.map((x) => x.assetId);
+    if (wasCover) await api.patch(`/collections/${collectionId}`, { imageAssetId: null });
+    toast.push({
+      tone: 'info', title: 'Picture removed from this gallery.', ttl: 10000,
+      action: { label: 'Undo', onClick: () => void save('Undo', async () => {
+        await api.post(base, { assetIds: [p.assetId] });
+        // Back to its place, among whatever the gallery holds by now.
+        const now = (await wholeGallery(base)).items.map((x) => x.assetId);
+        const before = order.slice(0, order.indexOf(p.assetId)).reverse().find((id) => now.includes(id));
+        const ids = now.filter((id) => id !== p.assetId);
+        ids.splice(before ? ids.indexOf(before) + 1 : 0, 0, p.assetId);
+        await api.put(`${base}/reorder`, { assetIds: ids });
+        if (wasCover) await api.patch(`/collections/${collectionId}`, { imageAssetId: p.assetId });
+      }) },
+    });
   });
 
   /** A draft with this picture. Price and stock follow on its own page; once it is active, visitors of the gallery find it from the picture. */

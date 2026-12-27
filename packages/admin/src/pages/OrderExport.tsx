@@ -49,8 +49,9 @@ export default function OrderExport() {
         ]);
         if (last.value) restored = normalizeSettings(last.value);
         setPresets(normalizePresets(saved.value));
-      } catch { /* defaults */ }
-      setS(restored); setLoaded(true);
+        setLoaded(true); // only then: what could not be read must not be written over
+      } catch (e) { setError(`Your saved settings and presets could not be loaded, so nothing is saved from here: ${(e as Error).message}`); }
+      setS(restored);
       void refreshCount(restored);
     })();
   }, [refreshCount]);
@@ -78,6 +79,7 @@ export default function OrderExport() {
     try { await api.put(`/preferences/${PRESETS_KEY}`, { value: next }); } catch (e) { setError((e as Error).message); }
   }
   function saveAsPreset() {
+    if (!loaded) { setError('Your presets could not be loaded. Reload the page before you save one.'); return; }
     const name = window.prompt('Preset name:')?.trim();
     if (!name) return;
     void savePresets([...presets.filter((p) => p.name !== name), { name, settings: s }]);

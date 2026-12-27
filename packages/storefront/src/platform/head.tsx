@@ -3,6 +3,7 @@
 // here; this file adds `brandHeadTags`, which renders everything brand-declared that the base head does not.
 import { DEFAULT_SOURCES, type ResolvedHead } from './head-resolve';
 import { GTM_LOADER_SOURCE } from './head-analytics';
+import { holdsSecret, isConfirmation, RECEIPT_LINK_SOURCE } from '~/utils/receipt-link';
 
 export type { BrandHeadSpec, StaticSchema, ExtraLink, ResolvedHead, HeadSources } from './head-resolve';
 export type { AnalyticsCsp } from './head-analytics';
@@ -24,9 +25,10 @@ export function brandHeadTags(resolved: ResolvedHead, nonce?: string, country?: 
 		...(spec.verification?.pinterest ? [<meta key="p-domain" name="p:domain_verify" content={spec.verification.pinterest} />] : []),
 		...resolved.extraJsonLd.map((json, i) => <script key={`brand-jsonld-${i}`} type="application/ld+json" dangerouslySetInnerHTML={json} />),
 		// consent 'implied' only: a 'required' declaration loads nothing until a consent source exists (none yet, plan §6.5)
-		// never on the page of a private link: the tag would send its address, and who has that sees the pictures
-		...(spec.analytics?.provider === 'gtm' && spec.analytics.consent === 'implied' && !pathname.startsWith('/private/')
-			? [<script key="gtm" {...(nonce ? { nonce } : {})} data-gtm-id={spec.analytics.containerId}
+		// never on a page whose address is private (a gallery's link, a reset link, an order looked up by email): the tag sends it on
+		...(spec.analytics?.provider === 'gtm' && spec.analytics.consent === 'implied' && !holdsSecret(pathname)
+			? [...(isConfirmation(pathname) ? [<script key="receipt" {...(nonce ? { nonce } : {})} dangerouslySetInnerHTML={RECEIPT_LINK_SOURCE} />] : []),
+				<script key="gtm" {...(nonce ? { nonce } : {})} data-gtm-id={spec.analytics.containerId}
 				{...(spec.analytics.adPlatforms?.includes('openai') ? { 'data-ud': '1', ...(country ? { 'data-co': country } : {}) } : {})}
 				dangerouslySetInnerHTML={GTM_LOADER_SOURCE} />]
 			: []),

@@ -221,6 +221,10 @@ describe('analytics: CSP and the GTM loader', () => {
 			const resolved = { extraLinks: [], extraJsonLd: [] } as unknown as Parameters<typeof brandHeadTags>[0];
 			const tags = (pathname: string) => brandHeadTags(resolved, undefined, undefined, pathname).filter((t) => (t as { key?: unknown } | null)?.key === 'gtm').length;
 			expect([tags('/'), tags('/galleries/day-1/'), tags('/private/0a0a/')]).toEqual([1, 1, 0]);
+			// #708: nor do pages whose address holds a token or an email address; on a confirmation page the token leaves the address first
+			expect([tags('/password-reset/'), tags('/track-order/'), tags('/orders/DD-1/'), tags('/verify/')]).toEqual([0, 0, 0, 0]);
+			const keys = brandHeadTags(resolved, undefined, undefined, '/checkout/confirmation/DD-1/').map((t) => (t as { key?: unknown } | null)?.key);
+			expect(keys).toEqual(['receipt', 'gtm']);
 		} finally {
 			DEFAULT_SOURCES.spec = before;
 		}

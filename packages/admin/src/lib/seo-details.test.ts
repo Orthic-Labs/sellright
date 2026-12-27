@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { seoDetailsForm, seoDetailsPatch, type SeoDetailsConfig } from './seo-details';
+import { seoDetailsError, seoDetailsForm, seoDetailsPatch, type SeoDetailsConfig } from './seo-details';
 
 const cfg: SeoDetailsConfig = {
   organization: { name: 'Damned Designs', logo: 'https://x.test/logo.png', sameAs: ['https://facebook.com/dd'], image: null, description: 'Knives',
@@ -18,6 +18,15 @@ describe('SEO business details (#388)', () => {
       shipping: { rate: '8.00', country: 'US', handlingDays: [1, 3], transitDays: [3, 7] },
       returns: { days: 7, country: 'US', fees: 'customer' },
     });
+  });
+
+  it('names a half-filled or wrong number instead of leaving it out', () => {
+    const f = seoDetailsForm(cfg);
+    expect(seoDetailsError(f)).toBeNull();
+    expect(seoDetailsError({ ...f, handlingMax: '' })).toMatch(/Handling days need both/);
+    expect(seoDetailsError({ ...f, transitMin: '9' })).toMatch(/Transit days need both/);
+    expect(seoDetailsError({ ...f, returnDays: '7,5' })).toMatch(/whole number/);
+    expect(seoDetailsError({ ...f, handlingMin: '', handlingMax: '', transitMin: '', transitMax: '', shipRate: '', returnDays: '' })).toBeNull();
   });
 
   it('blank fields clear: no shipping without a rate, no returns without days, no address without any line', () => {

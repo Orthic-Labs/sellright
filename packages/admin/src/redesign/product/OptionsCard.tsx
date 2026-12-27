@@ -23,13 +23,13 @@ export function OptionsCard({ productId, storeSlug, variants }: { productId: str
   const moveGroup = (groups: OptGroup[], i: number, dir: -1 | 1) => { const o = swap(groups.map((g) => g.id), i, dir); if (o) reorderGroups.mutate(o); };
   const moveOption = (g: OptGroup, i: number, dir: -1 | 1) => { const o = swap(g.options.map((x) => x.id), i, dir); if (o) reorderOptions.mutate({ groupId: g.id, order: o }); };
   const setVariantOptions = useMutation({
-    mutationFn: ({ variantId, optionIds }: { variantId: string; optionIds: string[] }) => api.put(`/variants/${variantId}/options`, { optionIds }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['product', storeSlug, productId] }),
+    mutationFn: ({ variantId, optionIds, expected }: { variantId: string; optionIds: string[]; expected: string[] }) => api.put(`/variants/${variantId}/options`, { optionIds, expectedOptionIds: expected }),
+    onSettled: () => qc.invalidateQueries({ queryKey: ['product', storeSlug, productId] }),
   });
   const toggleVariantOption = (v: { id: string; optionIds?: string[] }, optionId: string) => {
     const cur = new Set(v.optionIds ?? []);
     if (cur.has(optionId)) cur.delete(optionId); else cur.add(optionId);
-    setVariantOptions.mutate({ variantId: v.id, optionIds: [...cur] });
+    setVariantOptions.mutate({ variantId: v.id, optionIds: [...cur], expected: v.optionIds ?? [] });
   };
   const [gName, setGName] = useState('');
   const [gValues, setGValues] = useState('');

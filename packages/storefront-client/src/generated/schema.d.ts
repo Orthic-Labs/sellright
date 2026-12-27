@@ -5270,6 +5270,8 @@ export interface paths {
                     "application/json": {
                         /** Format: email */
                         email?: string;
+                        /** Format: uuid */
+                        idempotencyKey?: string;
                         items: {
                             quantity: number;
                             sku: string;
@@ -5776,6 +5778,7 @@ export interface paths {
                     "application/json": {
                         adjust?: number;
                         enabled?: boolean;
+                        expectedBalance?: number;
                     };
                 };
             };
@@ -17027,6 +17030,7 @@ export interface paths {
             requestBody?: {
                 content: {
                     "application/json": {
+                        expectedOptionIds?: string[];
                         optionIds: string[];
                     };
                 };
@@ -17160,6 +17164,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         delta: number;
+                        expectedOnHand?: number;
                         reason: string;
                     };
                 };
@@ -17344,6 +17349,7 @@ export interface paths {
             requestBody?: {
                 content: {
                     "application/json": {
+                        expectedIncoming?: number;
                         quantity: number;
                     };
                 };
@@ -17488,6 +17494,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         items: {
+                            expectedOnHand?: number;
                             id: string;
                             onHand: number;
                         }[];

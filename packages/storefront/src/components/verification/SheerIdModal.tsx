@@ -27,6 +27,7 @@ export default component$<SheerIdModalProps>(({ isOpen, program, onClose$, onVer
     // Reset status when closing
     verificationStatus.value = null;
     showSuccessMessage.value = false;
+    sheerIdError.value = undefined;
   });
 
   const handleVerificationSuccess = $((_response: any) => {

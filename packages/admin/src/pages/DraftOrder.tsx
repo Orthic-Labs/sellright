@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { ArrowLeft, Plus, X } from 'lucide-react';
 import { api } from '../api';
+import { attempts } from '../lib/attempt';
 import { PageHeader, Spinner, ErrorNote } from '../components/ui';
 
 export default function DraftOrder() {
@@ -10,6 +11,7 @@ export default function DraftOrder() {
   const [email, setEmail] = useState('');
   const [markPaid, setMarkPaid] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [tries] = useState(attempts);
   const [err, setErr] = useState<string | null>(null);
 
   const setItem = (i: number, patch: Partial<{ sku: string; quantity: number }>) => setItems((a) => a.map((it, idx) => idx === i ? { ...it, ...patch } : it));
@@ -19,7 +21,8 @@ export default function DraftOrder() {
     try {
       const valid = items.filter((i) => i.sku.trim() && i.quantity > 0);
       if (!valid.length) throw new Error('Add at least one item');
-      const r = await api.post<{ code: string }>('/draft-orders', { items: valid, email: email || undefined, markPaid });
+      const order = { items: valid, email: email || undefined, markPaid };
+      const r = await api.post<{ code: string }>('/draft-orders', { ...order, idempotencyKey: tries.key(order) });
       nav(`/orders/${encodeURIComponent(r.code)}`);
     } catch (e: unknown) {
       setErr(e instanceof Error ? e.message : 'Failed'); setBusy(false);

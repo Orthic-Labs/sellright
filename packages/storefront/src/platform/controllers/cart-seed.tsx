@@ -16,7 +16,7 @@ export const CartSeedPage = component$(() => {
 			resolveCountry: (override) => getOrResolveCountryCode(appState, override),
 			totalQuantity: () => CartService.getCart().lines.reduce((sum, l) => sum + l.quantity, 0),
 		});
-		window.location.href = target;
+		window.location.replace(target); // Back must not run the link again: it would replace the bag the shopper has by then
 	});
 	return (
 		<div class="flex items-center justify-center min-h-screen bg-white">

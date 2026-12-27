@@ -6,6 +6,7 @@ import { useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Mail, Truck } from 'lucide-react';
 import { api, ApiError } from '../api';
+import { outcomeUnknown } from '../lib/attempt';
 import { useAuth } from '../auth';
 import { useToast } from '../components/Toast';
 import { addressLines } from '../components/order-edit/AddressCard';
@@ -71,6 +72,7 @@ function FulfilForm({ o, busy, setBusy, onClose, onDone }: {
   const [carrier, setCarrier] = useState<string>(() => (/usps/i.test(o.shippingMethodName ?? '') ? 'USPS' : ''));
   const [locationId, setLocationId] = useState('');
   const [error, setError] = useState('');
+  const [unsure, setUnsure] = useState(false);
   const [errorCode, setErrorCode] = useState<string | undefined>();
 
   const pick = (l: OrderLine): Pick => picks[l.id] ?? { checked: true, qty: String(openQty(l)) };
@@ -98,7 +100,7 @@ function FulfilForm({ o, busy, setBusy, onClose, onDone }: {
 
   const submit = async () => {
     if (submitting.current || !canGo) return;
-    submitting.current = true; setBusy(true); setError(''); setErrorCode(undefined);
+    submitting.current = true; setBusy(true); setError(''); setUnsure(false); setErrorCode(undefined);
     try {
       const raw = tracking.trim();
       const hasTracking = !!raw.replace(/[\s-]/g, '');
@@ -115,9 +117,11 @@ function FulfilForm({ o, busy, setBusy, onClose, onDone }: {
       onDone?.({ fulfillmentId: r.fulfillmentId });
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong.');
+      const lost = outcomeUnknown(e);
+      setUnsure(lost);
+      setError(lost ? "Look at the order's parcels before you try again." : e instanceof Error ? e.message : 'Something went wrong.');
       setErrorCode(e instanceof ApiError ? e.code : undefined);
-      if (e instanceof ApiError && e.status === 409) void qc.invalidateQueries({ queryKey: ['order', store?.slug, o.code] });
+      if (lost || e instanceof ApiError && e.status === 409) void qc.invalidateQueries({ queryKey: ['order', store?.slug, o.code] });
     } finally {
       submitting.current = false; setBusy(false);
     }
@@ -136,7 +140,7 @@ function FulfilForm({ o, busy, setBusy, onClose, onDone }: {
   return (
     <form onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
       <div className="db">
-        {error && <DialogError title="Nothing was shipped.">{error}{errorCode === 'INSUFFICIENT_ON_HAND' ? ' Receive the incoming stock on the product page, then try again.' : ''}</DialogError>}
+        {error && <DialogError title={unsure ? "We can't tell whether this was shipped." : 'Nothing was shipped.'}>{error}{errorCode === 'INSUFFICIENT_ON_HAND' ? ' Receive the incoming stock on the product page, then try again.' : ''}</DialogError>}
         <div>
           <div className="lbl">Items in this parcel</div>
           <div className="fls">

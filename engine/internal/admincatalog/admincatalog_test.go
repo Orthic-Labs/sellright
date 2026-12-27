@@ -244,6 +244,79 @@ func TestStaleStockWritesLose(t *testing.T) {
 	}
 }
 
+// A bulk write and a repeated change also lose against a number that moved.
+func TestStockWritesOverTheNumberThatWasSeen(t *testing.T) {
+	db := testdb.Open(t, "4")
+	_, send := staffed(t, db, "admin-seen")
+	c := testdb.Owner(t)
+	const variant = "adac0000-0000-4000-8000-000000000013"
+	if _, err := c.Exec(t.Context(), `WITH s AS (SELECT id FROM store WHERE slug = 'admin-seen'), p AS (INSERT INTO product (id, store_id, slug, name) SELECT 'adac0000-0000-4000-8000-000000000012', id, 'seen', 'Seen' FROM s RETURNING id, store_id),
+		v AS (INSERT INTO product_variant (id, store_id, product_id, sku, name, price) SELECT '`+variant+`', store_id, id, 'SEEN', 'Seen', 1 FROM p RETURNING id, store_id) INSERT INTO stock (variant_id, store_id, on_hand) SELECT id, store_id, 10 FROM v`); err != nil {
+		t.Fatal(err)
+	}
+	const bulk, adjust = "/v1/admin/variants/stock/bulk", "/v1/admin/variants/" + variant + "/stock/adjust"
+	for i, w := range []struct {
+		method, path, body string
+		code               int
+		onHand             int64
+	}{
+		{"POST", adjust, `{"delta":5,"reason":"count","expectedOnHand":10}`, 200, 15},
+		{"POST", adjust, `{"delta":5,"reason":"count","expectedOnHand":10}`, 409, 15}, // sent again
+		{"PATCH", bulk, `{"items":[{"id":"` + variant + `","onHand":12,"expectedOnHand":10}]}`, 409, 15},
+		{"PATCH", bulk, `{"items":[{"id":"` + variant + `","onHand":12,"expectedOnHand":15}]}`, 200, 12},
+		{"PATCH", bulk, `{"items":[{"id":"` + variant + `","onHand":9}]}`, 200, 9},
+	} {
+		got := send(w.method, w.path, "application/json", w.body)
+		var onHand int64
+		if err := c.QueryRow(t.Context(), "SELECT on_hand FROM stock WHERE variant_id = $1", variant).Scan(&onHand); err != nil {
+			t.Fatal(err)
+		}
+		if got.Code != w.code || onHand != w.onHand || got.Code == 409 && w.path == bulk && !strings.Contains(got.Body.String(), "SEEN") {
+			t.Errorf("%d: %d %s, on hand %d", i, got.Code, got.Body, onHand)
+		}
+	}
+}
+
+// A delivery and an option choice sent again, or over somebody else's, change nothing.
+func TestReceiptsAndOptionsCountOnce(t *testing.T) {
+	db := testdb.Open(t, "4")
+	_, send := staffed(t, db, "admin-once")
+	c := testdb.Owner(t)
+	const product, variant = "adac0000-0000-4000-8000-000000000021", "adac0000-0000-4000-8000-000000000022"
+	const small, large = "adac0000-0000-4000-8000-000000000023", "adac0000-0000-4000-8000-000000000024"
+	if _, err := c.Exec(t.Context(), `WITH s AS (SELECT id FROM store WHERE slug = 'admin-once'), p AS (INSERT INTO product (id, store_id, slug, name) SELECT '`+product+`', id, 'once', 'Once' FROM s RETURNING id, store_id),
+		v AS (INSERT INTO product_variant (id, store_id, product_id, sku, name, price, backorder_label) SELECT '`+variant+`', store_id, id, 'ONCE', 'Once', 1, 'Ships later' FROM p RETURNING id, store_id),
+		g AS (INSERT INTO product_option_group (id, store_id, product_id, name) SELECT 'adac0000-0000-4000-8000-000000000025', store_id, id, 'Size' FROM p RETURNING id, store_id),
+		o AS (INSERT INTO product_option (id, store_id, group_id, value) SELECT x::uuid, store_id, id, x FROM g, unnest(array['`+small+`', '`+large+`']) x RETURNING id)
+		INSERT INTO stock (variant_id, store_id, on_hand, incoming) SELECT id, store_id, 0, 10 FROM v`); err != nil {
+		t.Fatal(err)
+	}
+	receive, options := "/v1/admin/variants/"+variant+"/stock/receive", "/v1/admin/variants/"+variant+"/options"
+	for i, w := range []struct {
+		method, path, body string
+		code               int
+		says               string
+		onHand, chosen     int64
+	}{
+		{"POST", receive, `{"quantity":4,"expectedIncoming":10}`, 200, "", 4, 0},
+		{"POST", receive, `{"quantity":4,"expectedIncoming":10}`, 409, "INCOMING_CHANGED", 4, 0}, // sent again
+		{"POST", receive, `{"quantity":4}`, 200, "", 8, 0},
+		{"PUT", options, `{"optionIds":["` + small + `"],"expectedOptionIds":[]}`, 200, "", 8, 1},
+		{"PUT", options, `{"optionIds":["` + large + `"],"expectedOptionIds":[]}`, 409, "OPTIONS_CHANGED", 8, 1},
+		{"PUT", options, `{"optionIds":["` + small + `","` + large + `"],"expectedOptionIds":["` + small + `"]}`, 200, "", 8, 2},
+		{"PUT", options, `{"optionIds":[]}`, 200, "", 8, 0},
+	} {
+		got := send(w.method, w.path, "application/json", w.body)
+		var onHand, chosen int64
+		if err := c.QueryRow(t.Context(), "SELECT on_hand, (SELECT count(*) FROM variant_option WHERE variant_id = $1) FROM stock WHERE variant_id = $1", variant).Scan(&onHand, &chosen); err != nil {
+			t.Fatal(err)
+		}
+		if got.Code != w.code || onHand != w.onHand || chosen != w.chosen || !strings.Contains(got.Body.String(), w.says) {
+			t.Errorf("%d: %d %s, on hand %d, %d options", i, got.Code, got.Body, onHand, chosen)
+		}
+	}
+}
+
 type sized struct{}
 
 func (sized) Reencode(context.Context, io.Reader, Web) (WebP, error) {

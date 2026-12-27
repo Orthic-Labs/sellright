@@ -52,6 +52,13 @@ test.describe('galleries', () => {
 		await act(2, 'Use as cover');
 		await expect(card.getByRole('listitem').nth(1)).toContainText('Cover');
 		expect((await stored()).coverAssetId).toBe(first.items[0]!.assetId);
+		// Removed by mistake: it comes back to its place, as the cover.
+		await act(2, 'Remove');
+		await expect(card.getByRole('listitem')).toHaveCount(2);
+		await page.getByRole('button', { name: 'Undo' }).click();
+		await expect.poll(async () => (await stored()).items.map((p) => p.width)).toEqual([60, 100, 80]);
+		await expect.poll(async () => (await stored()).coverAssetId).toBe(first.items[0]!.assetId);
+		await expect(card.getByRole('button', { name: 'Add pictures' })).toBeEnabled();
 		await act(2, 'Remove');
 		await expect(card.getByRole('listitem')).toHaveCount(2);
 		await expect.poll(async () => (await stored()).coverAssetId).toBeNull();

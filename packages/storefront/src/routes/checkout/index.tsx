@@ -9,7 +9,7 @@ import { CountryPreferenceService } from '~/services/CountryPreferenceService';
 import { canRestorePreferredCountry, resolveCheckoutCountry } from '~/components/checkout/checkout-country';
 import { CheckoutAddressProvider } from '~/contexts/CheckoutAddressContext';
 import { track } from '~/sellright/analytics';
-import { useCart, startCheckoutEntryBoot, isBootDeferredToCheckoutEntry, refreshCartLive, refreshCartStock, retireSettledCart, loadCartIfNeeded, useHasMixedPreOrder } from '~/contexts/CartContext';
+import { useCart, startCheckoutEntryBoot, isBootDeferredToCheckoutEntry, refreshCartLive, refreshCartStock, retireSettledCart, loadCartIfNeeded, useHasMixedPreOrder, reopenCart } from '~/contexts/CartContext';
 import { CartService, TOKEN_COOKIE } from '~/services/CartService';
 import { sellright } from '~/sellright/client';
 import { COUNTRY_COOKIE_OPTIONS } from './summary-cart';
@@ -21,7 +21,7 @@ import { validateCheckoutStock } from '~/hooks/pre-submit-stock';
 import { CheckoutValidationProvider, useCheckoutValidation, useCheckoutValidationActions } from '~/contexts/CheckoutValidationContext';
 import { useCheckout, type PaymentMethod } from '~/hooks/useCheckout';
 import { formatCents, needsTotalConsent } from '~/hooks/checkout-total';
-import { confirmationUrl, type PayableOrder } from '~/components/checkout/payable-order';
+import { checkingUrl, confirmationUrl, type PayableOrder } from '~/components/checkout/payable-order';
 import { paymentMessagingOptions } from '~/components/checkout/payment-messaging';
 import { expressCheckoutOptions, type ExpressOrderForm, type ExpressOrderResult } from '~/components/checkout/express-checkout';
 import { decideCheckoutEntry, defaultPaymentMethod, shouldApplyConfigDefault, shouldResumeLate } from '~/hooks/checkout-stage';
@@ -29,10 +29,13 @@ import { getShopConfig, getShippingQuote, type ShippingQuote } from '~/providers
 import type { ShopConfig, ShopShippingMethod } from '~/sellright/types/checkout';
 import { phoneRequiredFor, validateBillingSection, validateCustomerSection, validateShippingSection } from '~/utils/checkout-section-validation';
 import { glideTo, watchPresses } from '~/utils/glide';
+import { shownAddress } from '~/components/address-form/shown-address';
 import { CheckoutPageView } from '~/components/checkout/CheckoutPageView';
 import { CHECKOUT_STYLES } from './checkout-styles';
 import { recoverCheckoutPaymentError, classifyResumePaymentError } from './checkout-payment-recovery';
 import { isCardFieldMessage } from '~/services/NmiCollect';
+import { keepReceipt } from '~/utils/receipt-link';
+import { isUnresolvedChargeMessage } from '~/components/payment/card-charge';
 import { acceptsMount, bumpView, isCurrentView } from '~/components/checkout/view-generation';
 import type { ResumeQueue } from '~/components/checkout/resume-selection';
 import { beginResumeFlow, cancelResumeFlow } from '~/components/checkout/resume-flow';
@@ -136,7 +139,8 @@ interface CheckoutState {
 }
 
 const CheckoutContent = component$(() => {
-  const navigate = useNavigate();
+  const go = useNavigate();
+  const navigate = $((path: string) => go(keepReceipt(path)));
   const appState = useContext(APP_STATE);
   const localCart = useCart();
   const serverCart = useCheckoutServerCart();
@@ -719,6 +723,7 @@ const CheckoutContent = component$(() => {
       return;
     }
 
+    appState.shippingAddress = shownAddress(appState.shippingAddress);
     showProcessingModal.value = true;
     isOrderProcessing.value = true;
     state.error = null;
@@ -891,7 +896,7 @@ const CheckoutContent = component$(() => {
 
   // Resume view: classify the order afresh and update the resume view — a decline keeps the controls and shows an
   // error, a cancelled / unknown / unreadable order removes them, a settled one goes to confirmation.
-  const recoverResumePaymentError = $(async () => {
+  const recoverResumePaymentError = $(async (message?: string) => {
     // Controls stay locked (state.loading) until the order status is resolved: a method switch during a slow or failed
     // status read would start a second payment whose view this recovery then overwrites. A recovery does not bump the
     // generation: the mounted component stays the one in charge after a decline.
@@ -910,7 +915,7 @@ const CheckoutContent = component$(() => {
         return;
       }
       if (outcome.kind === 'payable') {
-        srState.paymentError = outcome.message;
+        srState.paymentError = message ?? outcome.message;
         return;
       }
       srState.clientSecret = '';
@@ -945,8 +950,10 @@ const CheckoutContent = component$(() => {
       else state.error = _errorMessage;
       return;
     }
+    // A charge without a clear answer: "try another card" would invite a second payment.
+    const unresolved = isUnresolvedChargeMessage(_errorMessage) ? _errorMessage : undefined;
     if (srState.resume !== 'none') {
-      await recoverResumePaymentError();
+      await recoverResumePaymentError(unresolved);
       return;
     }
     const gen = paymentInit.gen;
@@ -956,6 +963,7 @@ const CheckoutContent = component$(() => {
       navigate,
       showProcessingModal,
       state,
+      message: unresolved,
       order: srState.code ? { code: srState.code, receiptToken: srState.receiptToken } : undefined,
     });
   });
@@ -993,6 +1001,34 @@ const CheckoutContent = component$(() => {
     navigate(`/checkout/confirmation/${encodeURIComponent(srState.code)}${rt}`);
   });
 
+  // The shop has the card payment but does not know yet whether it went through. The confirmation page asks until it does;
+  // staying here with the button free would invite a second payment.
+  const onGatewayUnresolved$ = $(async (attemptId: string, mountGen?: number) => {
+    if (!acceptsMount(paymentInit, mountGen)) return;
+    navigate(checkingUrl(srState.code, srState.receiptToken, attemptId));
+  });
+
+  // The order exists, so its address and email are the ones it was placed with. To change them the shopper takes the order
+  // back (it is cancelled, the bag is kept) and places it again. An order that is paid, or whose payment is in flight, stays.
+  const onChangeDetails$ = $(async () => {
+    if (srState.phase !== 'paying' || state.loading || isOrderProcessing.value) return;
+    state.loading = true;
+    state.error = null;
+    try {
+      if (!(await reopenCart(localCart))) {
+        state.error = localCart.changeError || "We couldn't change your order. Please try again.";
+        return;
+      }
+      bumpView(paymentInit);
+      paymentInit.key++;
+      paymentInit.failed = false;
+      totalConfirmed.value = false;
+      await resetOrder();
+    } finally {
+      state.loading = false;
+    }
+  });
+
   return (
     <>
     {srState.quoteChange && confirmedQuoteHash.value !== srState.quoteChange.quoteHash && (
@@ -1028,6 +1064,8 @@ const CheckoutContent = component$(() => {
       totalConfirmed={totalConfirmed}
       onGatewaySuccess$={onGatewaySuccess$}
       onPaymentError$={onPaymentError$}
+      onGatewayUnresolved$={onGatewayUnresolved$}
+      onChangeDetails$={onChangeDetails$}
       onPaymentFieldError$={onPaymentFieldError$}
       onPaymentInitError$={onPaymentInitError$}
       onPaymentProcessingChange$={onPaymentProcessingChange$}

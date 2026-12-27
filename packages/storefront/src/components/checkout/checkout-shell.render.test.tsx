@@ -72,7 +72,7 @@ const Page = component$<{ server: ServerCartValue; client?: Cart }>((props) => {
 				<CheckoutPaymentPanel
 					checkoutState={{}} checkoutValidation={{ isCustomerValid: false, isShippingAddressValid: false, isAllValid: false }} formattedTotal={formattedTotal}
 					gatewayConfirmTrigger={gatewayConfirmTrigger} totalConfirmed={totalConfirmed} isOrderProcessing={isOrderProcessing}
-					onGatewaySuccess$={ignore} onPaymentInitError$={ignore} onPaymentError$={ignore} onPaymentFieldError$={ignore} onPaymentProcessingChange$={ignore}
+					onGatewaySuccess$={ignore} onGatewayUnresolved$={ignore} onChangeDetails$={ignore} onPaymentInitError$={ignore} onPaymentError$={ignore} onPaymentFieldError$={ignore} onPaymentProcessingChange$={ignore}
 					onPlaceOrder$={ignore} pageLoading={pageLoading} serverCart={serverCart} paymentInit={paymentInit} paymentMethod={paymentMethod}
 					shopConfig={shopConfig} srState={srState} state={state} stripeConfirmTrigger={stripeConfirmTrigger}
 					stripePublishableKey={stripePublishableKey} walletsSettled={walletsSettled} ensureOrder$={$(async () => null)} chargeTotalCents={chargeTotalCents} currency="USD"

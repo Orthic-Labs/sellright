@@ -37,7 +37,11 @@ export default function SheerIdSettingsPage() {
   }, [data]);
 
   const save = useMutation({
-    mutationFn: () => api.patch<{ ok: boolean }>('/sheerid/config', buildSheerIdPatch(form)),
+    mutationFn: () => {
+      const days = form.ttlDays.trim();
+      if (!/^\d{1,4}$/.test(days) || Number(days) < 1 || Number(days) > 3650) return Promise.reject(new Error('A verification is valid for 1 to 3650 days.'));
+      return api.patch<{ ok: boolean }>('/sheerid/config', buildSheerIdPatch(form));
+    },
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: key });
       setForm((f) => ({ ...f, clientId: '', clientSecret: '', webhookSecret: '' }));

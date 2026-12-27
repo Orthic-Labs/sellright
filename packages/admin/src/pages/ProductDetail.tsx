@@ -214,15 +214,17 @@ function ProductDetailEditor({ id }: { id: string }) {
 
   // #446: receiving is its own action (not a staged edit): incoming -> on hand now, then the copy is refreshed.
   const receive = async (v: ProductDetail['variants'][number], quantity: number) => {
-    await api.post(`/variants/${v.id}/stock/receive`, { quantity });
-    const fresh = await api.get<ProductDetail>(`/products/${id}`);
+    await api.post(`/variants/${v.id}/stock/receive`, { quantity, expectedIncoming: v.incoming ?? 0 });
+    const received = () => toast.success(`Received ${plural(quantity, 'unit')} of ${v.sku}.`);
+    const fresh = await api.get<ProductDetail>(`/products/${id}`).catch(() => null);
+    if (!fresh) { received(); void qc.invalidateQueries({ queryKey: key }); return; } // it was received: only the new numbers are missing
     if (!isCurrent()) { void qc.invalidateQueries({ queryKey: key, refetchType: 'none' }); return; }
     await qc.cancelQueries({ queryKey: key, exact: true });
     qc.setQueryData(key, fresh);
     const f = fresh.variants.find((x) => x.id === v.id);
     const base = loadedVariants.current.get(v.id);
     if (f && base) { base.onHand = f.onHand; base.incoming = f.incoming ?? 0; }
-    toast.success(`Received ${plural(quantity, 'unit')} of ${v.sku}.`);
+    received();
   };
 
   const deleteVariant = async (v: ProductDetail['variants'][number]) => {

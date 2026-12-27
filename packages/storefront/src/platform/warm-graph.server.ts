@@ -19,9 +19,13 @@
 // intent is the shopper asking for that code now, so it warms either way. The checkout page warms its own closure after load.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { EARLY_READS_GLOBAL } from './early-reads';
 
 interface ManifestSymbol { origin: string; displayName: string; ctxName: string; ctxKind: string }
 interface Manifest { symbols: Record<string, ManifestSymbol>; mapping: Record<string, string>; bundles: Record<string, { imports?: string[] }> }
+
+/** The address @stripe/stripe-js/pure loads (it exports no constant; the test compares them): another one would be fetched twice. */
+export const STRIPE_JS = 'https://js.stripe.com/endive/stripe.js';
 
 export type WarmGroup = 'cart' | 'home' | 'shop' | 'product' | 'checkout';
 
@@ -80,10 +84,13 @@ export function warmGroups(m: Manifest, base = '/build/'): Record<WarmGroup, str
 /** The inline warm script. Home: `/`; product: /products/<slug>/ or /shop/<slug>/ (Rotten's PDP route). The shop page only when its tiles
  *  add to the cart themselves (a button with data-live-sku); other listings would load code they never run. Save-Data warms nothing. */
 export function warmScript(groups: Record<WarmGroup, string[]>): string {
-	return `(()=>{var g=${JSON.stringify(groups)},d={};function w(k,low){if(d[k])return;d[k]=1;var a=g[k]||[];for(var i=0;i<a.length;i++){var l=document.createElement('link');l.rel='modulepreload';l.href=a[i];if(low)l.fetchPriority='low';document.head.appendChild(l)}}` +
+	return `(()=>{var g=${JSON.stringify(groups)},d={};function w(k,low,then){if(d[k])return;d[k]=1;var a=g[k]||[],n=a.length,one=function(){if(!--n&&then)then()};for(var i=0;i<a.length;i++){var l=document.createElement('link');l.rel='modulepreload';l.href=a[i];if(low)l.fetchPriority='low';if(then)l.onload=l.onerror=one;document.head.appendChild(l)}}` +
+		// #684: Stripe.js (330 KB, its own host) right after the checkout's own files, not after they have also run. Only with a bag and a Stripe
+		// shop (early-reads.ts sets `sj`), never beside our own files: two hosts share the phone's line without any order.
+		`function pay(){var s=window.${EARLY_READS_GLOBAL};if(s&&s.sj)s.sj.then(function(y){if(!y||location.pathname!=='/checkout/')return;var l=document.createElement('link');l.rel='preload';l.as='script';l.href='${STRIPE_JS}';document.head.appendChild(l)})}` +
 		`function sd(){return!!(navigator.connection&&navigator.connection.saveData)}` +
 		`function bag(){if(!sd()&&location.pathname.indexOf('/checkout')!==0)w('cart',1)}` +
-		`function after(){var f=function(){if(sd())return;var p=location.pathname;if(p==='/')w('home',1);else if(p.indexOf('/checkout')===0)w('checkout',1);else if(p==='/shop/'){if(document.querySelector('button[data-live-sku]'))w('shop',1)}else if(/^\\/(products|shop)\\/[^/]+\\/?$/.test(p))w('product',1);if(/(^|; )sr_cart=/.test(document.cookie))bag()};'requestIdleCallback'in window?requestIdleCallback(f,{timeout:2000}):setTimeout(f,200)}` +
+		`function after(){var f=function(){if(sd())return;var p=location.pathname;if(p==='/')w('home',1);else if(p.indexOf('/checkout')===0)w('checkout',1,pay);else if(p==='/shop/'){if(document.querySelector('button[data-live-sku]'))w('shop',1)}else if(/^\\/(products|shop)\\/[^/]+\\/?$/.test(p))w('product',1);if(/(^|; )sr_cart=/.test(document.cookie))bag()};'requestIdleCallback'in window?requestIdleCallback(f,{timeout:2000}):setTimeout(f,200)}` +
 		`document.readyState==='complete'?after():addEventListener('load',after,{once:true});` +
 		`addEventListener('scroll',function(){var f=function(){var p=location.pathname;if(sd()||document.querySelector('button[data-live-sku]')||/^\\/(products|shop)\\/[^/]+\\/?$/.test(p))return;if(/^\\/(shop|collections)\\//.test(p))w('product',1);bag()};'requestIdleCallback'in window?requestIdleCallback(f,{timeout:2000}):setTimeout(f,200)},{once:true,passive:true});` +
 		`function route(u){var h=u.pathname.replace(/\\/?$/,'/')+'q-route.json'+u.search;if(d[h]||u.pathname===location.pathname)return;d[h]=1;var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href=h;document.head.appendChild(l)}` +

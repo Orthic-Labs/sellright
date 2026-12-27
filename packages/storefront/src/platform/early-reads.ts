@@ -31,6 +31,8 @@ export interface EarlyReadsStore {
 	r: Record<string, Promise<Response> | undefined>;
 	/** The cart token the checkout shell's cart read was started for (the paint script paints only when the page would read that cart). */
 	ct?: string;
+	/** A checkout with a bag: whether the shop's card gateway is Stripe (the warm script then fetches Stripe.js early, #684). */
+	sj?: Promise<boolean>;
 }
 
 /** The GET API equivalents of the shell routes' live-values server$ reads (routes/api/live/[read]/index.ts). */
@@ -240,6 +242,9 @@ const SCRIPT_BODY =
 	"if(it&&it.token===t&&it.version!==2&&(typeof it.couponCode==='string'||it.couponCode===null))ok=0;" +
 	"var cp=JSON.parse(L.getItem('sr_country_pref')||'null');if(cp&&/^[A-Z]{2}$/.test(cp.countryCode))co=cp.countryCode;}catch(e){ok=0;}" +
 	"if(ok){var b='/v1/shop/cart/'+encodeURIComponent(t);if(P.k){var cc=c.match(/(?:^|;\\s*)countryCode=([^;]*)/);" +
+	// #684: whether this shop's card gateway is Stripe, for the warm script (warm-graph.server.ts), which then fetches Stripe.js early. The clone is
+	// taken before the page's own reader gets the response.
+	"var g=S.r['" + SHOP_CONFIG_URL + "'];if(g)S.sj=g.then(function(r){return r.ok?r.clone().json():{};}).then(function(j){return!!(j.stripeConfigured&&j.stripePublishableKey);},function(){return false;});" +
 	"S.ct=t;f(b+'?pricingIntent=checkout&shipCountry='+encodeURIComponent(cc&&cc[1]||co)+'&includeShippingMethods=1');}" +
 	"else f(b+'?shipCountry='+encodeURIComponent(co));}}" +
 	"};if(d.prerendering)d.addEventListener('prerenderingchange',run,{once:true});else run();" +

@@ -58,6 +58,8 @@ export default component$(() => {
 		if (isNew) {
 			// A new address starts in the shopper's remembered destination (US until they choose otherwise).
 			form.countryCode = appState.shippingAddress.countryCode || CountryPreferenceService.getCountry();
+			const first = (await getAddresses().catch(() => null))?.length === 0;
+			form.defaultShippingAddress = form.defaultBillingAddress = first;
 			loaded.value = true;
 			return;
 		}
@@ -144,13 +146,17 @@ export default component$(() => {
 						].map(([name, label, value, required]) => <label key={String(name)} class="block text-sm">{label}
 							<input class={INPUT} name={String(name)} value={String(value ?? '')} required={Boolean(required)} maxLength={name === 'countryCode' ? 2 : undefined} />
 						</label>)}
-						<label class="block text-sm"><input type="checkbox" name="defaultShippingAddress" value="true" checked={form.defaultShippingAddress} /> Use completed address as default shipping</label>
-						<label class="block text-sm"><input type="checkbox" name="defaultBillingAddress" value="true" checked={form.defaultBillingAddress} /> Use completed address as default billing</label>
+						<label class="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm"><input type="checkbox" class="cursor-pointer" name="defaultShippingAddress" value="true" checked={form.defaultShippingAddress} /> Use completed address as default shipping</label>
+						<label class="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm"><input type="checkbox" class="cursor-pointer" name="defaultBillingAddress" value="true" checked={form.defaultBillingAddress} /> Use completed address as default billing</label>
 						<button type="button" class="underline text-sm" onClick$={async () => {
 							try { await deleteAddressDraft(location.params.id); await navigate('/account/address-book/'); }
 							catch { error.value = 'We could not delete that address. Please try again.'; }
 						}}>Delete retained address</button>
-					</> : <AddressForm shippingAddress={form} />}
+					</> : <>
+						<AddressForm shippingAddress={form} />
+						<label class="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm"><input type="checkbox" class="cursor-pointer" name="defaultShippingAddress" value="true" checked={form.defaultShippingAddress} /> Use as my default shipping address</label>
+						<label class="flex min-h-[44px] cursor-pointer items-center gap-3 text-sm"><input type="checkbox" class="cursor-pointer" name="defaultBillingAddress" value="true" checked={form.defaultBillingAddress} /> Use as my default billing address</label>
+					</>}
 					{error.value && (
 						<div class="rounded-md bg-red-50 p-4 mt-8" role="alert">
 							<div class="flex">

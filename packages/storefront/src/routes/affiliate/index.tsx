@@ -307,7 +307,7 @@ export default component$(() => {
                 )}
 
                 <p class="aff-footnote">
-                    Refunded or cancelled orders are not shown. Commission is 10% of the post-discount, pre-tax product subtotal — shipping and tax are excluded. Payouts go out monthly. Lost your link? <a href={`mailto:${theme.supportEmail}`}>Email us</a> and we'll resend it.
+                    Refunded or cancelled orders are not shown. Commission is {ratePct}% of the post-discount, pre-tax product subtotal — shipping and tax are excluded. Payouts go out monthly. Lost your link? <a href={`mailto:${theme.supportEmail}`}>Email us</a> and we'll resend it.
                 </p>
             </div>
         </div>

@@ -33,15 +33,16 @@ export default function CustomerDetailPage() {
     void qc.prefetchQuery({ queryKey: ['customer-loyalty', store?.slug, id], queryFn: () => api.get(`/customers/${id}/loyalty`) });
     void qc.prefetchQuery({ queryKey: ['customer-verification', store?.slug, id], queryFn: () => api.get(`/customers/${id}/verification`) });
   }, [qc, store?.slug, id]);
-  const [edit, setEdit] = useState<{ firstName: string; lastName: string; phone: string; tags: string; tagsLoaded: string | null } | null>(null);
+  const [edit, setEdit] = useState<{ firstName: string; lastName: string; phone: string; tags: string; tagsLoaded: string | null; was: { firstName: string; lastName: string; phone: string } } | null>(null);
   const save = useMutation({
-    // Tags are only sent when the field was loaded from the API AND edited; an untouched (or never-loaded) field must not
+    // Only what was changed is sent, so that a change someone else made meanwhile stays. Tags are only sent when the field was loaded from the API AND edited; an untouched (or never-loaded) field must not
     // reach the PATCH, otherwise a name-only save would overwrite the stored tags.
     mutationFn: () => {
       const e = edit!;
-      const body: Record<string, unknown> = { firstName: e.firstName || null, lastName: e.lastName || null, phone: e.phone || null };
+      const body: Record<string, unknown> = {};
+      for (const k of ['firstName', 'lastName', 'phone'] as const) if (e[k] !== e.was[k]) body[k] = e[k] || null;
       if (e.tagsLoaded !== null && e.tags !== e.tagsLoaded) body.tags = e.tags ? e.tags.split(',').map((t) => t.trim()).filter(Boolean) : null;
-      return api.patch(`/customers/${id}`, body);
+      return Object.keys(body).length ? api.patch(`/customers/${id}`, body) : Promise.resolve(null);
     },
     onSuccess: () => { setEdit(null); qc.invalidateQueries({ queryKey: ['customer', store?.slug, id] }); toast.success('Customer saved'); },
     onError: (e) => toast.error('Save failed', (e as Error).message),
@@ -62,7 +63,7 @@ export default function CustomerDetailPage() {
         actions={
           <div className="flex items-center gap-2">
             {c.emailVerified && <StatusBadge value="active" label="Verified" />}
-            <button className="btn-ghost" onClick={() => setEdit({ firstName: c.firstName ?? '', lastName: c.lastName ?? '', phone: c.phone ?? '', tags: c.tags?.join(', ') ?? '', tagsLoaded: Array.isArray(c.tags) ? c.tags.join(', ') : null })}><Pencil size={15} /> Edit</button>
+            <button className="btn-ghost" onClick={() => setEdit({ firstName: c.firstName ?? '', lastName: c.lastName ?? '', phone: c.phone ?? '', was: { firstName: c.firstName ?? '', lastName: c.lastName ?? '', phone: c.phone ?? '' }, tags: c.tags?.join(', ') ?? '', tagsLoaded: Array.isArray(c.tags) ? c.tags.join(', ') : null })}><Pencil size={15} /> Edit</button>
           </div>
         }
       />

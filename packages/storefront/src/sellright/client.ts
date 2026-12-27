@@ -27,6 +27,8 @@ import {
 import { apiBase, storeResolutionHeaders } from '~/utils/sellright';
 import { previewTokenHeaders } from '~/utils/sellright-preview-token.server';
 import { sellrightRequestCookie } from '~/utils/sellright-request-context.server';
+import { sellrightVisitorIp } from '~/utils/sellright-visitor-ip.server';
+import { VISITOR_IP_HEADER } from '~/utils/visitor-ip-header';
 import { activationGate } from '~/utils/prerender';
 
 export type { paths, components };
@@ -82,6 +84,12 @@ configureSellRightClient({
 export function sellright() {
 	const client = sellrightClient();
 	client.use({
+		onRequest({ request }) {
+			// Within `withVisitorIp` the engine's per-visitor limits count the visitor, not this server.
+			const ip = isServer ? sellrightVisitorIp.getStore() : undefined;
+			if (ip) request.headers.set(VISITOR_IP_HEADER, ip);
+			return request;
+		},
 		async onResponse({ response }) {
 			if (response.ok) return response;
 			const text = await response.clone().text();

@@ -79,8 +79,8 @@ export function detailToForm(p: BlogDetail): BlogForm {
   };
 }
 
-/** Form -> POST/PATCH body. Updates carry expectedRevision so a stale tab cannot overwrite a newer edit. */
-export function formToPayload(f: BlogForm): Record<string, unknown> {
+/** Form -> POST/PATCH body. Updates carry expectedRevision so a stale tab cannot overwrite a newer edit. `base`: the post as it was opened. */
+export function formToPayload(f: BlogForm, base?: BlogForm): Record<string, unknown> {
   const out: Record<string, unknown> = {
     title: f.title.trim(), slug: f.slug.trim(), excerpt: f.excerpt, body: f.body, authorName: f.authorName.trim(),
     tags: parseTags(f.tags), isPublished: f.isPublished, publishDate: fromLocalInput(f.publishDate),
@@ -88,8 +88,33 @@ export function formToPayload(f: BlogForm): Record<string, unknown> {
   };
   // A blank slug on create is derived from the title by the API; sending '' would be rejected.
   if (!f.id && !f.slug.trim()) delete out.slug;
+  // "Leave blank to publish now": the API stamps the time when no date is sent at all; a date that was there and was cleared becomes now.
+  if (f.isPublished && !f.publishDate) {
+    if (base?.publishDate) out.publishDate = new Date().toISOString();
+    else delete out.publishDate;
+  }
   if (f.id && f.revision) out.expectedRevision = f.revision;
   return out;
+}
+
+const content = (f: BlogForm) => { const { id: _id, revision: _revision, featuredAssetPath: _path, ...rest } = f; return rest; };
+const same = (a: object, b: object) => JSON.stringify(a) === JSON.stringify(b);
+
+/** The form holds something that is not stored yet. */
+export const edited = (f: BlogForm, base: BlogForm): boolean => !same(content(f), content(base));
+
+/** After a save: what was typed while it ran stays; every other field takes the stored value. */
+export function mergeSaved(now: BlogForm, sent: BlogForm, stored: BlogForm): BlogForm {
+  const out = { ...stored } as Record<string, unknown>;
+  for (const k of Object.keys(content(now)) as (keyof BlogForm)[]) if (now[k] !== sent[k]) out[k] = now[k];
+  if (now.featuredAssetId !== sent.featuredAssetId) out.featuredAssetPath = now.featuredAssetPath;
+  return out as unknown as BlogForm;
+}
+
+/** The answer to a save was lost: does the post, read again, hold what was sent? The body is cleaned by the server, so it cannot be compared. */
+export function landed(sent: BlogForm, now: BlogForm): boolean {
+  const facts = (f: BlogForm) => [f.title.trim(), f.slug.trim(), f.authorName.trim(), parseTags(f.tags), f.isPublished, f.seoTitle, f.seoDescription, f.featuredAssetId];
+  return same(facts(sent), facts(now)) && (!sent.excerpt.trim() || sent.excerpt === now.excerpt);
 }
 
 export interface BlogListItem {

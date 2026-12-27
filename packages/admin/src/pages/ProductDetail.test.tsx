@@ -419,7 +419,7 @@ describe('#446 incoming stock and ship label', () => {
     expect(document.querySelector<HTMLInputElement>('#rc-v1')!.value).toBe('6');
     await fill(document.querySelector<HTMLInputElement>('#rc-v1')!, '4');
     await clickText('Receive'); await flush();
-    expect(mocks.post).toHaveBeenCalledWith('/variants/v1/stock/receive', { quantity: 4 });
+    expect(mocks.post).toHaveBeenCalledWith('/variants/v1/stock/receive', { quantity: 4, expectedIncoming: 6 });
     expect(onHand().value).toBe('8');
     expect(incoming().value).toBe('2');
   });

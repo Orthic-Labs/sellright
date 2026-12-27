@@ -62,6 +62,22 @@ describe('refundSelection', () => {
 });
 
 describe('OrderEditPanel', () => {
+  it('does not take text that is no amount for "no shipping"', async () => {
+    await mount(new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+    const shipping = document.querySelector<HTMLSelectElement>('select[aria-label="Shipping"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(shipping, 'custom');
+      shipping.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    const amount = () => document.querySelector<HTMLInputElement>('input[aria-label="Custom shipping amount"]')!;
+    await act(async () => setInput(amount(), '12,50'));
+    expect(amount().getAttribute('aria-invalid')).toBe('true');
+    expect(document.body.textContent).toContain('Enter the amount as a plain number such as 12.50.');
+    await act(async () => setInput(amount(), '12.50'));
+    expect(amount().hasAttribute('aria-invalid')).toBe(false);
+    expect(document.body.textContent).not.toContain('Enter the amount as a plain number');
+  });
+
   it('keeps source-blocked orders outside economic editing', async () => {
     get.mockImplementationOnce(async () => ({ ...CTX, editable: { items: false, blockedReason: 'Recorded source pricing requires reconciliation.' } }));
     await mount(new QueryClient({ defaultOptions: { queries: { retry: false } } }));

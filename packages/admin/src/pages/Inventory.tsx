@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { Check, Boxes, History } from 'lucide-react';
-import { api, type Page, type InventoryRow, type StockMovementRow, type StockLocationRow } from '../api';
+import { api, ApiError, type Page, type InventoryRow, type StockMovementRow, type StockLocationRow } from '../api';
 import { useAuth } from '../auth';
 import { useToast } from '../components/Toast';
 import { useConfirmDialog } from '../components/ConfirmDialog';
 import { parseOnHand } from './page-parsers';
+import { outcomeUnknown } from '../lib/attempt';
 import {
   PageHeader, Pagination, Spinner, Tabs, ResourceToolbar, SearchInput, ResourceTable,
   Badge, EmptyStateActionPanel, Modal, Field, type Column, type TabDef,
@@ -33,6 +34,8 @@ export default function Inventory() {
   const [view, setView] = useState('all');
   const [page, setPage] = useState(1);
   const [edits, setEdits] = useState<Record<string, string>>({});
+  // The number each edit started from: the list may refresh under it, and a change made meanwhile must not be overwritten.
+  const [seen, setSeen] = useState<Record<string, number>>({});
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [bulkValue, setBulkValue] = useState('');
   const [adjustFor, setAdjustFor] = useState<InventoryRow | null>(null);
@@ -47,27 +50,39 @@ export default function Inventory() {
     placeholderData: keepPreviousData,
   });
   const save = useMutation({
-    mutationFn: ({ variantId, onHand }: { variantId: string; onHand: number }) => api.patch(`/variants/${variantId}/stock`, { onHand }),
+    mutationFn: ({ variantId, onHand, was }: { variantId: string; onHand: number; was: number }) => api.patch(`/variants/${variantId}/stock`, { onHand, expectedOnHand: was }),
     onSuccess: (_d, vars) => {
       setEdits((m) => { const { [vars.variantId]: _, ...rest } = m; return rest; });
+      setSeen((m) => { const { [vars.variantId]: _, ...rest } = m; return rest; });
       qc.invalidateQueries({ queryKey: ['inventory', store?.slug] });
       toast.success('Stock saved', `On hand set to ${vars.onHand}`);
     },
-    onError: (e) => toast.error('Stock save failed', (e as Error).message),
+    onError: (e, vars) => {
+      if (e instanceof ApiError && e.status === 409) {
+        // Show the number it has now, and let the manager decide again.
+        setEdits((m) => { const { [vars.variantId]: _, ...rest } = m; return rest; });
+        setSeen((m) => { const { [vars.variantId]: _, ...rest } = m; return rest; });
+      }
+      if (e instanceof ApiError && e.status === 409 || outcomeUnknown(e)) void qc.invalidateQueries({ queryKey: ['inventory', store?.slug] });
+      toast.error('Stock save failed', (e as Error).message);
+    },
   });
   // Bulk set: one PATCH, one transaction on the API side (all-or-nothing —
   // see admin-products.ts /v1/admin/variants/stock/bulk). All selected
   // variants are set to the SAME on-hand value; per-variant differing values
   // still go through the single-row editor above.
   const bulkSave = useMutation({
-    mutationFn: (items: { id: string; onHand: number }[]) => api.patch<{ updated: { id: string; onHand: number }[] }>('/variants/stock/bulk', { items }),
+    mutationFn: (items: { id: string; onHand: number; expectedOnHand?: number }[]) => api.patch<{ updated: { id: string; onHand: number }[] }>('/variants/stock/bulk', { items }),
     onSuccess: (d) => {
       setSelected(new Set());
       setBulkValue('');
       qc.invalidateQueries({ queryKey: ['inventory', store?.slug] });
       toast.success('Stock saved', `${d.updated.length} variant${d.updated.length === 1 ? '' : 's'} set to ${d.updated[0]?.onHand ?? ''}`);
     },
-    onError: (e) => toast.error('Bulk stock save failed', (e as Error).message),
+    onError: (e) => {
+      if (e instanceof ApiError && e.status === 409 || outcomeUnknown(e)) void qc.invalidateQueries({ queryKey: ['inventory', store?.slug] });
+      toast.error('Bulk stock save failed', (e as Error).message);
+    },
   });
 
   const columns: Column<InventoryRow>[] = [
@@ -91,8 +106,8 @@ export default function Inventory() {
       const invalid = dirty && parsed === null;
       return (
         <div className="flex items-center justify-center gap-2">
-          <input className="input w-20 text-center tnum py-1.5" type="number" min={0} aria-label={`On hand for ${r.sku}`} aria-invalid={invalid || undefined} value={editing ?? String(r.onHand)} onChange={(e) => setEdits((m) => ({ ...m, [r.variantId]: e.target.value }))} />
-          {dirty && <button className="btn-primary btn-sm" aria-label="Save stock" disabled={save.isPending || invalid} onClick={() => { if (parsed !== null) save.mutate({ variantId: r.variantId, onHand: parsed }); }}>{save.isPending ? <Spinner /> : <Check size={15} />}</button>}
+          <input className="input w-20 text-center tnum py-1.5" type="number" min={0} aria-label={`On hand for ${r.sku}`} aria-invalid={invalid || undefined} value={editing ?? String(r.onHand)} onChange={(e) => { setSeen((m) => ({ [r.variantId]: r.onHand, ...m })); setEdits((m) => ({ ...m, [r.variantId]: e.target.value })); }} />
+          {dirty && <button className="btn-primary btn-sm" aria-label="Save stock" disabled={save.isPending || invalid} onClick={() => { if (parsed !== null) save.mutate({ variantId: r.variantId, onHand: parsed, was: seen[r.variantId] ?? r.onHand }); }}>{save.isPending ? <Spinner /> : <Check size={15} />}</button>}
         </div>
       );
     }},
@@ -163,7 +178,8 @@ export default function Inventory() {
                   description: `On hand will be set to ${onHand} for ${n} selected variant${n === 1 ? '' : 's'}, replacing their current values.`,
                   confirmLabel: 'Set stock',
                 });
-                if (ok) bulkSave.mutate([...selected].map((id) => ({ id, onHand })));
+                const now = new Map((data?.items ?? []).map((r) => [r.variantId, r.onHand]));
+                if (ok) bulkSave.mutate([...selected].map((id) => ({ id, onHand, expectedOnHand: now.get(id) })));
               }}
             >
               {bulkSave.isPending ? <Spinner /> : <Check size={15} />} Set stock for {count} selected
@@ -206,15 +222,27 @@ function StockAdjustModal({ row, onClose, onAdjusted }: { row: InventoryRow; onC
     queryFn: () => api.get<{ items: StockLocationRow[] }>(`/variants/${row.variantId}/stock/locations`),
   });
 
+  // After a lost answer the change may have been made: the next try only counts if the number is still the one before it.
+  const onHand = useRef(row.onHand);
+  const unsure = useRef(false);
   const adjust = useMutation({
-    mutationFn: () => api.post<{ id: string; onHand: number }>(`/variants/${row.variantId}/stock/adjust`, { delta: Number(delta), reason: reason.trim() }),
+    mutationFn: () => api.post<{ id: string; onHand: number }>(`/variants/${row.variantId}/stock/adjust`, { delta: Number(delta), reason: reason.trim(), expectedOnHand: unsure.current ? onHand.current : undefined }),
     onSuccess: (d) => {
+      onHand.current = d.onHand; unsure.current = false;
       setDelta(''); setReason('');
       toast.success('Stock adjusted', `On hand is now ${d.onHand}`);
       qc.invalidateQueries({ queryKey: ['stock-history', row.variantId] });
       onAdjusted();
     },
-    onError: (e) => toast.error('Adjustment failed', (e as Error).message),
+    onError: (e) => {
+      if (outcomeUnknown(e)) {
+        unsure.current = true;
+        void qc.invalidateQueries({ queryKey: ['stock-history', row.variantId] });
+        toast.error('We can\'t tell whether the stock was adjusted', 'Look at the history below before you try again.');
+        return;
+      }
+      toast.error('Adjustment failed', (e as Error).message);
+    },
   });
 
   const deltaNum = Number(delta);

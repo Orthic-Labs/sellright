@@ -26,6 +26,8 @@ interface CheckoutPaymentPanelProps {
 	totalConfirmed: Signal<boolean>;
 	isOrderProcessing: Signal<boolean>;
 	onGatewaySuccess$: QRL<() => void>;
+	onChangeDetails$: QRL<() => void>;
+	onGatewayUnresolved$: QRL<(attemptId: string, mountGen?: number) => void>;
 	onPaymentInitError$: QRL<(message: string, mountGen?: number) => void>;
 	onPaymentError$: QRL<(message: string, mountGen?: number) => void>;
 	/** A payment form's own validation message (before any order): shown as is. */
@@ -142,7 +144,24 @@ export const CheckoutPaymentPanel = component$<CheckoutPaymentPanelProps>((props
 				{/* LCP: the form paints from the SSR HTML on every document (it holds no price or stock; the LOCKED entry read fills the
 				    country and a signed-in customer). It was a skeleton until that read landed (LCP 20-24 s on slow 4G); ADR-0001 #412's
 				    shell already painted it. PLACE ORDER stays gated on validation and the entry read, not on this markup. */}
-				<CheckoutAddresses />
+				{paying && (
+					<div role="status" class="flex flex-wrap items-center justify-between gap-2" style="padding:4px 14px;margin-bottom:20px;border-radius:6px;border:1px solid rgba(100,85,65,0.2);font-size:13px;color:#141210;">
+						<span>Your order is ready to pay with these details.</span>
+						<button
+							type="button"
+							data-testid="checkout-change-details"
+							disabled={props.state.loading || props.isOrderProcessing.value}
+							onClick$={props.onChangeDetails$}
+							style="min-height:44px;padding:0 4px;text-decoration:underline;cursor:pointer;"
+						>
+							Change details
+						</button>
+					</div>
+				)}
+				{/* The order has been placed with these details: a change typed here would not reach it. */}
+				<fieldset disabled={locked} style={`border:0;margin:0;padding:0;min-width:0;${paying ? 'opacity:0.55;' : ''}`}>
+					<CheckoutAddresses />
+				</fieldset>
 			</div>
 			<div id="checkout-payment-section" style="margin-bottom:14px;scroll-margin-top:16px;">
 				<div
@@ -258,6 +277,7 @@ export const CheckoutPaymentPanel = component$<CheckoutPaymentPanelProps>((props
 													onError$={props.onPaymentError$}
 													onProcessingChange$={props.onPaymentProcessingChange$}
 													onSuccess$={props.onGatewaySuccess$}
+													onUnresolved$={props.onGatewayUnresolved$}
 													ensureOrder$={props.ensureOrder$}
 													onReadyChange$={$((ready: boolean) => { cardFieldsReady.value = ready; })}
 												/>

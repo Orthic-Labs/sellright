@@ -20114,6 +20114,10 @@
                         "onHand": {
                           "type": "integer",
                           "minimum": 0
+                        },
+                        "expectedOnHand": {
+                          "type": "integer",
+                          "minimum": 0
                         }
                       },
                       "required": [
@@ -20333,6 +20337,10 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 500
+                  },
+                  "expectedOnHand": {
+                    "type": "integer",
+                    "minimum": 0
                   }
                 },
                 "required": [
@@ -20541,6 +20549,10 @@
                     "type": "integer",
                     "minimum": 1,
                     "maximum": 100000000
+                  },
+                  "expectedIncoming": {
+                    "type": "integer",
+                    "minimum": 0
                   }
                 },
                 "required": [
@@ -22840,6 +22852,14 @@
                       "maxLength": 64
                     },
                     "maxItems": 200
+                  },
+                  "expectedOptionIds": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 64
+                    },
+                    "maxItems": 200
                   }
                 },
                 "required": [
@@ -24976,6 +24996,10 @@
                   "markPaid": {
                     "type": "boolean",
                     "default": false
+                  },
+                  "idempotencyKey": {
+                    "type": "string",
+                    "format": "uuid"
                   }
                 },
                 "required": [
@@ -29081,6 +29105,10 @@
                     "type": "integer",
                     "minimum": -100000000,
                     "maximum": 100000000
+                  },
+                  "expectedBalance": {
+                    "type": "integer",
+                    "minimum": 0
                   }
                 }
               }

@@ -144,7 +144,8 @@ export function CommandPalette() {
     });
   }, [query, localCommands, recent]);
 
-  // Debounced remote search.
+  // Debounced remote search. `answered` is the text the results on screen belong to.
+  const answered = useRef('');
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     const q = query.trim();
@@ -155,7 +156,7 @@ export function CommandPalette() {
       void (async () => {
         try {
           const res = await api.get<SearchResult>(`/search?q=${encodeURIComponent(q)}`, { signal: ctl.signal });
-          if (!aborted) setSearchData(res);
+          if (!aborted) { answered.current = q; setSearchData(res); }
         } catch { if (!aborted) setSearchData(null); }
       })();
     }, 200);
@@ -250,7 +251,8 @@ export function CommandPalette() {
       if (e.key === 'Enter') {
         e.preventDefault();
         const sel = flat[active];
-        if (sel) runSelectable(sel);
+        // Enter on a result of the text typed before would open the wrong record.
+        if (sel && (sel.kind === 'cmd' || answered.current === query.trim())) runSelectable(sel);
         return;
       }
     };
@@ -263,7 +265,7 @@ export function CommandPalette() {
     document.addEventListener('keydown', onKey);
     window.addEventListener(OPEN_PALETTE_EVENT, onOpen);
     return () => { document.removeEventListener('keydown', onKey); window.removeEventListener(OPEN_PALETTE_EVENT, onOpen); };
-  }, [open, active, flat, runSelectable, close, recordEvent]);
+  }, [open, active, flat, query, runSelectable, close, recordEvent]);
 
   // Focus the input when we open; track no-result searches for the metric.
   useEffect(() => {

@@ -43,6 +43,7 @@ const BaseShopPage = component$(() => {
  const apiData = useSignal<{ items: CatalogListItem[]; total: number } | null>(null);
  const isSearching = useSignal(false);
  const searchTerm = useSignal('');
+ const searchGen = useSignal(0);
  const facetIds = useSignal<string[]>([]);
  // #425 (architecture note step 1): on the cached shell the products are in the HTML and shown at once; only availability and price
  // are live. So the shell's listing starts on "all products", each sold-out one marked Sold Out in place when the live read lands
@@ -67,17 +68,19 @@ const BaseShopPage = component$(() => {
  // T13: Text search — fires when searchTerm changes (needs API call)
  useTask$(async ({ track }) => {
   const term = track(() => searchTerm.value);
+  const inStock = track(() => inStockOnly.value);
   if (typeof document === 'undefined') return;
 
+  const mine = ++searchGen.value; // only the latest search counts: an older answer can arrive after it
   if (term) {
    isSearching.value = true;
    try {
-    const result = await searchProducts({ term, take: 200, inStock: inStockOnly.value || undefined });
-    apiData.value = result;
+    const result = await searchProducts({ term, take: 200, inStock: inStock || undefined });
+    if (mine === searchGen.value) apiData.value = result;
    } catch (err) {
     console.error('Shop search failed:', err);
    } finally {
-    isSearching.value = false;
+    if (mine === searchGen.value) isSearching.value = false;
    }
   } else {
    apiData.value = null;

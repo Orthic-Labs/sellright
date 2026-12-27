@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Plus, Pencil } from 'lucide-react';
 import { api } from '../api';
+import { parseRate } from './page-parsers';
 import { useAuth } from '../auth';
 import { Loading, ErrorNote, PageHeader, EmptyState, Badge, Spinner } from '../components/ui';
 
@@ -31,12 +32,6 @@ function toHuman(stored: number): string {
   return (stored / RATE_SCALE).toFixed(4);
 }
 
-/** Convert human decimal string → stored integer (1.0834 → 10834) */
-function toStored(human: string): number {
-  // Multiply the parsed float by RATE_SCALE and round to nearest integer.
-  return Math.round(parseFloat(human) * RATE_SCALE);
-}
-
 // ── page ─────────────────────────────────────────────────────────────────────
 
 const BLANK_FORM: FormState = { currency: '', rate: '', enabled: true };
@@ -60,7 +55,8 @@ export default function CurrencyRatesPage() {
     mutationFn: (f: FormState) => {
       const currency = f.currency.trim().toUpperCase();
       // Convert human decimal to the ×10000 integer the API expects.
-      const rate = toStored(f.rate);
+      const rate = parseRate(f.rate);
+      if (rate === null) return Promise.reject(new Error('Enter the rate as a plain number such as 1.0834.'));
       return api.put<{ currency: string; rate: number }>(
         `/currency-rates/${currency}`,
         { rate, enabled: f.enabled },
@@ -128,6 +124,8 @@ export default function CurrencyRatesPage() {
             <input
               className="input w-32"
               inputMode="decimal"
+              aria-invalid={(!!form.rate.trim() && parseRate(form.rate) === null) || undefined}
+              title="A plain number with a point, such as 1.0834"
               value={form.rate}
               onChange={(e) => setForm({ ...form, rate: e.target.value })}
               placeholder="1.0834"
@@ -150,7 +148,7 @@ export default function CurrencyRatesPage() {
             disabled={
               !form.currency.trim() ||
               !form.rate.trim() ||
-              isNaN(parseFloat(form.rate)) ||
+              parseRate(form.rate) === null ||
               upsert.isPending
             }
           >

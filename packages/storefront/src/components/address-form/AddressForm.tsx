@@ -466,8 +466,6 @@ export default component$<IProps>(({ shippingAddress, formApi, isReviewMode, onU
 						</div>
 					</div>
 
-					<input type="hidden" name="defaultShippingAddress" value="true" />
-					<input type="hidden" name="defaultBillingAddress" value="true" />
 		</div>
 	);
 });

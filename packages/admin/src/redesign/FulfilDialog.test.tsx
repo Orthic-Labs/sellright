@@ -5,8 +5,8 @@ import { createRoot, type Root } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 const mocks = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }));
-vi.mock('../api', () => ({
-  ApiError: class ApiError extends Error { code?: string; constructor(public status: number, message: string) { super(message); } },
+vi.mock('../api', async () => ({
+  ApiError: (await import('../lib/api-error')).ApiError,
   api: { get: mocks.get, post: mocks.post },
 }));
 vi.mock('../auth', () => ({ useAuth: () => ({ store: { slug: 's' } }) }));
@@ -44,6 +44,17 @@ describe('#446 fulfil dialog', () => {
   it('marks a backorder line with Ships later and its label, and no other line', () => {
     const pills = [...document.querySelectorAll('.fl .pill')].map((n) => n.textContent);
     expect(pills).toEqual(['Ships later · Ships in 3 weeks']);
+  });
+
+  it('does not say that nothing was shipped when no answer came, and loads the order again', async () => {
+    mocks.post.mockRejectedValue(new ApiError(502, 'The server is unavailable. Try again in a moment.'));
+    const before = mocks.get.mock.calls.length;
+    await act(async () => { document.querySelector('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })); });
+    await flush();
+    const text = document.querySelector('[role="alert"]')?.textContent ?? '';
+    expect(text).toContain("We can't tell whether this was shipped.");
+    expect(text).not.toContain('Nothing was shipped');
+    expect(mocks.get.mock.calls.slice(before).some(([path]) => String(path).startsWith('/orders/'))).toBe(true);
   });
 
   it('shows the 409 message that names the SKU, and what to do next', async () => {

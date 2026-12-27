@@ -112,6 +112,7 @@ test.describe('staff', () => {
 		// 4) revoke sessions force-logs the member out
 		await page.goto('/staff');
 		await row(page, email).getByRole('button', { name: 'Revoke sessions' }).click();
+		await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke sessions' }).click();
 		await expect.poll(async () => {
 			const r = await sp.evaluate(async () => (await fetch('/v1/admin/me', { credentials: 'include' })).status);
 			return r;

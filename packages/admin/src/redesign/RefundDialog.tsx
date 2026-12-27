@@ -8,6 +8,7 @@ import { useRef, useState, type RefObject } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { CreditCard } from 'lucide-react';
 import { api, ApiError } from '../api';
+import { outcomeUnknown } from '../lib/attempt';
 import { useAuth } from '../auth';
 import { useToast } from '../components/Toast';
 import { money } from '../lib/format';
@@ -49,6 +50,7 @@ function RefundForm({ o, busy, setBusy, onClose, onDone }: {
   const [whyOther, setWhyOther] = useState('');
   const [credit, setCredit] = useState(false);
   const [error, setError] = useState('');
+  const [unsure, setUnsure] = useState(false);
 
   const lines = o.lines.filter((l) => l.quantity > 0 || refundable(l) > 0);
   const checks = lines.map((l) => {
@@ -70,7 +72,7 @@ function RefundForm({ o, busy, setBusy, onClose, onDone }: {
 
   const submit = async () => {
     if (submitting.current || !canGo) return;
-    submitting.current = true; setBusy(true); setError('');
+    submitting.current = true; setBusy(true); setError(''); setUnsure(false);
     try {
       const reason = why === 'Other' ? (whyOther.trim() || 'Other') : why;
       const r = await api.post<RefundResult>(`/orders/${encodeURIComponent(o.code)}/refund`, {
@@ -96,8 +98,10 @@ function RefundForm({ o, busy, setBusy, onClose, onDone }: {
       onDone?.();
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong.');
-      if (e instanceof ApiError && e.status === 409) void qc.invalidateQueries({ queryKey: ['order', store?.slug, o.code] });
+      const lost = outcomeUnknown(e);
+      setUnsure(lost);
+      setError(lost ? "Look at the order's refunds before you close this. Pressing Refund again here is safe: it is the same refund, not a second one." : e instanceof Error ? e.message : 'Something went wrong.');
+      if (lost || e instanceof ApiError && e.status === 409) void qc.invalidateQueries({ queryKey: ['order', store?.slug, o.code] });
     } finally {
       submitting.current = false; setBusy(false);
     }
@@ -112,7 +116,7 @@ function RefundForm({ o, busy, setBusy, onClose, onDone }: {
   return (
     <form onSubmit={(e) => { e.preventDefault(); void submit(); }} noValidate>
       <div className="db">
-        {error && <DialogError title="Nothing was refunded.">{error}</DialogError>}
+        {error && <DialogError title={unsure ? "We can't tell whether the refund went through." : 'Nothing was refunded.'}>{error}</DialogError>}
         <div>
           <div className="lbl" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             Items

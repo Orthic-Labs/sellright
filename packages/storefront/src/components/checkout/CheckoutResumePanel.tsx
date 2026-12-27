@@ -14,6 +14,7 @@ import { bumpView } from './view-generation';
 interface CheckoutResumePanelProps {
 	gatewayConfirmTrigger: Signal<number>;
 	onGatewaySuccess$: QRL<() => void>;
+	onGatewayUnresolved$: QRL<(attemptId: string, mountGen?: number) => void>;
 	onPaymentInitError$: QRL<(message: string, mountGen?: number) => void>;
 	onPaymentError$: QRL<(message: string, mountGen?: number) => void>;
 	/** The payment form's own message about a field (no charge was tried). */
@@ -199,6 +200,7 @@ export const CheckoutResumePanel = component$<CheckoutResumePanelProps>((props) 
 									onProcessingChange$={props.onPaymentProcessingChange$}
 									onReadyChange$={$((ready: boolean) => { formReady.value = ready; })}
 									onSuccess$={props.onGatewaySuccess$}
+									onUnresolved$={props.onGatewayUnresolved$}
 								/>
 								<button
 									type="button"

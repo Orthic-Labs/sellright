@@ -4,7 +4,7 @@ import { FieldError, ValidationIcon } from '~/components/checkout/ValidationIcon
 import { CardBrandIcon } from './CardBrandIcons';
 import { startGatewayPayment } from '~/providers/shop/checkout/checkout';
 import type { GatewayAttempt } from '~/sellright/types/checkout';
-import { SellRightError } from '~/sellright/client';
+import { CARD_DECLINED_MESSAGE, CHARGE_UNANSWERED_MESSAGE, chargeCard } from './card-charge';
 import { nextConfirm } from './confirm-trigger';
 import type { PayableOrder } from '~/components/checkout/payable-order';
 
@@ -18,6 +18,9 @@ import type { PayableOrder } from '~/components/checkout/payable-order';
  * submits would make every PAY after a decline return the same decline and the shopper could never pay with
  * another card. A second trigger while a submit is still in flight (double click) is the SAME attempt and is
  * dropped, so one click's key is never used by two requests.
+ *
+ * A charge whose answer is lost is asked for again with the SAME request, and one the shop cannot resolve yet is never
+ * called a refusal: the shopper would pay a second time.
  *
  * #372: the fields mount before the order exists. With `ensureOrder$`, PAY tokenizes first (an invalid card never
  * creates an order), then asks the page for the order (created on the first PAY), then charges it.
@@ -38,6 +41,8 @@ export interface NMIProps {
 	onInitError$?: QRL<(message: string, mountGen?: number) => void>;
 	onProcessingChange$?: QRL<(processing: boolean, mountGen?: number) => void>;
 	onSuccess$: QRL<(result: GatewayAttempt) => void>;
+	/** The shop has the payment but cannot say yet whether it went through: the page takes over and keeps asking. */
+	onUnresolved$: QRL<(attemptId: string, mountGen?: number) => void>;
 	/** #372: the order to charge, created on the first PAY; null = stop without charging. */
 	ensureOrder$?: QRL<() => Promise<PayableOrder | null>>;
 	/** The hosted fields are usable (true) or gone (false, on unmount): the page keeps PLACE ORDER disabled until true. */
@@ -60,6 +65,8 @@ export const NMI = component$<NMIProps>((props) => {
 	// #393: brand + last 4 of the card just tokenized (from Collect.js's callback), sent with the token for the receipt.
 	const tokenCard = useSignal<TokenCard | null>(null);
 	const submitting = useSignal(false);
+	// The request that never got an answer. The next press sends it again instead of charging the card a second time.
+	const unanswered = useSignal<{ code: string; token: string; card: TokenCard | null; key: string } | null>(null);
 	// Per-field feedback from Collect.js's validationCallback, and the brand from its card lookup (shown once the number validates).
 	const feedback = useSignal<FieldFeedback>({});
 	const brand = useSignal<CardBrand | null>(null);
@@ -130,9 +137,10 @@ export const NMI = component$<NMIProps>((props) => {
 		let processing = false;
 		try {
 			// The card is tokenized (and validated) before any order exists; a bad card stops here with its own message.
+			let earlier = unanswered.value;
 			tokenCard.value = null;
-			const token = await getToken();
-			const card = tokenCard.value;
+			let token = earlier ? earlier.token : await getToken();
+			let card = earlier ? earlier.card : tokenCard.value;
 			if (disposed.value) return; // the component is gone: no charge on behalf of a removed view
 			let code = props.code;
 			let receiptToken = props.receiptToken;
@@ -142,24 +150,32 @@ export const NMI = component$<NMIProps>((props) => {
 				code = order.code;
 				receiptToken = order.receiptToken || undefined;
 			}
+			if (earlier && earlier.code !== code) { // that request was for an order this page has left
+				earlier = null;
+				tokenCard.value = null;
+				token = await getToken();
+				card = tokenCard.value;
+			}
 			processing = true;
 			await props.onProcessingChange$?.(true, mountGen.value);
-			const result = await startGatewayPayment(code, 'nmi', {
-				token,
-				...(card ? { card } : {}),
-				idempotencyKey: crypto.randomUUID(), // a new card submit is a new attempt
-				receiptToken,
-			});
-			if (result.status === 'settled') {
+			const idempotencyKey = earlier?.key ?? crypto.randomUUID(); // a new card submit is a new attempt
+			const charge = await chargeCard(
+				() => startGatewayPayment(code, 'nmi', { token, ...(card ? { card } : {}), idempotencyKey, receiptToken }),
+				{ repeated: !!earlier },
+			);
+			unanswered.value = charge.kind === 'unanswered' ? { code, token, card, key: idempotencyKey } : null;
+			if (charge.kind === 'settled') {
 				// The charge happened: the success must always be reported, even if the view is gone.
-				await props.onSuccess$(result);
+				await props.onSuccess$(charge.attempt);
+			} else if (charge.kind === 'checking') {
+				processing = false; // the page stays locked: it leaves for the check, or shows it
+				await props.onUnresolved$(charge.attemptId, mountGen.value);
 			} else if (!disposed.value) {
-				await props.onError$('The card was declined. Please try a different card.', mountGen.value);
+				await props.onError$(charge.kind === 'refused' ? charge.message : charge.kind === 'unanswered' ? CHARGE_UNANSWERED_MESSAGE : CARD_DECLINED_MESSAGE, mountGen.value);
 			}
 		} catch (e) {
 			if (disposed.value) return;
-			const message = e instanceof SellRightError ? e.message : (e instanceof Error ? e.message : 'Card payment failed.');
-			await props.onError$(message, mountGen.value);
+			await props.onError$(e instanceof Error ? e.message : 'Card payment failed.', mountGen.value);
 		} finally {
 			submitting.value = false;
 			if (processing && !disposed.value) await props.onProcessingChange$?.(false, mountGen.value);

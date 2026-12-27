@@ -148,7 +148,9 @@ export function OrderEditPanel({ code, currency, initialAddress, onClose, onComm
   const diffFor = (id: string) => pv?.lines.find((l) => l.lineId === id);
   const refundSel = refundSelection(pv?.refund ?? null, -due, settlement?.type === 'refund_now' ? (settlement.paymentId ?? '') : '');
   const needsSettlement = !!pv && due !== 0;
-  const canCommit = !!pv && !preview.isFetching && !preview.error && /^[0-9a-f]{64}$/.test(pv.previewAcceptanceHash ?? '') && ops.length > 0 && pv.stockOk && (!needsSettlement || !!settlement)
+  // Text that is not an amount must not pass as "no shipping".
+  const shipBad = st.shipping.mode === 'custom' && (parseCents(customShip) ?? -1) < 0;
+  const canCommit = !!pv && !shipBad && !preview.isFetching && !preview.error && /^[0-9a-f]{64}$/.test(pv.previewAcceptanceHash ?? '') && ops.length > 0 && pv.stockOk && (!needsSettlement || !!settlement)
     && !(settlementType === 'record_payment' && payAmount.trim() !== '' && parseCents(payAmount) == null)
     && !(settlement?.type === 'refund_now' && !refundSel.ok)
     && !(settlement?.type === 'send_pay_link' && !pv.recipientEmail);
@@ -249,9 +251,10 @@ export function OrderEditPanel({ code, currency, initialAddress, onClose, onComm
               <option value="none">Remove shipping</option>
             </select>
             {st.shipping.mode === 'custom' && (
-              <input className="input mt-2" inputMode="decimal" aria-label="Custom shipping amount" placeholder="0.00" value={customShip}
+              <input className="input mt-2" inputMode="decimal" aria-label="Custom shipping amount" placeholder="0.00" value={customShip} aria-invalid={(customShip.trim() !== '' && shipBad) || undefined}
                 onChange={(e) => { setCustomShip(e.target.value); set({ shipping: { mode: 'custom', code: '', amountCents: parseCents(e.target.value) ?? 0 } }); }} />
             )}
+            {shipBad && <p className="mt-1 text-xs text-critical">Enter the amount as a plain number such as 12.50.</p>}
           </Field>
         </div>
         <div>

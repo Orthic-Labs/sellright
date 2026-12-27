@@ -41,6 +41,16 @@ const t = (v: string) => v.trim();
 const orNull = (v: string) => (t(v) ? t(v) : null);
 const range = (min: string, max: string): [number, number] | undefined => (t(min) && t(max) ? [Number(min), Number(max)] : undefined);
 
+/** Why the numbers cannot be saved, or null. A half-filled range would be left out without a word. */
+export function seoDetailsError(f: SeoDetailsForm): string | null {
+  for (const [name, min, max] of [['Handling', f.handlingMin, f.handlingMax], ['Transit', f.transitMin, f.transitMax]] as const) {
+    if (!t(min) && !t(max)) continue;
+    if (!/^\d{1,3}$/.test(t(min)) || !/^\d{1,3}$/.test(t(max)) || Number(min) > Number(max)) return `${name} days need both numbers, the smaller one first.`;
+    if (!t(f.shipRate)) return `${name} days are only shown with a shipping price.`;
+  }
+  return t(f.returnDays) && !/^\d{1,4}$/.test(t(f.returnDays)) ? 'The return window is a whole number of days.' : null;
+}
+
 /** The PATCH body for the form: blank fields clear; shipping/returns are sent whole, or null when their key field is blank. */
 export function seoDetailsPatch(f: SeoDetailsForm) {
   const address = { streetAddress: t(f.street), addressLocality: t(f.city), addressRegion: t(f.region), postalCode: t(f.postalCode), addressCountry: t(f.country) };

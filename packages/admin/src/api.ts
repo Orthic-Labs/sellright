@@ -5,13 +5,8 @@ export { ApiError } from './lib/api-error';
 // The session token lives in an httpOnly cookie (set by the API on login) — JS
 // can't read it, so XSS can't steal it. We send `credentials: 'include'` so the
 // browser attaches it. Mutations echo the non-httpOnly CSRF cookie back in a
-// header (double-submit). Only the active store slug is kept in localStorage.
+// header (double-submit). Only the active store slug is kept, per tab.
 const STORE_KEY = 'sr_admin_store';
-
-export const auth = {
-  get store() { return localStorage.getItem(STORE_KEY); },
-  set store(v: string | null) { v ? localStorage.setItem(STORE_KEY, v) : localStorage.removeItem(STORE_KEY); },
-};
 
 /** #355: the saved account this tab works as (relayed by this server's hub), or null for this server's own sign-in.
  *  Per tab (sessionStorage), with the hub CSRF token the relay's writes need. */
@@ -21,6 +16,14 @@ const tabValue = (key: string) => ({
   get(): string | null { try { return sessionStorage.getItem(key); } catch { return null; } },
   set(v: string | null) { try { if (v) sessionStorage.setItem(key, v); else sessionStorage.removeItem(key); } catch { /* storage blocked: stays on this server */ } },
 });
+/** The store this tab works in. A tab keeps its own: switching stores in another tab must not send this one's changes to the
+ *  other store. localStorage only says where the next new tab starts. */
+const storeValue = tabValue(STORE_KEY);
+export const auth = {
+  get store() { return storeValue.get() ?? localStorage.getItem(STORE_KEY); },
+  set store(v: string | null) { storeValue.set(v); if (v) localStorage.setItem(STORE_KEY, v); else localStorage.removeItem(STORE_KEY); },
+};
+
 const slotValue = tabValue(HUB_SLOT_KEY), hubCsrfValue = tabValue(HUB_CSRF_KEY);
 export const hub = {
   get slot() { return slotValue.get(); },
@@ -64,7 +67,7 @@ async function refusedProof(res: Response): Promise<boolean> {
   return code === 'INVALID_PASSWORD_OR_2FA_CODE' || code === 'PASSKEY_INVALID';
 }
 
-async function req<T>(method: string, path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
+async function req<T>(method: string, path: string, body?: unknown, signal?: AbortSignal, extra?: Record<string, string>): Promise<T> {
   // QA mock short-circuit — gated by VITE_QA_MOCK + ?qa=1 in qa-mocks.ts.
   // Mutations always pass through so we don't accidentally let QA mode write
   // to the real DB. The mock is at the network boundary, NOT inside pages.
@@ -77,7 +80,7 @@ async function req<T>(method: string, path: string, body?: unknown, signal?: Abo
       return mock.data as T;
     }
   }
-  const headers: Record<string, string> = { 'content-type': 'application/json' };
+  const headers: Record<string, string> = { 'content-type': 'application/json', ...extra };
   if (auth.store) headers['x-store-slug'] = auth.store;
   if (method !== 'GET') addCsrf(headers);
   let res: Response;
@@ -97,7 +100,7 @@ async function req<T>(method: string, path: string, body?: unknown, signal?: Abo
 export const api = {
   /** `signal`: pass React Query's (`queryFn: ({ signal }) => …`) so a superseded or unmounted read is aborted. */
   get: <T>(p: string, opts?: { signal?: AbortSignal }) => req<T>('GET', p, undefined, opts?.signal),
-  post: <T>(p: string, b?: unknown) => req<T>('POST', p, b ?? {}),
+  post: <T>(p: string, b?: unknown, headers?: Record<string, string>) => req<T>('POST', p, b ?? {}, undefined, headers),
   patch: <T>(p: string, b?: unknown) => req<T>('PATCH', p, b ?? {}),
   put: <T>(p: string, b?: unknown) => req<T>('PUT', p, b ?? {}),
   del: <T>(p: string) => req<T>('DELETE', p),

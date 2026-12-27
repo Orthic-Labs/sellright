@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account/reqin"
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
@@ -28,7 +29,8 @@ var draftBody = reqin.Shape(
 	field("shipping", reqin.Optional(reqin.Int())), // else the method's own rate, else nothing
 	field("shippingMethodCode", reqin.Optional(reqin.String(reqin.Min(1)))),
 	field("shippingAddress", reqin.Optional(reqin.Record(reqin.String(), reqin.Any()))),
-	field("markPaid", reqin.Default(reqin.Bool(), false)))
+	field("markPaid", reqin.Default(reqin.Bool(), false)),
+	field("idempotencyKey", reqin.Optional(reqin.String(reqin.UUID())))) // becomes the order's id: the same key twice is one order
 
 // Draft is POST /v1/admin/draft-orders: an order taken by phone. With markPaid the money was received outside the shop, so
 // the order is paid at once and its licences are issued with it; only a person may say so.
@@ -47,7 +49,10 @@ func (s *Service) Draft(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	d := &draft{Service: s, st: st, actor: admin.Email, in: b, paid: paid, id: newID()}
+	d := &draft{Service: s, st: st, actor: admin.Email, in: b, paid: paid, id: strings.ToLower(b.Text("idempotencyKey"))}
+	if d.id == "" {
+		d.id = newID()
+	}
 	// The order has an id before the transaction, so its locks are held before any row is written and the licences issued
 	// at the end find them held.
 	err = s.Locker.WithLockedSet(r.Context(), st.StoreID, []locks.Subject{locks.OrderSubject{OrderID: d.id}}, func(ctx context.Context, tx *tenancy.Tx, _ *locks.Held) error {
@@ -64,7 +69,7 @@ func (s *Service) Draft(w http.ResponseWriter, r *http.Request) error {
 		Code       string           `json:"code"`
 		State      orderstate.State `json:"state"`
 		GrandTotal int64            `json:"grandTotal"`
-	}{d.code, d.state(), d.total})
+	}{d.code, d.now, d.total})
 }
 
 type draft struct {
@@ -74,6 +79,7 @@ type draft struct {
 	in       *reqin.Object
 	paid     bool
 	id, code string
+	now      orderstate.State
 	total    int64
 }
 
@@ -85,6 +91,12 @@ func (d *draft) state() orderstate.State {
 }
 
 func (d *draft) place(ctx context.Context, tx *tenancy.Tx) error {
+	if d.now = d.state(); d.in.Has("idempotencyKey") {
+		err := tx.QueryRow(ctx, `SELECT code, state::text, grand_total FROM "order" WHERE id = $1 AND store_id = $2`, d.id, tx.StoreID()).Scan(&d.code, &d.now, &d.total)
+		if err == nil || !tenancy.NoRows(err) {
+			return err // placed before, its answer was lost
+		}
+	}
 	lines, err := want(ctx, tx, items(d.in.List("items")))
 	if err != nil {
 		return err

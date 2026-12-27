@@ -103,6 +103,13 @@ test.describe('license commerce flow (license build)', () => {
 		await page.locator('.ck-legal input[type=checkbox]').check();
 		// Terms accepted, one detail missing: the page names it, and filling it in is enough to go on.
 		await expect(page.locator('.ck-placeholder')).toHaveText('Still needed: State / Province.');
+		// A country outside the short list can buy, and is asked for no postal code or state it does not have (#709).
+		const country = page.locator('.ck-grid select');
+		await country.selectOption('HK');
+		await expect(page.getByPlaceholder('Postal code (optional)', { exact: true })).toHaveValue('62701');
+		await expect(page.locator('.ck-placeholder')).not.toContainText('Still needed');
+		await country.selectOption('US');
+		await expect(page.locator('.ck-placeholder')).toHaveText('Still needed: State / Province.');
 		await page.getByPlaceholder('State / Province', { exact: true }).fill('IL');
 		await page.getByPlaceholder('State / Province', { exact: true }).blur();
 		const receiptToken = ((await (await checkoutReply).json()) as { receiptToken?: string }).receiptToken;
