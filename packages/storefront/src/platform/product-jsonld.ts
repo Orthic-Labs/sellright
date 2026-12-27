@@ -51,7 +51,7 @@ function optionNames(model: ModelProduct): { color: string[]; size: string[] } {
  * selectionFromQuery). Off when the product page cannot preselect from the query (no route.product view): every variant then
  * names the product URL.
  */
-export function productGroupSchema(model: ModelProduct, ctx: { siteOrigin: string; brandName: string; facts?: ProductFacts; variantUrls?: boolean }): JsonLdSchema {
+export function productGroupSchema(model: ModelProduct, ctx: { siteOrigin: string; brandName: string; facts?: ProductFacts; variantUrls?: boolean; prices?: Record<string, number> }): JsonLdSchema {
 	const url = absoluteOn(ctx.siteOrigin, model.href);
 	const groupIndex = new Map(model.groups.map((g) => [g.code, g] as const));
 	const variesBy = model.groups.map((g) => kindOf(g.code)).filter((k): k is 'color' | 'size' => !!k).map((k) => VARIES_BY[k]);
@@ -71,7 +71,8 @@ export function productGroupSchema(model: ModelProduct, ctx: { siteOrigin: strin
 		}
 		const variantUrl = ctx.variantUrls !== false && query.size ? `${url}?${query.toString()}` : url;
 		const image = v.images[0]?.url ?? model.images[0]?.url;
-		const price = effectivePriceOf(v);
+		// ADR-0001 DP-1: a shell model's prices are 0. Its offers have the prices the loader kept for them (pdp.priceInJsonLd), or there is none.
+		const price = model.pricePending ? ctx.prices?.[v.sku] || null : effectivePriceOf(v);
 		return {
 			'@type': 'Product',
 			name: [model.name, ...options.map((p) => groupIndex.get(p.group)?.values.find((x) => x.code === p.value)?.name).filter(Boolean)].join(' - '),
@@ -79,8 +80,7 @@ export function productGroupSchema(model: ModelProduct, ctx: { siteOrigin: strin
 			...named,
 			url: variantUrl,
 			...(image ? { image: absoluteOn(ctx.siteOrigin, image) } : {}),
-			// ADR-0001 DP-1: a shell model (prices pending) states no offer; the merchant feed stays the crawl source for prices.
-			...(model.pricePending ? {} : { offers: { '@type': 'Offer', url: variantUrl, price: decimal(price), priceCurrency: model.currencyCode, itemCondition: NEW } }),
+			...(price === null ? {} : { offers: { '@type': 'Offer', url: variantUrl, price: decimal(price), priceCurrency: model.currencyCode, itemCondition: NEW } }),
 		};
 	});
 	return {

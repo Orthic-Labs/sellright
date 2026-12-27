@@ -1,3 +1,4 @@
+import type { StripePaymentElementOptions } from '@stripe/stripe-js';
 import { $, component$, useSignal, useVisibleTask$, type QRL, type ReadonlySignal, type Signal } from '@qwik.dev/core';
 import { useStoreIdentityLoader } from '~/routes/layout';
 import { OrderProcessingModal, platformAction } from '~/platform/gateway';
@@ -71,6 +72,7 @@ interface CheckoutPageViewProps {
     error: string | null;
     resume: ResumeView;
     resumeLines: { name: string; quantity: number }[];
+    resumeBilling?: StripePaymentElementOptions['defaultValues'];
     paymentError: string | null;
   };
   state: { loading: boolean; error: string | null };
@@ -99,6 +101,7 @@ export const CheckoutPageView = component$<CheckoutPageViewProps>((props) => {
         gatewayConfirmTrigger={props.gatewayConfirmTrigger}
         onGatewaySuccess$={props.onGatewaySuccess$}
         onPaymentError$={props.onPaymentError$}
+        onPaymentFieldError$={props.onPaymentFieldError$}
         onPaymentInitError$={props.onPaymentInitError$}
         onPaymentProcessingChange$={props.onPaymentProcessingChange$}
         onResumeMethod$={props.onResumeMethod$}
@@ -157,7 +160,7 @@ export const CheckoutPageView = component$<CheckoutPageViewProps>((props) => {
                   onError$={props.onExpressError$}
                   onSettled$={$(() => { walletsSettled.value = true; })}
                 />
-                <CheckoutPaymentMessaging options={props.paymentMessaging.value} />
+                <CheckoutPaymentMessaging options={props.paymentMessaging.value} reserve />
               </div>
             </CheckoutPaymentPanel>
           </div>

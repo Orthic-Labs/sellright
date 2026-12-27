@@ -10,6 +10,20 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.16 - 2026-12-27
+
+- Fixed: with Klarna or Afterpay the checkout's payment form asked for the name, email address and phone again. It gets them from the checkout,
+  and Link is no longer offered inside the form (it stays a button above it), so Klarna and Afterpay open without fields of their own (#691).
+- Fixed: "Finish your order" opened the card form without the address, and a missing ZIP code was reported as "try a different card". The form
+  is filled from the order, and what is wrong with a field is said as it is (#691).
+- Added: `pdp.priceInJsonLd`, a setting per shop (off by default) that keeps the prices in the structured data of cached product and shop
+  pages, for search engines. Stock is never in it, and a change of the price empties the pages from the cache (#692).
+- Fixed: the pay-later line of the checkout comes into a place that is kept for it, instead of moving the form down (#687).
+- Fixed: when something above the checkout's form appeared during a press, at the top of the page, the press could still be lost. What is being
+  pressed is held in its place now, in every browser (#687).
+- Fixed: every change of the country made the checkout's pay-later line again. It is told the new country instead (#687).
+- Fixed: on a device without a wallet the room of the wallet buttons stayed empty in the checkout when the shipping price arrived late (#687).
+
 ## 0.4.15 - 2026-12-27
 
 - Fixed: a payment by Klarna, Affirm, Cash App Pay or another Stripe method that leaves the shop, and that was refused or cancelled, came back

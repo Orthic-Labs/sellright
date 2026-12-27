@@ -1,3 +1,4 @@
+import type { StripePaymentElementOptions } from '@stripe/stripe-js';
 import { $, component$, useSignal, type QRL, type Signal } from '@qwik.dev/core';
 import { StripePaymentElement } from '~/components/checkout/StripePaymentElement';
 import { NMI } from '~/components/payment/NMI';
@@ -15,6 +16,8 @@ interface CheckoutResumePanelProps {
 	onGatewaySuccess$: QRL<() => void>;
 	onPaymentInitError$: QRL<(message: string, mountGen?: number) => void>;
 	onPaymentError$: QRL<(message: string, mountGen?: number) => void>;
+	/** The payment form's own message about a field (no charge was tried). */
+	onPaymentFieldError$?: QRL<(message: string, mountGen?: number) => void>;
 	onPaymentProcessingChange$: QRL<(processing: boolean, mountGen?: number) => void>;
 	onResumeMethod$: QRL<(method: PaymentMethod) => void>;
 	onResumeRetry$: QRL<() => void>;
@@ -25,6 +28,7 @@ interface CheckoutResumePanelProps {
 	srState: {
 		resume: ResumeView;
 		resumeLines: { name: string; quantity: number }[];
+		resumeBilling?: StripePaymentElementOptions['defaultValues'];
 		code: string;
 		receiptToken: string;
 		clientSecret: string;
@@ -160,7 +164,9 @@ export const CheckoutResumePanel = component$<CheckoutResumePanelProps>((props) 
 									clientSecret={props.srState.clientSecret}
 									returnUrl={`${typeof location !== 'undefined' ? location.origin : ''}/checkout/confirmation/${encodeURIComponent(props.srState.code)}${props.srState.receiptToken ? `?rt=${encodeURIComponent(props.srState.receiptToken)}` : ''}`}
 									confirmTrigger={props.stripeConfirmTrigger}
+									billingDefaults={props.srState.resumeBilling}
 									onError$={props.onPaymentError$}
+									onValidationError$={props.onPaymentFieldError$}
 									onProcessingChange$={props.onPaymentProcessingChange$}
 									onReadyChange$={$((ready: boolean) => { formReady.value = ready; })}
 								/>

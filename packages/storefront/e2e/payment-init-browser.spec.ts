@@ -130,6 +130,34 @@ for (const [viewportName, viewport] of [
 				expect(checkoutPosts(), 'one order for all three presses').toBe(1);
 			});
 
+			test('"Finish your order": the form knows the shopper, and says what is wrong with a field (#691)', async ({ apiProxyPage: page }) => {
+				const stub = await installStripeStub(page);
+				const outcome = (value: string) => page.evaluate((v) => { (window as unknown as { __STRIPE_OUTCOME: string }).__STRIPE_OUTCOME = v; }, value);
+				await addToCart(page, PRODUCT.mug.slug);
+				await goToCheckout(page);
+				const email = `${uniq('finish')}@example.net`;
+				await fillShipping(page, email, undefined, { cardReady: false });
+				await selectMethod(page, 'Stripe');
+				await expect(payButton(page)).toBeEnabled();
+				await outcome('declined');
+				const placed = await placeOrder(page);
+				await expect(page.getByText(/try a different card/i).first()).toBeVisible();
+
+				await page.goto('/checkout/');
+				await expect(page.getByRole('heading', { name: 'Finish your order' })).toBeVisible({ timeout: 15_000 });
+				await expect.poll(async () => (await stub.calls()).filter((c) => (c.fn === 'elements.create' || c.fn === 'element.update') && c.type === 'payment').at(-1)?.options).toMatchObject({
+					defaultValues: { billingDetails: { email, name: expect.any(String), address: { country: 'US', postal_code: '78701', line1: '123 Main St' } } },
+				});
+				const pay = page.getByTestId('checkout-resume').getByRole('button', { name: /^pay\b/i });
+				await outcome('incomplete');
+				await pay.click();
+				await expect(page.getByText('Your ZIP code is invalid.')).toBeVisible();
+				await expect(page.getByText(/try a different card/i)).toHaveCount(0);
+				await outcome('succeeded');
+				await pay.click();
+				await expect.poll(async () => (await mock.stripeIntents()).find((i) => i.metadata.orderCode === placed.code)?.status).toBe('succeeded');
+			});
+
 			test('the card form is given the ZIP the shopper typed, from the address the card is billed to (#633)', async ({ apiProxyPage: page }) => {
 				const stub = await installStripeStub(page);
 				// Every billing address the form was given, at its creation and after, in order.
@@ -143,6 +171,10 @@ for (const [viewportName, viewport] of [
 				await selectMethod(page, 'Stripe');
 				await expect(payButton(page)).toBeVisible();
 				await expect.poll(async () => (await given()).at(-1)).toMatchObject({ country: 'US', postal_code: '78701', line1: '123 Main St' });
+				// #691: and who pays, so that Klarna and others do not ask again.
+				const form = (await stub.calls()).filter((c) => c.type === 'payment' && c.fn.startsWith('element'));
+				expect(form.at(-1)!.options).toMatchObject({ defaultValues: { billingDetails: { email: expect.stringContaining('@example.net'), name: expect.any(String), phone: expect.any(String) } } });
+				expect(form.find((c) => c.fn === 'elements.create')!.options).toMatchObject({ wallets: { link: 'never' } });
 
 				// Another billing address: its country at once, its ZIP once it is complete; closed again, the shipping address counts.
 				const toggle = page.getByRole('button', { name: /use different billing address/i });

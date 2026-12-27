@@ -110,6 +110,29 @@ describe('holdPlace', () => {
 		becomes(140);
 		expect(to).not.toHaveBeenCalled();
 	});
+	it('holds what is being pressed, at the top of the page and in every browser, until it is let go (#687)', () => {
+		for (const anchoring of [false, true]) {
+			begin(anchoring, 0);
+			const button = document.createElement('button');
+			document.body.append(button);
+			button.getBoundingClientRect = () => ({ top: 400 + height - y }) as DOMRect; // below what grows
+			button.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+			becomes(117);
+			expect(y).toBe(17);
+			button.dispatchEvent(new Event('pointerup', { bubbles: true }));
+			y = 0; window.dispatchEvent(new Event('scroll'));
+			becomes(134);
+			expect(y).toBe(0);
+			letGo();
+		}
+	});
+	it('does not move the page for a press on something that stays where it is', () => {
+		begin(false, 0);
+		above.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+		becomes(140);
+		expect(to).not.toHaveBeenCalled();
+		window.dispatchEvent(new Event('pointerup'));
+	});
 	it('leaves it to a browser that does so by itself, and stops when undone', () => {
 		begin(true, 250);
 		becomes(140);

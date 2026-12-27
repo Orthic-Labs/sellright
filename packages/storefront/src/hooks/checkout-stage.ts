@@ -1,3 +1,4 @@
+import type { StripePaymentElementOptions } from '@stripe/stripe-js';
 import type { CheckoutResponse } from '~/sellright/types/checkout';
 import { classifyOrderState } from '~/services/order-state';
 
@@ -141,5 +142,6 @@ export const EMPTY_ORDER_STATE = {
 	resume: 'none' as const,
 	convertedCart: false,
 	resumeLines: [] as { name: string; quantity: number }[],
+	resumeBilling: undefined as StripePaymentElementOptions['defaultValues'],
 	paymentError: null,
 };

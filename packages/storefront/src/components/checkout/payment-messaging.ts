@@ -14,6 +14,14 @@ export type MessagingCurrency = typeof MESSAGING_CURRENCIES[number];
 export const MESSAGING_COUNTRIES = ['AT', 'AU', 'BE', 'CA', 'CH', 'CZ', 'DE', 'DK', 'ES', 'FI', 'FR', 'GB', 'GR', 'IE', 'IT', 'NL', 'NO', 'NZ', 'PL', 'PT', 'RO', 'SE', 'US'] as const;
 export type MessagingCountry = typeof MESSAGING_COUNTRIES[number];
 
+/** The height of the line, on a phone and on a wide screen alike (measured with Stripe's own, #687). */
+export const MESSAGING_HEIGHT = '48px';
+const HOME: Partial<Record<MessagingCurrency, MessagingCountry>> = { AUD: 'AU', CAD: 'CA', GBP: 'GB', NZD: 'NZ', USD: 'US' };
+
+/** Pay-later methods are offered to shoppers in the country of the currency. Only there is it worth keeping the line's place free before
+ *  it arrives; elsewhere Stripe answers with an empty one. */
+export const expectsMessaging = (o: Pick<PaymentMessagingOptions, 'currency' | 'countryCode'> | null | undefined): boolean => !!o && HOME[o.currency] === o.countryCode;
+
 export interface PaymentMessagingInputs {
 	gatewayConfigured: boolean | null | undefined;
 	publishableKey: string | null | undefined;

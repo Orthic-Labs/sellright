@@ -21,7 +21,8 @@ import { theme, siteUrl } from '~/theme/theme.config';
 import { readCatalogGeneration, readCatalogSnapshot } from '~/services/catalog-snapshot';
 import { catalogInStockOf, v1DetailFile, v2DetailFile } from '~/platform/catalog-stock-hint';
 import { PRODUCT_PREFIX, productUrl } from '~/platform/product-path';
-import { withAbsoluteImages, withoutOffers } from '~/platform/product-jsonld-light';
+import { withAbsoluteImages, withoutAvailability, withoutOffers } from '~/platform/product-jsonld-light';
+import { platformSettings } from '~/platform/settings';
 import { productMetaDescription } from '~/platform/product-meta';
 import { hasView } from '~/platform/gateway';
 
@@ -151,7 +152,9 @@ export const useProductJsonLd = routeLoader$(async ({ params, url }) => {
   if (!slug) return null;
   const schema = await jsonLdProduct(slug);
   // ADR-0001 DP-1/DP-2: the shell's Product JSON-LD has no offers (price, availability); the browser fills them (readProductOffers).
-  return shellRender() ? withoutOffers(schema) : schema;
+  // A shop with pdp.priceInJsonLd keeps the price in it for search engines (an edit purges the page); the live read still replaces the offers.
+  if (!shellRender()) return schema;
+  return platformSettings['pdp.priceInJsonLd'] ? withoutAvailability(schema) : withoutOffers(schema);
 }, PAGE_LOADER_OPTIONS);
 
 const SAFE_SLUG_RE = /^[a-z0-9][a-z0-9\-_]*$/;

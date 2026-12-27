@@ -34,7 +34,7 @@ export interface StripePaymentElementProps {
 	currency?: string;
 	/** Deferred mode: the order to confirm, created on the first PAY; null = stop without charging. */
 	ensureOrder$?: QRL<() => Promise<PayableOrder | null>>;
-	/** Deferred mode: Stripe's own validation message (incomplete card, invalid ZIP): shown as is, before any order exists. */
+	/** Stripe's own validation message (incomplete card, invalid ZIP): shown as is. Nothing was charged, so no order is read again. */
 	onValidationError$?: QRL<(message: string, mountGen?: number) => void>;
 	/** Flip (increment) to trigger confirmPayment. */
 	confirmTrigger: Signal<number>;
@@ -167,7 +167,7 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 		}
 		await props.onProcessingChange$?.(true, mountGen.value);
 		// An element created from the intent's secret confirms with the elements alone; a deferred one names the intent.
-		let error: { message?: string } | undefined;
+		let error: { message?: string; type?: string } | undefined;
 		try {
 			({ error } = deferredSecret
 				? await stripe.confirmPayment({ elements, clientSecret: deferredSecret, confirmParams: { return_url: returnUrl } })
@@ -183,7 +183,9 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 		if (error) {
 			// The controls stay locked through the error handler (it starts the recovery); only then are they released.
 			try {
-				await props.onError$(error.message || 'Payment could not be completed.', mountGen.value);
+				const message = error.message || 'Payment could not be completed.';
+				if (error.type === 'validation_error' && props.onValidationError$) await props.onValidationError$(message, mountGen.value);
+				else await props.onError$(message, mountGen.value);
 			} finally {
 				if (!disposed.value) await props.onProcessingChange$?.(false, mountGen.value);
 			}

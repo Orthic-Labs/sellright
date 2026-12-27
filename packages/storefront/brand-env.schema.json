@@ -27,6 +27,12 @@
       "default": false,
       "description": "Refresh live stock again on a persisted pageshow (owner decision O3; Damned only).",
       "env": "VITE_SR_PDP_BFCACHE_REFRESH"
+    },
+    "pdp.priceInJsonLd": {
+      "type": "boolean",
+      "default": false,
+      "description": "The cached product page states the price in its Product JSON-LD, so search engines read it without the live read. Stock is never in it; an edit of the price purges the page.",
+      "env": "VITE_SR_PDP_PRICE_IN_JSONLD"
     }
   },
   "publicBuildConfig": {
