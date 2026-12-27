@@ -10,6 +10,13 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.20 - 2026-12-27
+
+- Fixed: the card form is there at once after "Change details" on a shop that takes cards through Stripe. It said that it could not load, because it was made
+  for the order that had just been cancelled (#712).
+- Fixed: on a phone the checkout form no longer moves twice while the wallet buttons and the pay-later line load above the screen; they keep their
+  place until they have their height (#711).
+
 ## 0.4.19 - 2026-12-27
 
 - Fixed: a card payment the gateway gives no clear answer to is no longer called declined, which invited a second payment. A lost

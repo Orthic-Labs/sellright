@@ -1020,10 +1020,7 @@ const CheckoutContent = component$(() => {
         return;
       }
       bumpView(paymentInit);
-      paymentInit.key++;
-      paymentInit.failed = false;
-      totalConfirmed.value = false;
-      await resetOrder();
+      await resetOrderState(); // the order goes before the new form comes: that one must not be made for the cancelled order (#712)
     } finally {
       state.loading = false;
     }
