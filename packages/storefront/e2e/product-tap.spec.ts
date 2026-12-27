@@ -11,9 +11,9 @@ test('the route answer is there before the router asks, and the picture is loade
 	const slug = uniq('tap-').toLowerCase();
 	const { id } = await api.post<{ id: string }>('/products', { name: 'Tapped bead', slug, status: 'active' });
 	await api.post(`/products/${id}/variants`, { sku: `E2E-${slug}`.toUpperCase(), name: 'One', price: 2500, onHand: 5 });
-	await writeSetup(api, "INSERT INTO asset (store_id, path, width, height) SELECT store_id, $2 || '.png', 1600, 2000 FROM product WHERE id = $1", [id, slug]);
-	const { items } = await api.get<{ items: { id: string; path: string }[] }>('/assets?limit=100');
-	await api.post(`/products/${id}/assets`, { assetId: items.find((a) => a.path === `${slug}.png`)!.id });
+	const assetId = crypto.randomUUID();
+	await writeSetup(api, "INSERT INTO asset (id, store_id, path, width, height) SELECT $3::uuid, store_id, $2 || '.png', 1600, 2000 FROM product WHERE id = $1", [id, slug, assetId]);
+	await api.post(`/products/${id}/assets`, { assetId });
 	await waitForPublishedProduct(slug, true);
 	await page.route((url) => url.pathname.startsWith(`/assets/${slug}`), (route) => route.fulfill({ status: 200, contentType: 'image/gif', headers: { 'cache-control': 'public, max-age=600' }, body: PIXEL }));
 	await page.goto('/shop/', { waitUntil: 'load' });
