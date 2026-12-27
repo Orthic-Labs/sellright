@@ -18,13 +18,13 @@ export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOp
 	const ready = useSignal(false);
 	const elementRef = useSignal<unknown>(null);
 
-	// What the element is mounted for: the gateway account and the shopper's country (#400: never left to the IP's country).
-	// `options` is a new object after every change of the address or the total, and that alone must not remount: the line would
-	// go away and come back, and move the form under the shopper's finger (#682).
+	// What the element is made for: the gateway account. `options` is a new object after every change of the address or the total, and
+	// that must not make it again: the line would go away and come back, and move the form under the shopper's finger (#682). Nor may the
+	// country: Stripe throws, uncaught, when an element that was destroyed while it loaded then reports a failure (#687).
 	const mounted = useSignal<PaymentMessagingOptions | null>(null);
 	useVisibleTask$(({ track }) => {
 		const o = track(() => props.options);
-		if (o && (mounted.value?.publishableKey !== o.publishableKey || mounted.value.countryCode !== o.countryCode)) mounted.value = { ...o };
+		if (o && mounted.value?.publishableKey !== o.publishableKey) mounted.value = { ...o };
 	}, { strategy: 'document-ready' });
 
 	useVisibleTask$(async ({ track, cleanup }) => {
@@ -55,14 +55,16 @@ export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOp
 	// display:none element never intersects, so a visible-triggered task would never mount it.
 	}, { strategy: 'document-ready' });
 
-	// Follow the charged total (shipping quote, coupons, server order total) without remounting.
+	// Follow the charged total (shipping quote, coupons, server order total) and the shopper's country (#400: never left to the IP's
+	// country) without remounting.
 	useVisibleTask$(({ track }) => {
 		const amount = track(() => props.options?.amount ?? 0);
 		const currency = track(() => props.options?.currency);
+		const countryCode = track(() => props.options?.countryCode);
 		const element = track(() => elementRef.value) as StripePaymentMethodMessagingElement | null;
 		if (!element || !currency || amount <= 0) return;
 		try {
-			element.update({ amount, currency });
+			element.update({ amount, currency, countryCode });
 		} catch { // Stripe destroyed it after a load error, and has no event for that: no line rather than an old amount
 			elementRef.value = null;
 			ready.value = false;

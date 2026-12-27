@@ -100,3 +100,44 @@ test('the card form does not take the line from the wallet buttons: it starts af
 	await expect(page.getByTestId('checkout-express')).toHaveAttribute('data-express-methods', /applePay/);
 	await expect.poll(() => made('payment')).toBe(1); // nothing typed, nothing scrolled
 });
+
+test('the pay-later line that first appears during a press does not move what is pressed (#687)', async ({ apiProxyPage: page }) => {
+	test.skip(!STRIPE_ENABLED, 'needs E2E_STRIPE=1 (Stripe seeded as the checkout card method): did not run, missing coverage');
+	await installStripeStub(page);
+	await page.addInitScript(() => { Object.assign(window, { __STRIPE_MESSAGING_MS: 60_000 }); });
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await addToCart(page, PRODUCT.mug.slug);
+	await fillAddress(page);
+	await complete(page);
+	const line = page.getByTestId('checkout-payment-messaging');
+	await expect(line).toBeAttached();
+	const button = page.getByRole('button', { name: /use different billing address/i });
+	await page.evaluate(() => window.scrollTo(0, 0));
+	await page.waitForTimeout(500);
+	const top = async () => (await button.boundingBox())!.y;
+	const before = await top();
+	const box = (await button.boundingBox())!;
+	await page.mouse.move(box.x + 20, box.y + box.height / 2);
+	await page.mouse.down();
+	await line.evaluate((el) => { el.style.display = 'block'; el.style.height = '60px'; });
+	await page.waitForTimeout(200);
+	expect(Math.abs((await top()) - before)).toBeLessThan(3);
+	await page.mouse.up();
+	await expect(button).toHaveAttribute('aria-expanded', 'true', { timeout: 3000 });
+});
+
+test('changing the country keeps the one pay-later line and tells it the country (#687)', async ({ apiProxyPage: page }) => {
+	test.skip(!STRIPE_ENABLED, 'needs E2E_STRIPE=1 (Stripe seeded as the checkout card method): did not run, missing coverage');
+	const stub = await installStripeStub(page);
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await addToCart(page, PRODUCT.mug.slug);
+	await fillAddress(page);
+	const line = page.getByTestId('checkout-payment-messaging');
+	await expect(line).toHaveCSS('display', 'block', { timeout: 15_000 });
+	await page.locator('#countryCode').selectOption('CA');
+	await expect.poll(async () => (await stub.calls()).some((c) => c.fn === 'element.update' && c.type === 'paymentMethodMessaging'
+		&& (c.options as { countryCode?: string }).countryCode === 'CA')).toBe(true);
+	expect((await stub.calls()).filter((c) => c.fn === 'elements.create' && c.type === 'paymentMethodMessaging')).toHaveLength(1);
+	expect(errors).toEqual([]);
+});

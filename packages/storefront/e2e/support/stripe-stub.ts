@@ -18,6 +18,7 @@
  *   __STRIPE_LOADERROR    message -> mounting a payment element fires 'loaderror' ({ error: { message } }) instead of 'ready'
  *   __STRIPE_READY_MS     how long the payment element takes to load (default 0)
  *   __STRIPE_WALLETS_MS   how long the express checkout element takes to load (default 0)
+ *   __STRIPE_MESSAGING_MS how long the pay-later line takes to load (default 0)
  *   __STRIPE_SUBMIT_ERROR message -> elements.submit() resolves { error }
  *   __stripeEmit(event, payload)  fire a registered element handler, e.g. ('change', { complete: true })
  *   __STRIPE_WALLETS      e.g. { applePay: true } -> the express checkout element's 'ready' reports these wallets
@@ -83,7 +84,7 @@ export function stripeStubScript(): string {
 											? Object.assign({ applePay: false, googlePay: false, link: false, paypal: false, amazonPay: false, klarna: false }, window.__STRIPE_WALLETS)
 											: undefined }
 										: {}));
-								}, (type === 'payment' ? window.__STRIPE_READY_MS : type === 'expressCheckout' ? window.__STRIPE_WALLETS_MS : 0) || 0);
+								}, (type === 'payment' ? window.__STRIPE_READY_MS : type === 'expressCheckout' ? window.__STRIPE_WALLETS_MS : type === 'paymentMethodMessaging' ? window.__STRIPE_MESSAGING_MS : 0) || 0);
 							},
 							on(event, cb) { (handlers[event] ||= []).push(cb); },
 							update(o) {
