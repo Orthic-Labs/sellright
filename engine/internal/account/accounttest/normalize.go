@@ -244,6 +244,22 @@ func (n *namer) known(s string) string {
 }
 
 // diff describes the first differences, or is "".
+var sheerKey = regexp.MustCompile(`"(?:webhookSecret|clientSecret)": "(?:\\.|[^"\\])*"(?:, )?`)
+
+// withoutKeys leaves SheerID's keys out. The TypeScript engine kept them in the settings, this one seals them (#685).
+func withoutKeys(table string, rows []string) (out []string) {
+	for _, r := range rows {
+		switch {
+		case table == "store":
+			r = strings.ReplaceAll(sheerKey.ReplaceAllString(r, ""), ", }", "}")
+		case table == "store_secret" && strings.Contains(r, `"provider": "sheerid"`):
+			continue
+		}
+		out = append(out, r)
+	}
+	return out
+}
+
 func (want *Transcript) diff(got *Transcript) string {
 	var out strings.Builder
 	for i := range max(len(want.Steps), len(got.Steps)) {
@@ -272,7 +288,8 @@ func (want *Transcript) diff(got *Transcript) string {
 		tables[t] = true
 	}
 	for t := range tables {
-		w, g := lacking(want.Rows[t], got.Rows[t]), lacking(got.Rows[t], want.Rows[t])
+		was, is := withoutKeys(t, want.Rows[t]), withoutKeys(t, got.Rows[t])
+		w, g := lacking(was, is), lacking(is, was)
 		for i := range max(len(w), len(g)) {
 			var a, b string
 			if i < len(w) {

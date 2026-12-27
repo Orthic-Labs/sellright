@@ -50,7 +50,7 @@ type command func(*run) int
 func commands() map[string]command {
 	return map[string]command{
 		"migrate": migrate, "bootstrap": bootstrap, "setup-link": setupLink, "seed-admin": seedAdmin, "agent-token": agentToken,
-		"maintenance": maintenanceCommand, "gen-signing-key": genSigningKey, "totp-secrets": totpSecrets, "functional-check": functionalCheck,
+		"maintenance": maintenanceCommand, "gen-signing-key": genSigningKey, "totp-secrets": totpSecrets, "store-keys": storeKeys, "functional-check": functionalCheck,
 	}
 }
 

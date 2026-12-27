@@ -25,6 +25,8 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/outbound"
 	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
+	"github.com/Orthic-Labs/sellright/engine/internal/secrets"
+	"github.com/Orthic-Labs/sellright/engine/internal/storekeys"
 	"github.com/Orthic-Labs/sellright/engine/internal/stores"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
@@ -61,6 +63,7 @@ type Deps struct {
 	HTTP        *http.Client // for Cloudflare, whose address is a constant
 	SheerID     Outbound
 	Log         *slog.Logger
+	Key         secrets.Key // seals and opens the store's keys
 }
 
 // Service answers the routes.
@@ -81,6 +84,8 @@ func New(cfg Config, d Deps) (*Service, error) {
 	}
 	return &Service{Deps: d, cfg: cfg, legacy: legacyKeys(cfg.LegacyContact)}, nil
 }
+
+func (s *Service) keys() storekeys.Reader { return storekeys.Reader{DB: s.DB, Key: s.Key} }
 
 func fail(status int, code, message string) error { return httpx.NewError(status, code, message) }
 
@@ -111,7 +116,12 @@ func tooMany(what string) func(int) error {
 
 // botPassed asks for a passed challenge when the store has a secret.
 func (s *Service) botPassed(r *http.Request, st *stores.Store, token, ip string) bool {
-	return s.cfg.Turnstile.Verify(r.Context(), s.HTTP, s.cfg.Turnstile.FormSecret(st.Config), token, ip)
+	secret, err := s.keys().Open(r.Context(), st.ID, storekeys.TurnstileForms, s.cfg.Turnstile.FormSecret(st.Config))
+	if err != nil {
+		s.Log.Error("the store's Turnstile key could not be read", "err", err, "storeSlug", st.Slug)
+		return false
+	}
+	return s.cfg.Turnstile.Verify(r.Context(), s.HTTP, secret, token, ip)
 }
 
 func (s *Service) page(w http.ResponseWriter, status int, title, body string) error {

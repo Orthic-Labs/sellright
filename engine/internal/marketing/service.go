@@ -24,6 +24,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/loyalty"
 	"github.com/Orthic-Labs/sellright/engine/internal/outbound"
 	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
+	"github.com/Orthic-Labs/sellright/engine/internal/secrets"
 	"github.com/Orthic-Labs/sellright/engine/internal/stores"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
@@ -51,6 +52,7 @@ type Deps struct {
 	AppIDs        string       // AASA_APP_IDS
 	AppLinks      []func() obj // what private builds add to the app file, later ones over earlier ones
 	Log           *slog.Logger
+	Key           secrets.Key // seals and opens the store's keys
 }
 
 // Service answers the routes.

@@ -345,7 +345,7 @@ func (s *Service) StartTrial(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return err
 	}
-	if !s.Turnstile.Verify(ctx, st.Config, challenge, ip) {
+	if !s.Turnstile.Verify(ctx, st.ID, st.Config, challenge, ip) {
 		return refuse(w, http.StatusForbidden, "verification_failed", "security verification failed — please try again")
 	}
 	var t trialKey

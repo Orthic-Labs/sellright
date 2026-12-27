@@ -36,6 +36,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/locks"
 	"github.com/Orthic-Labs/sellright/engine/internal/loyalty"
 	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
+	"github.com/Orthic-Labs/sellright/engine/internal/storekeys"
 	"github.com/Orthic-Labs/sellright/engine/internal/stores"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
@@ -88,6 +89,7 @@ type Deps struct {
 	Loyalty  *loyalty.Service
 	HTTP     *http.Client // for Google, Apple and Cloudflare, whose addresses are constants
 	Log      *slog.Logger
+	Keys     storekeys.Reader // opens the store's Turnstile key
 }
 
 // Service answers the routes.
@@ -183,7 +185,12 @@ func (s *Service) sender(st *stores.Store) mail.Sender {
 }
 
 func (s *Service) botPassed(r *http.Request, st *stores.Store, token, ip string) bool {
-	return s.cfg.Turnstile.Verify(r.Context(), s.HTTP, s.cfg.Turnstile.AccountSecret(st.Config), token, ip)
+	secret, err := s.Keys.Open(r.Context(), st.ID, storekeys.TurnstileSignIn, s.cfg.Turnstile.AccountSecret(st.Config))
+	if err != nil {
+		s.Log.Error("the store's Turnstile key could not be read", "err", err, "storeSlug", st.Slug)
+		return false
+	}
+	return s.cfg.Turnstile.Verify(r.Context(), s.HTTP, secret, token, ip)
 }
 
 var errBot = httpx.NewError(http.StatusForbidden, "BOT_CHECK_FAILED", "verification failed")

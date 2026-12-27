@@ -21,6 +21,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/loyalty"
 	"github.com/Orthic-Labs/sellright/engine/internal/outbound"
 	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
+	"github.com/Orthic-Labs/sellright/engine/internal/secrets"
 	"github.com/Orthic-Labs/sellright/engine/internal/server"
 	"github.com/Orthic-Labs/sellright/engine/internal/stores"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
@@ -47,6 +48,15 @@ func owner(t *testing.T) replay.Owner {
 }
 
 func none(string) (string, bool) { return "", false }
+
+// masterKey is the installation's key in these tests.
+func masterKey(t *testing.T) secrets.Key {
+	k, err := secrets.ParseKey(strings.Repeat("ab", 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
+}
 
 // open builds the service around one scenario's stand-ins.
 func open(t *testing.T, db *tenancy.DB, w *replay.World) (*Service, http.Handler, func()) {
@@ -75,7 +85,7 @@ func open(t *testing.T, db *tenancy.DB, w *replay.World) (*Service, http.Handler
 	must(err)
 	s, err := New(Deps{DB: db, Auth: sessions, Cache: edge, Locker: locker, Loyalty: points, Credit: credit.New(locker, quiet), Affiliates: partners, Outbound: out, Limiter: limiter, ClientIP: limits.ClientIP,
 		StoreFor: server.StoreFor(resolver), Turnstile: turnstile.Config{}, HTTP: http.DefaultClient, StoreChanged: w.StoreChanged, PublishReview: catalogue.PublishReview, RatingChanged: w.StockChanged,
-		AppIDs: " TEAM.one , TEAM.two,,", Log: quiet})
+		AppIDs: " TEAM.one , TEAM.two,,", Log: quiet, Key: masterKey(t)})
 	must(err)
 	h, err := replay.Stack(s.Routes(), sessions, nil)
 	must(err)

@@ -1,12 +1,19 @@
 package marketing
 
 import (
+	"context"
+	"encoding/base64"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/admincatalog/replay"
+	"github.com/Orthic-Labs/sellright/engine/internal/delivery"
+	"github.com/Orthic-Labs/sellright/engine/internal/outbound"
+	"github.com/Orthic-Labs/sellright/engine/internal/secrets"
 	"github.com/Orthic-Labs/sellright/engine/internal/testdb"
 )
 
@@ -113,6 +120,55 @@ func TestListServerTrouble(t *testing.T) {
 	x.want(409, "could not be reached", "GET", "/v1/admin/marketing/lists", "")
 	if answer := x.want(200, `"configured":true`, "GET", "/v1/admin/marketing/config", ""); strings.Contains(answer, "hidden") {
 		t.Error("the password was shown")
+	}
+}
+
+type listCalls []string
+
+func (c *listCalls) Do(_ context.Context, r outbound.Request) (*outbound.Response, error) {
+	*c = append(*c, r.Method+" "+r.Header.Get("Authorization"))
+	return &outbound.Response{Status: http.StatusOK, Body: []byte(`{"data":{"id":1,"email":"new@example.com","status":"enabled","lists":[{"id":7,"subscription_status":"confirmed"}]}}`)}, nil
+}
+
+// A saved Listmonk key is sealed, and both the admin and the worker use it. One that is still in the settings works too (#685).
+func TestTheListServersKeyIsSealed(t *testing.T) {
+	x := newShop(t, "marketing-key", `{"listmonk":{"url":"http://lists.example.com","apiUser":"api","apiToken":"plain-key","listId":7}}`)
+	db := testdb.Open(t, "2")
+	uses := func(key string) {
+		t.Helper()
+		l, err := x.s.serverFor(t.Context(), x.id)
+		if err != nil || l == nil || l.token.Reveal() != key {
+			t.Fatalf("the admin: %+v %v", l, err)
+		}
+		x.texts("insert into subscriber (store_id, email, status, kind) values ($store, 'new@example.com', 'confirmed', 'newsletter') returning id::text")
+		var calls listCalls
+		// The pass serves every store of the database, those of other tests too.
+		if _, _, _, err := (&delivery.Subscribers{DB: db, Send: &calls, Log: slog.New(slog.DiscardHandler), Key: masterKey(t)}).Pass(t.Context()); err != nil || !slices.Contains(calls, "POST Basic "+base64.StdEncoding.EncodeToString([]byte("api:"+key))) {
+			t.Fatalf("the worker: %v %v", calls, err)
+		}
+		x.texts("delete from subscriber where store_id = $store returning id::text")
+	}
+	uses("plain-key")
+	x.w.Answer(http.StatusOK, `{"data":{"id":7,"total":1}}`, 9)
+	x.want(200, `"ok":true`, "PATCH", "/v1/admin/marketing/config", `{"url":"http://lists.example.com","apiUser":"api","apiToken":"sealed-key"}`)
+	uses("sealed-key")
+	if left := x.texts("select config::text from store where id = $store")[0]; strings.Contains(left, "-key") {
+		t.Errorf("the settings still hold a key: %s", left)
+	}
+	if row := x.texts("select s::text from store_secret s where store_id = $store and provider = 'listmonk'"); len(row) != 1 || strings.Contains(row[0], "sealed-key") {
+		t.Errorf("sealed as %v", row)
+	}
+	key := x.s.Key
+	x.s.Key = secrets.Key{}
+	x.w.Answer(http.StatusOK, `{"data":{"id":7,"total":1}}`, 9)
+	x.texts("delete from store_secret where store_id = $store returning id::text")
+	x.want(409, "MASTER_KEY_MISSING", "PATCH", "/v1/admin/marketing/config", `{"url":"http://lists.example.com","apiUser":"api","apiToken":"never-saved"}`)
+	x.s.Key = key
+	x.w.Answer(http.StatusOK, `{"data":{"id":7,"total":1}}`, 9)
+	x.want(200, `"ok":true`, "PATCH", "/v1/admin/marketing/config", `{"url":"http://lists.example.com","apiUser":"api","apiToken":"sealed-key"}`)
+	x.texts("update store_secret set ciphertext = 'AAAA' where store_id = $store returning id::text")
+	if _, err := x.s.serverFor(t.Context(), x.id); err == nil {
+		t.Error("a key that cannot be opened must be an error")
 	}
 }
 

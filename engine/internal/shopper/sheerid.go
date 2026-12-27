@@ -25,6 +25,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
 	"github.com/Orthic-Labs/sellright/engine/internal/outbound"
+	"github.com/Orthic-Labs/sellright/engine/internal/storekeys"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
@@ -58,6 +59,19 @@ func readSheerConfig(config json.RawMessage) (c sheerConfig) {
 	}
 	c.segments, _ = v["segments"].(map[string]any)
 	return c
+}
+
+// openSheerConfig is readSheerConfig with the keys, which are sealed.
+func (s *Service) openSheerConfig(ctx context.Context, tx *tenancy.Tx, config json.RawMessage) (c sheerConfig, err error) {
+	c = readSheerConfig(config)
+	if !c.set {
+		return c, nil
+	}
+	if c.webhookSecret, err = storekeys.Open(ctx, tx, s.Key, storekeys.SheerIDWebhook, c.webhookSecret); err != nil {
+		return c, err
+	}
+	c.clientKey, err = storekeys.Open(ctx, tx, s.Key, storekeys.SheerIDClient, c.clientKey)
+	return c, err
 }
 
 // segment maps SheerID's segment to our category and its discount. An unknown one maps to nothing and grants nothing.
@@ -341,7 +355,7 @@ func (s *Service) SheerIDWebhook(w http.ResponseWriter, r *http.Request) error {
 	if err := s.DB.WithStore(r.Context(), storeID, func(ctx context.Context, tx *tenancy.Tx) error {
 		st, err := storeRow(ctx, tx)
 		if st != nil {
-			cfg = readSheerConfig(st.Config)
+			cfg, err = s.openSheerConfig(ctx, tx, st.Config)
 		}
 		return err
 	}); err != nil {
@@ -585,7 +599,7 @@ func (s *Service) SheerIDConfig(w http.ResponseWriter, r *http.Request) error {
 	if err := s.DB.WithStore(r.Context(), st.StoreID, func(ctx context.Context, tx *tenancy.Tx) error {
 		row, err := storeRow(ctx, tx)
 		if row != nil {
-			cfg = readSheerConfig(row.Config)
+			cfg, err = s.openSheerConfig(ctx, tx, row.Config)
 		}
 		return err
 	}); err != nil {
@@ -645,6 +659,12 @@ func (s *Service) SetSheerIDConfig(w http.ResponseWriter, r *http.Request) error
 		}
 		for _, k := range in.Keys() {
 			v := in.Value(k)
+			if n, ok := map[string]storekeys.Name{"webhookSecret": storekeys.SheerIDWebhook, "clientSecret": storekeys.SheerIDClient}[k]; ok {
+				if err := storekeys.Save(ctx, tx, s.Key, n, in.Text(k), admin.Email); err != nil {
+					return err
+				}
+				v = nil // never in the config
+			}
 			if v == nil {
 				delete(own, k)
 				continue

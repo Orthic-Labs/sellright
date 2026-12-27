@@ -148,7 +148,7 @@ func (b *build) jobs(ctx context.Context, w *Worker) ([]jobs.Job, error) {
 		return nil, err
 	}
 	webhooks := &delivery.Webhooks{DB: b.db, Send: outside, Log: b.log}
-	lists := &delivery.Subscribers{DB: b.db, Send: outside, Log: b.log}
+	lists := &delivery.Subscribers{DB: b.db, Key: b.key, Send: outside, Log: b.log}
 	sweep := &jobs.Sweeper{DB: b.db, Log: b.log, Locker: b.locker, Cart: b.carts, Payments: b.pay, Reservations: b.holds, Lifecycle: b.lifecycle(), StockChanged: b.stocked}
 	reap := &jobs.Reaper{DB: b.db, Log: b.log}
 	var purge jobs.Purge // nil only counts
