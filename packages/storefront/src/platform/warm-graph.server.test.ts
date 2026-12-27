@@ -99,6 +99,47 @@ describe('warm graph (#425 step 3)', () => {
 		expect([...new Set([...document.querySelectorAll('link')].map((l) => l.getAttribute('href')))]).toEqual(['/build/s.js', '/build/c.js']);
 	});
 
+	it('the cart warms after load for a shopper who has one and at the first scroll, never for a page only looked at or on the checkout (#427)', async () => {
+		const run = async (path: string, cookie: string, scroll: boolean) => {
+			document.head.innerHTML = '';
+			document.cookie = cookie ? 'sr_cart=tok; path=/' : 'sr_cart=; path=/; max-age=0';
+			history.replaceState(null, '', path);
+			const listening: [string, EventListener][] = [], own = window.addEventListener, add = own.bind(window) as (t: string, f: EventListener) => void;
+			window.addEventListener = ((t: string, f: EventListener) => { listening.push([t, f]); add(t, f); }) as typeof own;
+			new Function(warmScript({ cart: ['/build/c.js'], home: [], shop: [], product: [], checkout: [] }))();
+			window.addEventListener = own;
+			if (scroll) window.dispatchEvent(new Event('scroll'));
+			await new Promise((r) => setTimeout(r, 300));
+			for (const [t, f] of listening) window.removeEventListener(t, f);
+			return document.querySelectorAll('link[href="/build/c.js"]').length;
+		};
+		expect(await run('/', '', false)).toBe(0);
+		expect(await run('/', 'yes', false)).toBe(1);
+		expect(await run('/', '', true)).toBe(1);
+		expect(await run('/checkout/', 'yes', true)).toBe(0);
+	});
+
+	it('a touch on a product link asks for the route answer once, hovering does not; the first scroll of a list warms the product code (#427)', async () => {
+		document.head.innerHTML = '';
+		document.body.innerHTML = '<a href="/products/bead/?v=2">Bead</a>';
+		document.cookie = 'sr_cart=; path=/; max-age=0';
+		history.replaceState(null, '', '/shop/');
+		new Function(warmScript({ cart: ['/build/c2.js'], home: [], shop: [], product: ['/build/p2.js'], checkout: [] }))();
+		const links = () => [...document.querySelectorAll('link')].map((l) => l.getAttribute('href')).filter((h) => /2/.test(h!));
+		window.dispatchEvent(new Event('scroll'));
+		await new Promise((r) => setTimeout(r, 300));
+		expect(links()).toEqual(['/build/p2.js', '/build/c2.js']);
+		const a = document.querySelector('a')!;
+		a.dispatchEvent(new Event('pointerover', { bubbles: true }));
+		expect(document.querySelectorAll('link[rel="preload"]').length).toBe(0);
+		a.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+		const asked = [...document.querySelectorAll<HTMLLinkElement>('link[rel="preload"]')];
+		expect([...new Set(asked.map((l) => l.getAttribute('href')))]).toEqual(['/products/bead/q-route.json?v=2']);
+		const before = asked.length;
+		a.dispatchEvent(new Event('touchstart', { bubbles: true }));
+		expect(document.querySelectorAll('link[rel="preload"]').length).toBe(before);
+	});
+
 	it('emits a script that only warms after load (no work at parse) and respects Save-Data', () => {
 		const s = warmScript(warmGroups(manifest));
 		expect(s).toContain("addEventListener('load',after,{once:true})");
@@ -108,10 +149,8 @@ describe('warm graph (#425 step 3)', () => {
 		expect(s).not.toContain("w('cart',1);w('checkout',1)");
 		expect(s).toContain("getAttribute('data-warm')");
 		// A product link warms the product closure on intent (hover, focus, touch).
-		expect(s).toContain("w('product')}");
+		expect(s).toContain("{w('product');if(e.type==='pointerdown'||e.type==='touchstart')route(u)}");
 		expect(s).toContain("'touchstart'");
-		// The cart never warms after load; it warms on intent (cart or bag button, a product page's first touch or press).
-		expect(s).not.toContain("w('cart',1)");
 		expect(s).toContain("(e.type==='pointerdown'||e.type==='touchstart')");
 		// #617: that first touch warms the product page's own code too, before window load has.
 		expect(s).toContain(".test(location.pathname)){w('product');w('cart')}");

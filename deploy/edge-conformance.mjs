@@ -13,6 +13,7 @@
 // purged on edit), removed from the body before the value scan. Anything from a price/variant/catalog field still fails.
 // --price-in-jsonld: the shop runs with the setting pdp.priceInJsonLd; the --product page and /shop/ may state prices inside their JSON-LD. Stock there
 // still fails, and so does a price anywhere else in the page.
+// --license: a shop with the license flow. Its /shop/ and /checkout/ read nothing early (platform/early-reads.ts), so they send no Link preload header.
 // Exit 1 when any row fails. Sends no cookies; a second shell pass sends a fake signed-in cookie to prove it does not change the body.
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -28,6 +29,7 @@ const allowFile = flag('--allow', null);
 // --save-dir: every fetched body is kept (so a later "what did the edge serve" question has evidence).
 const saveDir = flag('--save-dir', null);
 const priceInJsonLd = args.includes('--price-in-jsonld');
+const license = args.includes('--license');
 const stripSlash = (p) => (p.length > 1 && p.endsWith('/') ? p.slice(0, -1) : p);
 const EXCLUDED = new Set((flag('--exclude', '') ?? '').split(',').map((p) => p.trim()).filter(Boolean).map(stripSlash));
 if (saveDir) mkdirSync(saveDir, { recursive: true });
@@ -115,7 +117,7 @@ for (const [cls, path] of ROWS) {
 		if (signed.link !== res.link) problems.push(`Link header differs for a signed-in visitor (${signed.link || '(none)'} vs ${res.link || '(none)'})`);
 		if (res.link && !LINK_PRELOAD.test(res.link)) problems.push(`Link header malformed: ${res.link}`);
 		if (res.link && /conformance|countryCode|shipCountry|sr_cart|token=/i.test(res.link)) problems.push(`Link header carries a visitor value: ${res.link}`);
-		if (/^\/(shop|checkout)\/$/.test(path) && !res.link) problems.push('shell has no Link preload header');
+		if (license ? res.link : /^\/(shop|checkout)\/$/.test(path) && !res.link) problems.push(license ? `a license shop reads nothing early, yet sends ${res.link}` : 'shell has no Link preload header');
 		if (res.values.length) problems.push(`price/stock value in shell body: ${res.values.join(' | ')}`);
 	} else if (!isNoStore(res.cc)) {
 		problems.push(`expected private no-store, got ${res.cc || '(none)'}`);

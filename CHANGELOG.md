@@ -10,6 +10,15 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.17 - 2026-12-27
+
+- Changed: from a product list to a product, and opening the bag, on a slow phone (#427). The router's question for the page goes out at the
+  touch; the first scroll of a list loads the product page's code quietly; the page's styles are one file for both of its addresses, not two of
+  which the wrong one was loaded ahead. The bag's code is loaded ahead for a shopper who has something in it or has begun to scroll. A page that is
+  only looked at loads no more than before. On a copy of a real shop: product text 886 to 754 ms (after a scroll 873 to 624), its picture 1,403 to
+  1,023 ms (1,170 to 851), a filled bag 553 to 246 ms, an empty one 499 to 489 ms (461 to 212).
+- Fixed: a tap on a product loaded its picture twice, once as a 1600 px PNG nobody saw (#427).
+- Fixed: `deploy/edge-conformance.mjs --license` for a shop with the license flow, which sends no early-read header (#697).
 - Fixed: links to the shop, contact, account and other pages, and the shop and collections in the breadcrumbs that search engines read, went
   through a redirect. They name the final address, and a test keeps it so (#694).
 - Security: the storefront's lint refuses HTML written as text outside the few files that make or clean it (#695).

@@ -28,7 +28,7 @@ const saveSeenImages = (images: Set<string>) => {
   }
 
   try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify([...images]));
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify([...images].slice(-MAX_CACHE_SIZE)));
   } catch {
     // Storage full or disabled - fail silently
   }
@@ -36,20 +36,6 @@ const saveSeenImages = (images: Set<string>) => {
 
 // Initialize with persistent data
 const seenImages = loadSeenImages();
-
-// Clear cache when it gets too large to prevent memory leaks and storage bloat
-const maintainCacheSize = () => {
-  if (seenImages.size > MAX_CACHE_SIZE) {
-    // Clear oldest entries (Set maintains insertion order)
-    const entries = Array.from(seenImages);
-    const toKeep = entries.slice(-MAX_CACHE_SIZE / 2); // Keep newest half
-    seenImages.clear();
-    toKeep.forEach(url => seenImages.add(url));
-
-    // Update persistent storage
-    saveSeenImages(seenImages);
-  }
-};
 
 /**
  * Synchronously checks if an image is likely cached
@@ -127,39 +113,6 @@ export const isImageCached = $((src: string): Promise<boolean> => {
         resolve(true);
       }
     }, 0);
-  });
-});
-
-/**
- * Preloads an image in the background for better caching
- * @param src - The image source URL to preload
- * @returns Promise that resolves when image loads or rejects on error
- */
-export const preloadImage = $((src: string): Promise<void> => {
-  return new Promise((resolve, reject) => {
-    // 🚀 FIXED: Check if we're on the server-side
-    if (typeof window === 'undefined' || typeof Image === 'undefined') {
-      // On server-side, just resolve immediately
-      resolve();
-      return;
-    }
-
-    const img = new Image();
-
-    img.onload = () => {
-      // Add to persistent cache when preload completes
-      seenImages.add(src);
-      saveSeenImages(seenImages);
-      maintainCacheSize();
-      resolve();
-    };
-
-    img.onerror = () => {
-      // Don't crash on image load failures
-      reject(new Error(`Failed to preload image: ${src}`));
-    };
-
-    img.src = src;
   });
 });
 
