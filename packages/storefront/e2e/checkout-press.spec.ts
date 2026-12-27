@@ -8,6 +8,8 @@ import { installStripeStub } from './support/stripe-stub';
 /** #679: when the address becomes complete the checkout glides to the payment section. It must not do so under the shopper's finger:
  *  a press that starts on a button and ends beside it is lost. */
 const fillAddress = async (page: Page) => {
+	// The bag opens before it is saved, and leaving the page would lose it.
+	await expect.poll(async () => (await page.context().cookies()).some((c) => c.name === 'sr_cart')).toBe(true);
 	await page.goto('/checkout/', { waitUntil: 'networkidle' });
 	await page.getByLabel(/email address/i).fill('ada@example.net');
 	await page.getByLabel(/^first name$/i).first().fill('Ada');
@@ -61,9 +63,9 @@ test('the pay-later line stays when the address becomes complete: it is made onc
 	await fillAddress(page);
 	await complete(page);
 	const line = page.getByTestId('checkout-payment-messaging');
-	await expect(line).toHaveCSS('display', 'block', { timeout: 15_000 });
+	await expect(line).toHaveCSS('visibility', 'visible', { timeout: 15_000 });
 	await page.waitForTimeout(1500); // the shipping quote and the total follow the address
-	await expect(line).toHaveCSS('display', 'block');
+	await expect(line).toHaveCSS('visibility', 'visible');
 	expect((await stub.calls()).filter((c) => c.fn === 'elements.create' && c.type === 'paymentMethodMessaging')).toHaveLength(1);
 });
 
@@ -99,4 +101,84 @@ test('the card form does not take the line from the wallet buttons: it starts af
 	expect(await made('payment'), 'the wallet buttons are still loading').toBe(0);
 	await expect(page.getByTestId('checkout-express')).toHaveAttribute('data-express-methods', /applePay/);
 	await expect.poll(() => made('payment')).toBe(1); // nothing typed, nothing scrolled
+});
+
+test('the pay-later line that first appears during a press does not move what is pressed (#687)', async ({ apiProxyPage: page }) => {
+	test.skip(!STRIPE_ENABLED, 'needs E2E_STRIPE=1 (Stripe seeded as the checkout card method): did not run, missing coverage');
+	await installStripeStub(page);
+	await page.addInitScript(() => { Object.assign(window, { __STRIPE_MESSAGING_MS: 60_000 }); });
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await addToCart(page, PRODUCT.mug.slug);
+	await fillAddress(page);
+	await complete(page);
+	const line = page.getByTestId('checkout-payment-messaging');
+	await expect(line).toBeAttached();
+	const button = page.getByRole('button', { name: /use different billing address/i });
+	await page.evaluate(() => window.scrollTo(0, 0));
+	const top = async () => (await button.boundingBox())!.y;
+	// No wallet here: the room that was kept for the buttons goes first. Then the shipping quote and the total settle.
+	await expect.poll(() => page.getByTestId('checkout-express').evaluate((el) => (el as HTMLElement).offsetHeight), { timeout: 15_000 }).toBe(0);
+	let before = NaN;
+	await expect.poll(async () => { const was = before; before = await top(); return before === was; }, { intervals: [1000], timeout: 15_000 }).toBe(true);
+	expect(await line.evaluate((el) => (el as HTMLElement).offsetHeight), 'its place is kept').toBe(48);
+	const box = (await button.boundingBox())!;
+	await page.mouse.move(box.x + 20, box.y + box.height / 2);
+	await page.mouse.down();
+	await page.evaluate(() => (window as unknown as { __stripeEmitFor: (type: string, event: string) => Promise<unknown> }).__stripeEmitFor('paymentMethodMessaging', 'ready'));
+	await expect(line).toHaveCSS('visibility', 'visible');
+	await line.evaluate((el) => { (el.firstElementChild as HTMLElement).style.height = '100px'; }); // taller than the place that was kept
+	await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))); // what the shopper sees
+	expect(Math.abs((await top()) - before)).toBeLessThan(3);
+	await page.mouse.up();
+	await expect(button).toHaveAttribute('aria-expanded', 'true', { timeout: 3000 });
+});
+
+test('changing the country keeps the one pay-later line and tells it the country (#687)', async ({ apiProxyPage: page }) => {
+	test.skip(!STRIPE_ENABLED, 'needs E2E_STRIPE=1 (Stripe seeded as the checkout card method): did not run, missing coverage');
+	const stub = await installStripeStub(page);
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await addToCart(page, PRODUCT.mug.slug);
+	await fillAddress(page);
+	const line = page.getByTestId('checkout-payment-messaging');
+	await expect(line).toHaveCSS('visibility', 'visible', { timeout: 15_000 });
+	await page.locator('#countryCode').selectOption('CA');
+	await expect.poll(async () => (await stub.calls()).some((c) => c.fn === 'element.update' && c.type === 'paymentMethodMessaging'
+		&& (c.options as { countryCode?: string }).countryCode === 'CA')).toBe(true);
+	expect((await stub.calls()).filter((c) => c.fn === 'elements.create' && c.type === 'paymentMethodMessaging')).toHaveLength(1);
+	expect(errors).toEqual([]);
+});
+
+test('without a wallet the room for the buttons goes, also when the quote comes last (#687)', async ({ apiProxyPage: page }) => {
+	test.skip(!STRIPE_ENABLED, 'needs E2E_STRIPE=1 (Stripe seeded as the checkout card method): did not run, missing coverage');
+	const stub = await installStripeStub(page);
+	let quoted = 0;
+	await page.route(/\/express[-/]quote/, async (route) => { await new Promise((ok) => setTimeout(ok, 5000)); await route.fallback(); quoted++; });
+	await addToCart(page, PRODUCT.mug.slug);
+	await expect.poll(async () => (await page.context().cookies()).some((c) => c.name === 'sr_cart')).toBe(true);
+	await page.goto('/checkout/');
+	await expect.poll(async () => (await stub.calls()).some((c) => c.fn === 'elements.create' && c.type === 'expressCheckout'), { timeout: 15_000 }).toBe(true);
+	await expect.poll(() => quoted, { timeout: 15_000 }).toBeGreaterThan(0);
+	await page.waitForTimeout(1000);
+	expect(await page.getByTestId('checkout-express').evaluate((el) => (el as HTMLElement).offsetHeight)).toBe(0);
+});
+
+test('the pay-later line comes into its place and moves nothing (#687)', async ({ apiProxyPage: page }) => {
+	test.skip(!STRIPE_ENABLED, 'needs E2E_STRIPE=1 (Stripe seeded as the checkout card method): did not run, missing coverage');
+	await installStripeStub(page);
+	await page.addInitScript(() => { Object.assign(window, { __STRIPE_MESSAGING_MS: 60_000 }); });
+	await addToCart(page, PRODUCT.mug.slug);
+	await fillAddress(page);
+	const line = page.getByTestId('checkout-payment-messaging');
+	const height = () => line.evaluate((el) => (el as HTMLElement).offsetHeight);
+	await expect.poll(height, { timeout: 15_000 }).toBe(48);
+	await expect(line).toHaveCSS('visibility', 'hidden');
+	await line.evaluate((el) => { (el.firstElementChild as HTMLElement).style.height = '40px'; });
+	await page.evaluate(() => (window as unknown as { __stripeEmitFor: (type: string, event: string) => Promise<unknown> }).__stripeEmitFor('paymentMethodMessaging', 'ready'));
+	await expect(line).toHaveCSS('visibility', 'visible');
+	expect(await height()).toBe(48);
+	await page.waitForTimeout(2500);
+	expect(await height(), 'and it stays').toBe(48);
+	await page.locator('#countryCode').selectOption('CA'); // dollars of another country: no line to wait for
+	await expect.poll(height).toBe(40);
 });

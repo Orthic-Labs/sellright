@@ -8,7 +8,8 @@ import { hasView } from '~/platform/gateway';
 import { DETAIL_PRODUCTS } from '~/platform/brand-data';
 import { productPath } from '~/platform/product-path';
 import type { ModelProduct } from '~/platform/controllers/product-model';
-import { buildModelProduct, redactModel } from '~/platform/controllers/product-model';
+import { buildModelProduct, effectivePriceOf, redactModel } from '~/platform/controllers/product-model';
+import { platformSettings } from '~/platform/settings';
 import { liveBrowseCatalog, normalizeBrowseCatalog, type BrowseCatalog } from '~/services/browse-catalog';
 import { readCatalogGeneration } from '~/services/catalog-snapshot';
 import { catalogInStockOf, v1DetailFile, v2DetailFile } from '~/platform/catalog-stock-hint';
@@ -24,6 +25,8 @@ export interface ConfiguratorDetail {
 	source: 'manifest' | 'network';
 	/** ADR-0001: the shell copy (no listing, prices pending); the browser reads the values on load. */
 	valuesPending?: boolean;
+	/** The shell's prices by SKU, in cents, for the page's ProductGroup JSON-LD alone (pdp.priceInJsonLd, #692); no view reads them. */
+	schemaPrices?: Record<string, number>;
 }
 
 /** One listing item for the view: no stock beyond the listing's own flag. */
@@ -77,7 +80,10 @@ export async function buildConfiguratorDetail(): Promise<ConfiguratorDetail> {
 
 /** ADR-0001 §2-§3: the shell copy. The listing is stock-bearing (and priced), so it is empty until the browser's read; the detail keeps
  *  its metadata with prices redacted. */
-export const shellConfiguratorDetail = (d: ConfiguratorDetail): ConfiguratorDetail => ({ ...d, listing: [], detail: d.detail.map(redactModel), valuesPending: true });
+export const shellConfiguratorDetail = (d: ConfiguratorDetail, priceInJsonLd = platformSettings['pdp.priceInJsonLd']): ConfiguratorDetail => ({
+	...d, listing: [], detail: d.detail.map(redactModel), valuesPending: true,
+	...(priceInJsonLd ? { schemaPrices: Object.fromEntries(d.detail.flatMap((m) => m.variants.map((v) => [v.sku, effectivePriceOf(v)]))) } : {}),
+});
 
 export const useConfiguratorDetail = routeLoader$(async (): Promise<ConfiguratorDetail | null> => {
 	if (!hasView('route.shop')) return null;

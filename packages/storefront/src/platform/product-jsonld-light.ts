@@ -28,6 +28,14 @@ export function withoutOffers<T>(schema: T): T {
 	return rest as T;
 }
 
+/** The Product JSON-LD with its price but without its stock, for a cached page: `availability` and `inventoryLevel` are left out at any depth
+ *  (an AggregateOffer lists offers, a ProductGroup variants). */
+export function withoutAvailability<T>(schema: T): T {
+	if (Array.isArray(schema)) return schema.map((x) => withoutAvailability(x)) as T;
+	if (!schema || typeof schema !== 'object') return schema;
+	return Object.fromEntries(Object.entries(schema).filter(([k]) => k !== 'availability' && k !== 'inventoryLevel').map(([k, v]) => [k, withoutAvailability(v)])) as T;
+}
+
 /** The text of a JSON-LD script with live `offers` set on its Product (null when the text is not a Product schema). Pure. */
 export function jsonLdTextWithOffers(text: string, offers: unknown): string | null {
 	let parsed: unknown;

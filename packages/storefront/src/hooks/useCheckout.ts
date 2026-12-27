@@ -15,6 +15,8 @@ import { decideCheckoutStage, decideResumeStage, EMPTY_ORDER_STATE } from './che
 import { settleZeroDueProven } from './zero-due';
 import { PreSubmitStockError, refreshStockBeforeSubmit } from './pre-submit-stock';
 import { orderLineLabel } from '~/utils/line-label';
+import type { StripePaymentElementOptions } from '@stripe/stripe-js';
+import { orderBillingDefaults } from '~/components/checkout/payment-element-options';
 
 /**
  * Native checkout flow — single state machine, single backend. There is no
@@ -83,6 +85,8 @@ export const useCheckout = () => {
 		convertedCart: false,
 		/** Best-effort line summary of the order being resumed (empty when the read failed). */
 		resumeLines: [] as { name: string; quantity: number }[],
+		/** What the payment form is filled with, from that order's own address (#691). */
+		resumeBilling: undefined as StripePaymentElementOptions['defaultValues'],
 		/** A payment attempt on the resumed order failed but the order is still payable (decline, bad card). */
 		paymentError: null as string | null,
 	});
@@ -236,6 +240,7 @@ export const useCheckout = () => {
 				.then((summary) => {
 					if (!isCurrent()) return;
 					state.resumeLines = (summary.lines ?? []).map((l) => ({ name: orderLineLabel({ productName: l.productName, variantName: l.name }), quantity: l.quantity }));
+					state.resumeBilling = orderBillingDefaults(summary);
 				})
 				.catch(() => {
 					/* the summary is a nicety: the order code and total are enough to pay */

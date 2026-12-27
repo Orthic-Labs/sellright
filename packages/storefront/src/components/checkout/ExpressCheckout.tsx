@@ -76,7 +76,9 @@ export const ExpressCheckout = component$<ExpressCheckoutProps>((props) => {
 	// the label then left it above an empty gap until the buttons appeared.
 	const painted = useSignal(false);
 	// The row is known not to appear on this device/cart (no method, a load error, no quote): a reservation is released.
-	const unavailable = useSignal(false);
+	// Two reasons not to show the buttons, each with its own answer: the quote can come after Stripe's word that there is no wallet (#687).
+	const noWallet = useSignal(false);
+	const noQuote = useSignal(false);
 	const elementsRef = useSignal<unknown>(null);
 	// The quote for the page's destination (what the button opens with) and the one the open sheet shows.
 	const baseQuote = useSignal<WalletQuote | null>(null);
@@ -117,7 +119,7 @@ export const ExpressCheckout = component$<ExpressCheckoutProps>((props) => {
 		}
 		if (stale) return;
 		quoted.value = !!baseQuote.value;
-		unavailable.value = !baseQuote.value;
+		noQuote.value = !baseQuote.value;
 		const elements = elementsRef.value as StripeElements | null;
 		if (elements && baseQuote.value && !sheetOpen.value) elements.update({ amount: baseQuote.value.grandTotal });
 	});
@@ -161,13 +163,13 @@ export const ExpressCheckout = component$<ExpressCheckoutProps>((props) => {
 				if (disposed) return;
 				walletAvailable.value = hasExpressMethod(ev.availablePaymentMethods);
 				methods.value = expressMethods(ev.availablePaymentMethods);
-				if (!walletAvailable.value) unavailable.value = true;
+				noWallet.value = !walletAvailable.value;
 				void props.onAvailability$?.(walletAvailable.value);
 			});
 			ece.on('loaderror', () => {
 				if (disposed) return;
 				walletAvailable.value = false;
-				unavailable.value = true;
+				noWallet.value = true;
 				void props.onAvailability$?.(false);
 			});
 			ece.on('click', (ev) => {
@@ -238,18 +240,18 @@ export const ExpressCheckout = component$<ExpressCheckoutProps>((props) => {
 		} catch (e) {
 			console.warn('[Checkout] express checkout failed to load:', e);
 			walletAvailable.value = false;
-			unavailable.value = true;
+			noWallet.value = true;
 			void props.onAvailability$?.(false);
 		}
 	});
 
 	// Shown, or known not to come: what waited for the wallet buttons may go on.
 	useVisibleTask$(({ track }) => {
-		if (track(() => unavailable.value || (walletAvailable.value && quoted.value && painted.value))) void props.onSettled$?.();
+		if (track(() => noWallet.value || noQuote.value || (walletAvailable.value && quoted.value && painted.value))) void props.onSettled$?.();
 	});
 
 	const visible = !!props.cartToken && walletAvailable.value && quoted.value && painted.value;
-	const reserved = !visible && !!props.reserve && !unavailable.value;
+	const reserved = !visible && !!props.reserve && !noWallet.value && !noQuote.value;
 	return (
 		// Kept mounted (not display:none) while hidden so the gateway can still report wallet availability. While visible,
 		// data-express-methods names the offered methods (e.g. "link" alone), so a brand can lay a lone button out beside

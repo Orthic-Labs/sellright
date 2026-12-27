@@ -960,13 +960,14 @@ const CheckoutContent = component$(() => {
     });
   });
 
-  // A payment form's own validation (Stripe elements.submit: incomplete card, invalid ZIP) before any order exists: show
-  // Stripe's message as is; nothing was created or charged, so there is no order state to recover.
+  // A payment form's own validation (Stripe elements.submit: incomplete card, invalid ZIP) or an incomplete form of an order that exists: show
+  // Stripe's message as is; nothing was charged, so there is no order state to recover.
   const onPaymentFieldError$ = $(async (message: string, mountGen?: number) => {
     if (!acceptsMount(paymentInit, mountGen)) return;
     showProcessingModal.value = false;
     isOrderProcessing.value = false;
-    state.error = message;
+    if (srState.resume !== 'none') srState.paymentError = message;
+    else state.error = message;
   });
 
   // The payment component failed to LOAD (not a decline): no order-state read, nothing to classify — show the retry that

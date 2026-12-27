@@ -51,23 +51,42 @@ export function glideTo(id: string): () => void {
 }
 
 /** Keeps the form where it is when something above it changes height late, like a wallet button or a pay-later line (#682). Browsers
- *  do so by themselves, except WebKit, and that is every iPhone. Returns the undo. */
+ *  do so by themselves, except WebKit, and that is every iPhone. No browser does at the top of the page: there, what is being pressed
+ *  is held (#687). Returns the undo. */
 export function holdPlace(above: HTMLElement): () => void {
-	if (typeof ResizeObserver === 'undefined' || CSS.supports('overflow-anchor', 'auto')) return () => {};
+	if (typeof ResizeObserver === 'undefined') return () => {};
+	const anchors = CSS.supports('overflow-anchor', 'auto');
 	let height = above.offsetHeight;
 	// Where the shopper was before the change: a page that becomes shorter may already have moved up at its end.
 	let y = window.scrollY;
+	let pressed: { el: Element; top: number } | null = null;
 	const scrolled = () => { y = window.scrollY; };
+	const down = (e: Event) => { pressed = e.target instanceof Element ? { el: e.target, top: e.target.getBoundingClientRect().top } : null; };
+	const up = () => { pressed = null; };
 	const sizes = new ResizeObserver(() => {
 		const change = above.offsetHeight - height;
 		const bottom = above.getBoundingClientRect().top + window.scrollY - y + height;
 		height = above.offsetHeight;
+		if (!change) return;
+		if (pressed) {
+			const moved = pressed.el.getBoundingClientRect().top - pressed.top;
+			if (Math.abs(moved) > 2) window.scrollTo({ top: window.scrollY + moved, behavior: 'instant' });
+			return scrolled();
+		}
 		// At the top of the page, or while reading what is above the form, nothing needs holding.
-		if (!change || y <= 0 || gliding || bottom > window.innerHeight / 2) return;
+		if (anchors || y <= 0 || gliding || bottom > window.innerHeight / 2) return;
 		window.scrollTo({ top: y + change, behavior: 'instant' });
 		scrolled();
 	});
+	const on = { capture: true, passive: true };
 	window.addEventListener('scroll', scrolled, { passive: true });
+	window.addEventListener('pointerdown', down, on);
+	for (const e of ['pointerup', 'pointercancel']) window.addEventListener(e, up, on);
 	sizes.observe(above);
-	return () => { sizes.disconnect(); window.removeEventListener('scroll', scrolled); };
+	return () => {
+		sizes.disconnect();
+		window.removeEventListener('scroll', scrolled);
+		window.removeEventListener('pointerdown', down, on);
+		for (const e of ['pointerup', 'pointercancel']) window.removeEventListener(e, up, on);
+	};
 }

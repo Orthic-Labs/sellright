@@ -11,6 +11,8 @@
 // `--exclude /checkout/` until their checkout shell is switched on (remove /checkout/ from SHELL_CACHE_EXCLUDE and from this flag).
 // --allow: a JSON array of { "text": "<exact copy>", "source": "<file:line or setting>" }: amounts typed into brand/CMS copy (content,
 // purged on edit), removed from the body before the value scan. Anything from a price/variant/catalog field still fails.
+// --price-in-jsonld: the shop runs with the setting pdp.priceInJsonLd; the --product page and /shop/ may state prices inside their JSON-LD. Stock there
+// still fails, and so does a price anywhere else in the page.
 // Exit 1 when any row fails. Sends no cookies; a second shell pass sends a fake signed-in cookie to prove it does not change the body.
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -25,6 +27,7 @@ const json = args.includes('--json');
 const allowFile = flag('--allow', null);
 // --save-dir: every fetched body is kept (so a later "what did the edge serve" question has evidence).
 const saveDir = flag('--save-dir', null);
+const priceInJsonLd = args.includes('--price-in-jsonld');
 const stripSlash = (p) => (p.length > 1 && p.endsWith('/') ? p.slice(0, -1) : p);
 const EXCLUDED = new Set((flag('--exclude', '') ?? '').split(',').map((p) => p.trim()).filter(Boolean).map(stripSlash));
 if (saveDir) mkdirSync(saveDir, { recursive: true });
@@ -80,7 +83,10 @@ const VALUE_PATTERNS = [
 // Blog pages are CMS writing (amounts in titles, excerpts and keywords are content, purged on edit): only the field patterns apply.
 const isBlog = (path) => /^\/blog(\/|$)/.test(path);
 const valueHits = (body, path = '') => {
-	const scanned = ALLOWED_COPY.reduce((b, text) => b.replaceAll(text, ''), body);
+	const page = priceInJsonLd && (path === flag('--product', null) || path === '/shop/')
+		? body.replace(/<script[^>]*type="application\/ld\+json"[^>]*>[\s\S]*?<\/script>/g, (ld) => ld.replace(/"(?:price|lowPrice|highPrice)"\s*:\s*"?[\d.]+"?/g, '""'))
+		: body;
+	const scanned = ALLOWED_COPY.reduce((b, text) => b.replaceAll(text, ''), page);
 	const patterns = isBlog(path) ? VALUE_PATTERNS.slice(2) : VALUE_PATTERNS;
 	return [...new Set(patterns.flatMap((re) => scanned.match(re) ?? []))].slice(0, 5);
 };

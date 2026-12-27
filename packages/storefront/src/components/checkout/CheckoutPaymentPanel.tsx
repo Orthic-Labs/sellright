@@ -57,15 +57,18 @@ export { availableMethods };
 // Shopper-facing: the NMI card form reads as "Card", not the processor's name (Stripe shows its own method tabs).
 export const METHOD_LABEL: Readonly<Record<keyof typeof PROVIDER_LABELS, string>> = { ...PROVIDER_LABELS, nmi: 'Card' };
 
+const fullName = (p: { firstName?: string; lastName?: string } | null | undefined) => `${p?.firstName ?? ''} ${p?.lastName ?? ''}`.trim();
+
 export const CheckoutPaymentPanel = component$<CheckoutPaymentPanelProps>((props) => {
 	// #400: the Payment Element's billing country/ZIP follow the checkout address (never the visitor's geo country).
 	const appState = useContext(APP_STATE);
 	// Which address that is, the shopper's choice says: the closed billing form holds a country too, its select's.
 	const billingDefaults = useComputed$(() => {
 		const v = props.checkoutValidation;
+		const email = v.isCustomerValid ? appState.customer?.emailAddress : null;
 		return v.useDifferentBilling
-			? billingDefaultValues(appState.billingAddress, v.isBillingAddressValid)
-			: billingDefaultValues(appState.shippingAddress, v.isShippingAddressValid);
+			? billingDefaultValues({ ...appState.billingAddress, fullName: fullName(appState.billingAddress), phoneNumber: appState.shippingAddress?.phoneNumber }, v.isBillingAddressValid, email)
+			: billingDefaultValues({ ...appState.shippingAddress, fullName: fullName(appState.customer) }, v.isShippingAddressValid, email);
 	});
 	const methods = availableMethods(props.shopConfig.value);
 	// NMI hosted fields: PLACE ORDER stays disabled until Collect.js reports them usable (a press before that did nothing).

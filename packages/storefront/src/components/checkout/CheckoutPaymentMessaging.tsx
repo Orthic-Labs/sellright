@@ -4,7 +4,7 @@ import { component$, useSignal, useVisibleTask$ } from '@qwik.dev/core';
 // on import, which loaded it on every checkout/PDP even with no Stripe gateway configured.
 import { loadStripe } from '@stripe/stripe-js/pure';
 import type { StripePaymentMethodMessagingElement } from '@stripe/stripe-js';
-import type { PaymentMessagingOptions } from './payment-messaging';
+import { expectsMessaging, MESSAGING_HEIGHT, type PaymentMessagingOptions } from './payment-messaging';
 
 /**
  * Pay-over-time messaging at the top of checkout: the card gateway's Payment Method Messaging Element. It names only the
@@ -13,18 +13,19 @@ import type { PaymentMessagingOptions } from './payment-messaging';
  * `options` is null (see payment-messaging.ts). Informational only: a load failure (Stripe.js or the element never
  * becoming ready) keeps it hidden and never blocks checkout. Also mounted on product pages (platform/widgets/PayLaterMessaging).
  */
-export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOptions | null; testId?: string; marginBottom?: string }>((props) => {
+export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOptions | null; testId?: string; marginBottom?: string; /** Keep the line's place free until it is there, so that nothing below it moves (#687). */ reserve?: boolean }>((props) => {
 	const hostRef = useSignal<HTMLElement>();
 	const ready = useSignal(false);
 	const elementRef = useSignal<unknown>(null);
+	const none = useSignal(false); // Stripe has nothing to say here, or did not load: the place is given up
 
-	// What the element is mounted for: the gateway account and the shopper's country (#400: never left to the IP's country).
-	// `options` is a new object after every change of the address or the total, and that alone must not remount: the line would
-	// go away and come back, and move the form under the shopper's finger (#682).
+	// What the element is made for: the gateway account. `options` is a new object after every change of the address or the total, and
+	// that must not make it again: the line would go away and come back, and move the form under the shopper's finger (#682). Nor may the
+	// country: Stripe throws, uncaught, when an element that was destroyed while it loaded then reports a failure (#687).
 	const mounted = useSignal<PaymentMessagingOptions | null>(null);
 	useVisibleTask$(({ track }) => {
 		const o = track(() => props.options);
-		if (o && (mounted.value?.publishableKey !== o.publishableKey || mounted.value.countryCode !== o.countryCode)) mounted.value = { ...o };
+		if (o && mounted.value?.publishableKey !== o.publishableKey) mounted.value = { ...o };
 	}, { strategy: 'document-ready' });
 
 	useVisibleTask$(async ({ track, cleanup }) => {
@@ -33,8 +34,11 @@ export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOp
 		if (!account || !host) return;
 		let disposed = false;
 		let element: StripePaymentMethodMessagingElement | null = null;
+		let look: ReturnType<typeof setTimeout> | undefined;
+		none.value = false;
 		cleanup(() => {
 			disposed = true;
+			clearTimeout(look);
 			try { element?.destroy(); } catch { /* already destroyed */ }
 			elementRef.value = null;
 			ready.value = false;
@@ -43,34 +47,46 @@ export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOp
 			await whenActivated(); // #425: no Stripe.js in a prerendered checkout until it is shown
 			if (disposed) return;
 			const stripe = await loadStripe(account.publishableKey);
-			if (disposed || !stripe) return;
+			if (disposed) return;
+			if (!stripe) { none.value = true; return; }
 			element = stripe.elements().create('paymentMethodMessaging', { amount: account.amount, currency: account.currency, countryCode: account.countryCode });
-			element.on('ready', () => { if (!disposed) ready.value = true; });
+			element.on('ready', () => {
+				if (disposed) return;
+				ready.value = true;
+				// Its text comes in steps after that. One that stays empty keeps no place.
+				look = setTimeout(() => { none.value = host.offsetHeight < 24; }, 2000);
+			});
 			element.mount(host);
 			elementRef.value = element as unknown;
 		} catch (e) {
 			console.warn('[Checkout] payment messaging failed to load:', e);
+			if (!disposed) none.value = true;
 		}
-	// document-ready, not the default intersection trigger: the wrapper is display:none until the element is ready, and a
+	// document-ready, not the default intersection trigger: the wrapper is display:none until the element is ready (or its place is kept), and a
 	// display:none element never intersects, so a visible-triggered task would never mount it.
 	}, { strategy: 'document-ready' });
 
-	// Follow the charged total (shipping quote, coupons, server order total) without remounting.
+	// Follow the charged total (shipping quote, coupons, server order total) and the shopper's country (#400: never left to the IP's
+	// country) without remounting.
 	useVisibleTask$(({ track }) => {
 		const amount = track(() => props.options?.amount ?? 0);
 		const currency = track(() => props.options?.currency);
+		const countryCode = track(() => props.options?.countryCode);
 		const element = track(() => elementRef.value) as StripePaymentMethodMessagingElement | null;
 		if (!element || !currency || amount <= 0) return;
 		try {
-			element.update({ amount, currency });
+			element.update({ amount, currency, countryCode });
 		} catch { // Stripe destroyed it after a load error, and has no event for that: no line rather than an old amount
 			elementRef.value = null;
 			ready.value = false;
+			none.value = true;
 		}
 	}, { strategy: 'document-ready' });
 
+	const shown = !!props.options && ready.value;
+	const kept = !!props.reserve && !none.value && expectsMessaging(props.options);
 	return (
-		<div class="checkout-payment-messaging" data-testid={props.testId ?? 'checkout-payment-messaging'} style={{ display: props.options && ready.value ? 'block' : 'none', marginBottom: props.marginBottom ?? '16px' }}>
+		<div class="checkout-payment-messaging" data-testid={props.testId ?? 'checkout-payment-messaging'} style={{ display: shown || kept ? 'block' : 'none', visibility: shown ? 'visible' : 'hidden', minHeight: kept ? MESSAGING_HEIGHT : '0', marginBottom: props.marginBottom ?? '16px' }}>
 			<div ref={hostRef} />
 		</div>
 	);

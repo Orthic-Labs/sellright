@@ -4,7 +4,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-// The platform settings decide stock-read TIMING only, and they are read in exactly one L1 module (platform/stock-triggers.ts). This
+// The settings of stock-read timing are read in exactly one L1 module (platform/stock-triggers.ts), the price of the Product JSON-LD in
+// platform/product.ts and platform/configurator-detail.ts. This
 // keeps the wiring reviewable in one place and out of brand reach (layers.json platformApi.public exposes neither file).
 const SRC = fileURLToPath(new URL('..', import.meta.url));
 const SCHEMA = path.join(SRC, '..', 'brand-env.schema.json');
@@ -22,18 +23,21 @@ const rel = (f: string) => path.relative(SRC, f).split(path.sep).join('/');
 const all = sources(SRC).map((f) => ({ f: rel(f), text: fs.readFileSync(f, 'utf8') }));
 
 describe('platform settings wiring', () => {
-	it('only platform/stock-triggers.ts reads the settings module', () => {
+	it('only stock-triggers.ts and the two builders of product data read the settings module', () => {
 		const readers = all.filter((s) => s.f !== 'platform/settings.ts' && /from ['"](~\/platform\/settings|\.\/settings|\.\.\/settings)['"]/.test(s.text)).map((s) => s.f);
-		expect(readers).toEqual(['platform/stock-triggers.ts']);
-		expect(all.filter((s) => s.f !== 'platform/settings.ts' && /\b(platformSettings|resolvePlatformSettings|settingsFromEnv)\b/.test(s.text)).map((s) => s.f)).toEqual(['platform/stock-triggers.ts']);
+		expect(readers.sort()).toEqual(['platform/configurator-detail.ts', 'platform/product.ts', 'platform/stock-triggers.ts']);
+		expect(all.filter((s) => s.f !== 'platform/settings.ts' && /\b(platformSettings|resolvePlatformSettings|settingsFromEnv)\b/.test(s.text)).map((s) => s.f).sort()).toEqual(['platform/configurator-detail.ts', 'platform/product.ts', 'platform/stock-triggers.ts']);
 	});
 
-	it('no setting is marked unwired any more, and every setting has its consumer in stock-triggers.ts', () => {
+	it('no setting is marked unwired any more, and every setting has its consumer', () => {
 		const schema = JSON.parse(fs.readFileSync(SCHEMA, 'utf8')) as { settings: Record<string, { wired?: boolean }> };
 		const triggers = all.find((s) => s.f === 'platform/stock-triggers.ts')!.text;
+		const product = all.find((s) => s.f === 'platform/product.ts')!.text;
+		for (const f of ['platform/product.ts', 'platform/configurator-detail.ts'])
+			expect(all.find((s) => s.f === f)!.text.match(/platformSettings\['[^']+'\]/g), `${f} reads no setting of stock`).toEqual(["platformSettings['pdp.priceInJsonLd']"]);
 		for (const [name, spec] of Object.entries(schema.settings)) {
 			expect(spec.wired, name).toBeUndefined();
-			expect(triggers, name).toContain(`platformSettings['${name}']`);
+			expect(name === 'pdp.priceInJsonLd' ? product : triggers, name).toContain(`platformSettings['${name}']`);
 		}
 	});
 

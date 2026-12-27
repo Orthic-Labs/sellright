@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { paymentMessagingOptions } from './payment-messaging';
+import { paymentMessagingOptions, expectsMessaging } from './payment-messaging';
 
 const BASE = { gatewayConfigured: true, publishableKey: 'pk_test_x', amountCents: 7500, currency: 'usd', countryCode: 'US' };
 
@@ -27,5 +27,14 @@ describe('paymentMessagingOptions', () => {
 		expect(paymentMessagingOptions({ ...BASE, countryCode: '' })).toBeNull();
 		expect(paymentMessagingOptions({ ...BASE, countryCode: null })).toBeNull();
 		expect(paymentMessagingOptions({ ...BASE, countryCode: 'gb' })?.countryCode).toBe('GB');
+	});
+});
+
+describe('expectsMessaging (#687)', () => {
+	it('only in the country of the currency', () => {
+		expect(expectsMessaging({ currency: 'USD', countryCode: 'US' })).toBe(true);
+		expect(expectsMessaging({ currency: 'USD', countryCode: 'GB' })).toBe(false);
+		expect(expectsMessaging({ currency: 'CHF', countryCode: 'CH' })).toBe(false);
+		expect(expectsMessaging(null)).toBe(false);
 	});
 });

@@ -109,6 +109,15 @@ describe('/shop/ (base and branded)', () => {
 		// control: the full model states its offer
 		expect(JSON.stringify(productGroupSchema(detail.detail[0], { siteOrigin: 'https://x.test', brandName: 'B' }))).toContain('44.67'); // effective (sale) price
 	});
+	it('a shop that states prices for search engines: its JSON-LD has them, the models and the listing do not (#692)', () => {
+		const shell = shellConfiguratorDetail(detail, true);
+		const { schemaPrices, ...rest } = shell;
+		expect(priceFree(JSON.stringify(rest))).toEqual([]);
+		expect(stockFree(JSON.stringify(shell))).toEqual([]);
+		const schema = JSON.stringify(productGroupSchema(shell.detail[0], { siteOrigin: 'https://x.test', brandName: 'B', prices: schemaPrices }));
+		expect(schema).toContain('44.67');
+		expect(schema).not.toMatch(/availability|InStock/);
+	});
 	it('after the browser read the configurator sells from the live value of the same products only', () => {
 		const shell = shellConfiguratorDetail(detail);
 		expect(pickLiveSource(shell, detail, 'shop')).toBe(detail);

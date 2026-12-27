@@ -130,3 +130,18 @@ describe('product JSON-LD', () => {
 		expect(kept.material).toBeUndefined();
 	});
 });
+
+describe('productGroupSchema of a cached page (#692)', () => {
+	const shell = { ...model(), pricePending: true };
+	const offers = (prices?: Record<string, number>) => (productGroupSchema(shell, { siteOrigin: ORIGIN, brandName: 'B', prices }) as unknown as { hasVariant: { sku: string; offers?: Record<string, unknown> }[] }).hasVariant;
+	it('has the prices that are handed over, and no word about stock', () => {
+		const [first, ...rest] = offers({ [shell.variants[0]!.sku]: 7500 });
+		expect(first!.offers).toMatchObject({ '@type': 'Offer', price: '75.00', priceCurrency: shell.currencyCode });
+		expect(first!.offers).not.toHaveProperty('availability');
+		expect(rest.filter((v) => v.offers), 'a price that is not known is no offer').toEqual([]);
+	});
+	it('without them, or with 0, there is no offer', () => {
+		expect(offers().filter((v) => v.offers)).toEqual([]);
+		expect(offers({ [shell.variants[0]!.sku]: 0 }).filter((v) => v.offers)).toEqual([]);
+	});
+});
