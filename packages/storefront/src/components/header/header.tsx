@@ -90,7 +90,7 @@ export default component$(() => {
 					<nav class="hidden md:flex absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 items-center gap-10">
 						{selling && (
 							<Link
-								href="/shop"
+								href="/shop/"
 								// Bundles only: data prefetch ran every route loader (layout identity/maintenance/auth + page data) per visible link (#362).
 								prefetch="js"
 								class={`header-nav-link ${location.url.pathname.startsWith('/shop') ? 'active' : ''}`}
@@ -99,7 +99,7 @@ export default component$(() => {
 							</Link>
 						)}
 						<Link
-							href="/about"
+							href="/about/"
 							class={`header-nav-link ${location.url.pathname.startsWith('/about') ? 'active' : ''}`}
 						>
 							About
@@ -116,7 +116,7 @@ export default component$(() => {
 							Journal
 						</Link>
 						<Link
-							href="/contact"
+							href="/contact/"
 							class={`header-nav-link ${location.url.pathname.startsWith('/contact') ? 'active' : ''}`}
 						>
 							Contact
@@ -249,7 +249,7 @@ export default component$(() => {
 					<nav class="flex flex-col gap-4 w-full max-w-sm">
 						{selling && (
 							<Link
-								href="/shop"
+								href="/shop/"
 								class={`mobile-nav-link ${location.url.pathname.startsWith('/shop') ? 'active' : ''}`}
 								onClick$={() => { setTimeout(() => { appState.showMenu = false; }, 0); }}
 							>
@@ -257,7 +257,7 @@ export default component$(() => {
 							</Link>
 						)}
 						<Link
-							href="/about"
+							href="/about/"
 							class={`mobile-nav-link ${location.url.pathname.startsWith('/about') ? 'active' : ''}`}
 							onClick$={() => { setTimeout(() => { appState.showMenu = false; }, 0); }}
 						>
@@ -280,7 +280,7 @@ export default component$(() => {
 							Journal
 						</Link>
 						<Link
-							href="/contact"
+							href="/contact/"
 							class={`mobile-nav-link ${location.url.pathname.startsWith('/contact') ? 'active' : ''}`}
 							onClick$={() => { setTimeout(() => { appState.showMenu = false; }, 0); }}
 						>

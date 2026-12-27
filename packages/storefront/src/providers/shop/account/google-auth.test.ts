@@ -292,7 +292,7 @@ describe('federated confirm error copy and terminal state', () => {
 
 	it('the page swaps Confirm for a primary Back to sign in after a terminal error, and shows a busy spinner instead of a faded button', () => {
 		const page = read('src/routes/sign-in/confirm/index.tsx');
-		expect(page).toMatch(/terminal\.value \? \(\s*<a href="\/sign-in" id="back-to-sign-in" class=\{PRIMARY\}>/);
+		expect(page).toMatch(/terminal\.value \? \(\s*<a href="\/sign-in\/" id="back-to-sign-in" class=\{PRIMARY\}>/);
 		expect(page).toContain('aria-busy={busy.value}');
 		expect(page).toContain('Signing you in…');
 		expect(page).not.toMatch(/\sdisabled=\{|disabled:opacity/);

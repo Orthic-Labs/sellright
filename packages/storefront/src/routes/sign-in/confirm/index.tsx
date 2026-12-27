@@ -71,7 +71,7 @@ export default component$(() => {
 						</div>
 					)}
 					{terminal.value ? (
-						<a href="/sign-in" id="back-to-sign-in" class={PRIMARY}>
+						<a href="/sign-in/" id="back-to-sign-in" class={PRIMARY}>
 							Back to sign in
 						</a>
 					) : (

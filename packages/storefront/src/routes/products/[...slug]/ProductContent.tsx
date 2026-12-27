@@ -39,7 +39,7 @@ export const ProductContent = component$(({ loaderResult }: { loaderResult: Prod
       <div class="min-h-[50vh] flex flex-col items-center justify-center py-16 px-4">
         <h1 class="text-2xl font-bold text-gray-900 mb-3">Product Not Found</h1>
         <p class="text-gray-500 mb-6">This product may have been discontinued or is no longer available.</p>
-        <a href="/shop" class="inline-flex items-center px-6 py-2.5 bg-black text-white text-sm font-medium uppercase tracking-wider hover:bg-gray-800 transition-colors">Browse Products</a>
+        <a href="/shop/" class="inline-flex items-center px-6 py-2.5 bg-black text-white text-sm font-medium uppercase tracking-wider hover:bg-gray-800 transition-colors">Browse Products</a>
       </div>
     );
   }

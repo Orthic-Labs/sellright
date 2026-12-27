@@ -21,7 +21,7 @@ export const PaymentNotCompleted = component$<{ code: string; refused: boolean }
 			<Link href="/checkout/" class="text-[var(--color-ink)] border-b border-[var(--color-ink)] pb-0.5 hover:opacity-70 transition-opacity">
 				{refused ? 'Try again' : 'Back to checkout'}
 			</Link>
-			<Link href="/contact" class="text-[var(--color-ink)] border-b border-[var(--color-ink)] pb-0.5 hover:opacity-70 transition-opacity">
+			<Link href="/contact/" class="text-[var(--color-ink)] border-b border-[var(--color-ink)] pb-0.5 hover:opacity-70 transition-opacity">
 				Contact support
 			</Link>
 		</div>

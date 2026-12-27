@@ -39,7 +39,7 @@ export default component$(() => {
 			<div class="max-w-3xl mx-auto px-4 py-16 text-center">
 				<h2 class="text-xl font-semibold text-gray-900 mb-2">Order not found</h2>
 				<p class="text-gray-600 mb-6">We couldn't find that order on your account.</p>
-				<a href="/account/orders" class="text-[var(--color-accent)] underline">Back to orders</a>
+				<a href="/account/orders/" class="text-[var(--color-accent)] underline">Back to orders</a>
 			</div>
 		);
 	}

@@ -79,7 +79,7 @@ export default component$(() => {
 									</h3>
 									<p class="text-sm text-red-700 mt-2">{error.value}</p>
 									<div class="mt-4">
-										<a href="/sign-in" class="text-sm font-medium text-red-800 hover:text-red-700 underline">
+										<a href="/sign-in/" class="text-sm font-medium text-red-800 hover:text-red-700 underline">
 											Back to sign in
 										</a>
 										<span class="text-sm text-red-700 mx-2">or</span>

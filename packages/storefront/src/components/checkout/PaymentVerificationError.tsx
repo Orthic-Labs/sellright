@@ -25,10 +25,10 @@ export const PaymentVerificationError = component$<{ code: string; message: stri
 			>
 				Retry verification
 			</button>
-			<Link href="/contact" class="text-[var(--color-ink)] border-b border-[var(--color-ink)] pb-0.5 hover:opacity-70 transition-opacity">
+			<Link href="/contact/" class="text-[var(--color-ink)] border-b border-[var(--color-ink)] pb-0.5 hover:opacity-70 transition-opacity">
 				Contact support
 			</Link>
-			<Link href="/checkout" class="text-[var(--color-ink)] border-b border-[var(--color-ink)] pb-0.5 hover:opacity-70 transition-opacity">
+			<Link href="/checkout/" class="text-[var(--color-ink)] border-b border-[var(--color-ink)] pb-0.5 hover:opacity-70 transition-opacity">
 				Try again
 			</Link>
 		</div>

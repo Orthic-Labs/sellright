@@ -40,7 +40,7 @@ const BaseAboutPage = component$(() => {
           </p>
 
           <p class="text-[#706860] text-sm font-[var(--font-mono)] tracking-wide pt-4">
-            Questions? <a href="/contact" class="text-[var(--color-accent)] hover:underline">Get in touch</a>.
+            Questions? <a href="/contact/" class="text-[var(--color-accent)] hover:underline">Get in touch</a>.
           </p>
 
         </div>

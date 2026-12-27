@@ -4,6 +4,21 @@ import tsParser from '@typescript-eslint/parser';
 import qwikPlugin from 'eslint-plugin-qwik';
 import globals from 'globals';
 
+// HTML that is written as text runs as code. It is allowed in the files below, which make it themselves or clean it first
+// (utils/sanitize.ts); a new place has to be looked at and added here.
+const RAW_HTML = "Raw HTML: use RichContent with toSanitizedHtml, or have the file reviewed and listed in eslint.config.js.";
+const RAW_HTML_FILES = [
+  'src/entry.ssr.tsx',
+  'src/components/head/head.tsx',
+  'src/platform/deferred-loader.server.ts',
+  'src/platform/head.tsx',
+  'src/platform/inline-stylesheet.server.ts',
+  'src/platform/license/turnstile.ts',
+  'src/platform/widgets/RichContent.tsx',
+  'src/routes/blog/\\[slug\\]/index.tsx',
+  'src/routes/products/\\[...slug\\]/ProductPageView.tsx',
+];
+
 export default [
   // Global ignores (replaces .eslintignore)
   {
@@ -122,6 +137,20 @@ export default [
       }],
       'qwik/no-use-visible-task': 'off',
       'qwik/loader-location': 'off',
+    },
+  },
+
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['**/*.test.{ts,tsx}', ...RAW_HTML_FILES],
+    rules: {
+      'no-restricted-syntax': ['error',
+        { selector: "JSXAttribute[name.name='dangerouslySetInnerHTML']", message: RAW_HTML },
+        { selector: "Property[key.name='dangerouslySetInnerHTML']", message: RAW_HTML },
+        { selector: "AssignmentExpression[left.property.name=/^(innerHTML|outerHTML)$/]", message: RAW_HTML },
+        { selector: "CallExpression[callee.property.name=/^(insertAdjacentHTML|createContextualFragment|setHTMLUnsafe)$/]", message: RAW_HTML },
+        { selector: "CallExpression[callee.object.name='document'][callee.property.name=/^write(ln)?$/]", message: RAW_HTML },
+      ],
     },
   },
 ];

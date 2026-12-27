@@ -39,7 +39,7 @@ interface HomeTeeSectionProps {
 
 export const HomeTeeSection = component$<HomeTeeSectionProps>(({ product, variant, href: productHref, pricePending }) => {
   const body = product?.description ? htmlToText(product.description).trim() : 'Thoughtfully made. Built to last. Every item in the shop gets the same attention to detail.';
-  const href = product ? (productHref ?? `/products/${product.slug}`) : '/shop';
+  const href = product ? (productHref ?? `/products/${product.slug}`) : '/shop/';
   return (
   <>
       {/* ════════ Featured product section ════════ */}

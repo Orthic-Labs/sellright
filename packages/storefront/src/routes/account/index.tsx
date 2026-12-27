@@ -115,7 +115,7 @@ export default component$(() => {
 				    endpoint's real `total`. No per-status breakdown (Delivered,
 				    etc.) — the order-history list doesn't carry fulfillment state,
 				    so that count would have to be fabricated. */}
-				<a href="/account/orders" class="block max-w-xs bg-white rounded-lg p-8 shadow-soft border border-gray-100/50 hover:shadow-medium transition-all duration-300 text-center group cursor-pointer no-underline">
+				<a href="/account/orders/" class="block max-w-xs bg-white rounded-lg p-8 shadow-soft border border-gray-100/50 hover:shadow-medium transition-all duration-300 text-center group cursor-pointer no-underline">
 					<div class="flex justify-center mb-4">
 						<div class="w-12 h-12 bg-[#F5F0E8] rounded-full flex items-center justify-center transition-colors duration-300">
 							<svg class="w-6 h-6 text-[var(--color-accent)] transition-colors duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">

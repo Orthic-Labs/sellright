@@ -275,7 +275,7 @@ export default component$(() => {
 							{view === 'unavailable' && 'Something went wrong on our side. Please try again in a moment.'}
 							{view === 'not-payable' && 'This order does not have a balance that can be paid on this page.'}
 						</p>
-						<Link href="/contact" class={LINK}>Contact us</Link>
+						<Link href="/contact/" class={LINK}>Contact us</Link>
 					</div>
 				)}
 
@@ -362,7 +362,7 @@ export default component$(() => {
 
 						{methods.length === 0 && (
 							<p class="text-[14px] text-[var(--color-ink-soft)] text-center" data-testid="balance-no-methods">
-								Online payment is not available right now. Please <Link href="/contact" class="underline">contact us</Link> to pay this balance.
+								Online payment is not available right now. Please <Link href="/contact/" class="underline">contact us</Link> to pay this balance.
 							</p>
 						)}
 
@@ -472,7 +472,7 @@ export default component$(() => {
 						)}
 
 						<p class="text-[13px] text-[var(--color-ink-soft)] text-center mt-8">
-							Questions? <Link href="/contact" class="underline underline-offset-2 hover:text-[var(--color-ink)]">Get in touch</Link>
+							Questions? <Link href="/contact/" class="underline underline-offset-2 hover:text-[var(--color-ink)]">Get in touch</Link>
 						</p>
 					</div>
 				)}

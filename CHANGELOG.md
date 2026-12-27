@@ -10,6 +10,10 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Fixed: links to the shop, contact, account and other pages, and the shop and collections in the breadcrumbs that search engines read, went
+  through a redirect. They name the final address, and a test keeps it so (#694).
+- Security: the storefront's lint refuses HTML written as text outside the few files that make or clean it (#695).
+
 ## 0.4.16 - 2026-12-27
 
 - Fixed: with Klarna or Afterpay the checkout's payment form asked for the name, email address and phone again. It gets them from the checkout,

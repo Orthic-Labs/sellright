@@ -24,7 +24,7 @@ export const PaymentProcessing = component$<{ code: string; email?: string | nul
 			Order code <span class="font-medium text-[var(--color-ink)]">{displayOrderCode(code)}</span>
 		</p>
 		<div class="flex flex-wrap gap-6 justify-center text-xs tracking-[0.14em] uppercase">
-			<Link href="/contact" class="text-[var(--color-ink)] border-b border-[var(--color-ink)] pb-0.5 hover:opacity-70 transition-opacity">
+			<Link href="/contact/" class="text-[var(--color-ink)] border-b border-[var(--color-ink)] pb-0.5 hover:opacity-70 transition-opacity">
 				Contact support
 			</Link>
 		</div>
