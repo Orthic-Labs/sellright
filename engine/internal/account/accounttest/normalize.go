@@ -171,7 +171,7 @@ func (r *R) finish(name string, tables []string) (*Transcript, error) {
 			columns += " - 'id'"
 		}
 		if table == "collection" { // the place of a collection came after the recordings, and is empty in all of them
-			columns += " - CASE WHEN x.position IS NULL THEN 'position' ELSE '' END"
+			columns += " - CASE WHEN x.position IS NULL THEN 'position' ELSE '' END - CASE WHEN x.share_key IS NULL THEN 'share_key' ELSE '' END"
 		}
 		list, err := r.arm.owner.Texts(`SELECT (` + columns + `)::text FROM "` + table + `" x`)
 		if err != nil {
