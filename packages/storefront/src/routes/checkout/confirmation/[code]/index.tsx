@@ -6,8 +6,9 @@ import type { OrderSummary, OrderAddressSnapshot } from '~/sellright/types/check
 import { formatPrice } from '~/utils';
 import { OptimizedImage } from '~/components/ui/LazyImage';
 import { trackPurchaseOnce } from '~/platform/controllers/conversion';
-import { TIMELINE, activeStepFromState, parseLineName, isOrderSettled, isOrderTerminalUnpaid, assetUrl, readOrderUntilSettled, resolveConfirmationEmail, gatewayReturnVerificationError, gatewayReturnProcessing, reverifyUntilSettled, loadFailure, type GatewayVerifyOutcome } from './confirmation-data';
+import { TIMELINE, activeStepFromState, parseLineName, isOrderSettled, isOrderTerminalUnpaid, isOrderUnpaid, unpaidOrderView, assetUrl, readOrderUntilSettled, resolveConfirmationEmail, gatewayReturnVerificationError, gatewayReturnProcessing, reverifyUntilSettled, loadFailure, type GatewayVerifyOutcome } from './confirmation-data';
 import { PaymentVerificationError } from '~/components/checkout/PaymentVerificationError';
+import { PaymentNotCompleted } from '~/components/checkout/PaymentNotCompleted';
 import { PaymentProcessing } from '~/components/checkout/PaymentProcessing';
 import { APP_STATE } from '~/constants';
 import { displayOrderCode } from '~/utils/order-code';
@@ -38,6 +39,8 @@ const ConfirmationPage = component$(() => {
 		verificationError?: string;
 		/** A hosted-gateway return that is approved but not captured yet: 'checking' while the page re-verifies, 'waiting' after. */
 		processing?: 'checking' | 'waiting';
+		/** The order is not paid: its payment was refused, or none has arrived. */
+		unpaid?: 'refused' | 'unpaid';
 	}>({
 		loading: true,
 	});
@@ -76,7 +79,9 @@ const ConfirmationPage = component$(() => {
 			// Tolerate webhook lag: Stripe redirects here the instant the shopper
 			// returns, but the webhook that flips the order to Paid may land a
 			// moment later. Poll a few times while still PendingPayment.
-			let order = await readOrderUntilSettled((signal) => getOrder(code, rt, signal), ac.signal);
+			// Nothing lands any more after a refusal, so that is said at once.
+			const redirectStatus = paymentAttempt ? null : loc.url.searchParams.get('redirect_status');
+			let order = await readOrderUntilSettled((signal) => getOrder(code, rt, signal), ac.signal, redirectStatus === 'failed' ? { attempts: 0 } : {});
 			if (!order) return; // aborted — the page is gone, touch nothing
 			store.order = order as ConfirmationOrder;
 
@@ -106,6 +111,29 @@ const ConfirmationPage = component$(() => {
 				store.verificationError = verificationError;
 				store.loading = false;
 				return;
+			}
+
+			if (!paymentAttempt) {
+				let view = unpaidOrderView(order, redirectStatus);
+				if (view === 'processing') {
+					store.processing = 'checking';
+					store.loading = false;
+					const later = await reverifyUntilSettled(async () => {}, (signal) => getOrder(code, rt, signal), ac.signal);
+					if (!later) return;
+					order = later;
+					store.order = order as ConfirmationOrder;
+					view = unpaidOrderView(order, order.paymentStatus === 'failed' ? 'failed' : redirectStatus);
+					if (view === 'processing') {
+						store.processing = 'waiting';
+						return;
+					}
+					store.processing = undefined;
+				}
+				if (view === 'refused' || view === 'unpaid') {
+					store.unpaid = view;
+					store.loading = false;
+					return;
+				}
 			}
 
 			if (isOrderSettled(order.state)) {
@@ -169,6 +197,9 @@ const ConfirmationPage = component$(() => {
 				<PaymentVerificationError code={code} message={store.verificationError} />
 			)}
 
+			{/* ── Not paid ── */}
+			{store.order && !store.error && store.unpaid && <PaymentNotCompleted code={code} refused={store.unpaid === 'refused'} />}
+
 			{/* ── Cancelled / declined ── */}
 			{store.order && !store.error && !store.processing && !store.verificationError && isOrderTerminalUnpaid(store.order.state) && (
 				<div class="max-w-2xl mx-auto pt-20 pb-24 px-6 text-center">
@@ -198,7 +229,7 @@ const ConfirmationPage = component$(() => {
 			)}
 
 			{/* ── Confirmation ── */}
-			{store.order && !store.error && !store.processing && !store.verificationError && !isOrderTerminalUnpaid(store.order.state) && (() => {
+			{store.order && !store.error && !store.processing && !store.verificationError && !store.unpaid && !store.loading && !isOrderUnpaid(store.order.state) && !isOrderTerminalUnpaid(store.order.state) && (() => {
 				const order = store.order!;
 				const activeStep = activeStepFromState(order.state);
 				const addr = order.shippingAddress as OrderAddressSnapshot | null | undefined;

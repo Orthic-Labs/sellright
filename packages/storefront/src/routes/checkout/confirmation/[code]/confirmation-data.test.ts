@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('~/utils/seo', () => ({ createSEOHead: vi.fn() }));
-import { activeStepFromState, parseLineName, isOrderSettled, isOrderTerminalUnpaid, readOrderUntilSettled, CONFIRMATION_POLL_DELAYS_MS, resolveConfirmationEmail, sleepAbortable, gatewayReturnVerificationError, gatewayReturnProcessing, loadFailure, reverifyUntilSettled, PAYMENT_UNVERIFIED_MESSAGE, PAYMENT_VERIFY_FAILED_MESSAGE } from './confirmation-data';
+import { activeStepFromState, parseLineName, isOrderSettled, isOrderTerminalUnpaid, readOrderUntilSettled, CONFIRMATION_POLL_DELAYS_MS, resolveConfirmationEmail, sleepAbortable, gatewayReturnVerificationError, gatewayReturnProcessing, loadFailure, reverifyUntilSettled, PAYMENT_UNVERIFIED_MESSAGE, PAYMENT_VERIFY_FAILED_MESSAGE, unpaidOrderView } from './confirmation-data';
 
 describe('SellRight confirmation progress', () => {
   it.each([
@@ -259,5 +259,25 @@ describe('loadFailure', () => {
       expect(loadFailure(error).title).toBe('We could not load your order');
       expect(loadFailure(error).text).toContain('do not pay again');
     }
+  });
+});
+
+describe('unpaidOrderView (an unpaid order never reads as confirmed)', () => {
+  const unpaid = { state: 'PendingPayment', paymentStatus: 'pending' };
+  it('a refused return from a Stripe method, also when the order does not say so yet', () => {
+    expect(unpaidOrderView(unpaid, 'failed')).toBe('refused');
+  });
+  it('a return that is approved or under way, before the order is paid', () => {
+    for (const status of ['succeeded', 'pending', 'processing', 'something-new']) expect(unpaidOrderView(unpaid, status)).toBe('processing');
+  });
+  it('the page opened without parameters says what the order says', () => {
+    expect(unpaidOrderView(unpaid, null)).toBe('unpaid');
+    expect(unpaidOrderView({ state: 'AddingItems' }, null)).toBe('unpaid');
+    expect(unpaidOrderView({ state: 'PendingPayment', paymentStatus: 'authorized' }, null)).toBe('processing');
+    expect(unpaidOrderView({ state: 'PendingPayment', paymentStatus: 'failed' }, null)).toBe('refused');
+  });
+  it('a paid, refunded or ended order wins over any parameter', () => {
+    for (const state of ['Paid', 'Shipped', 'PartiallyShipped', 'Delivered', 'PartiallyRefunded', 'Refunded', 'Cancelled', 'Declined'])
+      for (const status of [null, 'failed', 'succeeded']) expect(unpaidOrderView({ state, paymentStatus: 'failed' }, status)).toBeNull();
   });
 });

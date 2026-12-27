@@ -10,6 +10,11 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.15 - 2026-12-27
+
+- Fixed: a payment by Klarna, Affirm, Cash App Pay or another Stripe method that leaves the shop, and that was refused or cancelled, came back
+  to a page that said the order was confirmed. No order that is unpaid is shown as confirmed any more: the page says at once that the payment
+  was not completed, or that it is still being processed, and then changes by itself (#689).
 - Security: the keys of Listmonk and SheerID that are saved in the admin are sealed like the payment keys, no longer kept in the shop's
   settings. Keys that are still there, a shop's own Turnstile key among them, keep working; `sellright-engine store-keys` lists them, and
   `store-keys --apply` seals them and takes them out of the settings (#685).
