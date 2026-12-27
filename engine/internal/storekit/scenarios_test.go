@@ -58,7 +58,9 @@ func TestScenarios(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(app.Close)
+	const refunded = "a refund of a purchase nobody has linked is remembered (#250)"
 	replay.Test{Path: "testdata/scenarios.jsonl.gz", Env: "STOREKIT_CORPUS", App: app, Owner: owner(t), Need: []string{
 		"POST /v1/webhooks/apple/storekit 200", "POST /v1/webhooks/apple/storekit 500 INTERNAL_ERROR", "POST /v1/shop/pro/link-storekit 200", "POST /v1/shop/pro/link-storekit 409 DEVICE_SEAT_LIMIT_REACHED", "together POST /v1/webhooks/apple/storekit 200", "together POST /v1/shop/pro/link-storekit 409 DEVICE_SEAT_LIMIT_REACHED"},
-		Public: public}.Run(t)
+		Differs: map[string]string{"story 6": refunded, "story 10": refunded, "story 15": refunded, "story 20": refunded, "story 22": refunded, "story 29": refunded, "paired 2": refunded, "paired 6": refunded, "wrong": refunded},
+		Public:  public}.Run(t)
 }

@@ -470,8 +470,8 @@ func (s *Service) UpdateLines(w http.ResponseWriter, r *http.Request) error {
 	})
 }
 
-// Identify is PATCH /v1/shop/cart/{token}: it stores the shopper's address for a recovery message and links an existing
-// account. The address is not proof of owning that account, so the answer hides credit codes.
+// Identify is PATCH /v1/shop/cart/{token}: it stores the shopper's address for a recovery message. The address
+// is not proof of owning the account that has it, so only that account's own session links the cart to it.
 func (s *Service) Identify(w http.ResponseWriter, r *http.Request) error {
 	st, err := s.admit(r)
 	if err != nil {
@@ -494,8 +494,18 @@ func (s *Service) Identify(w http.ResponseWriter, r *http.Request) error {
 			return out, err
 		}
 		email := auth.NormalizeEmail(email)
-		updated, err := readRow(ctx, tx, `UPDATE cart SET email = $2, customer_id = coalesce(customer_id, (SELECT c.id FROM customer c WHERE c.email = $2 LIMIT 1)),
-			updated_at = $3, revision = revision + 1 WHERE id = $1 AND status IN ('active', 'abandoned') RETURNING `+rowColumns, row.ID, email, s.nowMS())
+		var owner *string
+		if token := auth.CustomerToken(r); token != "" {
+			me, err := s.auth.ResolveCustomer(ctx, tx, token, auth.RenewNever)
+			if err != nil {
+				return out, err
+			}
+			if me != nil && me.Email == email {
+				owner = &me.ID
+			}
+		}
+		updated, err := readRow(ctx, tx, `UPDATE cart SET email = $2, customer_id = coalesce(customer_id, $4::text::uuid),
+			updated_at = $3, revision = revision + 1 WHERE id = $1 AND status IN ('active', 'abandoned') RETURNING `+rowColumns, row.ID, email, s.nowMS(), owner)
 		if err != nil {
 			return out, err
 		}

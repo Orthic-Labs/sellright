@@ -12,6 +12,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
 	"github.com/Orthic-Labs/sellright/engine/internal/locks"
+	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
@@ -82,7 +83,7 @@ func (s *Service) ResetPassword(w http.ResponseWriter, r *http.Request) error {
 		if n == 0 {
 			return errToken()
 		}
-		if _, err := tx.Exec(ctx, "UPDATE customer_token SET used_at = $2 WHERE customer_id = $1 AND kind IN ('password_reset', 'email_change') AND used_at IS NULL", owner, now()); err != nil {
+		if err := burnLinks(ctx, tx, owner); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(ctx, "UPDATE customer SET password_hash = $3, updated_at = $4 WHERE store_id = $1 AND id = $2", st.ID, owner, hashed, now()); err != nil {
@@ -96,6 +97,14 @@ func (s *Service) ResetPassword(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return httpx.WriteJSON(w, http.StatusOK, done{true})
+}
+
+// burnLinks spends every mailed link that signs in or changes who owns the account. Whoever asked for one before the
+// password changed may be the reason why it did.
+func burnLinks(ctx context.Context, tx *tenancy.Tx, customerID string) error {
+	_, err := tx.Exec(ctx, "UPDATE customer_token SET used_at = $3 WHERE store_id = $1 AND customer_id = $2 AND kind <> 'email_verify' AND used_at IS NULL",
+		tx.StoreID(), customerID, now())
+	return err
 }
 
 // endSessions signs the customer out everywhere. session has no row-level security, so the store is named.
@@ -120,7 +129,7 @@ func (s *Service) VerifyEmail(w http.ResponseWriter, r *http.Request) error {
 		return reqin.Answer(w, err)
 	}
 	ctx, ip, tokenHash := r.Context(), s.ClientIP(r), hash(in.Text("token"))
-	bucket := "verify:" + ip
+	bucket := "verify:" + ratelimit.IPKey(ip)
 	if err := s.linkBudget(ctx, ip, bucket); err != nil {
 		return err
 	}
@@ -167,7 +176,7 @@ func (s *Service) RequestEmailChange(w http.ResponseWriter, r *http.Request) err
 	}
 	ctx, ip, email, token := r.Context(), s.ClientIP(r), auth.NormalizeEmail(in.Text("newEmail")), auth.CustomerToken(r)
 	// Bounds session lookups before any is made; several customers may share the address.
-	retry, err := s.Limiter.Backend().Consume(ctx, "customer-email-change-ip", st.ID+":"+ip, 15*time.Minute, 50)
+	retry, err := s.Limiter.Backend().Consume(ctx, "customer-email-change-ip", st.ID+":"+ratelimit.IPKey(ip), 15*time.Minute, 50)
 	if err != nil {
 		return err
 	}
@@ -279,7 +288,7 @@ func (s *Service) VerifyEmailChange(w http.ResponseWriter, r *http.Request) erro
 		return reqin.Answer(w, err)
 	}
 	ctx, ip, tokenHash := r.Context(), s.ClientIP(r), hash(in.Text("token"))
-	bucket := "verify-change:" + ip
+	bucket := "verify-change:" + ratelimit.IPKey(ip)
 	if err := s.linkBudget(ctx, ip, bucket); err != nil {
 		return err
 	}

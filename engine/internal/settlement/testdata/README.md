@@ -1,4 +1,5 @@
-Produced by the TypeScript engine, never by hand and never by Go. `scenarios.jsonl`: `scripts/oracle/settlement.vec.ts`, seed 1, n 8
+Produced by the TypeScript engine, never by hand and never by Go. One value differs on purpose (#250): in `walk 2` the licence
+of a refunded order is `revoked`; the TypeScript engine left it active. `scenarios.jsonl`: `scripts/oracle/settlement.vec.ts`, seed 1, n 8
 (the named cases and 8 random ones). The order-edit activation and the credit redemption are scripted stand-ins on both sides, because
 their ports live in other packages; everything else is the real engine. Set `ENGINE_SETTLEMENT_CORPUS` to test a larger file.
 

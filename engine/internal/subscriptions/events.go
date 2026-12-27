@@ -542,7 +542,9 @@ func (w *writer) historical(ctx context.Context, tx *tenancy.Tx) error {
 // total.
 func (w *writer) firstCycle(ctx context.Context, tx *tenancy.Tx) error {
 	i, o := w.i, w.o
-	if o == nil {
+	// Money in another currency cannot pay the order, whatever the number says.
+	foreign := o != nil && i.currency != nil && !strings.EqualFold(*i.currency, o.currency)
+	if o == nil || foreign {
 		if err := audit(ctx, tx, "subscription_invoice_no_order", w.sub.stripeID, map[string]any{"invoiceId": i.id}); err != nil {
 			return err
 		}
@@ -554,6 +556,9 @@ func (w *writer) firstCycle(ctx context.Context, tx *tenancy.Tx) error {
 			w.op.Mutations = []settlement.Mutation{m}
 		}
 		w.op.Effects = w.review("first-cycle invoice has no backing order")
+		if foreign {
+			w.op.Effects = w.review("first-cycle invoice is in another currency than its order")
+		}
 		_, err := w.settle.Record(ctx, tx, w.op)
 		return err
 	}

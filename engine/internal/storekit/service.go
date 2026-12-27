@@ -191,6 +191,14 @@ func (s *Service) change(ctx context.Context, tx *tenancy.Tx, held *locks.Held, 
 		s.recordIn(ctx, tx, event{operation: operation, stage: stageApply, note: ignoredOlder})
 		return nil
 	}
+	if action == Renew || action == Restore {
+		if older, err := forgetRefund(ctx, tx, purchase, n.SignedDate); err != nil {
+			return err
+		} else if older {
+			s.recordIn(ctx, tx, event{operation: operation, stage: stageApply, note: ignoredOlder})
+			return nil
+		}
+	}
 	policy, at := s.Policies.of(app.AppKey), now()
 	c := Change{Purchase: purchase, AppKey: app.AppKey, Action: action, Now: at}
 	if ids := held.Plan().LicenseIDs; len(ids) > 0 {
@@ -218,6 +226,11 @@ func (s *Service) change(ctx context.Context, tx *tenancy.Tx, held *locks.Held, 
 				return err
 			}
 			if _, err := apply(ctx, tx, s.Policies.licences, purchase, action, n, devices, at); err != nil {
+				return err
+			}
+		} else if action == Revoke {
+			// The app can still send the purchase Apple signed before the refund, so the refund is kept until then.
+			if err := rememberRefund(ctx, tx, app, purchase, n, at); err != nil {
 				return err
 			}
 		}

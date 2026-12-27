@@ -215,7 +215,7 @@ func (s *Service) Search(w http.ResponseWriter, r *http.Request) error {
 }
 
 func (s *Service) consume(r *http.Request, st *Store, bucket string, limit int) (int, error) {
-	key, err := json.Marshal([]string{st.ID, s.ClientIP(r)})
+	key, err := json.Marshal([]string{st.ID, ratelimit.IPKey(s.ClientIP(r))})
 	if err != nil {
 		return 0, err
 	}

@@ -87,7 +87,8 @@ type Test struct {
 	Owner     Owner
 	Need      []string // tags the file must hold, so that a generator that stops covering something shows
 	Public    ed25519.PublicKey
-	Secret    string // signs the Stripe events again: a recorded signature is too old
+	Secret    string            // signs the Stripe events again: a recorded signature is too old
+	Differs   map[string]string // scenarios this engine answers differently on purpose, and why. They must differ.
 }
 
 type run struct {
@@ -98,9 +99,14 @@ type run struct {
 	names  map[string]string // values this engine made up, by the scenario's names
 	tokens [2]map[string]string
 	bad    int
+	quiet  int // differences of a scenario named in Differs
 }
 
 func (r *run) report(format string, args ...any) {
+	if r.Differs[r.s.Name] != "" {
+		r.quiet++
+		return
+	}
 	if r.bad++; r.bad <= 12 {
 		r.t.Errorf("%s: %s", r.s.Name, fmt.Sprintf(format, args...))
 	}
@@ -184,6 +190,10 @@ func (x Test) Run(t *testing.T) {
 			t.Fatal(err)
 		}
 		rows += n
+		if why := x.Differs[r.s.Name]; why != "" && r.quiet == 0 && path == x.Path {
+			t.Errorf("%s no longer differs: %s", r.s.Name, why)
+		}
+		r.quiet = 0
 	}
 	if err := lines.Err(); err != nil {
 		t.Fatal(err)

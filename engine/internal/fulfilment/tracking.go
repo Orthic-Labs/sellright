@@ -142,7 +142,7 @@ func judge(tracking string, state orderstate.State, trashed bool, left []Item, s
 		return notShippable, "not shippable (" + string(state) + ")", none
 	}
 	if slices.ContainsFunc(shipments, func(p past) bool {
-		return p.state != pending && jsval.Upper(text(p.tracking)) == jsval.Upper(tracking)
+		return p.state != pending && jsval.Upper(normalTracking(text(p.tracking))) == jsval.Upper(normalTracking(tracking))
 	}) {
 		return alreadyShipped, "this tracking number is already on the order", none
 	}

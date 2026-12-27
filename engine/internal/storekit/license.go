@@ -84,6 +84,11 @@ func EnsureLicense(ctx context.Context, tx *tenancy.Tx, a App, t Transaction, pr
 	if err != nil {
 		return "", "", false, err
 	}
+	if t.PurchaseDate != nil { // bought again after the refund that is remembered
+		if _, err = forgetRefund(ctx, tx, locks.PurchaseID{StoreID: tx.StoreID(), Environment: t.Environment, OriginalTransactionID: t.OriginalID}, t.PurchaseDate); err != nil {
+			return "", "", false, err
+		}
+	}
 	customer := optional(customerID)
 	if _, err = tx.Exec(ctx, `INSERT INTO license (store_id, customer_id, app_key, license_key, status, source, seats, expires_at, updates_until, metadata)
 		VALUES ($1, $2, $3, $4, 'active', 'storekit', $5, $6, $7, $8::text::jsonb) ON CONFLICT DO NOTHING`, tx.StoreID(), customer, a.AppKey, key, seats, expires, updates, string(metadata)); err != nil {
@@ -117,8 +122,19 @@ func EnsureLicense(ctx context.Context, tx *tenancy.Tx, a App, t Transaction, pr
 		return "", "", false, err
 	}
 	// A purchase whose licence was deleted is tied to the new one.
-	if _, err = tx.Exec(ctx, "UPDATE storekit_purchase SET license_id = $3, updated_at = $4 WHERE id = $1 AND store_id = $2 AND license_id IS NULL", purchase, tx.StoreID(), id, now); err != nil {
+	tied, err := tx.Exec(ctx, "UPDATE storekit_purchase SET license_id = $3, updated_at = $4 WHERE id = $1 AND store_id = $2 AND license_id IS NULL", purchase, tx.StoreID(), id, now)
+	if err != nil {
 		return "", "", false, err
+	}
+	if tied > 0 { // money that went back before the purchase was linked buys nothing
+		n, err := tx.Exec(ctx, "UPDATE storekit_purchase SET expires_at = coalesce(expires_at, $3), purchase_date = coalesce(purchase_date, $4) WHERE id = $1 AND store_id = $2 AND status = 'revoked'",
+			purchase, tx.StoreID(), expires, bought)
+		if err == nil && n > 0 {
+			_, err = tx.Exec(ctx, "UPDATE license SET status = 'revoked', updated_at = $3 WHERE id = $1 AND store_id = $2 AND status <> 'revoked'", id, tx.StoreID(), now)
+		}
+		if err != nil {
+			return "", "", false, err
+		}
 	}
 	if customer == nil {
 		return id, key, false, nil
@@ -224,6 +240,40 @@ func superseded(ctx context.Context, tx *tenancy.Tx, p locks.PurchaseID, signed 
 	last := object(object(metadata)[lastNotification])
 	at := numberOf(last["signedDate"])
 	return at != nil && textOf(last["purchase"]) == id && *signed < *at, err
+}
+
+// rememberRefund keeps the refund of a purchase that nobody has linked here yet.
+func rememberRefund(ctx context.Context, tx *tenancy.Tx, a App, p locks.PurchaseID, n Notification, now time.Time) error {
+	revoked, err := timeOf(n.RevocationDate)
+	if err != nil {
+		return err
+	}
+	if revoked == nil {
+		revoked = &now
+	}
+	product := ""
+	if n.Product != nil {
+		product = *n.Product
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO storekit_purchase (store_id, storekit_app_id, app_key, environment, bundle_id, product_id, original_transaction_id, transaction_id, status, revocation_date,
+		last_notification_type, last_notification_uuid) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'revoked', $9, $10, $11) ON CONFLICT DO NOTHING`,
+		tx.StoreID(), a.ID, a.AppKey, p.Environment, a.BundleID, product, p.OriginalTransactionID, n.TransactionID, revoked, n.Type, n.UUID)
+	return err
+}
+
+// forgetRefund drops a refund that rememberRefund kept when the purchase was paid again after it, at the given time; then
+// this store has never seen the purchase, as before. older is true when the refund is the later of the two.
+func forgetRefund(ctx context.Context, tx *tenancy.Tx, p locks.PurchaseID, paid *float64) (older bool, err error) {
+	at, err := timeOf(paid)
+	if err != nil {
+		return false, err
+	}
+	const kept = " FROM storekit_purchase WHERE store_id = $1 AND environment = $2 AND original_transaction_id = $3 AND status = 'revoked' AND license_id IS NULL AND customer_id IS NULL"
+	if _, err = tx.Exec(ctx, "DELETE"+kept+" AND ($4::timestamptz IS NULL OR revocation_date < $4)", p.StoreID, p.Environment, p.OriginalTransactionID, at); err != nil {
+		return false, err
+	}
+	err = tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1"+kept+")", p.StoreID, p.Environment, p.OriginalTransactionID).Scan(&older)
+	return older, err
 }
 
 // apply changes the purchase and its licence as a notification says. A licence that staff revoked stays

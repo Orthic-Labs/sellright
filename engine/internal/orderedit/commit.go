@@ -319,6 +319,9 @@ func (s *Service) replay(ctx context.Context, tx *tenancy.Tx, in *Commit, fp str
 	}
 	out := &Result{EditID: prior.id, Code: o.Code, State: o.State, GrandTotal: o.GrandTotal, PreviousGrandTotal: before.Totals.GrandTotal, Balance: prior.balance, AmountDue: due, Settlement: st, Replay: true}
 	if status := st.text("status"); st.text("type") == refundNow && status != "settled" && status != "reconciliation_required" && prior.balance < 0 && st.ref("paymentId") != nil {
+		if retried, err := prior.retried(ctx, tx); err != nil || retried {
+			return out, nil, err // a later attempt decides: the first refund must not be read, or asked for, again
+		}
 		if paid, err := exists(ctx, tx, "SELECT 1 FROM payment WHERE id = $1", st.text("paymentId")); err != nil {
 			return nil, nil, err
 		} else if paid {
@@ -698,7 +701,15 @@ func (s *Service) settle(ctx context.Context, storeID, orderID, editID, actor, a
 			return err
 		}
 		out = st
-		if staged := readOutcome(edit.settlement); staged.text("phase") != "" {
+		retried := false
+		if action == "edit_refund" {
+			if retried, err = edit.retried(ctx, tx); err != nil {
+				return err
+			}
+		}
+		if retried {
+			out = readOutcome(edit.settlement)
+		} else if staged := readOutcome(edit.settlement); staged.text("phase") != "" {
 			out = st.with(staged)
 			if st.ref("refundId") != nil {
 				out["refundId"], out["refundState"] = st["refundId"], st["refundState"]

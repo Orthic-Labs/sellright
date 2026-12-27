@@ -46,6 +46,8 @@ var (
 	publicKey = regexp.MustCompile(`"public_key": "[^"]{40,}"`)
 	licence   = regexp.MustCompile(`SR-[A-Z0-9]+-[0-9A-F]{32}`)
 	mailCode  = regexp.MustCompile(`Your sign-in code: (\d{6})`)
+	// What this engine adds on purpose (#250): wrong guesses counted on the code, and a line for whoever did not register.
+	added = regexp.MustCompile(`"misses": \d+(, )?|(<p style=\\"[^>]*>)?If you didn't create this account, [^.]*\.(</p>)?(\\n)*`)
 )
 
 func made(s string) bool { // a token either engine makes: 43 or 22 characters of base64url, or 64 or 32 of hex
@@ -130,6 +132,7 @@ func (n *namer) prepare(s string) string {
 	})
 	s = publicKey.ReplaceAllStringFunc(s, func(m string) string { return fmt.Sprintf(`"public_key": "<%d>"`, len(m)) }) // made per test process; a later sign-in uses it
 	s = argon.ReplaceAllString(s, "$1<hash>")
+	s = added.ReplaceAllString(s, "")
 	s = retryIn.ReplaceAllString(s, "try again in <n>s")
 	s = retryHead.ReplaceAllString(s, strings.TrimSuffix(retryShown, "\n"))
 	s = maxAge.ReplaceAllStringFunc(s, func(m string) string {

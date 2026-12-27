@@ -118,12 +118,12 @@ const (
 // limits guessing keys without locking out other people behind the same address. Checking and counting are one step, so
 // that requests sent at once cannot all pass the check.
 func (s *Service) take(ctx context.Context, bucket string, window time.Duration, limit int, ip, identifier string) (int, error) {
-	return s.Limiter.Backend().Consume(ctx, bucket, ip+"|"+jsnum.Lower(identifier), window, limit)
+	return s.Limiter.Backend().Consume(ctx, bucket, ratelimit.IPKey(ip)+"|"+jsnum.Lower(identifier), window, limit)
 }
 
 // takeIP counts against the caller's address alone: the limit above does not stop one that varies the key.
 func (s *Service) takeIP(ctx context.Context, route, ip string) (int, error) {
-	key, err := jsonx.Marshal([]string{route, ip})
+	key, err := jsonx.Marshal([]string{route, ratelimit.IPKey(ip)})
 	if err != nil {
 		return 0, err
 	}

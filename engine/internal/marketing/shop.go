@@ -18,6 +18,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog/shopreq"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
+	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
 	"github.com/Orthic-Labs/sellright/engine/internal/storekeys"
 	"github.com/Orthic-Labs/sellright/engine/internal/stores"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
@@ -57,14 +58,14 @@ func (s *Service) SubmitReview(w http.ResponseWriter, r *http.Request) error {
 		return httpx.WriteJSON(w, http.StatusCreated, obj{kv("id", "00000000-0000-0000-0000-000000000000"), kv("status", "pending"), kv("verifiedBuyer", false)})
 	}
 	ip, limits := s.ClientIP(r), s.Limiter.Backend()
-	retry, err := limits.Check(r.Context(), "review-submit", ip, time.Hour, reviewsPerHour)
+	retry, err := limits.Check(r.Context(), "review-submit", ratelimit.IPKey(ip), time.Hour, reviewsPerHour)
 	if err != nil {
 		return err
 	}
 	if retry > 0 {
 		return httpx.TooMany(retry, "too many submissions — try again in "+strconv.Itoa(retry)+"s")
 	}
-	if err := limits.RecordFailure(r.Context(), "review-submit", ip, time.Hour); err != nil {
+	if err := limits.RecordFailure(r.Context(), "review-submit", ratelimit.IPKey(ip), time.Hour); err != nil {
 		return err
 	}
 	st, err := s.StoreFor(r)

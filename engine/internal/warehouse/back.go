@@ -28,7 +28,9 @@ type open struct {
 
 func (o *open) fresh(list []parcel) *parcel {
 	for i := range list {
-		if !slices.Contains(o.tracking, list[i].tracking) {
+		if !slices.ContainsFunc(o.tracking, func(known string) bool {
+			return strings.EqualFold(spaces.ReplaceAllString(known, ""), list[i].tracking)
+		}) {
 			return &list[i]
 		}
 	}

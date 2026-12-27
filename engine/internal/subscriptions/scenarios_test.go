@@ -37,7 +37,9 @@ func TestScenarios(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(app.Close)
+	const foreign = "a first invoice in another currency does not pay the order (#250)"
 	replay.Test{Path: "testdata/scenarios.jsonl.gz", Env: "SUBSCRIPTIONS_CORPUS", App: app, Owner: owner(t), Need: []string{
 		"POST /v1/webhooks/stripe 200", "POST /v1/shop/subscribe 200", "POST /v1/shop/subscribe 409 IDEMPOTENCY_PAYLOAD_MISMATCH", "POST /v1/shop/account/billing-portal 200", "GET /v1/admin/subscriptions 200", "together POST /v1/webhooks/stripe 200"},
-		Public: public, Secret: "whsec_synthetic_test"}.Run(t)
+		Differs: map[string]string{"story 1": foreign, "story 26": foreign, "story 36": foreign, "story 47": foreign, "story 57": foreign},
+		Public:  public, Secret: "whsec_synthetic_test"}.Run(t)
 }

@@ -134,7 +134,7 @@ func loadVariants(ctx context.Context, tx *tenancy.Tx, items []Item) (map[string
 	}
 	rows, err := tx.Query(ctx, `SELECT v.sku, v.name, v.price, v.product_id::text, v.sale_price, v.is_pre_order, v.ship_date,
 		CASE WHEN jsonb_typeof(v.metafields->'shipDateLabel') = 'string' THEN nullif(v.metafields->>'shipDateLabel', '') END,
-		v.pre_order_price, v.enabled, v.fulfillment_type::text,
+		v.pre_order_price, v.enabled AND EXISTS (SELECT 1 FROM product p WHERE p.id = v.product_id AND p.status = 'active' AND p.deleted_at IS NULL), v.fulfillment_type::text,
 		(SELECT p.name FROM product p WHERE p.id = v.product_id), (SELECT p.slug FROM product p WHERE p.id = v.product_id),
 		coalesce(k.on_hand, 0), coalesce(k.incoming, 0), coalesce(k.allocated, 0), v.backorder_label,
 		coalesce(

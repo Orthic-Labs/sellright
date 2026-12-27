@@ -16,6 +16,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/locks"
 	"github.com/Orthic-Labs/sellright/engine/internal/orderstate"
 	"github.com/Orthic-Labs/sellright/engine/internal/policy"
+	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
 	"github.com/Orthic-Labs/sellright/engine/internal/refunds"
 	"github.com/Orthic-Labs/sellright/engine/internal/refunds/input"
 	"github.com/Orthic-Labs/sellright/engine/internal/reservation"
@@ -98,7 +99,7 @@ func (s *Service) Pay(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	code, ip := r.PathValue("code"), s.ClientIP(r)
-	retry, err := s.Limiter.LoginRetryAfter(r.Context(), ip, "pay:"+ip+":stripe")
+	retry, err := s.Limiter.LoginRetryAfter(r.Context(), ip, "pay:"+ratelimit.IPKey(ip)+":stripe")
 	if err != nil {
 		return err
 	}

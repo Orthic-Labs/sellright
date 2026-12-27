@@ -102,6 +102,7 @@ describe('warm graph (#425 step 3)', () => {
 	it('the cart warms after load for a shopper who has one and at the first scroll, never for a page only looked at or on the checkout (#427)', async () => {
 		const run = async (path: string, cookie: string, scroll: boolean) => {
 			document.head.innerHTML = '';
+			document.body.innerHTML = '';
 			document.cookie = cookie ? 'sr_cart=tok; path=/' : 'sr_cart=; path=/; max-age=0';
 			history.replaceState(null, '', path);
 			const listening: [string, EventListener][] = [], own = window.addEventListener, add = own.bind(window) as (t: string, f: EventListener) => void;
@@ -117,6 +118,30 @@ describe('warm graph (#425 step 3)', () => {
 		expect(await run('/', 'yes', false)).toBe(1);
 		expect(await run('/', '', true)).toBe(1);
 		expect(await run('/checkout/', 'yes', true)).toBe(0);
+	});
+
+	it('a scroll warms nothing on a page with its own add button: the tap asks at normal priority (#700)', async () => {
+		const run = async (path: string, body: string) => {
+			document.head.innerHTML = '';
+			document.body.innerHTML = body;
+			document.cookie = 'sr_cart=; path=/; max-age=0';
+			history.replaceState(null, '', path);
+			const listening: [string, EventListener][] = [], own = window.addEventListener, add = own.bind(window) as (t: string, f: EventListener) => void;
+			window.addEventListener = ((t: string, f: EventListener) => { listening.push([t, f]); add(t, f); }) as typeof own;
+			new Function(warmScript({ cart: ['/build/c7.js'], home: [], shop: [], product: ['/build/p7.js'], checkout: [] }))();
+			window.addEventListener = own;
+			await new Promise((r) => setTimeout(r, 300));
+			window.dispatchEvent(new Event('scroll'));
+			await new Promise((r) => setTimeout(r, 300));
+			for (const [t, f] of listening) window.removeEventListener(t, f);
+			const bag = () => [...document.querySelectorAll<HTMLLinkElement>('link[href="/build/c7.js"]')];
+			const quiet = bag().length;
+			document.querySelector('button')?.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+			return [quiet, bag().length, bag().filter((l) => l.fetchPriority === 'low').length];
+		};
+		expect(await run('/shop/', '<button data-live-sku="A-S">S</button>')).toEqual([0, 1, 0]);
+		expect(await run('/shop/shirt/', '<button>Add to bag</button>')).toEqual([0, 1, 0]);
+		expect(await run('/shop/', '<a href="/products/bead/">Bead</a>')).toEqual([1, 1, 1]);
 	});
 
 	it('a touch on a product link asks for the route answer once, hovering does not; the first scroll of a list warms the product code (#427)', async () => {

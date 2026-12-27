@@ -15,6 +15,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog/jsval"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
+	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
 	"github.com/Orthic-Labs/sellright/engine/internal/stores"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
@@ -313,7 +314,7 @@ func (s *Service) PasskeyLoginOptions(w http.ResponseWriter, r *http.Request) er
 	if err != nil {
 		return reqin.Answer(w, err)
 	}
-	if err := s.budget(r.Context(), "pk-shop-options", c.st.ID+"|"+s.ClientIP(r), quarter, 60); err != nil {
+	if err := s.budget(r.Context(), "pk-shop-options", c.st.ID+"|"+ratelimit.IPKey(s.ClientIP(r)), quarter, 60); err != nil {
 		return err
 	}
 	options, nonce := c.requestOptions([]descriptor{}), ""
@@ -343,7 +344,7 @@ func (s *Service) PasskeyLogin(w http.ResponseWriter, r *http.Request) error {
 
 func (c *ceremony) login() (out *signedIn, err error) {
 	s, ctx, id := c.s, c.r.Context(), c.in.Object("response").Text("id")
-	if err := s.budget(ctx, "pk-shop-verify", c.st.ID+"|"+s.ClientIP(c.r), quarter, 30); err != nil {
+	if err := s.budget(ctx, "pk-shop-verify", c.st.ID+"|"+ratelimit.IPKey(s.ClientIP(c.r)), quarter, 30); err != nil {
 		return nil, err
 	}
 	challenge := c.challenge()

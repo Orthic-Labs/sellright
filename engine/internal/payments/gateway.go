@@ -20,6 +20,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/locks"
 	"github.com/Orthic-Labs/sellright/engine/internal/orderstate"
 	"github.com/Orthic-Labs/sellright/engine/internal/policy"
+	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
 	"github.com/Orthic-Labs/sellright/engine/internal/refunds"
 	"github.com/Orthic-Labs/sellright/engine/internal/refunds/input"
 	"github.com/Orthic-Labs/sellright/engine/internal/settlement"
@@ -599,7 +600,7 @@ func (s *Service) StartGatewayPayment(w http.ResponseWriter, r *http.Request) er
 }
 
 func (s *Service) throttle(r *http.Request, bucket, message string) error {
-	ip := s.ClientIP(r)
+	ip := ratelimit.IPKey(s.ClientIP(r))
 	retry, err := s.Limiter.AttemptRetryAfter(r.Context(), ip, bucket+ip)
 	if err != nil {
 		return err

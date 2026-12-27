@@ -117,6 +117,17 @@ var variantColumns = []column{{"price", "price", ""}, {"salePrice", "sale_price"
 	{"enabled", "enabled", ""}, {"fulfillmentType", "fulfillment_type", "::text::fulfillment_type"}, {"appKey", "app_key", ""}, {"artifactKey", "artifact_key", ""},
 	{"licenseSeats", "license_seats", ""}, {"licenseDurationDays", "license_duration_days", ""}, {"updatesDurationDays", "updates_duration_days", ""}}
 
+// reservePreOrders sets stock aside for what was sold as a pre-order and has not shipped. A pre-order reserves nothing, but
+// from here on the variant sells from stock, and shipping or cancelling those units releases them like any others. It only
+// ever raises the reservation. Imported orders never reserved here.
+func reservePreOrders(ctx context.Context, tx *tenancy.Tx, variantID string) error {
+	_, err := tx.Exec(ctx, `update stock set allocated = greatest(allocated, (select coalesce(sum(l.quantity - l.fulfilled_qty - l.cancelled_qty), 0)::int
+			from order_line l join "order" o on o.id = l.order_id where l.variant_id = $1 and l.quantity > l.fulfilled_qty + l.cancelled_qty and o.deleted_at is null
+			and o.state in ('PendingPayment', 'Paid', 'PartiallyRefunded') and o.metadata->'vendure' is null))
+		where variant_id = $1 and store_id = $2`, variantID, tx.StoreID())
+	return err
+}
+
 // UpdateVariant is PATCH /v1/admin/variants/{id}.
 func (s *Service) UpdateVariant() Handler {
 	body := reqin.Shape(field("price", reqin.Optional(amount)), field("salePrice", nullAmount), field("isPreOrder", reqin.Optional(reqin.Bool())), field("preOrderPrice", preOrder),
@@ -130,16 +141,18 @@ func (s *Service) UpdateVariant() Handler {
 		var updated time.Time
 		err := s.tx(c, func(ctx context.Context, tx *tenancy.Tx) error {
 			// The stock row is locked before the variant, the order the incoming route takes, so that the two cannot deadlock.
-			if relabel {
+			endsPreOrder := b.Has("isPreOrder") && !b.Flag("isPreOrder")
+			if relabel || endsPreOrder {
 				rows, err := locks.StockRowsInOrder(ctx, tx, []string{c.id})
 				if err != nil {
 					return err
 				}
-				if shown == nil && len(rows) > 0 && rows[0].Incoming > 0 {
+				if relabel && shown == nil && len(rows) > 0 && rows[0].Incoming > 0 {
 					return coded(http.StatusBadRequest, "BACKORDER_LABEL_REQUIRED", "backorderLabel", "backorderLabel cannot be cleared while incoming stock is above zero")
 				}
 			}
-			err := tx.QueryRow(ctx, "select updated_at from product_variant where id = $1 for update", c.id).Scan(&updated)
+			var wasPreOrder bool
+			err := tx.QueryRow(ctx, "select updated_at, is_pre_order from product_variant where id = $1 for update", c.id).Scan(&updated, &wasPreOrder)
 			if tenancy.NoRows(err) {
 				return errMissing
 			}
@@ -190,6 +203,11 @@ func (s *Service) UpdateVariant() Handler {
 			}
 			if err := tx.QueryRow(ctx, "update product_variant set "+strings.Join(append(sets, "updated_at = now()"), ", ")+" where id = $1 returning updated_at", args...).Scan(&updated); err != nil {
 				return err
+			}
+			if endsPreOrder && wasPreOrder {
+				if err := reservePreOrders(ctx, tx, c.id); err != nil {
+					return err
+				}
 			}
 			data := without(b, "expectedUpdatedAt", "backorderLabel")
 			if relabel {

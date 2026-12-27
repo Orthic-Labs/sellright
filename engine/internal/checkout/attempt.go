@@ -321,12 +321,14 @@ func (a *attempt) loadItems(ctx context.Context) (out outcome, done bool, err er
 	return out, false, nil
 }
 
+// variants are read by their SKU. One whose product is not published cannot be bought, whoever knows its SKU.
 func (a *attempt) variants(ctx context.Context) (map[string]*variant, error) {
 	skus := make([]string, len(a.items))
 	for i, it := range a.items {
 		skus[i] = it.SKU
 	}
-	rows, err := a.tx.Query(ctx, `SELECT id::text, sku, name, product_id::text, price, sale_price, is_pre_order, pre_order_price, enabled, fulfillment_type::text, app_key, backorder_label
+	rows, err := a.tx.Query(ctx, `SELECT id::text, sku, name, product_id::text, price, sale_price, is_pre_order, pre_order_price,
+		enabled AND EXISTS (SELECT 1 FROM product p WHERE p.id = product_id AND p.status = 'active' AND p.deleted_at IS NULL), fulfillment_type::text, app_key, backorder_label
 		FROM product_variant WHERE sku = ANY($1::text[]) AND deleted_at IS NULL`, skus)
 	if err != nil {
 		return nil, err

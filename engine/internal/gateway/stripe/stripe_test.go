@@ -77,7 +77,7 @@ func TestFailedRetrievalIsPending(t *testing.T) {
 		srv.Script(c.replies)
 		s.client.timeout = gatewaytest.Patience(c.replies)
 		r := s.CreatePayment(t.Context(), payment())
-		if r.State != c.want || r.ProviderRef == nil || *r.ProviderRef != "pi_1" {
+		if foreign := name == "another order"; r.State != c.want || foreign != (r.ProviderRef == nil) || !foreign && *r.ProviderRef != "pi_1" {
 			t.Errorf("%s: %+v", name, r)
 		}
 		if c.want == gateway.Pending && (string(r.Metadata) != `{"gateway":{"mode":"test"}}` || *r.ErrorMessage != "Stripe payment outcome requires reconciliation") {

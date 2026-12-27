@@ -15,6 +15,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsonx"
 	"github.com/Orthic-Labs/sellright/engine/internal/money"
+	"github.com/Orthic-Labs/sellright/engine/internal/ratelimit"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
 )
 
@@ -99,7 +100,7 @@ func (s *Service) QuoteShipping(w http.ResponseWriter, r *http.Request) error {
 	if err != nil {
 		return reqin.Answer(w, err)
 	}
-	key, err := jsonx.Marshal([]string{st.ID, s.ClientIP(r)})
+	key, err := jsonx.Marshal([]string{st.ID, ratelimit.IPKey(s.ClientIP(r))})
 	if err != nil {
 		return err
 	}

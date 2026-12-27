@@ -105,7 +105,8 @@ func (s *Service) mailOnRequest(w http.ResponseWriter, r *http.Request, st *stor
 	send func(ctx context.Context, tx *tenancy.Tx, customerID, email string) error) error {
 	ctx, ip, email := r.Context(), s.ClientIP(r), auth.NormalizeEmail(in.Text("email"))
 	bucket += email
-	retry, err := s.Limiter.LoginRetryAfter(ctx, ip, bucket)
+	// Counted before anything is sent, so that requests at the same moment cannot all pass and flood a mailbox.
+	retry, err := s.Limiter.AttemptRetryAfter(ctx, ip, bucket)
 	if err != nil {
 		return err
 	}
@@ -113,9 +114,6 @@ func (s *Service) mailOnRequest(w http.ResponseWriter, r *http.Request, st *stor
 		return limited(retry)
 	}
 	if !s.botPassed(r, st, in.Text("turnstileToken"), ip) {
-		if err := s.Limiter.RecordLoginFailure(ctx, ip, bucket); err != nil {
-			return err
-		}
 		return errBot
 	}
 	if err := s.DB.WithStore(ctx, st.ID, func(ctx context.Context, tx *tenancy.Tx) error {
@@ -127,17 +125,26 @@ func (s *Service) mailOnRequest(w http.ResponseWriter, r *http.Request, st *stor
 	}); err != nil {
 		return err
 	}
-	if err := s.Limiter.RecordLoginFailure(ctx, ip, bucket); err != nil {
-		return err
-	}
 	return httpx.WriteJSON(w, http.StatusOK, done{true})
 }
 
 var tokenBody = reqin.Shape(reqin.Field{Name: "token", Type: reqin.String(reqin.Min(20), reqin.Max(512))})
 
 // redeemed signs in the owner of a magic link or code that this transaction has just consumed. It proves the mailbox.
-func (s *Service) redeemed(ctx context.Context, tx *tenancy.Tx, st *stores.Store, c *row) (*signedIn, error) {
+//
+// Until then anyone could have registered the address and waited for its owner. What was set up before the proof ends
+// here, unless the browser is signed in to the account: then the one who registered it is the one who reads its mail.
+func (s *Service) redeemed(ctx context.Context, tx *tenancy.Tx, r *http.Request, st *stores.Store, c *row) (*signedIn, error) {
 	if !c.EmailVerified {
+		me, err := s.me(ctx, tx, r)
+		if err != nil {
+			return nil, err
+		}
+		if me == nil || me.ID != c.ID {
+			if err := dispossess(ctx, tx, c.ID); err != nil {
+				return nil, err
+			}
+		}
 		if err := setVerified(ctx, tx, c.ID); err != nil {
 			return nil, err
 		}
@@ -147,6 +154,21 @@ func (s *Service) redeemed(ctx context.Context, tx *tenancy.Tx, st *stores.Store
 	}
 	c.EmailVerified = true
 	return s.signIn(ctx, tx, st, c.customerOut)
+}
+
+// dispossess ends every way into an account whose address nobody had proven: password, passkeys, sessions, and a change of
+// the address that is under way. Its other links were mailed to the address itself.
+func dispossess(ctx context.Context, tx *tenancy.Tx, customerID string) error {
+	if _, err := tx.Exec(ctx, "UPDATE customer SET password_hash = NULL, updated_at = $3 WHERE store_id = $1 AND id = $2", tx.StoreID(), customerID, now()); err != nil {
+		return err
+	}
+	if err := deletePasskeys(ctx, tx, customerID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx, "UPDATE customer_token SET used_at = $3 WHERE store_id = $1 AND customer_id = $2 AND kind = 'email_change' AND used_at IS NULL", tx.StoreID(), customerID, now()); err != nil {
+		return err
+	}
+	return endSessions(ctx, tx, customerID)
 }
 
 func setVerified(ctx context.Context, tx *tenancy.Tx, customerID string) error {
@@ -177,7 +199,7 @@ func (s *Service) ConsumeMagicLink(w http.ResponseWriter, r *http.Request) error
 		if err != nil || n == 0 {
 			return err
 		}
-		out, err = s.redeemed(ctx, tx, st, c)
+		out, err = s.redeemed(ctx, tx, r, st, c)
 		return err
 	}); err != nil {
 		return err
@@ -233,10 +255,13 @@ func (s *Service) ConsumeMagicCode(w http.ResponseWriter, r *http.Request) error
 			}
 			n, err := tx.Exec(ctx, `UPDATE customer_token SET used_at = now() WHERE store_id = $1 AND customer_id = $2 AND kind = 'magic_link' AND used_at IS NULL
 				AND expires_at > now() AND payload->>'codeHash' = $3`, st.ID, c.ID, hashCode(c.ID, code))
-			if err != nil || n == 0 {
+			if err != nil {
 				return err
 			}
-			out, err = s.redeemed(ctx, tx, st, c)
+			if n == 0 {
+				return missedCode(ctx, tx, c.ID)
+			}
+			out, err = s.redeemed(ctx, tx, r, st, c)
 			return err
 		}); err != nil {
 			return err
@@ -253,6 +278,17 @@ func (s *Service) ConsumeMagicCode(w http.ResponseWriter, r *http.Request) error
 	}
 	return s.welcome(w, r, st, out)
 }
+
+// missedCode counts a wrong guess on the code itself, under the customer's lock. The budget above is checked before the
+// guess and counted after it, so guesses at the same moment pass it together; after eight the code is dead, its link not.
+func missedCode(ctx context.Context, tx *tenancy.Tx, customerID string) error {
+	_, err := tx.Exec(ctx, `UPDATE customer_token SET payload = CASE WHEN coalesce((payload->>'misses')::int, 0) >= $3 - 1 THEN payload - 'codeHash' - 'misses'
+			ELSE jsonb_set(payload, '{misses}', to_jsonb(coalesce((payload->>'misses')::int, 0) + 1)) END
+		WHERE store_id = $1 AND customer_id = $2 AND kind = 'magic_link' AND used_at IS NULL AND payload->>'codeHash' IS NOT NULL`, tx.StoreID(), customerID, codeTries)
+	return err
+}
+
+const codeTries = 8
 
 // mailboxBudget counts twice: per network and address, and per address alone, so that many networks together cannot flood
 // or guess at one mailbox. The keys never depend on whether the address has an account.
