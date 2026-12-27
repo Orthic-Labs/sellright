@@ -13,6 +13,7 @@ must update the matching changelog in the same push.
 - Fixed: when something above the checkout's form appeared during a press, at the top of the page, the press could still be lost. What is being
   pressed is held in its place now, in every browser (#687).
 - Fixed: every change of the country made the checkout's pay-later line again. It is told the new country instead (#687).
+- Fixed: on a device without a wallet the room of the wallet buttons stayed empty in the checkout when the shipping price arrived late (#687).
 - Security: the keys of Listmonk and SheerID that are saved in the admin are sealed like the payment keys, no longer kept in the shop's
   settings. Keys that are still there, a shop's own Turnstile key among them, keep working; `sellright-engine store-keys` lists them, and
   `store-keys --apply` seals them and takes them out of the settings (#685).

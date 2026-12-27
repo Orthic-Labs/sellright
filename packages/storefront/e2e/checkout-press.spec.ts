@@ -8,6 +8,8 @@ import { installStripeStub } from './support/stripe-stub';
 /** #679: when the address becomes complete the checkout glides to the payment section. It must not do so under the shopper's finger:
  *  a press that starts on a button and ends beside it is lost. */
 const fillAddress = async (page: Page) => {
+	// The bag opens before it is saved, and leaving the page would lose it.
+	await expect.poll(async () => (await page.context().cookies()).some((c) => c.name === 'sr_cart')).toBe(true);
 	await page.goto('/checkout/', { waitUntil: 'networkidle' });
 	await page.getByLabel(/email address/i).fill('ada@example.net');
 	await page.getByLabel(/^first name$/i).first().fill('Ada');
@@ -121,8 +123,9 @@ test('the pay-later line that first appears during a press does not move what is
 	const box = (await button.boundingBox())!;
 	await page.mouse.move(box.x + 20, box.y + box.height / 2);
 	await page.mouse.down();
-	await line.evaluate((el) => { el.style.display = 'block'; el.style.height = '60px'; });
-	await page.waitForTimeout(200);
+	await page.evaluate(() => (window as unknown as { __stripeEmitFor: (type: string, event: string) => Promise<unknown> }).__stripeEmitFor('paymentMethodMessaging', 'ready'));
+	await expect(line).toHaveCSS('display', 'block');
+	await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)))); // what the shopper sees
 	expect(Math.abs((await top()) - before)).toBeLessThan(3);
 	await page.mouse.up();
 	await expect(button).toHaveAttribute('aria-expanded', 'true', { timeout: 3000 });
@@ -142,4 +145,18 @@ test('changing the country keeps the one pay-later line and tells it the country
 		&& (c.options as { countryCode?: string }).countryCode === 'CA')).toBe(true);
 	expect((await stub.calls()).filter((c) => c.fn === 'elements.create' && c.type === 'paymentMethodMessaging')).toHaveLength(1);
 	expect(errors).toEqual([]);
+});
+
+test('without a wallet the room for the buttons goes, also when the quote comes last (#687)', async ({ apiProxyPage: page }) => {
+	test.skip(!STRIPE_ENABLED, 'needs E2E_STRIPE=1 (Stripe seeded as the checkout card method): did not run, missing coverage');
+	const stub = await installStripeStub(page);
+	let quoted = 0;
+	await page.route(/\/express[-/]quote/, async (route) => { await new Promise((ok) => setTimeout(ok, 5000)); await route.fallback(); quoted++; });
+	await addToCart(page, PRODUCT.mug.slug);
+	await expect.poll(async () => (await page.context().cookies()).some((c) => c.name === 'sr_cart')).toBe(true);
+	await page.goto('/checkout/');
+	await expect.poll(async () => (await stub.calls()).some((c) => c.fn === 'elements.create' && c.type === 'expressCheckout'), { timeout: 15_000 }).toBe(true);
+	await expect.poll(() => quoted, { timeout: 15_000 }).toBeGreaterThan(0);
+	await page.waitForTimeout(1000);
+	expect(await page.getByTestId('checkout-express').evaluate((el) => (el as HTMLElement).offsetHeight)).toBe(0);
 });
