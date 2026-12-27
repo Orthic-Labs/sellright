@@ -18,7 +18,7 @@ export const CheckoutEmptyCart = component$<{ message?: string | null }>((props)
       <p style="font-size:14px;color:rgba(100,85,65,0.55);margin-bottom:36px;line-height:1.7;">
         Add some items to your cart to continue with checkout.
       </p>
-      <Link href="/shop" style="display:inline-block;background:#141210;color:#FDFAF6;padding:14px 40px;font-size:11px;letter-spacing:0.14em;text-transform:uppercase;text-decoration:none;border-radius:3px;">
+      <Link href="/shop/" style="display:inline-block;background:#141210;color:#FDFAF6;padding:14px 40px;font-size:11px;letter-spacing:0.14em;text-transform:uppercase;text-decoration:none;border-radius:3px;">
         Continue Shopping
       </Link>
     </div>

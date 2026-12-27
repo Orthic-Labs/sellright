@@ -90,7 +90,7 @@ export const head = ({ url, resolveValue }: { url: URL; resolveValue?: (loader: 
 
  const breadcrumbSchema = generateBreadcrumbSchema([
   { name: 'Home', url: `${siteUrl}/` },
-  { name: searchTerm ? `Search: ${searchTerm}` : 'Shop', url: `${siteUrl}/shop` },
+  { name: searchTerm ? `Search: ${searchTerm}` : 'Shop', url: `${siteUrl}/shop/` },
  ]);
 
  return createSEOHead({
@@ -108,7 +108,7 @@ export const head = ({ url, resolveValue }: { url: URL; resolveValue?: (loader: 
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
     name: 'Shop All Products',
-    url: `${siteUrl}/shop`,
+    url: `${siteUrl}/shop/`,
     description: 'Browse our complete product collection.',
    }] : []),
    ...(!searchTerm ? groups : []),

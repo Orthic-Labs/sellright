@@ -113,7 +113,7 @@ export default component$(() => {
 		return (
 			<div class="max-w-md mx-auto py-10 text-center">
 				<p class="text-gray-700 mb-4">We couldn't find that address.</p>
-				<a href="/account/address-book" class="text-[var(--color-accent)] underline">Back to your addresses</a>
+				<a href="/account/address-book/" class="text-[var(--color-accent)] underline">Back to your addresses</a>
 			</div>
 		);
 	}

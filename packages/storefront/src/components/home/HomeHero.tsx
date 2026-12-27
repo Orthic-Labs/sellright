@@ -61,8 +61,8 @@ export const HomeHero = component$<HomeHeroProps>(({ storeName, tagline, policie
             </h1>
             <p class="hero-sub stagger-3">Thoughtfully made. Built to last. Backed by real support.</p>
             <div class="hero-ctas stagger-4">
-              <a href="/shop" class="btn-primary">Shop Now <span class="btn-arrow">&rarr;</span></a>
-              <a href="/shop" class="btn-ghost">Browse the Shop</a>
+              <a href="/shop/" class="btn-primary">Shop Now <span class="btn-arrow">&rarr;</span></a>
+              <a href="/shop/" class="btn-ghost">Browse the Shop</a>
             </div>
           </div>
 

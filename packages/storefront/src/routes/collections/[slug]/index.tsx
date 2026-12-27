@@ -60,7 +60,7 @@ export default component$(() => {
         <p class="text-[var(--color-text-muted,#71717a)] mb-6">
           This collection doesn't exist or is no longer published.
         </p>
-        <Link href="/shop" class="btn-primary inline-flex w-auto px-6">Browse all products</Link>
+        <Link href="/shop/" class="btn-primary inline-flex w-auto px-6">Browse all products</Link>
       </div>
     );
   }
@@ -126,8 +126,8 @@ export const head = ({ resolveValue, params }: any) => {
   }
   const breadcrumbSchema = generateBreadcrumbSchema([
     { name: 'Home', url: `${siteUrl}/` },
-    { name: 'Shop', url: `${siteUrl}/shop` },
-    { name: collection.name, url: `${siteUrl}/collections/${params.slug}` },
+    { name: 'Shop', url: `${siteUrl}/shop/` },
+    { name: collection.name, url: `${siteUrl}/collections/${params.slug}/` },
   ]);
   return createSEOHead({
     title: collection.seoTitle || collection.name,

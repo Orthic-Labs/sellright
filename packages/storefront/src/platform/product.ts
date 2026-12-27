@@ -236,7 +236,7 @@ export const head = ({ resolveValue, url: _url }: { resolveValue: any; url: URL 
 
   const breadcrumbSchema = generateBreadcrumbSchema([
     { name: 'Home', url: `${siteUrl}/` },
-    { name: 'Shop', url: `${siteUrl}/shop` },
+    { name: 'Shop', url: `${siteUrl}/shop/` },
     { name: product?.name || 'Product', url: productUrl(product?.slug || '') },
   ]);
 

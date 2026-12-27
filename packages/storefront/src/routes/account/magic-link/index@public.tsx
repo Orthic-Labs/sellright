@@ -45,7 +45,7 @@ export default component$(() => {
 						<>
 							<h1 class="text-lg font-medium text-gray-900 mb-2">We could not sign you in</h1>
 							<p class="text-sm text-gray-600 mb-6" role="alert">{message.value}</p>
-							<a href="/sign-in" class="text-sm text-[var(--color-accent)] underline">Back to sign in</a>
+							<a href="/sign-in/" class="text-sm text-[var(--color-accent)] underline">Back to sign in</a>
 						</>
 					)}
 				</div>

@@ -62,9 +62,9 @@ export const CheckoutDesktopCta = component$<CheckoutCtaProps>((props) => {
     <div class="checkout-below-cta" style="margin-top:20px;">
       <p class="text-[11px] text-center leading-relaxed" style="color: rgba(28,25,23,0.45)">
         By completing your purchase you agree to our{' '}
-        <Link href="/terms" target="_blank" class="underline" style="color: rgba(28,25,23,0.65)">Terms & Conditions</Link>
+        <Link href="/terms/" target="_blank" class="underline" style="color: rgba(28,25,23,0.65)">Terms & Conditions</Link>
         {' '}and{' '}
-        <Link href="/privacy" target="_blank" class="underline" style="color: rgba(28,25,23,0.65)">Privacy Policy</Link>.
+        <Link href="/privacy/" target="_blank" class="underline" style="color: rgba(28,25,23,0.65)">Privacy Policy</Link>.
       </p>
       <div class="flex items-center justify-center gap-2 text-[12px] text-[rgba(100,85,65,0.72)] mt-2">
         <svg class="w-4 h-4 text-[rgba(100,85,65,0.7)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">

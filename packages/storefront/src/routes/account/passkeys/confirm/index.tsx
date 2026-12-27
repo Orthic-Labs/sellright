@@ -102,7 +102,7 @@ export default component$(() => {
 					</p>
 				)}
 				{terminal.value ? (
-					<a href="/account/passkeys" class={BTN}>
+					<a href="/account/passkeys/" class={BTN}>
 						Back to passkeys
 					</a>
 				) : grant.value ? (

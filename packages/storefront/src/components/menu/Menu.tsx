@@ -77,7 +77,7 @@ export default component$(() => {
 										<div class="flex flex-col pt-6">
 												<Link
 													class="text-lg font-medium text-gray-90 hover:text-gray-500 pt-4"
-													href="/shop"
+													href="/shop/"
 												>
 													Shop All Products
 												</Link>

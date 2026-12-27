@@ -412,7 +412,7 @@ export default component$(() => {
 										class="px-8 py-2.5 bg-[#1A1A1A] text-white text-[11px] tracking-[0.18em] uppercase hover:bg-[#8a6d4a] transition-colors duration-300 cursor-pointer"
 										onClick$={async () => {
 											appState.showCart = false;
-											await navigate('/shop');
+											await navigate('/shop/');
 										}}
 									>
 										Shop Now

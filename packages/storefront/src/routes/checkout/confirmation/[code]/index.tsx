@@ -218,10 +218,10 @@ const ConfirmationPage = component$(() => {
 						Order code <span class="font-medium text-[var(--color-ink)]">{displayOrderCode(code)}</span>
 					</p>
 					<div class="flex flex-wrap gap-6 justify-center text-xs tracking-[0.14em] uppercase">
-						<Link href="/contact" class="text-[var(--color-ink)] border-b border-[var(--color-ink)] pb-0.5 hover:opacity-70 transition-opacity">
+						<Link href="/contact/" class="text-[var(--color-ink)] border-b border-[var(--color-ink)] pb-0.5 hover:opacity-70 transition-opacity">
 							Contact support
 						</Link>
-						<Link href="/checkout" class="text-[var(--color-ink)] border-b border-[var(--color-ink)] pb-0.5 hover:opacity-70 transition-opacity">
+						<Link href="/checkout/" class="text-[var(--color-ink)] border-b border-[var(--color-ink)] pb-0.5 hover:opacity-70 transition-opacity">
 							Try again
 						</Link>
 					</div>
@@ -431,7 +431,7 @@ const ConfirmationPage = component$(() => {
 							Continue shopping →
 						</Link>
 						<p class="text-[11px] text-[#7a7873] mt-5">
-							Questions? <Link href="/contact" class="underline underline-offset-2 hover:text-[var(--color-ink)]">Get in touch</Link>
+							Questions? <Link href="/contact/" class="underline underline-offset-2 hover:text-[var(--color-ink)]">Get in touch</Link>
 						</p>
 					</div>
 				</div>
