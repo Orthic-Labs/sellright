@@ -74,6 +74,21 @@ export const isOrderSettled = (state?: string): boolean => state === 'Paid' || s
  *  dedicated message instead of polling further. */
 export const isOrderTerminalUnpaid = (state?: string): boolean => state === 'Cancelled' || state === 'Declined';
 
+/** An order nobody has paid. It must never read as confirmed. */
+export const isOrderUnpaid = (state?: string): boolean => state === 'PendingPayment' || state === 'AddingItems';
+
+/**
+ * What the page shows for an unpaid order that did not come back from Sezzle; null when it is paid or has ended. Stripe adds
+ * `redirect_status` when the shopper returns from a method that leaves the shop. It only words an unpaid order: what the order itself
+ * says comes first. Without it (the page opened again later) the order's own payment status decides.
+ */
+export function unpaidOrderView(order: { state?: string; paymentStatus?: string | null }, redirectStatus: string | null): 'refused' | 'processing' | 'unpaid' | null {
+  if (!isOrderUnpaid(order.state)) return null;
+  if (redirectStatus === 'failed') return 'refused';
+  if (redirectStatus || order.paymentStatus === 'authorized') return 'processing';
+  return order.paymentStatus === 'failed' || order.paymentStatus === 'voided' ? 'refused' : 'unpaid';
+}
+
 /** Shown when verifying a gateway return threw, or the order is still unpaid after polling (the previous store's wording). */
 export const PAYMENT_UNVERIFIED_MESSAGE = 'Unable to verify payment status. Please contact support if payment was deducted.';
 export const PAYMENT_VERIFY_FAILED_MESSAGE = 'Payment verification failed';
