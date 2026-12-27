@@ -862,6 +862,13 @@
       "when": 1790000034000,
       "tag": "0132_store_secret_services",
       "breakpoints": true
+    },
+    {
+      "idx": 123,
+      "version": "7",
+      "when": 1790000035000,
+      "tag": "0133_collection_share_key",
+      "breakpoints": true
     }
   ]
 }

@@ -14,7 +14,7 @@ export { analyticsCsp, GTM_LOADER_SOURCE, ipCountry } from './head-analytics';
  * A PLAIN FUNCTION returning elements, not a component: a component boundary would add Qwik's virtual-node markers to the head, and
  * the head must be byte-identical to today's when nothing is declared (an empty array renders nothing).
  */
-export function brandHeadTags(resolved: ResolvedHead, nonce?: string, country?: string) {
+export function brandHeadTags(resolved: ResolvedHead, nonce?: string, country?: string, pathname = '/') {
 	const spec = DEFAULT_SOURCES.spec;
 	const tags = [
 		...resolved.extraLinks.map((l) => (
@@ -24,7 +24,8 @@ export function brandHeadTags(resolved: ResolvedHead, nonce?: string, country?: 
 		...(spec.verification?.pinterest ? [<meta key="p-domain" name="p:domain_verify" content={spec.verification.pinterest} />] : []),
 		...resolved.extraJsonLd.map((json, i) => <script key={`brand-jsonld-${i}`} type="application/ld+json" dangerouslySetInnerHTML={json} />),
 		// consent 'implied' only: a 'required' declaration loads nothing until a consent source exists (none yet, plan §6.5)
-		...(spec.analytics?.provider === 'gtm' && spec.analytics.consent === 'implied'
+		// never on the page of a private link: the tag would send its address, and who has that sees the pictures
+		...(spec.analytics?.provider === 'gtm' && spec.analytics.consent === 'implied' && !pathname.startsWith('/private/')
 			? [<script key="gtm" {...(nonce ? { nonce } : {})} data-gtm-id={spec.analytics.containerId}
 				{...(spec.analytics.adPlatforms?.includes('openai') ? { 'data-ud': '1', ...(country ? { 'data-co': country } : {}) } : {})}
 				dangerouslySetInnerHTML={GTM_LOADER_SOURCE} />]

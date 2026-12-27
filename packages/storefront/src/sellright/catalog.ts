@@ -252,3 +252,15 @@ export async function fetchGallery(slug: string, opts: { page?: number; pageSize
     throw e;
   }
 }
+
+/** GET /v1/shop/shared-galleries/{key}: the gallery of a private link, null on 404. */
+export async function fetchSharedGallery(key: string, opts: { page?: number; pageSize?: number } = {}): Promise<Gallery | null> {
+  try {
+    const { data, error } = await sellright().GET('/v1/shop/shared-galleries/{key}', { params: { path: { key }, query: opts } });
+    if (error) throw error;
+    return { ...data, pictures: data.pictures.map(withResolvedPath) };
+  } catch (e) {
+    if (isNotFound(e)) return null;
+    throw e;
+  }
+}

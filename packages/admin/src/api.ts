@@ -300,7 +300,9 @@ export interface CustomerDetail {
 export interface CollectionRow { id: string; slug: string; name: string; parentId: string | null; products: number;
   /** Its place among those with the same parent. Absent: after the placed ones, by name. */
   position?: number; }
-export interface CollectionDetail { id: string; slug: string; name: string; description: string | null; parentId: string | null; published: boolean; products: { id: string; name: string; status: string; position: number }[]; }
+export interface CollectionDetail { id: string; slug: string; name: string; description: string | null; parentId: string | null; published: boolean; products: { id: string; name: string; status: string; position: number }[];
+  /** The key in the gallery's private link; absent without one, and for who may only read. */
+  shareKey?: string; }
 /** #578: a picture of a collection's gallery. `coverAssetId` of the list is null until one is chosen. */
 export interface GalleryPicture { assetId: string; path: string; url: string; position: number; width: number | null; height: number | null; alt: string | null;
   /** The untouched file is in the store's bucket, and you may download it. */

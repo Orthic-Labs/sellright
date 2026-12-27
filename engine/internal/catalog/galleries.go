@@ -3,6 +3,7 @@ package catalog
 import (
 	"context"
 	"net/http"
+	"regexp"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog/shopreq"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
@@ -96,10 +97,8 @@ func (s *Service) Galleries(w http.ResponseWriter, r *http.Request) error {
 
 // Gallery is GET /v1/shop/galleries/{slug}: a page of a collection's pictures and the galleries inside it.
 func (s *Service) Gallery(w http.ResponseWriter, r *http.Request) error {
-	q, c := shopreq.ReadQuery(r), &shopreq.Checker{}
-	page := c.IntegerOr(q, "page", 1, 1, 100000)
-	size := c.IntegerOr(q, "pageSize", 60, 1, 100)
-	if err := c.Err(); err != nil {
+	page, size, err := galleryQuery(r)
+	if err != nil {
 		return shopreq.Answer(w, err)
 	}
 	slug := shopreq.Param(r, "slug")
@@ -134,38 +133,84 @@ func (s *Service) Gallery(w http.ResponseWriter, r *http.Request) error {
 		if out.Children, err = tiles(ctx, tx, &id); err != nil {
 			return err
 		}
-		if err := tx.QueryRow(ctx, "select count(*) from collection_asset where store_id = $1 and collection_id = $2", tx.StoreID(), id).Scan(&out.Total); err != nil {
-			return err
-		}
-		// A picture is for sale when an active product with something to buy has it among its own; the oldest such product stands for it.
-		rows, err := tx.Query(ctx, `with shown as (select ca.asset_id, ca.position from collection_asset ca where ca.store_id = $1 and ca.collection_id = $2 order by ca.position, ca.asset_id limit $3 offset $4),
-			uses as (select product.featured_asset_id as asset_id, product.id from product where product.store_id = $1 and product.featured_asset_id in (select asset_id from shown)
-				union select asset_id, product_id from product_asset where store_id = $1 and asset_id in (select asset_id from shown)),
-			sold as (select distinct on (uses.asset_id) uses.asset_id, product.slug, product.name from uses join product on product.id = uses.id
-				where product.store_id = $1 and `+active+` and exists (select 1 from product_variant pv where pv.product_id = product.id and pv.enabled = true and pv.deleted_at is null)
-					and exists (select 1 from store where id = $1 and config->'selling' is distinct from 'false')
-				order by uses.asset_id, product.created_at, product.id)
-			select a.path, a.width, a.height, a.alt, sold.slug, sold.name from shown join asset a on a.id = shown.asset_id left join sold on sold.asset_id = shown.asset_id
-			order by shown.position, shown.asset_id`, tx.StoreID(), id, size, (page-1)*size)
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var p picture
-			var product, name *string
-			if err := rows.Scan(&p.Path, &p.Width, &p.Height, &p.Alt, &product, &name); err != nil {
-				return err
-			}
-			if product != nil && name != nil {
-				p.Product = &galleryLink{*product, *name}
-			}
-			out.Pictures = append(out.Pictures, p)
-		}
-		return rows.Err()
+		return hang(ctx, tx, &out, id)
 	})
 	if err != nil {
 		return err
 	}
 	return httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// hang puts the pictures of the gallery that belong on out's page into it, and their number.
+func hang(ctx context.Context, tx *tenancy.Tx, out *galleryPage, id string) error {
+	if err := tx.QueryRow(ctx, "select count(*) from collection_asset where store_id = $1 and collection_id = $2", tx.StoreID(), id).Scan(&out.Total); err != nil {
+		return err
+	}
+	// A picture is for sale when an active product with something to buy has it among its own; the oldest such product stands for it.
+	rows, err := tx.Query(ctx, `with shown as (select ca.asset_id, ca.position from collection_asset ca where ca.store_id = $1 and ca.collection_id = $2 order by ca.position, ca.asset_id limit $3 offset $4),
+		uses as (select product.featured_asset_id as asset_id, product.id from product where product.store_id = $1 and product.featured_asset_id in (select asset_id from shown)
+			union select asset_id, product_id from product_asset where store_id = $1 and asset_id in (select asset_id from shown)),
+		sold as (select distinct on (uses.asset_id) uses.asset_id, product.slug, product.name from uses join product on product.id = uses.id
+			where product.store_id = $1 and `+active+` and exists (select 1 from product_variant pv where pv.product_id = product.id and pv.enabled = true and pv.deleted_at is null)
+				and exists (select 1 from store where id = $1 and config->'selling' is distinct from 'false')
+			order by uses.asset_id, product.created_at, product.id)
+		select a.path, a.width, a.height, a.alt, sold.slug, sold.name from shown join asset a on a.id = shown.asset_id left join sold on sold.asset_id = shown.asset_id
+		order by shown.position, shown.asset_id`, tx.StoreID(), id, out.PageSize, (out.Page-1)*out.PageSize)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p picture
+		var product, name *string
+		if err := rows.Scan(&p.Path, &p.Width, &p.Height, &p.Alt, &product, &name); err != nil {
+			return err
+		}
+		if product != nil && name != nil {
+			p.Product = &galleryLink{*product, *name}
+		}
+		out.Pictures = append(out.Pictures, p)
+	}
+	return rows.Err()
+}
+
+var shareKey = regexp.MustCompile("^[0-9a-f]{32}$")
+
+// SharedGallery is GET /v1/shop/shared-galleries/{key}: a page of the gallery a private link leads to, on the site or not. It
+// names no other gallery: those inside it have links of their own.
+func (s *Service) SharedGallery(w http.ResponseWriter, r *http.Request) error {
+	page, size, err := galleryQuery(r)
+	if err != nil {
+		return shopreq.Answer(w, err)
+	}
+	key := shopreq.Param(r, "key")
+	if !shareKey.MatchString(key) {
+		return errCollection
+	}
+	st, err := s.StoreFor(r)
+	if err != nil {
+		return err
+	}
+	out := galleryPage{Children: []galleryTile{}, Pictures: []picture{}, Page: page, PageSize: size}
+	if err := s.DB.WithStore(r.Context(), st.ID, func(ctx context.Context, tx *tenancy.Tx) error {
+		var id string
+		err := tx.QueryRow(ctx, "select id::text, slug, name, description from collection where store_id = $1 and share_key = $2", tx.StoreID(), key).Scan(&id, &out.Slug, &out.Name, &out.Description)
+		if tenancy.NoRows(err) {
+			return errCollection
+		}
+		if err != nil {
+			return err
+		}
+		return hang(ctx, tx, &out, id)
+	}); err != nil {
+		return err
+	}
+	return httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+func galleryQuery(r *http.Request) (page, size int64, err error) {
+	q, c := shopreq.ReadQuery(r), &shopreq.Checker{}
+	page = c.IntegerOr(q, "page", 1, 1, 100000)
+	size = c.IntegerOr(q, "pageSize", 60, 1, 100)
+	return page, size, c.Err()
 }

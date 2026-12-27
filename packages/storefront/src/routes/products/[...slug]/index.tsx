@@ -1,7 +1,7 @@
-import { component$, useStyles$ } from '@qwik.dev/core';
+import { component$ } from '@qwik.dev/core';
 import type { RequestHandler } from '@qwik.dev/router';
 import { ProductContent } from './ProductContent';
-import { PDP_STYLES } from './product-styles';
+import { useProductStyles } from './product-styles';
 import { useProductLoader, useProductJsonLd, head as baseHead, onStaticGenerate } from '~/platform/product';
 import { useBrandProductDetail, brandProductHead } from '~/platform/product-detail';
 import { BrandProductMount } from '~/platform/controllers/product';
@@ -34,7 +34,7 @@ export const head = hasView('route.product') ? brandProductHead : baseHead;
 // Component
 // ─────────────────────────────────────────────────────────────────
 const BaseProductPage = component$(() => {
-  useStyles$(PDP_STYLES);
+  useProductStyles();
   const loaderData = useProductLoader();
   return <ProductContent loaderResult={loaderData.value} />;
 });

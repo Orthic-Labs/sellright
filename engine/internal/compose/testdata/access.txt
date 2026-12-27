@@ -73,6 +73,8 @@ IOMSRA---  GET /v1/admin/collections/:id/assets
 IOMS-A---  POST /v1/admin/collections/:id/assets
 IOMS-A---  PUT /v1/admin/collections/:id/assets/reorder
 IOMS-----  DELETE /v1/admin/collections/:id/assets/:assetId
+IOMS-A---  POST /v1/admin/collections/:id/link
+IOMS-----  DELETE /v1/admin/collections/:id/link
 IOMSRA---  GET /v1/admin/inventory
 IOMSRA---  GET /v1/admin/variants/:id/movements
 IOMSRA---  GET /v1/admin/locations

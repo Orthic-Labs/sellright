@@ -178,6 +178,7 @@ describe('ADR-0001 route classes', async () => {
 		['/galleries/day-1/', '', 'products', 'shell'],
 		['/galleries/day-1/', 'page=2', 'products', 'dynamic'],
 		['/galleries/day-1/x/', '', 'products', 'dynamic'],
+		['/private/0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a/', '', 'products', 'dynamic'],
 		['/blog', '', 'products', 'shell'],
 		['/blog/', '', 'products', 'shell'],
 		['/blog/a-post/', '', 'products', 'shell'],

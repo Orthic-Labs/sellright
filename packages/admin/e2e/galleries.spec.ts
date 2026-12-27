@@ -90,4 +90,25 @@ test.describe('galleries', () => {
 		await page.getByRole('menuitem', { name: 'Open its product' }).click();
 		await page.waitForURL(`**/products/${product}`);
 	});
+
+	test('a hidden gallery gets a private link, a new one, and none', async ({ page, api }) => {
+		const { id } = await api.post<{ id: string }>('/collections', { name: `Wedding ${uniq('w')}`, published: false });
+		const key = async () => (await api.get<{ shareKey?: string }>(`/collections/${id}`)).shareKey;
+		await page.route('**/v1/admin/settings/identity', async (r) => { const res = await r.fetch(); await r.fulfill({ response: res, json: { ...(await res.json()), storefront: { kind: 'external', url: 'https://photos.example', reason: null } } }); });
+		await page.goto(`/collections/${id}`);
+		const card = page.getByRole('region', { name: 'Private link' });
+		await card.getByRole('button', { name: 'Make a private link' }).click();
+		const link = card.getByLabel('Link for your client');
+		await expect(link).toHaveValue(/^https:\/\/photos\.example\/private\/[0-9a-f]{32}\/$/);
+		const first = await key();
+		await expect(link).toHaveValue(`https://photos.example/private/${first}/`);
+		await card.getByRole('button', { name: 'New link' }).click();
+		await page.getByRole('button', { name: 'Make a new link' }).click();
+		await expect(link).not.toHaveValue(new RegExp(first!));
+		expect(await key()).not.toBe(first);
+		await card.getByRole('button', { name: 'Remove link' }).click();
+		await page.getByRole('alertdialog').getByRole('button', { name: 'Remove link' }).click();
+		await expect(card.getByRole('button', { name: 'Make a private link' })).toBeVisible();
+		expect(await key()).toBeUndefined();
+	});
 });

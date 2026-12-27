@@ -1,13 +1,15 @@
 import { component$, useStyles$ } from '@qwik.dev/core';
 import { Link } from '@qwik.dev/router';
 import { PhotoGrid } from './PhotoGrid';
-import { galleryUrl, pictureSrcset, pictureUrl, wallSizes, type Picture } from './picture';
+import { galleryUrl, pictureSrcset, pictureUrl, privateUrl, wallSizes, type Picture } from './picture';
 import { GALLERY_STYLES, HOME_STYLES } from './styles';
 
 export interface Tile { slug: string; name: string; pictures: number; cover: Picture | null }
 export interface GalleryView {
 	slug: string; name: string; description: string | null; parent: { slug: string; name: string } | null;
 	children: Tile[]; pictures: Picture[]; total: number; first: number; page: number; pages: number;
+	/** Reached by its private link: the page names no other gallery. */
+	privateKey?: string;
 }
 
 const count = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'picture' : 'pictures'}`;
@@ -90,20 +92,21 @@ export const PortfolioHome = component$<{ name: string; tagline: string; galleri
 	);
 });
 
-export const GalleryPage = component$<{ gallery: GalleryView | null }>(({ gallery: g }) => {
+export const GalleryPage = component$<{ gallery: GalleryView | null; byLink?: boolean }>(({ gallery: g, byLink }) => {
 	useStyles$(GALLERY_STYLES);
 	if (!g) {
 		return (
 			<div class="sr-gal">
 				<h1>Gallery not found</h1>
-				<p><Link class="sr-gal-up" href="/galleries/">All galleries</Link></p>
+				{byLink ? <p>This link does not work any more. Ask for a new one.</p> : <p><Link class="sr-gal-up" href="/galleries/">All galleries</Link></p>}
 			</div>
 		);
 	}
+	const url = (page: number) => (g.privateKey ? privateUrl(g.privateKey, page) : galleryUrl(g.slug, page));
 	return (
 		<div class="sr-gal">
 			<header class="sr-gal-head">
-				<Link class="sr-gal-up" href={g.parent ? galleryUrl(g.parent.slug) : '/galleries/'}>{g.parent ? g.parent.name : 'All galleries'}</Link>
+				{!g.privateKey && <Link class="sr-gal-up" href={g.parent ? galleryUrl(g.parent.slug) : '/galleries/'}>{g.parent ? g.parent.name : 'All galleries'}</Link>}
 				<h1>{g.name}</h1>
 				{g.description && <p class="sr-gal-text">{g.description}</p>}
 				{g.total > 0 && <p class="sr-gal-count">{count(g.total)}</p>}
@@ -112,9 +115,9 @@ export const GalleryPage = component$<{ gallery: GalleryView | null }>(({ galler
 			{g.pictures.length > 0 && <PhotoGrid key={`${g.slug} ${g.page}`} pictures={g.pictures} first={g.first} total={g.total} name={g.name} />}
 			{g.pages > 1 && (
 				<nav class="sr-gal-pages" aria-label="Gallery pages">
-					{g.page > 1 ? <Link href={galleryUrl(g.slug, g.page - 1)} rel="prev" class="btn-primary inline-flex w-auto px-6">Previous</Link> : <span />}
+					{g.page > 1 ? <Link href={url(g.page - 1)} rel="prev" class="btn-primary inline-flex w-auto px-6">Previous</Link> : <span />}
 					<span>Page {g.page} of {g.pages}</span>
-					{g.page < g.pages ? <Link href={galleryUrl(g.slug, g.page + 1)} rel="next" class="btn-primary inline-flex w-auto px-6">Next</Link> : <span />}
+					{g.page < g.pages ? <Link href={url(g.page + 1)} rel="next" class="btn-primary inline-flex w-auto px-6">Next</Link> : <span />}
 				</nav>
 			)}
 		</div>

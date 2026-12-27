@@ -209,8 +209,9 @@ export const GalleryPage = /*#__PURE__*/ gate('GalleryPage', RawGalleryPage, {
 	data: obj({
 		gallery: nul(obj({
 			slug: str, name: str, description: nul(str), parent: nul(obj({ slug: str, name: str })), children: GALLERY_TILES, pictures: arr(PICTURE),
-			total: num, first: num, page: num, pages: num,
+			total: num, first: num, page: num, pages: num, privateKey: opt(str),
 		})),
+		byLink: opt(bool),
 	}),
 });
 

@@ -489,8 +489,8 @@ func Run(t *testing.T, file, env string, owner Owner, open func(w *World) (http.
 			}
 			if s.Dump != "" {
 				scenarios++
-				// The place of a collection came after the recording: left out where it is empty, as it must be here.
-				dump, h = strings.ReplaceAll(s.Dump, "'collection ' || to_jsonb(x)::text", "'collection ' || (to_jsonb(x) - CASE WHEN x.position IS NULL THEN 'position' ELSE '' END)::text"), nil
+				// The place and the private link of a collection came after the recording: left out where empty, as they must be here.
+				dump, h = strings.ReplaceAll(s.Dump, "'collection ' || to_jsonb(x)::text", "'collection ' || (to_jsonb(x) - CASE WHEN x.position IS NULL THEN 'position' ELSE '' END - CASE WHEN x.share_key IS NULL THEN 'share_key' ELSE '' END)::text"), nil
 				continue
 			}
 			if h == nil { // the notes about a scenario come before its first request

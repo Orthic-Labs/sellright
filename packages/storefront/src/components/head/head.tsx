@@ -207,7 +207,7 @@ export const Head = component$<HeadProps>(({ nonce, country }) => {
 
 			{/* Reloads once if a deploy left this page with a missing chunk or an empty loader response (stale-build-recovery.ts). */}
 			<script key="stale-build-recovery" {...(nonce ? { nonce } : {})} dangerouslySetInnerHTML={STALE_BUILD_RECOVERY_SOURCE} />
-			{brandHeadTags(resolved, nonce, country)}
+			{brandHeadTags(resolved, nonce, country, loc.url.pathname)}
 
 			{head.styles.map(({ key, style, ...props }) => (
 				<style key={key} {...props} dangerouslySetInnerHTML={cssText(style ?? '')} />

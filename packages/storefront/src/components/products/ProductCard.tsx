@@ -1,7 +1,7 @@
 import { component$, $ } from '@qwik.dev/core';
 import { Link } from '@qwik.dev/router';
 import { OptimizedImage } from '~/components/ui';
-import { preloadImage } from '~/utils/image-cache';
+import { preloadMainImage } from '~/components/ui/LazyImage';
 import Price from './Price';
 
 /** Native catalog tile props — image/price are plain values (no featuredAsset/
@@ -71,9 +71,7 @@ export default component$((props: ProductCardProps) => {
 	const isLoading = skeleton || !name;
 
 	const handleCardClick = $(() => {
-		if (image) {
-			preloadImage(image + '?preset=xl');
-		}
+		if (image) preloadMainImage(image);
 	});
 
 	// Same DOM structure in both states — only inner content is conditional
