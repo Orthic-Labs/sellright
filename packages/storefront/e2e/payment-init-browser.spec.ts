@@ -130,6 +130,35 @@ for (const [viewportName, viewport] of [
 				expect(checkoutPosts(), 'one order for all three presses').toBe(1);
 			});
 
+			test('"Change details" after a declined card: the new form is not made for the cancelled order, and the new order pays (#712)', async ({ apiProxyPage: page, api }) => {
+				const stub = await installStripeStub(page);
+				const outcome = (value: string) => page.evaluate((v) => { (window as unknown as { __STRIPE_OUTCOME: string }).__STRIPE_OUTCOME = v; }, value);
+				await addToCart(page, PRODUCT.mug.slug);
+				await goToCheckout(page);
+				await fillShipping(page, `${uniq('change')}@example.net`, undefined, { cardReady: false });
+				await selectMethod(page, 'Stripe');
+				await expect(payButton(page)).toBeEnabled();
+				await outcome('declined');
+				const first = await placeOrder(page);
+				await expect(page.getByText(/try a different card/i).first()).toBeVisible();
+
+				const before = (await stub.calls()).length;
+				await page.getByTestId('checkout-change-details').click();
+				await expect(page.getByTestId('checkout-change-details')).toHaveCount(0, { timeout: 15_000 });
+				await expect(payButton(page)).toBeEnabled({ timeout: 15_000 });
+				await expect(retryAlert(page)).toHaveCount(0);
+				const after = (await stub.calls()).slice(before);
+				expect(after.filter((c) => c.fn === 'elements.create' && c.type === 'payment'), 'one new form').toHaveLength(1);
+				expect(after.filter((c) => c.fn === 'elements' && (c.opts as { clientSecret?: string } | null)?.clientSecret), "none for the cancelled order's intent").toEqual([]);
+
+				await page.getByLabel(/street address/i).first().fill('9 New Road');
+				await outcome('succeeded');
+				const second = await placeOrder(page);
+				expect(second.code).not.toBe(first.code);
+				await expect.poll(async () => (await mock.stripeIntents()).find((i) => i.metadata.orderCode === second.code)?.status).toBe('succeeded');
+				expect((await api.order(first.code)).state).toBe('Cancelled');
+			});
+
 			test('"Finish your order": the form knows the shopper, and says what is wrong with a field (#691)', async ({ apiProxyPage: page }) => {
 				const stub = await installStripeStub(page);
 				const outcome = (value: string) => page.evaluate((v) => { (window as unknown as { __STRIPE_OUTCOME: string }).__STRIPE_OUTCOME = v; }, value);

@@ -66,6 +66,8 @@ export interface ExpressCheckoutProps {
 /** The checkout express row's height while reserved (its 16px bottom margin is kept as when visible): the label (16.5px line +
  *  8px gap), one wallet row at the gateway's default 44px (+ its iframe's few px) and the "Or continue" hint (8px + 18px line). */
 export const EXPRESS_RESERVE_HEIGHT = '96px';
+/** The lowest wallet button Stripe draws is 40px; a lower frame is still growing. */
+const WALLET_ROW_MIN = 40;
 
 export const ExpressCheckout = component$<ExpressCheckoutProps>((props) => {
 	const hostRef = useSignal<HTMLElement>();
@@ -76,6 +78,9 @@ export const ExpressCheckout = component$<ExpressCheckoutProps>((props) => {
 	// #400: the wallet iframe has painted (non-zero height). Stripe reports `ready` before its iframe has grown, and showing
 	// the label then left it above an empty gap until the buttons appeared.
 	const painted = useSignal(false);
+	// ... and has its full height: it grows in steps, off the screen only once it is scrolled to. Until then the row keeps its place and the
+	// label waits (#711).
+	const grown = useSignal(false);
 	// The row is known not to appear on this device/cart (no method, a load error, no quote): a reservation is released.
 	// Two reasons not to show the buttons, each with its own answer: the quote can come after Stripe's word that there is no wallet (#687).
 	const noWallet = useSignal(false);
@@ -133,13 +138,14 @@ export const ExpressCheckout = component$<ExpressCheckoutProps>((props) => {
 		if (!options || !host || !key) return;
 		let disposed = false;
 		let dispose: ReturnType<typeof stripeDisposer> | undefined;
-		const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { painted.value = host.offsetHeight > 0; });
+		const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { painted.value = host.offsetHeight > 0; grown.value = host.offsetHeight >= WALLET_ROW_MIN; });
 		sized?.observe(host);
-		if (!sized) painted.value = true;
+		if (!sized) { painted.value = true; grown.value = true; }
 		cleanup(() => {
 			disposed = true;
 			sized?.disconnect();
 			painted.value = false;
+			grown.value = false;
 			dispose?.(host);
 			elementsRef.value = null;
 			walletAvailable.value = false;
@@ -260,12 +266,12 @@ export const ExpressCheckout = component$<ExpressCheckoutProps>((props) => {
 		<div class="checkout-express" data-testid={props.testId ?? 'checkout-express'} aria-hidden={!visible}
 			data-express-methods={visible ? methods.value.join(' ') : undefined}
 			data-express-reserved={reserved ? 'true' : undefined}
-			style={visible ? { marginBottom: props.continueHint ? '16px' : '0' }
+			style={visible ? { minHeight: props.reserve ? EXPRESS_RESERVE_HEIGHT : '0', marginBottom: props.continueHint ? '16px' : '0' }
 				: reserved ? { visibility: 'hidden', height: EXPRESS_RESERVE_HEIGHT, marginBottom: props.continueHint ? '16px' : '0', overflow: 'hidden', pointerEvents: 'none' }
 				: { visibility: 'hidden', height: '0', overflow: 'hidden', pointerEvents: 'none' }}>
-			{props.label && <p style="font-size:11px;letter-spacing:0.08em;text-transform:uppercase;opacity:0.7;margin:0 0 8px;">{props.label}</p>}
+			{props.label && <p style={`font-size:11px;letter-spacing:0.08em;text-transform:uppercase;opacity:0.7;margin:0 0 8px;${visible && !grown.value ? 'visibility:hidden;' : ''}`}>{props.label}</p>}
 			<div ref={hostRef} />
-			{props.continueHint && <p style="text-align:center;font-size:12px;opacity:0.6;margin-top:8px;">Or continue below to pay another way</p>}
+			{props.continueHint && <p style={`text-align:center;font-size:12px;opacity:0.6;margin-top:8px;${visible && !grown.value ? 'visibility:hidden;' : ''}`}>Or continue below to pay another way</p>}
 		</div>
 	);
 });

@@ -182,3 +182,30 @@ test('the pay-later line comes into its place and moves nothing (#687)', async (
 	await page.locator('#countryCode').selectOption('CA'); // dollars of another country: no line to wait for
 	await expect.poll(height).toBe(40);
 });
+
+test('phone: frames that are still small above the screen do not move the form (#711)', async ({ apiProxyPage: page }) => {
+	test.skip(!STRIPE_ENABLED, 'needs E2E_STRIPE=1 (Stripe seeded as the checkout card method): did not run, missing coverage');
+	const stub = await installStripeStub(page);
+	await page.setViewportSize({ width: 390, height: 844 });
+	// Off the screen Stripe's frames stay a few px high until they are scrolled to.
+	await page.addInitScript(() => { Object.assign(window, { __STRIPE_WALLETS: { applePay: true }, __STRIPE_FRAME_PX: { expressCheckout: '8px', paymentMethodMessaging: '9px' } }); });
+	await addToCart(page, PRODUCT.mug.slug);
+	await page.goto('/checkout/');
+	const row = page.getByTestId('checkout-express');
+	const line = page.getByTestId('checkout-payment-messaging');
+	await page.locator('#checkout-payment-section').evaluate((el) => el.scrollIntoView({ block: 'end' }));
+	await expect.poll(async () => (await stub.calls()).filter((c) => c.fn === 'mount').length, { timeout: 15_000 }).toBeGreaterThan(1);
+	const height = (el: typeof row) => el.evaluate((e) => (e as HTMLElement).offsetHeight);
+	await expect(row).toHaveAttribute('data-express-methods', /applePay/, { timeout: 15_000 });
+	expect((await line.boundingBox())!.y, 'above the screen').toBeLessThan(-48);
+	await page.waitForTimeout(3000);
+	expect(await height(row)).toBe(96);
+	expect(await height(line)).toBe(48);
+	await expect(row.getByText('Or continue below')).toHaveCSS('visibility', 'hidden');
+	await row.locator('[data-stripe-stub-frame]').evaluate((el) => { (el as HTMLElement).style.height = '44px'; });
+	await expect(row.getByText('Or continue below')).toHaveCSS('visibility', 'visible');
+	expect(Math.abs(await height(row) - 96)).toBeLessThan(4);
+	// Seen and still empty: there is nothing to say, the line gives up its place.
+	await line.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+	await expect.poll(() => height(line), { timeout: 6000 }).toBeLessThan(24);
+});

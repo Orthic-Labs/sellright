@@ -19,6 +19,7 @@
  *   __STRIPE_READY_MS     how long the payment element takes to load (default 0)
  *   __STRIPE_WALLETS_MS   how long the express checkout element takes to load (default 0)
  *   __STRIPE_MESSAGING_MS how long the pay-later line takes to load (default 0)
+ *   __STRIPE_FRAME_PX     e.g. { expressCheckout: '8px' }: the height an element's frame starts with
  *   __STRIPE_SUBMIT_ERROR message -> elements.submit() resolves { error }
  *   __stripeEmit(event, payload)  fire a registered element handler, e.g. ('change', { complete: true })
  *   __STRIPE_WALLETS      e.g. { applePay: true } -> the express checkout element's 'ready' reports these wallets
@@ -71,7 +72,7 @@ export function stripeStubScript(): string {
 								if (host && !window.__STRIPE_LOADERROR && (type !== 'expressCheckout' || window.__STRIPE_WALLETS)) {
 									const frame = document.createElement('div');
 									frame.setAttribute('data-stripe-stub-frame', type);
-									frame.style.height = { expressCheckout: '44px', paymentMethodMessaging: '40px' }[type] || '160px';
+									frame.style.height = (window.__STRIPE_FRAME_PX || {})[type] || { expressCheckout: '44px', paymentMethodMessaging: '40px' }[type] || '160px';
 									host.appendChild(frame);
 								}
 								setTimeout(() => {

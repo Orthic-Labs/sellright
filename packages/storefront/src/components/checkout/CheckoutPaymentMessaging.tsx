@@ -35,10 +35,12 @@ export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOp
 		let disposed = false;
 		let element: StripePaymentMethodMessagingElement | null = null;
 		let look: ReturnType<typeof setTimeout> | undefined;
+		let seen: IntersectionObserver | undefined;
 		none.value = false;
 		cleanup(() => {
 			disposed = true;
 			clearTimeout(look);
+			seen?.disconnect();
 			try { element?.destroy(); } catch { /* already destroyed */ }
 			elementRef.value = null;
 			ready.value = false;
@@ -53,8 +55,13 @@ export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOp
 			element.on('ready', () => {
 				if (disposed) return;
 				ready.value = true;
-				// Its text comes in steps after that. One that stays empty keeps no place.
-				look = setTimeout(() => { none.value = host.offsetHeight < 24; }, 2000);
+				// Its text comes in steps after that, and off the screen only once it is scrolled to. One that stays empty in view keeps no
+				// place; one out of view is not judged yet, or the form below would move for nothing (#711).
+				seen = new IntersectionObserver((entries) => {
+					clearTimeout(look);
+					if (entries.at(-1)?.isIntersecting) look = setTimeout(() => { none.value = host.offsetHeight < 24; }, 2000);
+				});
+				seen.observe(host);
 			});
 			element.mount(host);
 			elementRef.value = element as unknown;
