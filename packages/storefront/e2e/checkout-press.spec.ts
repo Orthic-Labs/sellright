@@ -113,9 +113,11 @@ test('the pay-later line that first appears during a press does not move what is
 	await expect(line).toBeAttached();
 	const button = page.getByRole('button', { name: /use different billing address/i });
 	await page.evaluate(() => window.scrollTo(0, 0));
-	await page.waitForTimeout(500);
 	const top = async () => (await button.boundingBox())!.y;
-	const before = await top();
+	// No wallet here: the room that was kept for the buttons goes first. Then the shipping quote and the total settle.
+	await expect.poll(() => page.getByTestId('checkout-express').evaluate((el) => (el as HTMLElement).offsetHeight), { timeout: 15_000 }).toBe(0);
+	let before = NaN;
+	await expect.poll(async () => { const was = before; before = await top(); return before === was; }, { intervals: [1000], timeout: 15_000 }).toBe(true);
 	const box = (await button.boundingBox())!;
 	await page.mouse.move(box.x + 20, box.y + box.height / 2);
 	await page.mouse.down();
