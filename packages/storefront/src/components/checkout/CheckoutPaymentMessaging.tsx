@@ -59,7 +59,7 @@ export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOp
 				// place; one out of view is not judged yet, or the form below would move for nothing (#711).
 				seen = new IntersectionObserver((entries) => {
 					clearTimeout(look);
-					if (entries.at(-1)?.isIntersecting) look = setTimeout(() => { none.value = host.offsetHeight < 24; }, 2000);
+					if (entries[entries.length - 1]?.isIntersecting) look = setTimeout(() => { none.value = host.offsetHeight < 24; }, 2000);
 				});
 				seen.observe(host);
 			});
