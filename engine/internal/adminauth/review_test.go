@@ -133,9 +133,9 @@ func TestDetachedMailAtShutdownAndOnPanic(t *testing.T) {
 	l.f.service.Mail = stuck
 	ask()
 	<-stuck.entered
+	began := time.Now() // before the limit starts, or an exact wait measures as a little less than the limit
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
-	began := time.Now()
 	l.f.service.Close(ctx)
 	select {
 	case <-stuck.cancelled:
