@@ -148,3 +148,37 @@ func (s *Service) RemovePicture() Handler {
 		return c.ok(done)
 	})
 }
+
+// ShareGallery is POST /v1/admin/collections/{id}/link: a new private link for the gallery. One it had before stops working.
+func (s *Service) ShareGallery() Handler {
+	return s.route(writing("id", nil), func(c *call) error {
+		key := randomHex(16)
+		if err := s.setLink(c, &key, "share"); err != nil {
+			return err
+		}
+		return c.ok(obj{kv("shareKey", key)})
+	})
+}
+
+// UnshareGallery is DELETE /v1/admin/collections/{id}/link.
+func (s *Service) UnshareGallery() Handler {
+	return s.route(writing("id", nil), func(c *call) error {
+		if err := s.setLink(c, nil, "unshare"); err != nil {
+			return err
+		}
+		return c.ok(done)
+	})
+}
+
+// setLink leaves the cache alone: no page of the site shows the link or changes with it.
+func (s *Service) setLink(c *call, key *string, action string) error {
+	return found(s.tx(c, func(ctx context.Context, tx *tenancy.Tx) error {
+		if err := requireRow(ctx, tx, "select 1 from collection where id = $1", c.id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "update collection set share_key = $2 where id = $1", c.id, key); err != nil {
+			return err
+		}
+		return c.audit(ctx, tx, "collection", c.id, action, obj{}) // never the key: more people read the log
+	}), noCollection)
+}

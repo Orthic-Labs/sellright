@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_METADATA_TITLE } from '~/constants';
 import { createSEOHead } from '~/utils/seo';
 import { canonicalHref, contentHead, resolveHead, serialiseJsonLd, setMeta, type BrandHeadSpec, type HeadSources } from './head-resolve';
+import { brandHeadTags, DEFAULT_SOURCES } from './head';
 import { analyticsCsp, GTM_LOADER_SOURCE } from './head-analytics';
 import { buildCsp } from '~/utils/csp';
 
@@ -213,6 +214,18 @@ describe('contentHead (declared content paths)', () => {
 });
 
 describe('analytics: CSP and the GTM loader', () => {
+	it('the page of a private link gets no analytics tag, every other page does (#584)', () => {
+		const before = DEFAULT_SOURCES.spec;
+		DEFAULT_SOURCES.spec = { ...before, analytics: { provider: 'gtm', containerId: 'GTM-ABC123', consent: 'implied' } };
+		try {
+			const resolved = { extraLinks: [], extraJsonLd: [] } as unknown as Parameters<typeof brandHeadTags>[0];
+			const tags = (pathname: string) => brandHeadTags(resolved, undefined, undefined, pathname).filter((t) => (t as { key?: unknown } | null)?.key === 'gtm').length;
+			expect([tags('/'), tags('/galleries/day-1/'), tags('/private/0a0a/')]).toEqual([1, 1, 0]);
+		} finally {
+			DEFAULT_SOURCES.spec = before;
+		}
+	});
+
 	it('analyticsCsp is undefined without analytics and lists exactly the GTM origins with it', () => {
 		expect(analyticsCsp(undefined)).toBeUndefined();
 		expect(analyticsCsp(null)).toBeUndefined();

@@ -99,4 +99,22 @@ func TestGalleries(t *testing.T) {
 			t.Errorf("%s: %d %s, want %d", path, code, got, want)
 		}
 	}
+	// A private link shows its own gallery, hidden or not, and nothing about any other; a link of another store is none here.
+	key, theirs := strings.Repeat("0a", 16), strings.Repeat("0b", 16)
+	exec("UPDATE collection SET share_key = $2, description = 'For you' WHERE store_id = $1 AND slug = 'day-3'", id, key)
+	exec("UPDATE collection SET share_key = $2 WHERE store_id = $1 AND slug = 'theirs'", other, theirs)
+	want := `{"slug":"day-3","name":"DAY-3","description":"For you","seoTitle":null,"seoDescription":null,"parent":null,"children":[],"pictures":[` + pic("d3a") + `],"total":1,"page":1,"pageSize":60}`
+	if code, got := get("/v1/shop/shared-galleries/" + key); code != 200 || got != want {
+		t.Errorf("private link: %d\n got %s\nwant %s", code, got, want)
+	}
+	for path, want := range map[string]int{key + "?page=0": 400, theirs: 404, strings.ToUpper(key): 404, key[:31]: 404, "day-3": 404, strings.Repeat("0c", 16): 404} {
+		if code, got := get("/v1/shop/shared-galleries/" + path); code != want {
+			t.Errorf("private link %s: %d %s, want %d", path, code, got, want)
+		}
+	}
+	for _, path := range []string{"/v1/shop/galleries", "/v1/shop/galleries/festival", "/v1/shop/galleries/day-3"} {
+		if _, got := get(path); strings.Contains(got, "day-3") || strings.Contains(got, key) {
+			t.Errorf("%s names a hidden gallery: %s", path, got)
+		}
+	}
 }

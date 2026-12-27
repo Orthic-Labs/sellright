@@ -1,7 +1,8 @@
 import { whenActivated } from '~/utils/prerender';
 import { component$, useSignal, useVisibleTask$, type QRL } from '@qwik.dev/core';
-import type { StripeElements, StripeExpressCheckoutElement } from '@stripe/stripe-js';
+import type { StripeElements } from '@stripe/stripe-js';
 import { loadStripe } from '@stripe/stripe-js/pure';
+import { stripeDisposer } from './stripe-dispose';
 import { getExpressQuote } from '~/providers/shop/checkout/checkout';
 import { afterInteraction, afterLoadIdleOrInteraction } from '~/utils/load-trigger';
 import {
@@ -131,7 +132,7 @@ export const ExpressCheckout = component$<ExpressCheckoutProps>((props) => {
 		const key = options?.publishableKey ?? '';
 		if (!options || !host || !key) return;
 		let disposed = false;
-		let element: StripeExpressCheckoutElement | null = null;
+		let dispose: ReturnType<typeof stripeDisposer> | undefined;
 		const sized = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { painted.value = host.offsetHeight > 0; });
 		sized?.observe(host);
 		if (!sized) painted.value = true;
@@ -139,7 +140,7 @@ export const ExpressCheckout = component$<ExpressCheckoutProps>((props) => {
 			disposed = true;
 			sized?.disconnect();
 			painted.value = false;
-			try { element?.destroy(); } catch { /* already destroyed */ }
+			dispose?.(host);
 			elementsRef.value = null;
 			walletAvailable.value = false;
 		});
@@ -156,7 +157,7 @@ export const ExpressCheckout = component$<ExpressCheckoutProps>((props) => {
 			const elements = stripe.elements({ mode: 'payment', amount: baseQuote.value?.grandTotal || 100, currency: options.currency });
 			// Checkout prices tax (and shipping) by the destination, so the wallet always supplies one — as the form does.
 			const ece = elements.create('expressCheckout', expressElementOptions({ buttonHeight: props.buttonHeight, walletsOnly: props.walletsOnly, singleRow: props.singleRow }));
-			element = ece;
+			dispose = stripeDisposer(ece);
 			const fail = (message: string) => { void props.onError$(message); };
 
 			ece.on('ready', (ev) => {

@@ -1,6 +1,7 @@
 import { whenActivated } from '~/utils/prerender';
 import { $, component$, useSignal, useVisibleTask$, type QRL, type Signal } from '@qwik.dev/core';
 import { paymentElementOptions } from './payment-element-options';
+import { stripeDisposer } from './stripe-dispose';
 import { PaymentFormLoading } from './PaymentFormToCome';
 // S5: the `pure` entry injects Stripe.js only when loadStripe() is called; the package root injects it as soon as this
 // module is imported (it was loaded on every checkout, including stores with no Stripe gateway).
@@ -73,11 +74,12 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 	// Mount: load Stripe + Elements + Payment Element.
 	useVisibleTask$(async ({ cleanup }) => {
 		let paymentElement: StripePaymentElementHandle | null = null;
+		let dispose: ReturnType<typeof stripeDisposer> | undefined;
 		cleanup(() => {
 			disposed.value = true;
 			void props.onReadyChange$?.(false);
 			paymentElementRef.value = null;
-			try { paymentElement?.destroy(); } catch { /* already destroyed */ }
+			dispose?.(); // its place goes with this component
 		});
 		const reportInitError = async (message: string) => {
 			if (disposed.value) return;
@@ -98,6 +100,7 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 				: stripe.elements({ mode: 'payment', amount: Math.max(1, Math.round(props.amount ?? 0)), currency: (props.currency || 'usd').toLowerCase() });
 			const element = elements.create('payment', paymentElementOptions(props.billingDefaults));
 			paymentElement = element;
+			dispose = stripeDisposer(element);
 			paymentElementRef.value = element as unknown;
 			// Loading failures after mount arrive asynchronously as `loaderror`; readiness is Stripe's `ready`, not the mount call.
 			element.on('loaderror', (event) => {

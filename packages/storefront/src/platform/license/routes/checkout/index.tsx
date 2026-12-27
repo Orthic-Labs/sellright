@@ -4,6 +4,7 @@ import { BRAND_LICENSE } from '~/platform/brand-data';
 import { apiErrorCode, checkout, createPaymentIntent, payOrder, getProduct, getCollection, getUpgradeEligibility, type ApiError, type VariantDetail, type CheckoutBody, type UpgradeEligibility } from '../../api';
 import { getStripe } from '../../stripe';
 import { paymentElementOptions } from '~/components/checkout/payment-element-options';
+import { stripeDisposer } from '~/components/checkout/stripe-dispose';
 import { confirmCheckoutPayment, type CheckoutPaymentRuntime } from '../../checkout-payment';
 import { checkoutLegalContract, isCheckoutPaused, legalLinks, sellerLine, supportEmailFor, type CheckoutEligibilityBasis } from '../../legal';
 import { fmtMoney as fmt } from '../../variant';
@@ -208,16 +209,16 @@ export default component$(() => {
     const el = track(() => containerRef.value);
     if (!cs || !el) return;
     let disposed = false;
-    let destroy: (() => void) | undefined;
+    let dispose: ReturnType<typeof stripeDisposer> | undefined;
     state.paymentReady = false;
-    cleanup(() => { disposed = true; destroy?.(); paymentRuntime.value = undefined; });
+    cleanup(() => { disposed = true; dispose?.(el); paymentRuntime.value = undefined; });
     void (async () => {
       const stripe = await getStripe();
       if (disposed) return;
       if (!stripe) { state.error = 'Payment could not load. Please reload and try again.'; return; }
       const elements = stripe.elements({ clientSecret: cs });
       const payment = elements.create('payment', paymentElementOptions());
-      destroy = () => payment.destroy();
+      dispose = stripeDisposer(payment);
       paymentRuntime.value = noSerialize({ stripe, elements });
       payment.on('ready', () => { if (!disposed) state.paymentReady = true; });
       payment.on('loaderror', () => { if (!disposed) state.error = 'Payment could not load. Please reload and try again.'; });

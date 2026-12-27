@@ -10,7 +10,7 @@ const h = vi.hoisted(() => ({ on: {} as Record<string, (e: unknown) => void>, de
 vi.mock('@stripe/stripe-js/pure', () => {
 	const live = () => { if (h.destroyed) { h.thrown.push('destroyed'); throw new Error('This Element has already been destroyed. Please create a new one.'); } };
 	const element = {
-		on: (name: string, f: (e: unknown) => void) => { h.on[name] = f; },
+		on: (name: string, f: (e: unknown) => void) => { const before = h.on[name]; h.on[name] = (e) => { before?.(e); f(e); }; },
 		mount: () => {},
 		update: () => { live(); h.updates++; },
 		destroy: () => { live(); h.destroyed++; },
@@ -57,11 +57,19 @@ describe('StripePaymentElement after a failed load', () => {
 	};
 	it('a working form follows the address and is destroyed once on leaving', async () => {
 		const { click } = await mount();
+		h.on.ready!({});
 		const before = h.updates;
 		await click('country');
 		expect(h.updates).toBe(before + 1);
 		await click('leave');
 		expect([h.destroyed, h.thrown]).toEqual([1, []]);
+	});
+	it('left while it still loads, it is not destroyed, and a failure after that throws nothing (#687)', async () => {
+		const { click, document } = await mount();
+		await click('leave');
+		expect([h.destroyed, h.thrown]).toEqual([0, []]);
+		expect(failToLoad).not.toThrow();
+		expect(document.querySelector('output')!.textContent).toBe('0'); // nobody is told about a form that is gone
 	});
 	it('the failure reported twice: left to Stripe to take down, told once', async () => {
 		const { settle, document } = await mount();

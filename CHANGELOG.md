@@ -18,6 +18,11 @@ must update the matching changelog in the same push.
   only looked at loads no more than before. On a copy of a real shop: product text 886 to 754 ms (after a scroll 873 to 624), its picture 1,403 to
   1,023 ms (1,170 to 851), a filled bag 553 to 246 ms, an empty one 499 to 489 ms (461 to 212).
 - Fixed: a tap on a product loaded its picture twice, once as a 1600 px PNG nobody saw (#427).
+- Added: private client galleries (#699). A gallery can have a private link, made on its page in the admin: a client opens it while the gallery
+  stays off the site. A new link ends the old one. The page is kept out of caches, the sitemap and search engines, and its address goes to no
+  analytics tag. Migration 0133 adds a column; the previous release does not mind it.
+- Fixed: leaving the card form or the wallet buttons while Stripe was still loading them could end in an uncaught "This Element has already been
+  destroyed" when that loading then failed (#687).
 - Fixed: `deploy/edge-conformance.mjs --license` for a shop with the license flow, which sends no early-read header (#697).
 - Fixed: links to the shop, contact, account and other pages, and the shop and collections in the breadcrumbs that search engines read, went
   through a redirect. They name the final address, and a test keeps it so (#694).

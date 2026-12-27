@@ -9,6 +9,7 @@ import { Loading, ErrorNote, Badge } from '../components/ui';
 import { useToast } from '../components/Toast';
 import { GalleryCard } from '../components/GalleryCard';
 import { CollectionSettings } from '../components/CollectionSettings';
+import { PrivateLink } from '../components/PrivateLink';
 
 export default function CollectionDetailPage() {
   const { id = '' } = useParams();
@@ -88,7 +89,10 @@ export default function CollectionDetailPage() {
         </div></>}
 
         <GalleryCard key={`${store?.slug}/${id}`} collectionId={id} storeSlug={store?.slug} name={col.name} sells={!sellsNothing(store)} />
-        <CollectionSettings key={`settings/${store?.slug}/${id}`} col={col} storeSlug={store?.slug} />
+        <div className="stack-y-3">
+          <CollectionSettings key={`settings/${store?.slug}/${id}`} col={col} storeSlug={store?.slug} />
+          {store?.role !== 'read_only' && <PrivateLink key={`link/${store?.slug}/${id}`} col={col} storeSlug={store?.slug} />}
+        </div>
       </div>
     </>
   );

@@ -21,7 +21,7 @@ export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOp
 
 	// What the element is made for: the gateway account. `options` is a new object after every change of the address or the total, and
 	// that must not make it again: the line would go away and come back, and move the form under the shopper's finger (#682). Nor may the
-	// country: Stripe throws, uncaught, when an element that was destroyed while it loaded then reports a failure (#687).
+	// country: a new element loads its frames again.
 	const mounted = useSignal<PaymentMessagingOptions | null>(null);
 	useVisibleTask$(({ track }) => {
 		const o = track(() => props.options);

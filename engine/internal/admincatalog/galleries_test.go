@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -283,4 +284,66 @@ func TestAProductClearsTheGalleriesOfItsPictures(t *testing.T) {
 	clears("a picture is taken off", "DELETE", product+"/assets/0a11e000-0000-4000-b000-000000000001", "", "1", "2")
 	clears("another main picture", "PATCH", product, `{"featuredAssetId":"0a11e000-0000-4000-b000-000000000003"}`, "2", "3")
 	clears("the product is deleted", "DELETE", product, "", "3")
+}
+
+func TestPrivateLinkOfAGallery(t *testing.T) {
+	db := testdb.Open(t, "8")
+	_, send := staffed(t, db, "link-admin")
+	_, stranger := staffed(t, db, "link-stranger")
+	c := testdb.Owner(t)
+	const id = "0a11e000-0000-4000-9000-000000000051"
+	if _, err := c.Exec(t.Context(), "INSERT INTO collection (id, store_id, slug, name, published) SELECT $1, id, 'wedding', 'Wedding', false FROM store WHERE slug = 'link-admin'", id); err != nil {
+		t.Fatal(err)
+	}
+	key := func() string {
+		t.Helper()
+		var got struct{ ShareKey *string }
+		w := send("GET", "/v1/admin/collections/"+id, "", "")
+		if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != 200 {
+			t.Fatal(w.Code, w.Body, err)
+		}
+		if got.ShareKey == nil {
+			return ""
+		}
+		return *got.ShareKey
+	}
+	link := "/v1/admin/collections/" + id + "/link"
+	if key() != "" {
+		t.Error("a new gallery has a link")
+	}
+	if w := stranger("POST", link, "application/json", "{}"); w.Code != 404 || key() != "" {
+		t.Errorf("another store made a link: %d %s", w.Code, w.Body)
+	}
+	seen := map[string]bool{}
+	for range 2 {
+		w := send("POST", link, "application/json", "{}")
+		k := key()
+		if w.Code != 200 || len(k) != 32 || seen[k] || strings.TrimSpace(w.Body.String()) != `{"shareKey":"`+k+`"}` {
+			t.Fatalf("make a link: %d %s, stored %q", w.Code, w.Body, k)
+		}
+		seen[k] = true
+	}
+	// Who may only read does not get the key, and the log does not hold it.
+	if _, err := c.Exec(t.Context(), "UPDATE admin_user_store SET role = 'read_only' WHERE store_id = (SELECT id FROM store WHERE slug = 'link-admin')"); err != nil {
+		t.Fatal(err)
+	}
+	if k := key(); k != "" {
+		t.Errorf("read_only sees the key %s", k)
+	}
+	if w := send("POST", link, "application/json", "{}"); w.Code != 403 {
+		t.Errorf("read_only makes a link: %d", w.Code)
+	}
+	if _, err := c.Exec(t.Context(), "UPDATE admin_user_store SET role = 'owner' WHERE store_id = (SELECT id FROM store WHERE slug = 'link-admin')"); err != nil {
+		t.Fatal(err)
+	}
+	if w := send("DELETE", link, "", ""); w.Code != 200 || key() != "" {
+		t.Errorf("remove the link: %d %s", w.Code, w.Body)
+	}
+	var logged, leaked int
+	if err := c.QueryRow(t.Context(), `SELECT count(*) FILTER (WHERE action IN ('share', 'unshare')), count(*) FILTER (WHERE audit_log::text ~ $2) FROM audit_log WHERE entity_id::text = $1`, id, strings.Join(slices.Collect(maps.Keys(seen)), "|")).Scan(&logged, &leaked); err != nil {
+		t.Fatal(err)
+	}
+	if logged != 3 || leaked != 0 {
+		t.Errorf("log: %d entries, %d with the key", logged, leaked)
+	}
 }

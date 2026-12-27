@@ -11,6 +11,7 @@ import (
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account/reqin"
 	"github.com/Orthic-Labs/sellright/engine/internal/adminreq"
+	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog/jsval"
 	"github.com/Orthic-Labs/sellright/engine/internal/httpx"
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
@@ -60,11 +61,12 @@ func (s *Service) Collection() Handler {
 			description, parent, title, meta *string
 			rules                            *string
 			published                        bool
+			key                              *string
 		}
 		products, smart := []member{}, false
 		if err := s.tx(c, func(ctx context.Context, tx *tenancy.Tx) error {
-			err := tx.QueryRow(ctx, "select id::text, slug, name, description, parent_id::text, rules::text, published, seo_title, seo_description from collection where id = $1", c.id).
-				Scan(&c.id, &out.slug, &out.name, &out.description, &out.parent, &out.rules, &out.published, &out.title, &out.meta)
+			err := tx.QueryRow(ctx, "select id::text, slug, name, description, parent_id::text, rules::text, published, seo_title, seo_description, case when $2 then share_key end from collection where id = $1", c.id, auth.RequireWrite(c.st) == nil).
+				Scan(&c.id, &out.slug, &out.name, &out.description, &out.parent, &out.rules, &out.published, &out.title, &out.meta, &out.key)
 			if tenancy.NoRows(err) {
 				return errMissing
 			}
@@ -88,8 +90,12 @@ func (s *Service) Collection() Handler {
 		if err != nil {
 			return err
 		}
-		return c.ok(obj{kv("id", c.id), kv("slug", out.slug), kv("name", out.name), kv("description", out.description), kv("parentId", out.parent), kv("rules", rules), kv("published", out.published),
-			kv("seoTitle", out.title), kv("seoDescription", out.meta), kv("smart", smart), kv("products", products)})
+		answer := obj{kv("id", c.id), kv("slug", out.slug), kv("name", out.name), kv("description", out.description), kv("parentId", out.parent), kv("rules", rules), kv("published", out.published),
+			kv("seoTitle", out.title), kv("seoDescription", out.meta), kv("smart", smart), kv("products", products)}
+		if out.key != nil { // never for who may only read
+			answer = append(answer, kv("shareKey", *out.key))
+		}
+		return c.ok(answer)
 	})
 }
 

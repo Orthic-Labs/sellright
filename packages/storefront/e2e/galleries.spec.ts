@@ -174,3 +174,39 @@ test('a picture that is for sale leads to its product', async ({ apiProxyPage: p
 	await expect(viewer).toHaveCount(0);
 	expect(await page.evaluate(() => document.documentElement.style.overflow)).toBe('');
 });
+
+test('a hidden gallery opens by its private link alone, and its address goes nowhere else (#584)', async ({ apiProxyPage: page, api }) => {
+	const { inner, innerId } = await festival(api, 62);
+	await stubPictures(page);
+	await api.patch(`/collections/${innerId}`, { published: false });
+	const { shareKey } = await api.post<{ shareKey: string }>(`/collections/${innerId}/link`);
+	const url = `/private/${shareKey}/`;
+	const answer = await page.goto(url);
+	expect(answer!.status()).toBe(200);
+	const h = answer!.headers();
+	expect(h['cache-control']).toContain('no-store');
+	expect(h['x-robots-tag']).toContain('noindex');
+	expect(h['referrer-policy']).toBe('no-referrer');
+	await expect(page.locator('meta[name=robots]')).toHaveAttribute('content', /noindex/);
+	await expect(page.getByRole('heading', { level: 1, name: 'First day' })).toBeVisible();
+	await expect(page.getByRole('main').getByRole('link', { name: /Festival|All galleries/ })).toHaveCount(0);
+	const pictures = page.locator('.sr-gal-grid a');
+	await expect(pictures).toHaveCount(60);
+	await pictures.first().click();
+	await expect(page.getByRole('dialog').getByText('1 of 62')).toBeVisible();
+	await page.keyboard.press('Escape');
+	await page.getByRole('link', { name: 'Next' }).click();
+	await page.waitForURL(`**${url}?page=2`);
+	await expect(pictures).toHaveCount(2);
+
+	const status = async (path: string) => (await page.request.get(STORE_URL + path)).status();
+	expect(await status(`/galleries/${inner}/`)).toBe(404);
+	expect(await status(`${url}?page=3`)).toBe(404);
+	expect(await (await page.request.get(`${STORE_URL}/sitemap-galleries.xml`)).text()).not.toContain(inner);
+	const { shareKey: next } = await api.post<{ shareKey: string }>(`/collections/${innerId}/link`);
+	expect(await status(url)).toBe(404);
+	expect(await status(`/private/${next}/`)).toBe(200);
+	await api.del(`/collections/${innerId}/link`);
+	expect((await page.goto(`/private/${next}/`))!.status()).toBe(404);
+	await expect(page.getByText('This link does not work any more.')).toBeVisible();
+});

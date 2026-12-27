@@ -20,6 +20,9 @@ export function pictureSrcset(p: Picture, largest: Preset): string {
 	return out.join(', ');
 }
 
+/** The page of a gallery's private link (#584). Its address is the key to it: it goes to no other site, no tag and no search engine. */
+export const privateUrl = (key: string, page = 1) => `/private/${encodeURIComponent(key)}/${page > 1 ? `?page=${page}` : ''}`;
+
 export const galleryUrl = (slug: string, page = 1) => `/galleries/${encodeURIComponent(slug)}/${page > 1 ? `?page=${page}` : ''}`;
 
 /** How wide the `i`th of `n` pictures of the home page's wall is drawn: a row holds 2, 3 or 4, and what is left for the last one shares

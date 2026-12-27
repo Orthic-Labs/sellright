@@ -536,6 +536,7 @@ func (b *build) shop() error {
 		"GET /v1/shop/collections/{slug}":              goods.Collection,
 		"GET /v1/shop/galleries":                       goods.Galleries,
 		"GET /v1/shop/galleries/{slug}":                goods.Gallery,
+		"GET /v1/shop/shared-galleries/{key}":          goods.SharedGallery,
 		"GET /v1/shop/currencies":                      goods.Currencies,
 		"GET /v1/shop/feeds/{channel}":                 goods.Feed,
 	})
