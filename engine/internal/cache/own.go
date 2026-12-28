@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -204,7 +203,13 @@ func (s *Service) ask(ctx context.Context, token secrets.Secret, method, path st
 	}
 	answer = jsval.Parse(raw)
 	if res.StatusCode < 200 || res.StatusCode > 299 || jsval.Get(answer, "success") == false {
-		return res.StatusCode, nil, errors.New("cloudflare answered " + res.Status) // its body may repeat request data
+		var why struct{ Errors []struct{ Code int } }
+		_ = json.Unmarshal(raw, &why) // without a number it stays 0
+		refused := &answered{status: res.StatusCode, text: res.Status}
+		if len(why.Errors) > 0 {
+			refused.code = why.Errors[0].Code
+		}
+		return res.StatusCode, nil, refused
 	}
 	return res.StatusCode, answer, nil
 }

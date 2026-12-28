@@ -24,12 +24,15 @@ export function FirstRunShell({ title, intro, children, leave, site = { kind: SH
         </div>
       </div>
       <div className="hidden place-items-center overflow-hidden bg-shell p-10 lg:grid" aria-hidden="true">
-        <div className="w-full max-w-3xl overflow-hidden rounded-xl bg-white shadow-modal">
-          <div className="flex h-9 items-center gap-1.5 px-3.5" style={{ background: '#ece7e3' }}>
-            {[0, 1, 2].map((i) => <span key={i} className="h-2.5 w-2.5 rounded-full" style={{ background: '#cbc2bb' }} />)}
-            <span className="mx-auto w-1/2 truncate rounded-md bg-white px-3 py-0.5 text-center text-xs" style={{ color: '#6a5f58' }}>{site.address || '\u00a0'}</span>
+        <div className="w-full max-w-3xl">
+          <div className="overflow-hidden rounded-xl bg-white shadow-modal">
+            <div className="flex h-9 items-center gap-1.5 px-3.5" style={{ background: '#ece7e3' }}>
+              {[0, 1, 2].map((i) => <span key={i} className="h-2.5 w-2.5 rounded-full" style={{ background: '#cbc2bb' }} />)}
+              <span className="mx-auto w-1/2 truncate rounded-md bg-white px-3 py-0.5 text-center text-xs" style={{ color: '#6a5f58' }}>{site.address || '\u00a0'}</span>
+            </div>
+            <SiteScene kind={site.kind} name={site.name} currency={site.currency} />
           </div>
-          <SiteScene kind={site.kind} name={site.name} currency={site.currency} />
+          <p className="mt-4 text-center text-xs" style={{ color: '#b9aea6' }}>An example. You add your own pictures and words in the admin; a site that was designed for you keeps its design.</p>
         </div>
       </div>
     </main>

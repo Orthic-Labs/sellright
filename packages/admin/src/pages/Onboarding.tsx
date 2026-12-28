@@ -86,7 +86,7 @@ export default function Onboarding() {
           <button className="btn-primary w-full" form="first-setup" disabled={saving}>
             {saving ? <><Spinner /> Saving…</> : portfolio ? 'Create my portfolio' : 'Create my shop'}
           </button>
-          <p className="mt-2 text-center text-xs text-gray-500">Nobody else sees it until you publish.</p>
+          <p className="mt-2 text-center text-xs text-gray-500">Then look at it and publish it. Until then nobody else sees it.</p>
           <p role="status" className="sr-only">{saving ? 'Saving' : ''}</p>
         </div>
       </div>

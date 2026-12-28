@@ -79,7 +79,7 @@ describe('what the checklist says', () => {
     expect(container.textContent).not.toContain('Checking what is set up');
     up = true;
     await click(button(container, 'Try again'));
-    expect(container.textContent).toContain('Setup checklist');
+    expect(container.textContent).toContain('Your site is not public yet');
     done();
   });
 });

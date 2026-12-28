@@ -348,6 +348,7 @@
 {"method":"DELETE","path":"/v1/admin/cloudflare/settings","openapi":true},
 {"method":"GET","path":"/v1/admin/storage/settings","openapi":true},
 {"method":"PUT","path":"/v1/admin/storage/settings","openapi":true},
+{"method":"POST","path":"/v1/admin/storage/r2","openapi":true},
 {"method":"PUT","path":"/v1/admin/storage/watermark","openapi":true},
 {"method":"POST","path":"/v1/admin/storage/settings/test","openapi":true},
 {"method":"GET","path":"/v1/admin/webhooks","openapi":true},

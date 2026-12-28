@@ -3,17 +3,32 @@
 By default SellRight stores a WebP version of every picture you upload and does not keep the file itself. Connect a private bucket, and
 from then on the untouched file of every new picture is kept there. Visitors only get versions of up to 2048 pixels.
 
-Any S3-compatible service works. The steps below are for Cloudflare R2.
+## Cloudflare R2, with one key
 
-1. **Make a bucket of its own.** Leave public access off: no `r2.dev` address and no custom domain. SellRight checks that the bucket's
-   storage address refuses strangers, but it cannot see those two settings.
-2. **Make an access key** (R2, Manage API tokens) with *Object Read & Write* for that bucket only.
+In the first setup, or in Settings, Picture storage:
+
+1. **Open Cloudflare** from the form. Its page for a new key opens with the permissions filled in: edit R2, and read the account.
+   Create the key and paste it.
+2. **Connect.** SellRight finds your account, makes a private bucket (or uses one you already have), lets the admin's address send
+   files to it, and tests it. A bucket that anyone can read, at an `r2.dev` address or a domain of its own, is refused.
+
+R2 has to be switched on in your Cloudflare account once; Cloudflare asks for a way to pay, also for the free amount. The key reaches
+every R2 bucket of the account. SellRight stores, encrypted, the R2 access key that follows from it, which reaches the same buckets and
+nothing else in the account. Deleting the key at Cloudflare ends the access. For a key limited to one bucket, use the steps below.
+
+## Any S3-compatible service
+
+1. **Make a bucket of its own.** Leave public access off; for R2 that is no `r2.dev` address and no custom domain. SellRight checks that
+   the bucket's storage address refuses strangers, but with these keys it cannot see those two settings.
+2. **Make an access key** for that bucket only, which may read, write and delete objects (R2: Manage API tokens, *Object Read & Write*).
 3. **Connect it** in the admin: Settings, Picture storage. Save, then press Test connection. The bucket is used only after the test has
    passed; after a change of the settings, test again.
-4. **Add the CORS rule** that the same page shows to the bucket (Settings, CORS policy). Without it the browser may not send files there.
+4. **Add the CORS rule** that the same page shows to the bucket (R2: Settings, CORS policy). Without it the browser may not send files there.
 
-5. **Watermark, if you want one:** choose a PNG or WebP with a transparent background on the same page. It goes on new gallery pictures,
-   low in the middle. The original and versions of up to 640 pixels stay clean, and pictures that are already there do not change.
+## Watermark
+
+Choose a PNG or WebP with a transparent background on the same page, if you want one. It goes on new gallery pictures, low in the
+middle. The original and versions of up to 640 pixels stay clean, and pictures that are already there do not change.
 
 ## Good to know
 

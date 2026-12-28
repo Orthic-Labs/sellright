@@ -76,7 +76,7 @@ test.describe('getting ready to publish', () => {
 		await answer(page, '**/v1/admin/dashboard', 200, { ...dashboard, store: { ...dashboard.store, published: false } });
 		await answer(page, '**/v1/admin/settings/publish', 409, { error: { code: 'READINESS_NOT_MET', message: 'readiness checks not met' }, failing: ['payments'] });
 		await page.goto('/');
-		const list = page.getByRole('region', { name: 'Setup checklist' });
+		const list = page.getByRole('region', { name: 'Your site is not public yet' });
 		for (const title of ['Required to publish', 'Recommended', 'For you to check']) await expect(list.getByRole('heading', { name: title })).toBeVisible();
 		await list.getByRole('button', { name: 'Publish store' }).click();
 		await expect(list.getByRole('alert')).toContainText('Payments');

@@ -1,9 +1,9 @@
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Cloud, Copy, ExternalLink, HardDrive } from 'lucide-react';
+import { Check, Cloud, ExternalLink, HardDrive } from 'lucide-react';
 import { api } from '../api';
 import { TOKEN_PAGE } from '../pages/CloudflareSettings';
-import { corsRule } from '../pages/StorageSettings';
+import { BucketForm } from './ConnectBucket';
 import { Field, InlineAlert, Modal, Spinner } from './ui';
 
 type Cloudflare = { address: string | null; managedByServer: boolean; connection: { zone: string; proxied: boolean } | null };
@@ -62,47 +62,6 @@ function CloudflareForm({ onDone }: { onDone: () => void }) {
         <input className="input" type="password" value={token} onChange={(e) => setToken(e.target.value)} autoComplete="new-password" />
       </Field>
       <button className="btn-primary w-full" disabled={!token.trim() || connect.isPending}>{connect.isPending ? <><Spinner /> Checking the key…</> : 'Connect'}</button>
-    </form>
-  );
-}
-
-const EMPTY = { endpoint: '', bucket: '', accessKeyId: '', secretAccessKey: '' };
-
-function BucketForm({ onSaved, onDone }: { onSaved: () => void; onDone: () => void }) {
-  const [form, setForm] = useState(EMPTY);
-  const [copied, setCopied] = useState(false);
-  const set = (name: keyof typeof EMPTY) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [name]: e.target.value }));
-  const connect = useMutation({
-    mutationFn: async () => {
-      await api.put('/storage/settings', { ...form, region: 'auto' });
-      const tested = await api.post<{ working: boolean; error?: string }>('/storage/settings/test', {});
-      if (!tested.working) throw new Error(tested.error || 'The bucket did not answer as expected.');
-    },
-    onSettled: onSaved,
-  });
-  if (connect.isSuccess) {
-    return (
-      <div className="stack-y-4 text-sm">
-        <InlineAlert tone="positive">The bucket works.</InlineAlert>
-        <p>One more thing at the bucket, so your browser may upload to it: in its settings, under <b>CORS policy</b>, paste this rule.</p>
-        <pre className="input overflow-x-auto text-xs" style={{ whiteSpace: 'pre' }}>{corsRule()}</pre>
-        <div className="flex gap-2">
-          <button type="button" className="btn-secondary flex-1" onClick={() => { void navigator.clipboard.writeText(corsRule()).then(() => setCopied(true), () => setCopied(false)); }}><Copy size={14} aria-hidden="true" /> {copied ? 'Copied' : 'Copy the rule'}</button>
-          <button type="button" className="btn-primary flex-1" onClick={onDone}>Done</button>
-        </div>
-      </div>
-    );
-  }
-  const submit = (e: FormEvent) => { e.preventDefault(); if (Object.values(form).every((v) => v.trim())) connect.mutate(); };
-  return (
-    <form className="stack-y-3 text-sm" onSubmit={submit}>
-      {connect.isError && <InlineAlert tone="critical" title="Not working yet">{(connect.error as Error).message}</InlineAlert>}
-      <p>A bucket of its own, not public, and a key that may read, write and delete in that bucket only.</p>
-      <Field label="Endpoint" hint="Cloudflare R2: https://<account ID>.r2.cloudflarestorage.com"><input className="input" value={form.endpoint} onChange={set('endpoint')} autoComplete="off" inputMode="url" /></Field>
-      <Field label="Bucket"><input className="input" value={form.bucket} onChange={set('bucket')} autoComplete="off" /></Field>
-      <Field label="Access key ID"><input className="input" value={form.accessKeyId} onChange={set('accessKeyId')} autoComplete="off" /></Field>
-      <Field label="Secret access key"><input className="input" type="password" value={form.secretAccessKey} onChange={set('secretAccessKey')} autoComplete="new-password" /></Field>
-      <button className="btn-primary w-full" disabled={connect.isPending || !Object.values(form).every((v) => v.trim())}>{connect.isPending ? <><Spinner /> Testing the bucket…</> : 'Connect'}</button>
     </form>
   );
 }

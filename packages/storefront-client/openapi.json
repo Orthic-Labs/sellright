@@ -35214,6 +35214,118 @@
         }
       }
     },
+    "/v1/admin/storage/r2": {
+      "post": {
+        "summary": "Make or reuse a private Cloudflare R2 bucket with one key, test it and connect it (owner only). The key is not kept",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "description": "A Cloudflare API token that may edit R2 and read the account"
+                  },
+                  "bucket": {
+                    "type": "string",
+                    "description": "Made if it does not exist"
+                  },
+                  "origin": {
+                    "type": "string",
+                    "description": "The admin's address, from which browsers may send files to the bucket"
+                  },
+                  "account": {
+                    "type": "string",
+                    "description": "Which account, for a key that reaches several"
+                  }
+                },
+                "required": [
+                  "token",
+                  "bucket",
+                  "origin"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK. connected is false when the key reaches several accounts: nothing was done, send one of them as account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "connected": {
+                      "type": "boolean"
+                    },
+                    "bucket": {
+                      "type": "string"
+                    },
+                    "made": {
+                      "type": "boolean",
+                      "description": "The bucket did not exist before"
+                    },
+                    "accounts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "connected"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The key, the bucket or the account does not work; the message says why",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/admin/storage/settings/test": {
       "post": {
         "summary": "Write, read and delete a small object in the saved bucket, and check that it is private",
