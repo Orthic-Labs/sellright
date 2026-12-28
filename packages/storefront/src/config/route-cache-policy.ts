@@ -303,9 +303,9 @@ export function shellRenderUrl(req: { url: string; originalUrl: string }, res: {
  * I-6 + hash CSP at response end. Only for a response createShellRequestMiddleware marked: the full body is buffered (a shell
  * render has no nonce, so the CSP cannot be sent before the body is known), the sha256 of every executable inline script is added
  * to script-src, and Cache-Control becomes the shell header only when shellResponseVerdict passes. Register after the express
- * no-store default and before the router.
+ * no-store default and before the router. `lean` rewrites a page that will be stored (platform/lean-css.server.ts), before hashing.
  */
-export function createShellCacheMiddleware(opts: { enabled: boolean; ttlSeconds: number; sha256Base64: (text: string) => string }) {
+export function createShellCacheMiddleware(opts: { enabled: boolean; ttlSeconds: number; sha256Base64: (text: string) => string; lean?: (html: string) => string }) {
 	return (req: ShellReq, res: ShellRes, next: () => void): void => {
 		if (!opts.enabled || !isShellRender(res)) return next();
 		const chunks: Buffer[] = [];
@@ -322,7 +322,7 @@ export function createShellCacheMiddleware(opts: { enabled: boolean; ttlSeconds:
 			if (typeof chunk === 'function') { cb = chunk; chunk = undefined; }
 			else if (typeof enc === 'function') { cb = enc; enc = undefined; }
 			if (chunk !== undefined && chunk !== null) chunks.push(toBuffer(chunk, enc));
-			const body = Buffer.concat(chunks.splice(0));
+			let body = Buffer.concat(chunks.splice(0));
 			const facts: ShellResponseFacts = {
 				routeClass: 'shell', anonymous: res.locals[SHELL_ANON_LOCAL] === true && !identityHeadersPresent(req.headers), enabled: opts.enabled, status: res.statusCode,
 				contentType: res.getHeader('content-type') as string | undefined, setCookie: res.getHeader('set-cookie'), veto: res.getHeader(EDGE_VETO_HEADER),
@@ -330,6 +330,9 @@ export function createShellCacheMiddleware(opts: { enabled: boolean; ttlSeconds:
 			const verdict = shellResponseVerdict(facts);
 			res.removeHeader(EDGE_VETO_HEADER);
 			if (!res.headersSent) {
+				if (verdict.ok && opts.lean) {
+					try { body = Buffer.from(opts.lean(body.toString('utf8')), 'utf8'); } catch { /* the page as rendered */ }
+				}
 				const csp = res.getHeader('content-security-policy');
 				let hashed = false;
 				if (typeof csp === 'string' && csp) {

@@ -15,6 +15,7 @@ import { sellrightRequestHost } from"./utils/sellright-request-host.server";
 import { resolvePreviewToken, sellrightPreviewToken } from"./utils/sellright-preview-token.server";
 import { assertProdApiConfigured } from"./constants";
 import { NO_STORE_CACHE_CONTROL, createErrorNoStoreMiddleware, createShellCacheMiddleware, createShellRequestMiddleware, isShellRender, shellCacheEnabled, shellExcludedPaths, shellRenderUrl, shellTtlSeconds } from"./config/route-cache-policy";
+import { leanCss } from "./platform/lean-css.server";
 import { shellRenderContext } from"./platform/shell-render-context.server";
 import { snapshotGuard } from"./utils/snapshot-guard";
 import { precompressedStatic } from"./utils/precompressed-static";
@@ -304,6 +305,7 @@ app.use(createShellCacheMiddleware({
   enabled: SHELL_CACHE_ON,
   ttlSeconds: shellTtlSeconds(),
   sha256Base64: (text) => createHash('sha256').update(text, 'utf8').digest('base64'),
+  lean: leanCss, // #427: only the styles the page can use
 }));
 
 // URL canonicalisation for public sections (STOREFRONT_CANONICAL_SECTIONS, default OFF). It sits after the snapshot guard

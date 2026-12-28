@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { clientDistDir, inlineStylesheetInjections, readBuiltCss } from './inline-stylesheet.server';
+import { clientDistDir, GLOBAL_SHEET_SCRIPT, inlineStylesheetInjections, readBuiltCss } from './inline-stylesheet.server';
 
 const link = (href: string) => ({ tag: 'link', location: 'head' as const, attributes: { rel: 'stylesheet', href } });
 
@@ -16,6 +16,38 @@ describe('inline global stylesheet (#425 step 2)', () => {
 		// #427: the file stays linked at the end of <body> so client navigation keeps the page styled.
 		expect(out[2]).toEqual({ tag: 'link', location: 'body', attributes: { rel: 'stylesheet', href: '/build/style-A.css', media: 'print', 'data-sr-global': '' } });
 		expect(out).toHaveLength(3);
+	});
+
+	describe('the script that applies the whole file', () => {
+		const run = (style: string) => {
+			document.head.innerHTML = `${style}<style q:style="c"></style>`;
+			document.body.innerHTML = '<link : rel="stylesheet" href="/build/style-A.css" media="print" data-sr-global="">';
+			new Function(GLOBAL_SHEET_SCRIPT)();
+			return () => [...document.querySelectorAll('style,link')].map((e) => e.tagName + (e.getAttribute('media') ? `:${e.getAttribute('media')}` : ''));
+		};
+		const loaded = () => document.querySelector('link')!.dispatchEvent(new Event('load'));
+
+		it('a page with all rules inline: at the first interaction, once, before the component styles', () => {
+			const now = run('<style data-sr-global=""></style>');
+			loaded();
+			expect(now()).toEqual(['STYLE', 'STYLE', 'LINK:print']);
+			for (const t of ['touchstart', 'pointerdown', 'keydown']) document.dispatchEvent(new Event(t));
+			expect(now()).toEqual(['STYLE', 'LINK:all', 'STYLE', 'LINK:print']);
+		});
+
+		it('a lean page: as soon as the file has loaded, once', () => {
+			const now = run('<style data-sr-global="lean"></style>');
+			loaded();
+			document.dispatchEvent(new Event('pointerdown'));
+			expect(now()).toEqual(['STYLE', 'LINK:all', 'STYLE', 'LINK:print']);
+			expect(document.querySelector('link')!.hasAttribute(':')).toBe(false); // Qwik must not count the copy as its own element
+		});
+
+		it('without the inline style: the link itself', () => {
+			const now = run('');
+			document.dispatchEvent(new Event('pointerdown'));
+			expect(now()).toEqual(['STYLE', 'LINK:all']);
+		});
 	});
 
 	it('keeps the link when the file cannot be read', () => {

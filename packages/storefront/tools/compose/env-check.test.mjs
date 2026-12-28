@@ -14,7 +14,7 @@ const SCHEMA_FILE = path.join(HERE, '..', '..', 'brand-env.schema.json');
 const schema = () => structuredClone(loadSchema(SCHEMA_FILE));
 
 /** compose writes every setting into .env.production as its build env name, defaults included. */
-const SETTINGS_ENV_DEFAULT = { VITE_SR_PDP_STOCK_TRIGGER: 'qidle', VITE_SR_SHOP_STOCK_ON_LOAD: 'manifest', VITE_SR_PDP_BFCACHE_REFRESH: 'false', VITE_SR_PDP_PRICE_IN_JSONLD: 'false' };
+const SETTINGS_ENV_DEFAULT = { VITE_SR_PDP_STOCK_TRIGGER: 'qidle', VITE_SR_SHOP_STOCK_ON_LOAD: 'manifest', VITE_SR_PDP_BFCACHE_REFRESH: 'false', VITE_SR_PDP_PRICE_IN_JSONLD: 'true' };
 const withSettings = (o) => ({ ...o, ...SETTINGS_ENV_DEFAULT });
 
 const baseBrand = () => ({
@@ -212,7 +212,7 @@ test('settings: defaults, enum and boolean validation, unknown keys', async () =
 	brand.settings = { 'pdp.stockRefreshTrigger': 'qinit', 'pdp.bfcacheRefresh': true, 'shop.stockOnLoad': 'live' };
 	const ok = await run({ brand, sch: wired });
 	assert.deepEqual(ok.problems.list, []);
-	assert.deepEqual(ok.r.settings, { 'pdp.bfcacheRefresh': true, 'pdp.priceInJsonLd': false, 'pdp.stockRefreshTrigger': 'qinit', 'shop.stockOnLoad': 'live' });
+	assert.deepEqual(ok.r.settings, { 'pdp.bfcacheRefresh': true, 'pdp.priceInJsonLd': true, 'pdp.stockRefreshTrigger': 'qinit', 'shop.stockOnLoad': 'live' });
 	const bad = baseBrand();
 	bad.settings = { 'pdp.stockRefreshTrigger': 'qvisible', 'pdp.bfcacheRefresh': 'yes', 'pdp.nope': 1 };
 	const x = await run({ brand: bad });

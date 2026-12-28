@@ -1,7 +1,7 @@
 // A20: the platform settings, typed, with the defaults brand-env.schema.json declares (settings section). compose validates
 // brand.json `settings` and writes each one into .env.production as its build env name (the schema's `env`); this module reads them
 // once at build time. An absent or invalid value is the default (today's behaviour: qidle PDP refresh, manifest-only shop load, no
-// bfcache refresh, no price in the cached page). platform/stock-triggers.ts reads the first three, platform/product.ts and
+// bfcache refresh, the price in the cached page's structured data, #720). platform/stock-triggers.ts reads the first three, platform/product.ts and
 // platform/configurator-detail.ts the last (settings.wiring.test.ts): the settings decide WHEN a live read
 // happens, never whether stock is cached (it never is) or what missing stock means (out of stock).
 export interface PlatformSettings {
@@ -19,7 +19,7 @@ export const PLATFORM_SETTING_DEFAULTS: Readonly<PlatformSettings> = {
 	'pdp.stockRefreshTrigger': 'qidle',
 	'shop.stockOnLoad': 'manifest',
 	'pdp.bfcacheRefresh': false,
-	'pdp.priceInJsonLd': false,
+	'pdp.priceInJsonLd': true,
 };
 
 const ALLOWED: { [K in keyof PlatformSettings]: readonly PlatformSettings[K][] } = {

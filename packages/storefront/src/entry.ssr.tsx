@@ -17,7 +17,7 @@ import { extractBase } from './utils/i18n';
 import { identityFromStaticTheme } from './theme/theme.config';
 import { ipCountry } from './platform/head-analytics';
 import { headOrderWriter } from './platform/head-order';
-import { clientDistDir, inlineStylesheetInjections, readBuiltCss } from './platform/inline-stylesheet.server';
+import { clientDistDir, GLOBAL_SHEET_SCRIPT, inlineStylesheetInjections, readBuiltCss } from './platform/inline-stylesheet.server';
 import { loadWarmScript } from './platform/warm-graph.server';
 import { earlyReadsStream } from './platform/early-reads.server';
 import { deferredLoaderInjections } from './platform/deferred-loader.server';
@@ -70,9 +70,11 @@ export default function (opts: ExtendedRenderOptions) {
 	// Per request: the warm script carries this render's nonce (a shell render has none; the express layer hashes it instead).
 	// #425: Qwik's loader starts after the first frame (platform/deferred-loader.server.ts); the framework's own loader tag is off below.
 	const loaderSrc = base?.qwikLoader ? `/build/${base.qwikLoader}` : null;
+	const script = (code: string) => ({ tag: 'script', location: 'head' as const, attributes: { ...(nonce ? { nonce } : {}), dangerouslySetInnerHTML: code } });
 	const extra = [
+		...(base?.injections?.some((i) => i.tag === 'style' && i.attributes && 'data-sr-global' in i.attributes) ? [script(GLOBAL_SHEET_SCRIPT)] : []),
 		...(loaderSrc ? deferredLoaderInjections(loaderSrc, nonce) : []),
-		...(warm ? [{ tag: 'script', location: 'head' as const, attributes: { ...(nonce ? { nonce } : {}), dangerouslySetInnerHTML: warm } }] : []),
+		...(warm ? [script(warm)] : []),
 	];
 	const renderManifest = base && extra.length ? { ...base, injections: [...(base.injections ?? []), ...extra] } : base;
 	const result = renderToStream(<Root nonce={nonce} country={country} />, {

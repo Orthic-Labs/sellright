@@ -10,6 +10,17 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.23 - 2026-12-28
+
+- Faster: a page kept by the edge cache carries only the styles it can use, not those of every other page. It is about a fifth smaller, and a tap on a
+  product or the bag no longer waits for the browser to apply the complete stylesheet, which now happens while the page loads (#427).
+- Fixed: at the first tap or key press the complete stylesheet no longer overrides a page's own styles. Widths and line heights of such a page could
+  change at that moment (#721).
+- Changed: product pages state the price in their structured data for search engines without a setting. A shop that does not want that sets
+  `pdp.priceInJsonLd` to `false`; `deploy/edge-conformance.mjs` then needs `--no-price-in-jsonld` (#720).
+- Added: `prefetchShopWhenQuiet()` for a shop whose links load whole pages: it loads the HTML of `/shop/` early, once, after the page has gone quiet.
+  No scripts run and nothing changes for a shop that does not call it (#722).
+
 ## 0.4.22 - 2026-12-27
 
 - Fixed: a tap on a plain product link, one that loads the whole page, no longer asks for answers only the router's own page changes use. They made
