@@ -33,4 +33,6 @@ States: `held`, then `consumed` or `released`. A policy asks for holds in its at
 
 ## Sweeps
 
+`gateway-recovery` runs every 5 minutes and asks the provider about payments without a clear answer after `JOBS_GATEWAY_RECOVERY_AGE_MIN` (default 15). For Stripe it records an intent that was paid, is on its way or was cancelled there, as the webhook would: the page was closed before it could confirm, and no webhook came (#726). It leaves an open intent alone, asks up to `JOBS_GATEWAY_RECOVERY_MAX_ATTEMPTS` times (default 10) with growing pauses, and never cancels. It is on unless `JOBS_GATEWAY_RECOVERY_APPLY=0`.
+
 `PAYMENT_INTENT_DEADLINE_MIN` (default 60) is the deadline for open intents. Unresolved Stripe intents are searched, settled or cancelled before an order is given up. Money still in flight is held. A lookup that fails backs off, and after five tries it is flagged for a person (`stripe_intent_unresolvable`). The `release-stale` job acts only with `JOBS_RELEASE_STALE_APPLY=1`; `reservation-release-sweep` runs every 15 minutes.

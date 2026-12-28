@@ -10,6 +10,11 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.25 - 2026-12-28
+
+- Fixed: an order paid through Stripe is confirmed within about 20 minutes when the shopper closed the page before it could confirm and Stripe's webhook
+  did not arrive. The recovery job asked only the other providers; a Stripe order waited for the clean-up of unpaid orders, which is off by default (#726).
+
 ## 0.4.24 - 2026-12-28
 
 - Fixed: a tap in the first seconds, before a page's complete stylesheet has arrived, no longer makes the browser fetch it ahead of the scripts that tap
