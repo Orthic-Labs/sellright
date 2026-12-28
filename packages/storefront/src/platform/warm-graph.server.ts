@@ -38,7 +38,7 @@ export type WarmGroup = 'cart' | 'home' | 'shop' | 'product' | 'checkout';
 const RENDER_CTX = new Set(['component$', 'useTask$', 'useVisibleTask$', 'useComputed$', 'useStyles$', '$']);
 const isRender = (s: ManifestSymbol) => s.ctxKind !== 'eventHandler' && RENDER_CTX.has(s.ctxName);
 // brand/configurator: a brand's own configurator view (Rotten's overlay), whose add-to-cart click was a cold ~0.7 s fetch.
-const PRODUCT = /^(routes\/products\/|routes\/shop\/\[slug\]\/|brand-slots\/route\.product|platform\/controllers\/(product|stock-read|configurator)|components\/reviews\/|brand\/configurator\/)/;
+const PRODUCT = /^(routes\/products\/|routes\/shop\/\[slug\]\/|brand-slots\/route\.product|platform\/controllers\/(product|stock-read|configurator|cart-preload)|components\/reviews\/|brand\/configurator\/)/;
 
 const GROUPS: Record<WarmGroup, (s: ManifestSymbol, brandHome: boolean) => boolean> = {
 	// The cart toggle's own functions (platform/cart.ts useCartToggle, gateway bindAction) were two serial ~0.3 s fetches

@@ -14,6 +14,8 @@ must update the matching changelog in the same push.
 
 - Fixed: an order paid through Stripe is confirmed within about 20 minutes when the shopper closed the page before it could confirm and Stripe's webhook
   did not arrive. The recovery job asked only the other providers; a Stripe order waited for the clean-up of unpaid orders, which is off by default (#726).
+- Faster: a tap on Add to bag as soon as a product page shows it no longer fetches one last small file on its own. On a slow phone the slowest of 18
+  such taps opened the bag after 2.3 seconds instead of 2.55 (#728).
 
 ## 0.4.24 - 2026-12-28
 
