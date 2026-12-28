@@ -94,15 +94,15 @@ describe('/ (home): spotlight, feature strip and featured tiles', () => {
 
 describe('/shop/ (base and branded)', () => {
 	const detail: ConfiguratorDetail = { listing: [{ slug: 'tee', name: 'Tee', href: '/shop/tee/', image: null, priceCents: PRICE, currencyCode: 'USD', availability: 'in-stock' }], detail: [model('tee')], detailStatus: 'ok', source: 'manifest' };
-	it('branded shop loader value: no listing (stock-bearing), detail without price or stock hint', () => {
-		const shell = shellConfiguratorDetail(detail);
+	it('branded shop loader value without prices for search engines: no listing (stock-bearing), detail without price or stock hint', () => {
+		const shell = shellConfiguratorDetail(detail, false);
 		const text = JSON.stringify(shell);
 		expect(shell.listing).toEqual([]);
 		expect(priceFree(text)).toEqual([]);
 		expect(stockFree(text)).toEqual([]);
 	});
-	it('shop head ProductGroup JSON-LD of a shell model: no offers, no price', () => {
-		const shell = shellConfiguratorDetail(detail);
+	it('shop head ProductGroup JSON-LD of such a shell model: no offers, no price', () => {
+		const shell = shellConfiguratorDetail(detail, false);
 		const schema = JSON.stringify(productGroupSchema(shell.detail[0], { siteOrigin: 'https://x.test', brandName: 'B' }));
 		expect(schema).not.toContain('Offer');
 		expect(priceFree(schema)).toEqual([]);
