@@ -94,6 +94,7 @@ refuses sellright update "$BROKEN"; version_is "$OLD"; open_shop; sign_in owner@
 step "Update to $NEW"
 sellright update --check | grep "$NEW"; sellright update; version_is "$NEW"; open_shop; sellright status; public_routes; shop_is_open
 sign_in owner@sellright.test "$password"; sells; refuses sellright update "$OLD"
+for i in $(seq 30); do [ -s /var/lib/sellright-storefront/.build.json ] && break; [ "$i" -lt 30 ] || fail "no page files are kept (#734)"; sleep 1; done
 [ "$(curl -fsS "https://$ADMIN/assets/marker.txt")" = first ] || fail "a picture is gone"
 
 step "Restore the off-site copy as on another server: other keys, other data"

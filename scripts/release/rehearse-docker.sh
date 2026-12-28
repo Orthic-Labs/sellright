@@ -37,5 +37,9 @@ docker compose up -d --wait --wait-timeout 120
 [ "$(ask "$ADMIN" /v1/health | jq -r .version)" = "$new" ]
 ask "$ADMIN" /v1/admin/login -f -o /dev/null -H 'content-type: application/json' -d '{"email":"owner@sellright.test","password":"rehearsal-password"}'
 public_routes; shop_is_open
+# The compose file of the new release, put in as docs/runbooks/installation.md says: the storefront can write the folder for page files (#734).
+mkdir fresh; docker run --rm --user "$(id -u):$(id -g)" -v "$work/fresh:/out" "ghcr.io/orthic-labs/sellright:$new" container init --domain "$ADMIN"; cp fresh/compose.yaml compose.yaml
+docker compose up -d --wait --wait-timeout 120; shop_is_open
+for i in $(seq 30); do docker compose exec -T storefront /app/node -e "require('fs').statSync('/var/lib/sellright-storefront/.build.json')" 2>/dev/null && break; [ "$i" -lt 30 ] || { echo "no page files are kept" >&2; exit 1; }; sleep 1; done
 trap - EXIT; docker compose down -v --timeout 5
 echo "REHEARSED: Docker Compose, $old to $new"

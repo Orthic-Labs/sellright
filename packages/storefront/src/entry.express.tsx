@@ -19,6 +19,7 @@ import { leanCss } from "./platform/lean-css.server";
 import { shellRenderContext } from"./platform/shell-render-context.server";
 import { snapshotGuard } from"./utils/snapshot-guard";
 import { precompressedStatic } from"./utils/precompressed-static";
+import { keepBuild } from "./platform/keep-build.server";
 import { createErrorPathLog } from "./utils/error-path-log";
 import { createServerFunctionGuard, createServerFunctionRateLimit } from "./utils/qrl-guard";
 import { readFileSync } from 'node:fs';
@@ -127,6 +128,13 @@ app.use(['/build', '/assets', '/fonts'], (_req, res, next) => { res.setHeader('X
 app.use(['/build', '/assets', '/fonts'], snapshotGuard);
 app.use('/build', precompressedStatic(buildDir, { skip: neverServedFromDisk }));
 app.use('/build', express.static(buildDir, { immutable: true, maxAge: '1y' }));
+// What this build does not have, a page from before the last update may still ask for (#734, platform/keep-build.server.ts). Off without a folder.
+const keptDir = process.env.SELLRIGHT_KEPT_FILES;
+if (keptDir) {
+  app.use('/build', precompressedStatic(keptDir, { skip: neverServedFromDisk }));
+  app.use('/build', express.static(keptDir, { immutable: true, maxAge: '1y', dotfiles: 'ignore' }));
+  keepBuild(buildDir, keptDir, neverServedFromDisk).catch((e) => console.error('[kept-files] pages open during an update will miss their scripts:', e));
+}
 app.use('/assets', express.static(assetsDir, { immutable: true, maxAge: '1y' }));
 app.use('/fonts', express.static(join(distDir, 'fonts'), { immutable: true, maxAge: '1y' }));
 

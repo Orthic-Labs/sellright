@@ -17,6 +17,9 @@ export const RUN_DIR = process.env.E2E_RUN_DIR ? resolve(process.env.E2E_RUN_DIR
  *  the real publisher writes generations here and the storefront server reads the same directory. */
 export const CATALOG_DIR = process.env.E2E_CATALOG_DIR ? resolve(process.env.E2E_CATALOG_DIR) : undefined;
 
+/** Where the storefront server under test keeps the page files of earlier versions (platform/keep-build.server.ts). */
+export const KEPT_DIR = join(RUN_DIR, 'kept-files');
+
 /** True when the suite was pointed at an API somebody else runs (PLAYWRIGHT_API_URL): no fresh DB, no mock gateways. */
 export const EXTERNAL_API = !!process.env.PLAYWRIGHT_API_URL;
 

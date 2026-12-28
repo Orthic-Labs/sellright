@@ -10,6 +10,12 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.27 - 2026-12-28
+
+- Fixed: a page that is open while a shop is updated goes on working. Pages name their scripts by content and an update replaced them all, so what the
+  page had not loaded yet, such as the bag, was dead. The page server now keeps the files of earlier versions for 8 days, in a folder of its own
+  (`SELLRIGHT_KEPT_FILES`; the installer and the Docker setup set it). It starts to help with the update after this one (#734).
+
 ## 0.4.26 - 2026-12-28
 
 - Faster: a tap made before a page's code has arrived no longer shares the line with pictures out of sight. They stop at the tap and load as soon as the
