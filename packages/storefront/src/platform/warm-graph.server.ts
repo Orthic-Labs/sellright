@@ -60,7 +60,9 @@ const GROUPS: Record<WarmGroup, (s: ManifestSymbol, brandHome: boolean) => boole
 		(/^platform\/controllers\/configurator/.test(s.origin) && isRender(s)) ||
 		(/^brand-slots\/route\.home/.test(s.origin) && /(^|_)[A-Z][A-Za-z0-9]*Island_/.test(s.displayName) && (isRender(s) || s.ctxKind === 'eventHandler')),
 	// The shop page with adds of its own (a brand's tiles): its controller and view, and their handlers.
-	shop: (s) => /^(platform\/controllers\/(shop|stock-read|configurator|cart-preload)|brand-slots\/route\.shop|brand\/(?!pages\/))/.test(s.origin) && (isRender(s) || s.ctxKind === 'eventHandler'),
+	// Not the page's own styles as text (#732): this warms on the shop page only, and the page from the server has them. A part of the page that
+	// may first render in the browser keeps its styles here; so does all of the product page, whose pay-later line comes after the option.
+	shop: (s) => /^(platform\/controllers\/(shop|stock-read|configurator|cart-preload)|brand-slots\/route\.shop|brand\/(?!pages\/))/.test(s.origin) && !(s.ctxName === 'useStyles$' && s.origin.startsWith('brand-slots/')) && (isRender(s) || s.ctxKind === 'eventHandler'),
 	// The product page's click handlers too (option pills, add to cart): the add-to-cart handler was itself a cold fetch.
 	product: (s) => PRODUCT.test(s.origin) && (isRender(s) || s.ctxKind === 'eventHandler'),
 	checkout: (s) =>
@@ -93,7 +95,7 @@ export function productData(m: Manifest): string[] {
 /** The inline warm script. Home: `/`; product: /products/<slug>/ or /shop/<slug>/ (Rotten's PDP route). The shop page only when its tiles
  *  add to the cart themselves (a button with data-live-sku); other listings would load code they never run. Save-Data warms nothing. */
 export function warmScript(groups: Record<WarmGroup, string[]>, data: string[] = []): string {
-	return `(()=>{var g=${JSON.stringify(groups)},q=${JSON.stringify(data)},d={};function w(k,low,then){if(d[k])return;d[k]=1;var a=g[k]||[],n=a.length,one=function(){if(!--n&&then)then()};for(var i=0;i<a.length;i++){var l=document.createElement('link');l.rel='modulepreload';l.href=a[i];if(low)l.fetchPriority='low';if(then)l.onload=l.onerror=one;document.head.appendChild(l)}}` +
+	return `(()=>{var g=${JSON.stringify(groups)},q=${JSON.stringify(data)},d={},c=0,P;function w(k,low,then){if(d[k])return;d[k]=1;var a=g[k]||[],n=a.length,one=function(){if(!--n&&then)then();if(!--c)back()};c+=n;for(var i=0;i<a.length;i++){var l=document.createElement('link');l.rel='modulepreload';l.href=a[i];if(low)l.fetchPriority='low';l.onload=l.onerror=one;document.head.appendChild(l)}}` +
 		// #684: Stripe.js (330 KB, its own host) right after the checkout's own files, not after they have also run. Only with a bag and a Stripe
 		// shop (early-reads.ts sets `sj`), never beside our own files: two hosts share the phone's line without any order.
 		`function pay(){var s=window.${EARLY_READS_GLOBAL};if(s&&s.sj)s.sj.then(function(y){if(!y||location.pathname!=='/checkout/')return;var l=document.createElement('link');l.rel='preload';l.as='script';l.href='${STRIPE_JS}';document.head.appendChild(l)})}` +
@@ -105,7 +107,12 @@ export function warmScript(groups: Record<WarmGroup, string[]>, data: string[] =
 		`function ask(h){if(d[h])return;d[h]=1;var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href=h;document.head.appendChild(l)}` +
 		`function route(u){if(u.pathname===location.pathname)return;var p=u.pathname.replace(/\\/?$/,'/'),c=document.querySelector('[q\\\\:manifest-hash]'),v=c&&c.getAttribute('q:manifest-hash');ask(p+'q-route.json'+u.search);if(v&&!sd())q.forEach(function(i){ask(p+'q-loader-'+i+'.'+v+'.json'+u.search)})}` +
 		`function intent(e){if((e.type==='pointerdown'||e.type==='touchstart')&&/^\\/(products|shop)\\/[^/]+\\/?$/.test(location.pathname)){w('product');w('cart')}if(e.type!=='pointerover'&&e.type!=='focusin'&&location.pathname==='/shop/'&&e.target.closest&&e.target.closest('button[data-live-sku]')){w('shop');w('cart')}var t=e.target,b=t&&t.closest?t.closest('button'):null;if(b&&/cart|bag/i.test((b.getAttribute('aria-label')||'')+' '+b.textContent))w('cart');var a=t&&t.closest?t.closest('a[href],[data-warm]'):null;if(!a)return;var k=a.getAttribute('data-warm');if(k){w(k);return}try{var u=new URL(a.href,location.href);if(u.origin!==location.origin)return;if(u.pathname.indexOf('/checkout')===0)w('checkout');else if(/^\\/(products|shop)\\/[^/]+\\/?$/.test(u.pathname)){w('product');if((e.type==='pointerdown'||e.type==='touchstart')&&a.hasAttribute('q:link'))route(u)}}catch(x){}}` +
-		`['pointerover','focusin','pointerdown','touchstart'].forEach(function(t){document.addEventListener(t,intent,{capture:true,passive:true})})})()`;
+		`['pointerover','focusin','pointerdown','touchstart'].forEach(function(t){document.addEventListener(t,intent,{capture:true,passive:true})});` +
+		// #730: a tap whose code is still on its way: pictures out of sight stop loading until it is there (3 s at most, or a scroll). On a slow
+		// phone the 15 pictures of a shop page took more of the line than the code. A stopped picture starts again from its own address.
+		`function hold(){if(!c||P)return;P=[];[].forEach.call(document.images,function(i){if(i.complete)return;var r=i.getBoundingClientRect();if(r.bottom>0&&r.top<innerHeight&&r.right>0&&r.left<innerWidth)return;var u=i.parentNode;[i].concat(u&&u.tagName==='PICTURE'?[].slice.call(u.querySelectorAll('source')):[]).forEach(function(e){['srcset','src'].forEach(function(n){var v=e.getAttribute(n);if(v!==null){P.push([e,n,v]);e.removeAttribute(n)}})})});setTimeout(back,3000);addEventListener('scroll',back,{once:true,passive:true})}` +
+		`function back(){var l=P;if(!l)return;P=0;l.forEach(function(x){if(!x[0].hasAttribute(x[1]))x[0].setAttribute(x[1],x[2])})}` +
+		`['pointerdown','touchstart'].forEach(function(t){document.addEventListener(t,hold,{capture:true,passive:true})})})()`;
 }
 
 /** The script for this build, from <distDir>/q-manifest.json (the runtime manifest strips symbol origins), or null. */

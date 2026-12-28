@@ -39,7 +39,9 @@ const AREAS = [
 	['blog', /^(routes\/blog|brand-slots\/route\.blog|platform\/blog\b)/],
 	['account', /^(routes\/(account|sign-in|orders|forgot-password|password-reset|verify|affiliate)|components\/(auth|account|loyalty|order-tracking)\/)/],
 	// Legal, about and story pages (Damned brand/static-pages, Rotten brand/pages: ~64-81 KB of render code): their own bundle, not the shell bundle every page loads.
-	['legal', /^brand\/(static-pages\.|pages\/)/],
+	// The slot that shows them too: without an area it counted as shell, and the code of all these pages lay in one file with what the
+	// shop's tiles use (14 KB at the first tap in the shop, #732).
+	['legal', /^(brand\/(static-pages\.|pages\/)|brand-slots\/route\.content\.)/],
 	// Analytics runs on every page (analytics-mount and the modules only it imports): shell. Without an area they were 3-4 files
 	// under 2 KB on every page (#429).
 	['shell', /^(root\.tsx|routes\/layout\.tsx|brand-slots\/(shell\.|legal\.)|components\/(header|footer|menu|head|icons|ui|buttons|modal)\/|contexts\/|hooks\/|brand\/|platform\/(stock-triggers|live-values|early-reads)\b|platform\/controllers\/(shell|analytics-mount|conversion|loyalty|user-data|purchase-identity)\b|sellright\/analytics\b)/],
@@ -134,7 +136,8 @@ export function areaSets(graph, symbolArea) {
 /** sharedGroup with area-set names: `sets` is filled by the build (areaSets over the module graph) before chunking. */
 export function sharedAreaGroup(sets) {
 	const closed = sharedGroup();
-	return (id, ctx) => (closed(id, ctx) ? (sets.get(id) ?? 'sr-x') : null);
+	// A stylesheet read as text is a leaf and only its useStyles$ needs it: apart, or whoever uses the code beside it loads the text too (#732).
+	return (id, ctx) => (closed(id, ctx) ? (sets.get(id) ?? 'sr-x') + (/\.css\?inline$/.test(id) ? '-css' : '') : null);
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

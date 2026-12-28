@@ -31,6 +31,15 @@ describe('warm graph (#425 step 3)', () => {
 		expect(Object.values(g).flat()).not.toContain('/build/q-homeview.js');
 	});
 
+	it('the shop page does not warm its own styles, which the page from the server has; what it may render later keeps them (#732)', () => {
+		const m = {
+			symbols: { a: sym('brand-slots/route.shop.tsx', 'useStyles$'), b: sym('brand-slots/route.shop.tsx'), c: sym('brand/Sizes.tsx', 'useStyles$'), d: sym('routes/products/[...slug]/product-styles.ts', 'useStyles$') },
+			mapping: { a: 'q-shop-look.js', b: 'q-shop.js', c: 'q-sizes-look.js', d: 'q-pdp-look.js' }, bundles: { 'q-shop-look.js': { imports: ['q-css.js'] } },
+		};
+		const g = warmGroups(m);
+		expect([g.shop, g.product]).toEqual([['/build/q-shop.js', '/build/q-sizes-look.js'], ['/build/q-pdp-look.js']]);
+	});
+
 	it('product warms the bag preload\'s own task: the first tap on Add to bag fetched it alone, one more round trip', () => {
 		const m = { symbols: { a: sym('platform/controllers/cart-preload.ts', 'useVisibleTask$') }, mapping: { a: 'q-preload.js' }, bundles: { 'q-preload.js': {} } };
 		expect(warmGroups(m).product).toEqual(['/build/q-preload.js']);

@@ -10,6 +10,14 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.26 - 2026-12-28
+
+- Faster: a tap made before a page's code has arrived no longer shares the line with pictures out of sight. They stop at the tap and load as soon as the
+  code is there, after 3 seconds at most or at a scroll. On a slow phone the bag, tapped as soon as the shop page shows it, opens after 1.7 seconds instead
+  of 2.1 (#730).
+- Smaller: the first tap in a shop whose tiles add to the bag no longer downloads the code of the content pages or the shop page's own styles, about 7 of
+  178 KB on one shop (#732).
+
 ## 0.4.25 - 2026-12-28
 
 - Fixed: an order paid through Stripe is confirmed within about 20 minutes when the shopper closed the page before it could confirm and Stripe's webhook
