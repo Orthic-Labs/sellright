@@ -45,8 +45,9 @@ func tabSQL(tab, state string) string {
 	panic("fulfilment: unknown tab " + tab)
 }
 
-// tabSums defines t: one row per order that matches, with its units and its payment status. Each child table is summed once
-// per order, not once per row of the page. With narrow, the sums leave out orders that no count can include: every tab over
+// tabSums defines t: one row per order that matches, with its units and its payment and shipping status, which are
+// orders.PaymentStatusWithBalanceSQL and orders.FulfillmentStatusSQL; a test holds them against each other. Each child table is
+// summed once per order, not once per row of the page, and not at all for a column that the query does not read. With narrow, the sums leave out orders that no count can include: every tab over
 // units is false for a cancelled order, and a refunded one needs no payment to be told from an unpaid one. The payment
 // status of a cancelled order means nothing then.
 func tabSums(match string, narrow bool) string {
@@ -59,7 +60,8 @@ func tabSums(match string, narrow bool) string {
 	const live, open = `"order".state <> 'Cancelled'`, `"order".state NOT IN ('Cancelled', 'Refunded')`
 	return `ol AS (
 			SELECT ol.order_id, sum(greatest(ol.quantity - ol.fulfilled_qty - ol.cancelled_qty, 0))::int AS open_qty,
-				coalesce(sum(greatest(ol.quantity - ol.fulfilled_qty - ol.cancelled_qty, 0)) FILTER (WHERE pv.is_pre_order), 0)::int AS open_pre, sum(ol.fulfilled_qty)::int AS shipped
+				coalesce(sum(greatest(ol.quantity - ol.fulfilled_qty - ol.cancelled_qty, 0)) FILTER (WHERE pv.is_pre_order), 0)::int AS open_pre, sum(ol.fulfilled_qty)::int AS shipped,
+				sum(greatest(ol.quantity - ol.cancelled_qty, 0))::int AS units
 			FROM order_line ol LEFT JOIN product_variant pv ON pv.id = ol.variant_id WHERE ` + scope("ol", live) + ` GROUP BY ol.order_id),
 		pay AS (
 			SELECT p.order_id, sum(p.amount) FILTER (WHERE ` + orderstate.UsableTenderSQL("p") + `) AS settled, bool_or(p.state = 'Settled') AS any_settled,
@@ -67,6 +69,9 @@ func tabSums(match string, narrow bool) string {
 			FROM payment p WHERE ` + scope("p", open) + ` GROUP BY p.order_id),
 		back AS (
 			SELECT r.order_id, sum(r.amount) AS edited FROM refund r WHERE ` + orderstate.CountedEditRefundSQL("r") + ` AND ` + scope("r", open) + ` GROUP BY r.order_id),
+		ship AS (
+			SELECT f.order_id, bool_or(f.state = 'Delivered') AS arrived, bool_or(f.state NOT IN ('Cancelled', 'Delivered')) AS under_way
+			FROM fulfillment f WHERE ` + scope("f", live) + ` GROUP BY f.order_id),
 		t AS (
 			SELECT "order".id AS id, "order".state AS state, coalesce(ol.open_qty, 0) AS open_qty, coalesce(ol.open_pre, 0) AS open_pre, coalesce(ol.shipped, 0) AS shipped,
 				-- The inner CASE reads the large metadata only for a paid order that still owes money.
@@ -77,8 +82,15 @@ func tabSums(match string, narrow bool) string {
 					WHEN "order".state = 'Paid' THEN 'paid'
 					WHEN "order".state = 'Cancelled' THEN (CASE WHEN pay.any_settled THEN 'paid' WHEN pay.any_auth THEN 'voided' WHEN pay.any_failed THEN 'failed' ELSE 'pending' END)
 					ELSE (CASE pay.latest WHEN 'Authorized' THEN 'authorized' WHEN 'Declined' THEN 'failed' WHEN 'Failed' THEN 'failed' ELSE 'pending' END)
-				END AS payment_status
-			FROM "order" LEFT JOIN ol ON ol.order_id = "order".id LEFT JOIN pay ON pay.order_id = "order".id LEFT JOIN back ON back.order_id = "order".id WHERE ` + match + `)`
+				END AS payment_status,
+				CASE WHEN coalesce(ol.units, 0) <= 0 THEN 'fulfilled'
+					WHEN ol.shipped <= 0 THEN 'unfulfilled'
+					WHEN ol.shipped < ol.units THEN 'partially_fulfilled'
+					WHEN ship.arrived AND ship.under_way THEN 'partially_delivered'
+					WHEN ship.arrived THEN 'delivered'
+					ELSE 'fulfilled'
+				END AS fulfillment_status
+			FROM "order" LEFT JOIN ol ON ol.order_id = "order".id LEFT JOIN pay ON pay.order_id = "order".id LEFT JOIN back ON back.order_id = "order".id LEFT JOIN ship ON ship.order_id = "order".id WHERE ` + match + `)`
 }
 
 func yes() reqin.Type { return reqin.Optional(reqin.Enum("true", "false", "1", "0")) }
@@ -128,8 +140,9 @@ func listFilter(b *reqin.Object, storeID string) *where {
 	if v := b.Text("to"); v != "" {
 		q.add(effectiveDate + " < " + q.bind(v+"T00:00:00Z") + "::text::timestamptz + interval '1 day'")
 	}
+	var sums []string // over the columns of t in tabSums
 	if v := b.Text("paymentStatus"); v != "" {
-		q.add(orders.PaymentStatusWithBalanceSQL() + " = " + q.bind(v))
+		sums = append(sums, "payment_status = "+q.bind(v))
 	}
 	if v := b.Text("shippingMethod"); v == "__none__" {
 		q.add(`"order".shipping_method_code IS NULL`)
@@ -137,7 +150,7 @@ func listFilter(b *reqin.Object, storeID string) *where {
 		q.add(`"order".shipping_method_code = ` + q.bind(v))
 	}
 	if v := b.Text("fulfillmentStatus"); v != "" {
-		q.add(orders.FulfillmentStatusSQL() + " = " + q.bind(v))
+		sums = append(sums, "fulfillment_status = "+q.bind(v))
 	}
 	if on("preOrder") {
 		q.add(`"order".is_pre_order`)
@@ -145,7 +158,10 @@ func listFilter(b *reqin.Object, storeID string) *where {
 	if v := b.Text("tab"); stateTab(v) {
 		q.add(tabSQL(v, `"order".state`))
 	} else if v != "" {
-		q.add(`"order".id IN (WITH ` + tabSums(`"order".store_id = $1`, false) + ` SELECT id FROM t WHERE ` + tabSQL(v, "state") + `)`)
+		sums = append(sums, tabSQL(v, "state"))
+	}
+	if q.summed = len(sums) > 0; q.summed {
+		q.add(`"order".id IN (WITH ` + tabSums(`"order".store_id = $1`, false) + ` SELECT id FROM t WHERE ` + strings.Join(sums, " AND ") + `)`)
 	}
 	if v := b.Text("q"); v != "" {
 		q.add(searchSQL(q.bind("%"+v+"%") + "::text"))
@@ -194,9 +210,9 @@ func (s *Service) List(w http.ResponseWriter, r *http.Request) error {
 	}{Items: []listedOrder{}, Page: b.Int("page"), PageSize: b.Int("pageSize")}
 	q := listFilter(b, st.StoreID)
 	filter, args := q.sql(), len(q.args)
-	// A tab over units sums the whole store once. The matches are counted in that same pass, not in a second one.
-	counted, total := b.Text("tab") != "" && !stateTab(b.Text("tab")), "0"
-	if counted {
+	// A filter over sums reads the whole store once. The matches are counted in that same pass, not in a second one.
+	total := "0"
+	if q.summed {
 		total = "count(*) OVER ()"
 	}
 	sum := func(units, more string) string {
@@ -235,7 +251,7 @@ func (s *Service) List(w http.ResponseWriter, r *http.Request) error {
 			o.PlacedAt, o.CreatedAt = isoOrNil(placed), iso(created)
 			out.Items = append(out.Items, o)
 		}
-		if err := rows.Err(); err != nil || counted && len(out.Items) > 0 {
+		if err := rows.Err(); err != nil || q.summed && len(out.Items) > 0 {
 			return err
 		}
 		return tx.QueryRow(ctx, `SELECT count(*) FROM `+from+` WHERE `+filter, q.args[:args]...).Scan(&out.Total)
