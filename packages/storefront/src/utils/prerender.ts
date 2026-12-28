@@ -41,6 +41,13 @@ export const CHECKOUT_RULES_TEXT = '{"prerender":[{"source":"list","urls":["/che
  *  once a policy has hashes (shell renders) or a nonce, exactly as it ignores 'unsafe-inline'. A test pins it to the text. */
 export const CHECKOUT_RULES_SHA256 = 'MnazFGrTDvWjs8L+6BgP0Xl4pYOqeN6SJdkY/YDPjJE=';
 
+/** The rules that load the Shop page's HTML early: for a storefront whose links are full page loads (no router link), where the next page
+ *  otherwise starts with an empty connection. HTML only, no scripts run; it holds no price and no stock. */
+export const SHOP_RULES_TEXT = '{"prefetch":[{"source":"list","urls":["/shop/"],"eagerness":"immediate"}]}';
+
+/** base64 sha256 of SHOP_RULES_TEXT, for script-src as above. */
+export const SHOP_RULES_SHA256 = '8OUd2R1JlBz5uEAHMkMTKzN66yLw2ozWzOGPVsUH1CE=';
+
 /** The browser accepts inline speculation rules. */
 export function supportsSpeculationRules(): boolean {
 	try {
@@ -121,4 +128,20 @@ export function resetCheckoutPrerenderForTest(): void {
 	timer = undefined;
 	armedKey = null;
 	pendingKey = null;
+}
+
+/** Load the Shop page's HTML early, once, after this page has finished loading and gone quiet: never beside its own files. Browsers without
+ *  Speculation Rules do nothing. */
+export function prefetchShopWhenQuiet(waitMs = 1500): void {
+	if (typeof document === 'undefined' || !supportsSpeculationRules() || document.getElementById('sr-shop-prefetch')) return;
+	const add = () => setTimeout(() => {
+		if (document.getElementById('sr-shop-prefetch')) return;
+		const script = document.createElement('script');
+		script.type = 'speculationrules';
+		script.id = 'sr-shop-prefetch';
+		script.textContent = SHOP_RULES_TEXT;
+		document.head.appendChild(script);
+	}, waitMs);
+	if (document.readyState === 'complete') add();
+	else window.addEventListener('load', add, { once: true });
 }

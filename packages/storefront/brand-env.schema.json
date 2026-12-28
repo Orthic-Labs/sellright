@@ -30,7 +30,7 @@
     },
     "pdp.priceInJsonLd": {
       "type": "boolean",
-      "default": false,
+      "default": true,
       "description": "The cached product page states the price in its Product JSON-LD, so search engines read it without the live read. Stock is never in it; an edit of the price purges the page.",
       "env": "VITE_SR_PDP_PRICE_IN_JSONLD"
     }

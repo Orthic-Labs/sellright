@@ -30,7 +30,8 @@
     "reexports": {
       "Link": "@qwik.dev/router",
       "OptimizedImage": "~/components/ui/LazyImage",
-      "VerificationButton": "~/components/verification/VerificationButton"
+      "VerificationButton": "~/components/verification/VerificationButton",
+      "prefetchShopWhenQuiet": "~/utils/prerender"
     }
   },
   "layers": {

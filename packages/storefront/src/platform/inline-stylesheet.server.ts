@@ -26,7 +26,7 @@ const isStylesheet = (i: GlobalInjections) => i.tag === 'link' && i.attributes?.
  *  and keeps the file itself as a <link> at the end of <body>. #427: client navigation (cart -> checkout) dropped the inline
  *  <style>, leaving the next page unstyled; the body link (same rules, cached after the first visit) keeps every navigated page
  *  styled. #425: the body link starts as media="print" so it never blocks first paint (Lighthouse counted it as render-blocking,
- *  ~450 ms FCP on mobile); routes/layout.tsx switches it to "all" on the first interaction, before any client navigation can happen. */
+ *  ~450 ms FCP on mobile); GLOBAL_SHEET_SCRIPT applies it on the first interaction, before any client navigation can happen. */
 export function inlineStylesheetInjections(injections: GlobalInjections[], read: (href: string) => string | null): GlobalInjections[] {
 	const out: GlobalInjections[] = [];
 	const keep: GlobalInjections[] = [];
@@ -41,6 +41,12 @@ export function inlineStylesheetInjections(injections: GlobalInjections[], read:
 	}
 	return [...out, ...keep];
 }
+
+/** Applies the whole stylesheet: a copy of the body link right after the inline <style>, so component styles still come after it (at the
+ *  end of <body> it overrode them: at the first tap a page's own widths and line heights changed). A client navigation drops the <style>
+ *  and keeps the copy. The copy carries no `:`: Qwik counts the elements marked with it when it resumes the page, and one more breaks that. When: on the first interaction, which every client navigation starts with, because it restyles the page; on a page
+ *  with only its own rules inline (platform/lean-css.server.ts) as soon as the file is there, because scripts may add other classes. */
+export const GLOBAL_SHEET_SCRIPT = `(function(){var d=document,T=['pointerdown','keydown','touchstart'];function a(){var s=d.querySelector('style[data-sr-global]'),l=d.querySelector('link[data-sr-global][media="print"]');if(!l)return;T.forEach(function(t){d.removeEventListener(t,a,true)});d.removeEventListener('load',o,true);if(!s){l.media='all';return}var c=l.cloneNode();c.media='all';c.removeAttribute(':');s.after(c)}function o(e){var t=e.target;if(t.tagName==='LINK'&&t.hasAttribute('data-sr-global')&&d.querySelector('style[data-sr-global="lean"]'))a()}T.forEach(function(t){d.addEventListener(t,a,{capture:true,passive:true})});d.addEventListener('load',o,true)})()`;
 
 /** `/build/style-x.css` -> its content under `distDir`, or null (missing file, or an href outside /build/). */
 export function readBuiltCss(distDir: string | null) {

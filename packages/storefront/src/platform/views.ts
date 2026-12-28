@@ -14,6 +14,8 @@ export type { RestockFormProps } from '~/platform/widgets/RestockForm';
 export { YouTubeFacade } from '~/platform/widgets/YouTubeFacade';
 export type { YouTubeFacadeProps } from '~/platform/widgets/YouTubeFacade';
 export { default as VerificationButton } from '~/components/verification/VerificationButton';
+/** For a brand whose links load whole pages: the HTML of /shop/ early, once, after this page went quiet (#722). Call it from a visible task of a slot. */
+export { prefetchShopWhenQuiet } from '~/utils/prerender';
 export type { SanitizedHtml } from '~/platform/sanitized';
 export { tappedSku } from '~/platform/early-add';
 

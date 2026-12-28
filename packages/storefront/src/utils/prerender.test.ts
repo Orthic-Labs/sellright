@@ -4,7 +4,7 @@ import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it, vi } 
 beforeAll(() => { vi.stubEnv('VITE_CHECKOUT_PRERENDER', '1'); });
 afterAll(() => { vi.unstubAllEnvs(); });
 import {
-	FIRST_ARM_DELAY_MS, REARM_DELAY_MS, activationGate, armedCheckoutKey, CHECKOUT_RULES_TEXT, CHECKOUT_RULES_SHA256, isPrerendering, resetCheckoutPrerenderForTest, supportsSpeculationRules, syncCheckoutPrerender, whenActivated,
+	FIRST_ARM_DELAY_MS, REARM_DELAY_MS, activationGate, armedCheckoutKey, CHECKOUT_RULES_TEXT, CHECKOUT_RULES_SHA256, isPrerendering, prefetchShopWhenQuiet, SHOP_RULES_SHA256, SHOP_RULES_TEXT, resetCheckoutPrerenderForTest, supportsSpeculationRules, syncCheckoutPrerender, whenActivated,
 } from './prerender';
 
 // A tiny fake of the document the module touches: head children by id, a listener list, and the prerendering flag.
@@ -138,5 +138,35 @@ describe('syncCheckoutPrerender', () => {
 		syncCheckoutPrerender('t|3');
 		vi.advanceTimersByTime(REARM_DELAY_MS * 3);
 		expect(rules()).toHaveLength(1);
+	});
+});
+
+describe('the Shop page early', () => {
+	it('prefetches exactly /shop/, HTML only, and the CSP hash fits the text', async () => {
+		expect(JSON.parse(SHOP_RULES_TEXT)).toEqual({ prefetch: [{ source: 'list', urls: ['/shop/'], eagerness: 'immediate' }] });
+		const { createHash } = await import('node:crypto');
+		expect(SHOP_RULES_SHA256).toBe(createHash('sha256').update(SHOP_RULES_TEXT, 'utf8').digest('base64'));
+	});
+	it('waits for the page to load and go quiet, adds the rules once, and does nothing without support', () => {
+		vi.useFakeTimers();
+		const env = fakeDocument();
+		const onLoad: Array<() => void> = [];
+		vi.stubGlobal('document', Object.assign(env.doc, { readyState: 'loading' }));
+		vi.stubGlobal('window', { addEventListener: (_: string, cb: () => void) => { onLoad.push(cb); } });
+		vi.stubGlobal('HTMLScriptElement', { supports: () => false });
+		prefetchShopWhenQuiet();
+		expect(onLoad).toHaveLength(0);
+		vi.stubGlobal('HTMLScriptElement', { supports: (t: string) => t === 'speculationrules' });
+		prefetchShopWhenQuiet();
+		prefetchShopWhenQuiet();
+		vi.advanceTimersByTime(5000);
+		expect(env.head).toHaveLength(0);
+		onLoad.forEach((cb) => cb());
+		vi.advanceTimersByTime(1499);
+		expect(env.head).toHaveLength(0);
+		vi.advanceTimersByTime(1);
+		expect(env.head.map((e) => [e.type, e.textContent])).toEqual([['speculationrules', SHOP_RULES_TEXT]]);
+		vi.useRealTimers();
+		vi.unstubAllGlobals();
 	});
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CHECKOUT_RULES_TEXT } from "~/utils/prerender";
+import { CHECKOUT_RULES_TEXT, SHOP_RULES_TEXT } from "~/utils/prerender";
 import {
 	CACHE_POLICY_VERSION,
 	NO_STORE_CACHE_CONTROL,
@@ -316,7 +316,7 @@ describe('ADR-0001 express layer (fake renderer, real HTTP)', async () => {
 	type Render = { status?: number; veto?: string; setCookie?: boolean };
 	/** Mirrors entry.express.tsx order: request strip -> CSP/nonce -> no-store default -> response-end check -> renderer. */
 	const { shellRenderContext } = await import('../platform/shell-render-context.server');
-	const serve = async (enabled: boolean, render: Render, run: (get: (path: string, headers?: Record<string, string>) => Promise<{ r: Response; text: string }>) => Promise<void>, exclude: string[] = [], reinjectIdentity = false) => {
+	const serve = async (enabled: boolean, render: Render, run: (get: (path: string, headers?: Record<string, string>) => Promise<{ r: Response; text: string }>) => Promise<void>, exclude: string[] = [], reinjectIdentity = false, lean?: (html: string) => string) => {
 		const app = express();
 		app.use(m.createShellRequestMiddleware({ enabled, exclude }) as never);
 		// Simulates a broken strip: an identity header reaches the render on a marked shell request.
@@ -329,7 +329,7 @@ describe('ADR-0001 express layer (fake renderer, real HTTP)', async () => {
 			next();
 		});
 		app.use((_req, res, next) => { res.setHeader('Cache-Control', m.NO_STORE_CACHE_CONTROL); next(); });
-		app.use(m.createShellCacheMiddleware({ enabled, ttlSeconds: 300, sha256Base64: sha }) as never);
+		app.use(m.createShellCacheMiddleware({ enabled, ttlSeconds: 300, sha256Base64: sha, lean }) as never);
 		app.use(m.shellRenderUrl as never);
 		// Fake Qwik: output depends on every per-visitor input a real loader could read, and serialises the URL like the router.
 		app.use((req, res) => {
@@ -359,6 +359,23 @@ describe('ADR-0001 express layer (fake renderer, real HTTP)', async () => {
 
 	const SHELL = ['/', '/shop/', '/checkout/', '/products/some-knife/', '/collections/new/', '/blog/', '/blog/a-post/', '/about/', '/contact/', '/privacy/', '/terms/', '/returns/', '/press/'];
 	const SIGNED_IN = { cookie: 'sr_cust=abc; sr_cust_csrf=x; countryCode=DE; sr_preview_tokenx=1; authToken=t', authorization: 'Bearer secret', 'cf-ipcountry': 'DE', 'x-qwik-nonce': 'attacker' };
+
+	it('a stored page is rewritten by `lean` before its scripts are hashed; a page that is not stored, or a failing rewrite, stays as rendered', async () => {
+		const lean = (h: string) => h.replace('(()=>{})()', '(()=>{let ü})()');
+		await serve(true, {}, async (get) => {
+			const { r, text } = await get('/shop/');
+			expect(text).toContain('let ü');
+			expect(r.headers.get('content-length')).toBe(String(Buffer.byteLength(text)));
+			expect(r.headers.get('content-security-policy')).toContain(sha('(()=>{let ü})()'));
+			expect(r.headers.get('cache-control')).toContain('s-maxage=300');
+		}, [], false, lean);
+		await serve(true, { veto: 'maintenance' }, async (get) => { expect((await get('/shop/')).text).not.toContain('let ü'); }, [], false, lean);
+		await serve(true, {}, async (get) => {
+			const { r, text } = await get('/shop/');
+			expect(text).toContain('(()=>{})()');
+			expect(r.headers.get('cache-control')).toContain('s-maxage=300');
+		}, [], false, () => { throw new Error('x'); });
+	});
 
 	it('SHELL_CACHE on: a signed-in request to every shell route gets the byte-identical body of an anonymous one, cacheable, no Set-Cookie', async () => {
 		await serve(true, {}, async (get) => {
@@ -393,8 +410,8 @@ describe('ADR-0001 express layer (fake renderer, real HTTP)', async () => {
 			const csp = r.headers.get('content-security-policy')!;
 			const scriptSrc = csp.split('; ').find((d) => d.startsWith('script-src '))!;
 			expect(scriptSrc).not.toMatch(/nonce-|unsafe-inline|strict-dynamic/);
-			expect(scriptSrc.startsWith(`script-src 'self' 'sha256-${sha('window.qwikevents=[]')}' 'sha256-${sha('(()=>{})()')}' 'sha256-${sha(CHECKOUT_RULES_TEXT)}' https://static.cloudflareinsights.com https://js.stripe.com`)).toBe(true);
-			expect(scriptSrc.match(/sha256-/g)).toHaveLength(3); // the page's two inline scripts + the checkout prerender rules
+			expect(scriptSrc.startsWith(`script-src 'self' 'sha256-${sha('window.qwikevents=[]')}' 'sha256-${sha('(()=>{})()')}' 'sha256-${sha(CHECKOUT_RULES_TEXT)}' 'sha256-${sha(SHOP_RULES_TEXT)}' https://static.cloudflareinsights.com https://js.stripe.com`)).toBe(true);
+			expect(scriptSrc.match(/sha256-/g)).toHaveLength(4); // the page's two inline scripts + the checkout prerender and Shop prefetch rules
 		});
 	});
 
@@ -583,7 +600,7 @@ describe('ADR-0001 express layer (fake renderer, real HTTP)', async () => {
 				expect(r.headers.get('cache-control'), path).toBe(m.NO_STORE_CACHE_CONTROL);
 				expect(r.headers.get('content-security-policy'), path).toMatch(/'nonce-N[a-z0-9]+'/);
 				// only the constant checkout-prerender rules hash: a nonce render allows no per-page inline hash
-				expect((r.headers.get('content-security-policy') ?? '').replace(`'sha256-${sha(CHECKOUT_RULES_TEXT)}'`, ''), path).not.toMatch(/sha256-/);
+				expect((r.headers.get('content-security-policy') ?? '').replace(`'sha256-${sha(CHECKOUT_RULES_TEXT)}'`, '').replace(`'sha256-${sha(SHOP_RULES_TEXT)}'`, ''), path).not.toMatch(/sha256-/);
 				expect(r.headers.get('x-sr-edge'), path).toBeNull();
 				expect(text, path).toContain('Hi Jane');
 				expect(text, path).toContain('data-co="DE"');

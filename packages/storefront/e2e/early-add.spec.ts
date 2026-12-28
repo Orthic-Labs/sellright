@@ -4,33 +4,21 @@
  *
  * The other specs' store runs without the page cache, so this one serves the same build itself, with it.
  */
-import { spawn, type ChildProcess } from 'node:child_process';
-import { createServer } from 'node:http';
-import type { AddressInfo } from 'node:net';
 import type { Page } from '@playwright/test';
 import { test, expect, prepareShopperPage, skipExternal } from './fixtures';
 import { uniq, type AdminApi } from './support/api';
-import { SHOP_API_URL, STOREFRONT_DIR } from './support/env.mjs';
+import { startCachedStore, type CachedStore } from './support/cached-store';
+import { SHOP_API_URL } from './support/env.mjs';
 import { waitForPublishedProduct } from './support/stock';
 
 skipExternal();
 test.use({ serviceWorkers: 'block' });
 
 let origin = '';
-let store: ChildProcess;
+let store: CachedStore;
 
-test.beforeAll(async () => {
-	const probe = createServer();
-	const port = await new Promise<number>((done) => probe.listen(0, '127.0.0.1', () => done((probe.address() as AddressInfo).port)));
-	await new Promise((done) => probe.close(done));
-	origin = `http://127.0.0.1:${port}`;
-	store = spawn(process.execPath, [process.env.E2E_STORE_SERVER ?? 'server-e2e/entry.express.js'], {
-		cwd: STOREFRONT_DIR, stdio: 'ignore',
-		env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', NODE_ENV: 'production', SELLRIGHT_API_URL: SHOP_API_URL, CATALOG_DIR: '', SHELL_CACHE: '1' },
-	});
-	await expect.poll(() => fetch(`${origin}/robots.txt`).then((r) => r.ok, () => false), { timeout: 30_000 }).toBe(true);
-});
-test.afterAll(() => { store?.kill(); });
+test.beforeAll(async () => { store = await startCachedStore(); origin = store.origin; });
+test.afterAll(() => { store?.stop(); });
 
 /** Three named variants: the first sold out, the others in stock. */
 async function product(api: AdminApi) {
