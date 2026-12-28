@@ -64,7 +64,7 @@ type Readiness = Record<'payments' | 'email' | 'recoveryKit', Line>;
 type Keys = Record<string, Record<string, { configured: boolean; last4: string | null }>>;
 
 const LABELS = { payments: 'Payments', email: 'Email', recoveryKit: 'Recovery kit' } as const;
-const checklist = () => page.getByRole('region', { name: 'Setup checklist' });
+const checklist = () => page.getByRole('region', { name: 'Your site is not public yet' });
 const line = (label: string) => checklist().getByRole('listitem').filter({ has: page.getByText(label, { exact: true }) });
 
 /** The screen and the engine's readiness answer say the same about every required check. */

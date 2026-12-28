@@ -127,6 +127,39 @@ describe('the optional services', () => {
     done();
   });
 
+  it('one Cloudflare key is enough for a bucket; a key for several accounts asks which', async () => {
+    let connected = false;
+    const answers = [
+      json({ error: { code: 'VALIDATION_ERROR', message: 'R2 is not switched on in this Cloudflare account yet' } }, 400),
+      json({ connected: false, accounts: [{ id: 'a1', name: 'Mine' }, { id: 'b2', name: 'Work' }] }),
+      json({ connected: true, bucket: 'photos', made: true }),
+    ];
+    const { container, done } = await open({
+      'GET /storage/settings': () => json({ config: connected ? { bucket: 'photos', verifiedAt: '2026-01-01T00:00:00.000Z' } : null }),
+      'POST /storage/r2': () => { connected = answers.length === 1; return answers.shift()!; },
+    });
+    await pick(container, 'portfolio');
+    await settle();
+    await click(button(container, 'Connect Private originals'));
+    const page = new URL(dialog().querySelector<HTMLAnchorElement>('a[href^="https://dash.cloudflare.com"]')!.href);
+    expect(JSON.parse(page.searchParams.get('permissionGroupKeys')!)).toEqual([{ key: 'workers_r2', type: 'edit' }, { key: 'account_settings', type: 'read' }]);
+    expect(field(dialog(), 'Bucket').value).toMatch(/^[a-z0-9][a-z0-9-]*-originals$/);
+    await type(field(dialog(), 'Paste the key'), ' key ');
+    await type(field(dialog(), 'Bucket'), 'photos');
+    await send();
+    expect(dialog().querySelector('[role=alert]')!.textContent).toContain('not switched on');
+    await send();
+    const which = dialog().querySelector('select')!;
+    expect([...which.options].map((o) => o.textContent)).toEqual(['Mine', 'Work']);
+    await send();
+    expect(dialog()).toBeNull();
+    expect(container.textContent).toContain('Kept in photos');
+    const origin = window.location.origin;
+    expect(sent.filter((x) => x.path === '/storage/r2').map((x) => x.body)).toEqual([{ token: 'key', bucket: 'photos', origin }, { token: 'key', bucket: 'photos', origin }, { token: 'key', bucket: 'photos', origin, account: 'a1' }]);
+    expect(patched()).toEqual([]);
+    done();
+  });
+
   it('a bucket is saved and tested in one step, then the rule for uploads is shown', async () => {
     let working = false;
     const test = later();
@@ -134,6 +167,7 @@ describe('the optional services', () => {
     await pick(container, 'portfolio');
     await settle();
     await click(button(container, 'Connect Private originals'));
+    await click(button(dialog(), 'Use Amazon S3, another service, or a key for one bucket'));
     for (const [label, value] of [['Endpoint', 'https://a.example.com'], ['Bucket', 'originals'], ['Access key ID', 'id'], ['Secret access key', 'secret']]) await type(field(dialog(), label!), value!);
     await send();
     expect(dialog().querySelector('[role=alert]')!.textContent).toContain('Access denied');

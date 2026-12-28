@@ -12,8 +12,8 @@ import (
 
 	"github.com/Orthic-Labs/sellright/engine/internal/account/reqin"
 	"github.com/Orthic-Labs/sellright/engine/internal/adminreq"
-	"github.com/Orthic-Labs/sellright/engine/internal/auth"
 	"github.com/Orthic-Labs/sellright/engine/internal/bucket"
+	"github.com/Orthic-Labs/sellright/engine/internal/cache"
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog/jsval"
 	"github.com/Orthic-Labs/sellright/engine/internal/outbound"
 	"github.com/Orthic-Labs/sellright/engine/internal/secrets"
@@ -26,6 +26,7 @@ const (
 	storageMode     = "default"
 	storageField    = "secretAccessKey"
 	storageDeadline = 30 * time.Second
+	settleTries     = 5
 )
 
 var (
@@ -33,6 +34,9 @@ var (
 	bucketName  = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
 	regionName  = regexp.MustCompile(`^[a-z0-9-]{1,40}$`)
 	accessKey   = regexp.MustCompile(`^[A-Za-z0-9_-]{8,128}$`)
+
+	uploadOrigin = regexp.MustCompile(`^https://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?$`)
+	settle       = 2 * time.Second // tests do not wait
 )
 
 // savedStorage is the store's bucket, or nil.
@@ -133,31 +137,81 @@ func (s *Service) SetStorageSettings() adminreq.Handler {
 		case err != nil:
 			return bad("endpoint", "The endpoint must not point to a private, local or internal address")
 		}
-		if _, err := s.configs.Edit(c.Context(), c.Store.StoreID, adminreq.Edit{
-			Before: func(ctx context.Context, tx *tenancy.Tx) error {
-				now, err := asMember(ctx, tx, c)
-				if err != nil {
-					return err
-				}
-				return auth.RequireOwner(now)
-			},
-			Change: func(cfg obj) obj { // untested again: verifiedAt goes
-				return adminreq.Set(cfg, "storage", obj{kv("endpoint", endpoint), kv("region", region), kv("bucket", name), kv("accessKeyId", id)})
-			},
-			Record: record(c, "settings_update", func(_, _ obj) obj { return obj{kv("section", "storage"), kv("endpoint", endpoint), kv("bucket", name)} }),
-			After: func(ctx context.Context, tx *tenancy.Tx) error {
-				if secret == "" {
-					return nil
-				}
-				if err := s.seal(ctx, tx, c, storageProvider, storageMode, storageField, secret, nil); err != nil {
-					return err
-				}
-				return s.auditSecret(ctx, tx, c, storageProvider, storageMode, storageField, secret)
-			},
-		}); err != nil {
+		// Untested again: verifiedAt goes.
+		if err := s.keepStorage(c, obj{kv("endpoint", endpoint), kv("region", region), kv("bucket", name), kv("accessKeyId", id)}, endpoint, name, secret); err != nil {
 			return err
 		}
 		return c.OK(done())
+	})
+}
+
+// keepStorage saves a bucket as an owner. Without a secret the one that is saved stays.
+func (s *Service) keepStorage(c *call, saved obj, endpoint, name, secret string) error {
+	_, err := s.configs.Edit(c.Context(), c.Store.StoreID, adminreq.Edit{
+		Before: ownersOnly(c),
+		Change: func(cfg obj) obj { return adminreq.Set(cfg, "storage", saved) },
+		Record: record(c, "settings_update", func(_, _ obj) obj { return obj{kv("section", "storage"), kv("endpoint", endpoint), kv("bucket", name)} }),
+		After: func(ctx context.Context, tx *tenancy.Tx) error {
+			if secret == "" {
+				return nil
+			}
+			if err := s.seal(ctx, tx, c, storageProvider, storageMode, storageField, secret, nil); err != nil {
+				return err
+			}
+			return s.auditSecret(ctx, tx, c, storageProvider, storageMode, storageField, secret)
+		},
+	})
+	return err
+}
+
+// ConnectR2 is POST /v1/admin/storage/r2: one Cloudflare key becomes a private bucket that works. The key itself is not kept, only the
+// R2 access key that follows from it. Nothing is saved unless the bucket has passed the test.
+func (s *Service) ConnectR2() adminreq.Handler {
+	in := editing("", nil, reqin.Shape(field("token", reqin.String(reqin.Max(512))), field("bucket", reqin.String(reqin.Max(63))), field("origin", reqin.String(reqin.Max(300))),
+		field("account", reqin.Optional(reqin.String(reqin.Max(32))))))
+	in.May = append(in.May, adminreq.Owner)
+	return s.desk.Route(in, func(c *call) error {
+		bad := func(name, why string) error { return coded(http.StatusBadRequest, "VALIDATION_ERROR", name, why) }
+		token, name, origin := secrets.Secret(strings.TrimSpace(c.Body.Text("token"))), strings.TrimSpace(c.Body.Text("bucket")), c.Body.Text("origin")
+		switch {
+		case !cloudflareKey.MatchString(token.Reveal()):
+			return bad("token", "This is not a Cloudflare API token")
+		case !cache.ShelfName(name):
+			return bad("bucket", "A bucket name has 3 to 63 small letters, digits and hyphens")
+		case !uploadOrigin.MatchString(origin):
+			return bad("origin", "The admin's address must start with https://")
+		}
+		made, among, wrong := s.Cache.Shelve(c.Context(), token, c.Body.Text("account"), name, origin)
+		if wrong != "" {
+			return bad("token", wrong)
+		}
+		if len(among) > 0 {
+			choose := make([]obj, len(among))
+			for i, a := range among {
+				choose[i] = obj{kv("id", a.ID), kv("name", a.Name)}
+			}
+			return c.OK(obj{kv("connected", false), kv("accounts", choose)})
+		}
+		started := s.now()
+		b := bucket.Bucket{Endpoint: made.Endpoint, Region: "auto", Name: made.Bucket, AccessKey: made.AccessKey, Secret: made.Secret, HTTP: s.storage, Now: s.now}
+		for tries := 1; ; tries++ {
+			if wrong = tryBucket(c.Context(), b, "sellright-connection-test/"+rand.Text()); wrong == "" {
+				break
+			}
+			if tries == settleTries { // a new key or bucket takes a moment to be known everywhere
+				return bad("token", wrong)
+			}
+			select {
+			case <-time.After(settle):
+			case <-c.Context().Done():
+				return c.Context().Err()
+			}
+		}
+		if err := s.keepStorage(c, obj{kv("endpoint", b.Endpoint), kv("region", b.Region), kv("bucket", b.Name), kv("accessKeyId", b.AccessKey), kv("verifiedAt", jsval.ISO(started))},
+			b.Endpoint, b.Name, b.Secret.Reveal()); err != nil {
+			return err
+		}
+		return c.OK(obj{kv("connected", true), kv("bucket", b.Name), kv("made", made.Made)})
 	})
 }
 

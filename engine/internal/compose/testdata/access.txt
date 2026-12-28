@@ -214,6 +214,7 @@ IO-------  PUT /v1/admin/cloudflare/settings
 IO-------  DELETE /v1/admin/cloudflare/settings
 IOMSRA---  GET /v1/admin/storage/settings
 IO-------  PUT /v1/admin/storage/settings
+IO-------  POST /v1/admin/storage/r2
 IOM--A---  PUT /v1/admin/storage/watermark
 IOM--A---  POST /v1/admin/storage/settings/test
 IOMSRA---  GET /v1/admin/webhooks

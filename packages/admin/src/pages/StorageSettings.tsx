@@ -1,14 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, assetUrl, uploadAsset } from '../api';
+import { ConnectR2, corsRule } from '../components/ConnectBucket';
 import { useToast } from '../components/Toast';
 import { ErrorState, Field, FormSection, InlineAlert, Loading, PageHeader, Spinner } from '../components/ui';
 
 type Config = { endpoint: string; region: string; bucket: string; accessKeyId: string; verifiedAt?: string };
 type Status = { config: Config | null; secretConfigured: boolean; watermark: { assetId: string; path: string } | null };
-
-/** What lets a browser on this admin's address send files to the bucket. */
-export const corsRule = () => JSON.stringify([{ AllowedOrigins: [window.location.origin], AllowedMethods: ['PUT'], AllowedHeaders: ['content-type'], MaxAgeSeconds: 3600 }], null, 2);
 
 type Wrong = { assetId: string; path: string; name: string; reason: 'missing' | 'size' | 'other-bucket' };
 const REASON = { missing: 'not in the bucket', size: 'has another size than when it was uploaded', 'other-bucket': 'in a bucket that is no longer connected' };
@@ -68,7 +66,12 @@ export default function StorageSettingsPage() {
     <>
       <PageHeader title="Picture storage" subtitle="A private bucket for the original files of your pictures: Cloudflare R2, Amazon S3 or another S3-compatible service." />
       <div className="stack-y-4">
-      <FormSection title="Bucket" description="Use a bucket of its own, with public access switched off, and an access key that may read, write and delete objects in that bucket only.">
+      {!data.config && (
+        <FormSection title="Cloudflare R2 with one key" description="SellRight makes a private bucket in your Cloudflare account, lets this admin send files to it and tests it.">
+          <div className="max-w-md"><ConnectR2 onSaved={() => { qc.invalidateQueries({ queryKey: key }); toast.success('The bucket works'); }} /></div>
+        </FormSection>
+      )}
+      <FormSection title={data.config ? 'Bucket' : 'Another service, or a key for one bucket'} description="Use a bucket of its own, with public access switched off, and an access key that may read, write and delete objects in that bucket only.">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Endpoint" hint="Cloudflare R2: https://<account ID>.r2.cloudflarestorage.com"><input className="input" value={form.endpoint} onChange={set('endpoint')} autoComplete="off" /></Field>
           <Field label="Region" hint="Cloudflare R2: auto"><input className="input" value={form.region} onChange={set('region')} autoComplete="off" /></Field>

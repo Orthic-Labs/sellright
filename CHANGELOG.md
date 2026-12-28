@@ -10,6 +10,14 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.29 - 2026-12-28
+
+- Added: a private Cloudflare R2 bucket with one key. The setup and Settings, Picture storage open Cloudflare's page for a new key with the permissions
+  filled in; SellRight then makes the bucket, lets the admin send files to it, works out its access key and tests it. A bucket that the public can read, at
+  an r2.dev address or a domain of its own, is refused. Amazon S3, other services and keys for one bucket keep their form (#738).
+- Changed: the first setup shows the example site with real photographs instead of drawings, and says that publishing comes next. The checklist on the
+  home page starts with "Your site is not public yet" (#739).
+
 ## 0.4.28 - 2026-12-28
 
 - Faster: the admin's order list filtered by payment or shipping status. With 100,000 orders the shipping filter takes 0.4 to 0.6 seconds instead of 2 to

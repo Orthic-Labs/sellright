@@ -15598,6 +15598,91 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/storage/r2": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make or reuse a private Cloudflare R2 bucket with one key, test it and connect it (owner only). The key is not kept */
+        post: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: {
+                content: {
+                    "application/json": {
+                        /** @description Which account, for a key that reaches several */
+                        account?: string;
+                        /** @description Made if it does not exist */
+                        bucket: string;
+                        /** @description The admin's address, from which browsers may send files to the bucket */
+                        origin: string;
+                        /** @description A Cloudflare API token that may edit R2 and read the account */
+                        token: string;
+                    };
+                };
+            };
+            responses: {
+                /** @description OK. connected is false when the key reaches several accounts: nothing was done, send one of them as account */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": {
+                            accounts?: {
+                                id: string;
+                                name: string;
+                            }[];
+                            bucket?: string;
+                            connected: boolean;
+                            /** @description The bucket did not exist before */
+                            made?: boolean;
+                        };
+                    };
+                };
+                /** @description The key, the bucket or the account does not work; the message says why */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Unauthorized */
+                401: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+                /** @description Forbidden */
+                403: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["ApiError"];
+                    };
+                };
+            };
+        };
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/storage/settings": {
         parameters: {
             query?: never;

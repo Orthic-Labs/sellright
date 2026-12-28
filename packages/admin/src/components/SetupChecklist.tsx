@@ -6,6 +6,7 @@ import { api, ApiError, type Checklist, type RecoveryKit } from '../api';
 import { useAuth } from '../auth';
 import { GROUPS, checklistLines, failingChecks, type ChecklistLine } from '../lib/checklist';
 import { dateTime } from '../lib/format';
+import { isPortfolio } from '../lib/portfolio';
 import { useToast } from './Toast';
 import { Badge, ErrorState, InlineAlert, Loading, Spinner } from './ui';
 import { StepUpDialog } from './StepUpDialog';
@@ -19,6 +20,7 @@ const STEP_UP_REQUIRED_MESSAGE = 'step_up_required';
  */
 export default function SetupChecklist() {
   const { me, store, refresh } = useAuth();
+  const noun = isPortfolio(store) ? 'site' : 'store';
   const toast = useToast();
   const qc = useQueryClient();
   const key = ['system-checklist', store?.slug];
@@ -58,7 +60,7 @@ export default function SetupChecklist() {
   const publish = useMutation({
     mutationFn: () => api.patch<{ published: boolean }>('/settings/publish', { published: true }),
     onSuccess: async () => {
-      toast.success('Store published');
+      toast.success(noun === 'site' ? 'Site published' : 'Store published');
       // The dashboard's own answer says whether to show this checklist.
       await Promise.all([refresh(), qc.invalidateQueries({ queryKey: ['dashboard', store?.slug] })]);
     },
@@ -97,11 +99,11 @@ export default function SetupChecklist() {
     <section className="panel p-6 mb-6" aria-labelledby="setup-checklist">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="min-w-0">
-          <h2 id="setup-checklist" className="text-sm font-semibold">Setup checklist</h2>
-          <p className="mt-0.5 text-sm text-gray-500">{required.filter((l) => l.ok).length} of {required.length} required checks done. Your storefront is private until you publish.</p>
+          <h2 id="setup-checklist" className="text-sm font-semibold">Your site is not public yet</h2>
+          <p className="mt-0.5 text-sm text-gray-500">Only you can see it until you publish it. {required.filter((l) => l.ok).length} of {required.length} required checks done.</p>
         </div>
         <button className="btn-primary" disabled={publish.isPending} onClick={() => publish.mutate()}>
-          {publish.isPending ? <><Spinner /> Publishing…</> : 'Publish store'}
+          {publish.isPending ? <><Spinner /> Publishing…</> : noun === 'site' ? 'Publish site' : 'Publish store'}
         </button>
       </div>
       <div ref={refused} tabIndex={-1} className="focus:outline-hidden">

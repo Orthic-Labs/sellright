@@ -196,6 +196,7 @@ func (s *Service) Routes() map[string]adminreq.Handler {
 		"PUT /v1/admin/cloudflare/settings":                                     s.ConnectCloudflare(),
 		"DELETE /v1/admin/cloudflare/settings":                                  s.DisconnectCloudflare(),
 		"PUT /v1/admin/storage/settings":                                        s.SetStorageSettings(),
+		"POST /v1/admin/storage/r2":                                             s.ConnectR2(),
 		"PUT /v1/admin/storage/watermark":                                       s.SetWatermark(),
 		"POST /v1/admin/storage/settings/test":                                  s.TestStorage(),
 		"GET /v1/admin/preferences/{key}":                                       s.Preference(),
