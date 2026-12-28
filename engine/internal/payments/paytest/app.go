@@ -283,6 +283,8 @@ func jobs(pay *payments.Service, hosted *sezzle.Service, db *tenancy.DB) http.Ha
 			c, res, m, e := pay.RecoverCharges(ctx, store, payments.RecoverOptions{MaxAttempts: 3, Backoff: 5 * time.Minute, Now: now, DryRun: dry,
 				Session: hosted.Recovery(sezzle.RecoverOptions{Expiry: time.Hour, DryRun: dry})})
 			out, err = map[string]int{"checked": c, "resolved": res, "manual": m}, e
+		case "settle", "settle-dry":
+			out, err = stats(pay.SettlePaidIntents(ctx, store, payments.RecoverOptions{MinAge: 15 * time.Minute, MaxAttempts: 3, Backoff: 5 * time.Minute, Now: now, DryRun: q.Get("job") == "settle-dry"}))
 		case "stale":
 			out, err = stats(pay.SweepStaleIntents(ctx, store, now, now, 50))
 		case "balance":

@@ -216,6 +216,72 @@ func (s *Service) SweepStaleIntents(ctx context.Context, storeID string, cutoff,
 	return s.sweep(ctx, storeID, rows, now, expiryActor)
 }
 
+// SettlePaidIntents asks Stripe about intents that have had no answer for a while and records the ones that are paid, on
+// their way or cancelled there, as the webhook would: the shopper closed the page before it could confirm, and no webhook came.
+// An intent that is still open stays as it is, the shopper may yet pay: only the sweeps above cancel. It is asked again after
+// the backoff, limit times, in a count of its own, so that it uses up none of the tries the sweeps have.
+func (s *Service) SettlePaidIntents(ctx context.Context, storeID string, o RecoverOptions) (st SweepStats, err error) {
+	if o.Now.IsZero() {
+		o.Now = effects.Now()
+	}
+	rows, err := s.due(ctx, storeID, `a.operation = 'intent' AND a.method = 'stripe' AND a.status IN ('open', 'failed', 'action_required', 'processing') AND a.provider_ref IS NOT NULL
+		AND o.state IN ('PendingPayment', 'Paid', 'PartiallyRefunded') AND a.created_at < $4 AND coalesce((a.context->'settleCheck'->>'tries')::int, 0) < $5
+		AND coalesce((a.context->'settleCheck'->>'nextAt')::timestamptz, '-infinity'::timestamptz) <= $2`,
+		"coalesce(a.context->'settleCheck'->>'nextAt', ''), a.created_at, a.id", o.Now, recoverBatch, o.Now.Add(-o.MinAge), o.MaxAttempts)
+	if err != nil {
+		return st, err
+	}
+	for _, a := range rows {
+		st.Checked++
+		done, e := s.settlePaid(ctx, storeID, a, o.DryRun, &st)
+		if e != nil {
+			st.Errors++
+			s.Log.Warn("stripe intent not settled", "attemptId", a.ID, "err", e)
+		}
+		if done || o.DryRun {
+			continue
+		}
+		var last struct {
+			Tries int `json:"tries"`
+		}
+		_ = json.Unmarshal(fields(a.Context)["settleCheck"], &last)
+		b, err := jsonx.Marshal(map[string]any{"tries": last.Tries + 1, "nextAt": iso(o.Now.Add(backoff(last.Tries+1, o.Backoff)))})
+		if err != nil {
+			return st, err
+		}
+		if err := s.DB.WithStore(ctx, storeID, func(ctx context.Context, tx *tenancy.Tx) error {
+			_, err := tx.Exec(ctx, `UPDATE payment_attempt SET context = coalesce(context, '{}'::jsonb) || jsonb_build_object('settleCheck', $3::text::jsonb)
+				WHERE id = $1 AND store_id = $2 AND status IN ('open', 'failed', 'action_required', 'processing')`, a.ID, storeID, string(b))
+			return err
+		}); err != nil {
+			return st, err
+		}
+	}
+	return st, nil
+}
+
+func (s *Service) settlePaid(ctx context.Context, storeID string, a swept, dry bool, st *SweepStats) (done bool, err error) {
+	mode := attemptMode(a.Attempt)
+	pi, err := s.Stripe.RetrieveIntent(ctx, storeID, mode, *a.ProviderRef)
+	if err == nil {
+		err = readable(pi, *a.ProviderRef)
+	}
+	if err != nil {
+		return false, err
+	}
+	status := deref(pi.Status)
+	s.observe(ctx, storeID, a.ID, status)
+	if dry || status != "succeeded" && status != "canceled" && (status != "processing" || a.Status == "processing") {
+		return false, nil
+	}
+	out, _, err := s.applySnapshot(ctx, storeID, a.code, pi, mode, "system:gateway-recovery")
+	if err != nil {
+		return false, err
+	}
+	st.count(out)
+	return status != "processing", nil
+}
+
 // SweepBalanceIntents resolves intents for the balance of a paid order once they are older than the deadline.
 func (s *Service) SweepBalanceIntents(ctx context.Context, storeID string, now time.Time, limit int) (SweepStats, error) {
 	rows, err := s.due(ctx, storeID, "a.operation = 'intent' AND a.status IN "+sweepable+" AND a.provider_ref IS NOT NULL AND o.state IN ('Paid', 'PartiallyRefunded') AND a.created_at < $4",

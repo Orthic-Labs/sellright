@@ -31,6 +31,11 @@ describe('warm graph (#425 step 3)', () => {
 		expect(Object.values(g).flat()).not.toContain('/build/q-homeview.js');
 	});
 
+	it('product warms the bag preload\'s own task: the first tap on Add to bag fetched it alone, one more round trip', () => {
+		const m = { symbols: { a: sym('platform/controllers/cart-preload.ts', 'useVisibleTask$') }, mapping: { a: 'q-preload.js' }, bundles: { 'q-preload.js': {} } };
+		expect(warmGroups(m).product).toEqual(['/build/q-preload.js']);
+	});
+
 	it('cart warms everything the drawer renders and runs; product warms its click handlers (#427)', () => {
 		const m = {
 			symbols: {

@@ -171,7 +171,8 @@ func (b *build) jobs(ctx context.Context, w *Worker) ([]jobs.Job, error) {
 		every(5*minute, "gateway-recovery", func(ctx context.Context) error {
 			return jobs.EachStore(ctx, b.db, func(ctx context.Context, id string) error {
 				_, _, _, err := b.pay.RecoverCharges(ctx, id, recovery)
-				return err
+				_, e := b.pay.SettlePaidIntents(ctx, id, recovery)
+				return errors.Join(err, e)
 			})
 		})}
 	if !recovery.DryRun {
