@@ -208,8 +208,9 @@ func oneOf[T ~string](v string, allowed ...T) string {
 
 // where collects conditions and their values. The conditions are this package's own text; what a request says is bound.
 type where struct {
-	parts []string
-	args  []any
+	parts  []string
+	args   []any
+	summed bool // a part sums the lines, payments and shipments of the whole store
 }
 
 func (q *where) bind(v any) string {

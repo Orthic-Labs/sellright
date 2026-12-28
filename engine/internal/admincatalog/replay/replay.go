@@ -398,7 +398,8 @@ func mask(s string, revised bool) string {
 	s = bearer.ReplaceAllString(s, "<code>")
 	s = expired.ReplaceAllString(s, `$1<now>"`)
 	s = randomID.ReplaceAllStringFunc(s, func(m string) string {
-		if strings.HasPrefix(m, "ada") {
+		// A fixed id has both: one in 4,096 random ones starts like that too.
+		if strings.HasPrefix(m, "ada") && strings.Contains(m, "-4000-8000-") {
 			return m
 		}
 		return "<id>"

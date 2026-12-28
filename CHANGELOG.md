@@ -10,6 +10,12 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.28 - 2026-12-28
+
+- Faster: the admin's order list filtered by payment or shipping status. With 100,000 orders the shipping filter takes 0.4 to 0.6 seconds instead of 2 to
+  2.5, the payment filter 0.2 to 0.3 instead of 0.7 to 1 (#736).
+- Updated: vite 8.4.6, knip 6.58.0 and, in the admin, lucide-react 1.96.0.
+
 ## 0.4.27 - 2026-12-28
 
 - Fixed: a page that is open while a shop is updated goes on working. Pages name their scripts by content and an update replaced them all, so what the
