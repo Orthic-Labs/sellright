@@ -61,4 +61,33 @@ test.describe('global stylesheet', () => {
 			await expect.poll(look).toEqual(lean);
 		} finally { store.stop(); }
 	});
+
+	test('a page change before the file has arrived keeps the page styled', async ({ page }) => {
+		test.setTimeout(90_000);
+		const store = await startCachedStore();
+		let release = () => {};
+		try {
+			await prepareShopperPage(page, store.origin);
+			const held = new Promise<void>((done) => { release = done; });
+			await page.route(/\/build\/style-[\w-]+\.css/, async (route) => { await held; await route.continue().catch(() => {}); });
+			await page.goto(`${store.origin}/shop/`, { waitUntil: 'domcontentloaded' });
+			const card = page.locator('main a[href="/products/e2e-shirt/"][q\\:link]').first();
+			await expect(card).toBeVisible();
+			// Qwik starts without the file after a few seconds; from then on the router changes pages.
+			await expect(page.locator('html')).toHaveAttribute('q:container', 'resumed', { timeout: 15_000 });
+			await page.waitForTimeout(1500);
+			const errors: string[] = [];
+			page.on('pageerror', (e) => errors.push(e.message));
+			await page.evaluate(() => { (window as unknown as { same: boolean }).same = true; });
+			await card.click();
+			await expect(page).toHaveURL(/\/products\/e2e-shirt\//);
+			await expect(page.locator('.sr-pdp')).toBeVisible();
+			expect(await page.evaluate(() => (window as unknown as { same?: boolean }).same), 'the router changed the page').toBe(true);
+			// The page before left its rules: a class of the base layer still applies, before the component styles.
+			expect(await page.evaluate(() => [...document.head.querySelectorAll('style')].findIndex((e) => e.hasAttribute('data-sr-global')) < [...document.head.querySelectorAll('style')].findIndex((e) => e.hasAttribute('q:style')) && document.head.querySelectorAll('style[data-sr-global]').length)).toBe(1);
+			expect(errors).toEqual([]);
+			release();
+			await expect.poll(() => page.evaluate(() => document.querySelector<HTMLLinkElement>('link[data-sr-global][media="all"]')?.sheet?.cssRules.length ?? 0)).toBeGreaterThan(0);
+		} finally { release(); store.stop(); }
+	});
 });
