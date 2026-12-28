@@ -201,9 +201,6 @@ importers:
 
   .:
     devDependencies:
-      '@rightkit/release':
-        specifier: 0.6.118
-        version: 0.6.118
       '@typescript/native':
         specifier: npm:typescript@^7.1.2
         version: typescript@7.1.2
@@ -1374,19 +1371,6 @@ packages:
   '@redocly/openapi-core@1.34.25':
     resolution: {integrity: sha512-f4X045YvM+H2q7C3yyeyNSxBXtAipqA0PVDztV5/TgBTIrvi2HwHxZB4XK19Yuc+q6Vpkx47ejFNODGmSd631g==}
     engines: {node: '>=18.17.0', npm: '>=9.5.0'}
-
-  '@rightkit/ci@0.3.12':
-    resolution: {integrity: sha512-GrI3f06zM8bLGXWy8ezBiUCNLaXdFS8iLFOWz0vcYw8iJHkO4v24l8ubzgwO59U49F5elS36SNd91Wrj5bzLPg==}
-    hasBin: true
-
-  '@rightkit/outdated@0.3.0':
-    resolution: {integrity: sha512-qg70+PBYR+sXuIaEaTmd6ddUaEGQbpMs0lqgG5Bqg/U42NW7b/4gEd9cVg+bDkLFIxeMBu85p3eF2WcqQuKK/g==}
-    engines: {node: '>=26.8.0'}
-    hasBin: true
-
-  '@rightkit/release@0.6.118':
-    resolution: {integrity: sha512-glLVNsrToSCQC+zobJLRwmgGfAomyTjsE2iuKe02BEucZyEWJGDTF91rizVlvqgmjE6Iw9DDraCy0q7nEys8Tw==}
-    hasBin: true
 
   '@rolldown/binding-android-arm-eabi@1.5.1':
     resolution: {integrity: sha512-ZGJ1GJMeVhFHiNbnHbct7YzanG2lBXfP1hiKVck278QOe2jQhPttXQ+euA1UbwrR9QgL057bMzJZVICpFnbXAQ==}
@@ -4823,18 +4807,6 @@ snapshots:
       yaml-ast-parser: 0.0.43
     transitivePeerDependencies:
       - supports-color
-
-  '@rightkit/ci@0.3.12': {}
-
-  '@rightkit/outdated@0.3.0':
-    dependencies:
-      '@rightkit/ci': 0.3.12
-      smol-toml: 1.9.1
-
-  '@rightkit/release@0.6.118':
-    dependencies:
-      '@rightkit/outdated': 0.3.0
-      smol-toml: 1.9.1
 
   '@rolldown/binding-android-arm-eabi@1.5.1':
     optional: true

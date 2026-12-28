@@ -26,11 +26,9 @@
     "deps:check": "pnpm outdated -r || true; pnpm --dir packages/admin outdated || true",
     "deps:audit": "pnpm audit && pnpm --dir packages/admin audit",
     "deps:update": "pnpm up -r && pnpm --dir packages/admin up",
-    "deps:update:latest": "pnpm up -r --latest && pnpm --dir packages/admin up --latest",
-    "release:doctor": "right-release doctor"
+    "deps:update:latest": "pnpm up -r --latest && pnpm --dir packages/admin up --latest"
   },
   "devDependencies": {
-    "@rightkit/release": "0.6.118",
     "@typescript/native": "npm:typescript@^7.1.2",
     "eslint": "10.17.0",
     "jscpd": "^5.4.4",

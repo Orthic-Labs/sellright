@@ -1,20 +1,14 @@
 {
   "$schema": "./node_modules/knip/schema.json",
   "entry": [
-    "eslint.config.mjs",
-    "right-release.config.mjs"
+    "eslint.config.mjs"
   ],
   "project": [
-    "eslint.config.mjs",
-    "right-release.config.mjs"
+    "eslint.config.mjs"
   ],
   "ignore": [
     ".agent/**",
-    ".audit/**",
-    "right-release.config.mjs"
-  ],
-  "ignoreFiles": [
-    "right-release.config.mjs"
+    ".audit/**"
   ],
   "ignoreExportsUsedInFile": true,
   "workspaces": {
