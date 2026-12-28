@@ -25,7 +25,11 @@ describe('inline global stylesheet (#425 step 2)', () => {
 			new Function(GLOBAL_SHEET_SCRIPT)();
 			return () => [...document.querySelectorAll('style,link')].map((e) => e.tagName + (e.getAttribute('media') ? `:${e.getAttribute('media')}` : ''));
 		};
-		const loaded = () => document.querySelector('link')!.dispatchEvent(new Event('load'));
+		const loaded = () => {
+			const l = document.querySelector('link[media="print"]')!;
+			Object.defineProperty(l, 'sheet', { value: {}, configurable: true });
+			l.dispatchEvent(new Event('load'));
+		};
 
 		it('a page with all rules inline: at the first interaction, once, before the component styles', () => {
 			const now = run('<style data-sr-global=""></style>');
@@ -45,8 +49,30 @@ describe('inline global stylesheet (#425 step 2)', () => {
 
 		it('without the inline style: the link itself', () => {
 			const now = run('');
+			loaded();
 			document.dispatchEvent(new Event('pointerdown'));
 			expect(now()).toEqual(['STYLE', 'LINK:all']);
+		});
+
+		it.each(['', 'lean'])('a tap before the file is there (%s): no second, urgent request; applied when it has loaded', (kind) => {
+			const now = run(`<style data-sr-global="${kind}"></style>`);
+			Object.defineProperty(document.querySelector('link')!, 'sheet', { value: null, configurable: true });
+			for (const t of ['touchstart', 'pointerdown']) document.dispatchEvent(new Event(t));
+			expect(now()).toEqual(['STYLE', 'STYLE', 'LINK:print']);
+			loaded();
+			expect(now()).toEqual(['STYLE', 'LINK:all', 'STYLE', 'LINK:print']);
+		});
+
+		it('a page change after such a tap drops the inline style: it is put back in its place until the file is there', async () => {
+			const now = run('<style : data-sr-global="lean"></style>');
+			Object.defineProperty(document.querySelector('link')!, 'sheet', { value: null, configurable: true });
+			document.dispatchEvent(new Event('pointerdown'));
+			document.querySelector('style[data-sr-global]')!.remove();
+			await Promise.resolve();
+			expect([...document.head.children].map((e) => e.hasAttribute('data-sr-global'))).toEqual([true, false]);
+			expect(document.querySelector('style[data-sr-global]')!.hasAttribute(':')).toBe(false);
+			loaded();
+			expect(now()).toEqual(['STYLE', 'LINK:all', 'STYLE', 'LINK:print']);
 		});
 	});
 

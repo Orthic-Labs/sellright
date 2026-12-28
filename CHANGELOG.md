@@ -10,6 +10,11 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.24 - 2026-12-28
+
+- Fixed: a tap in the first seconds, before a page's complete stylesheet has arrived, no longer makes the browser fetch it ahead of the scripts that tap
+  needs; it took up to 0.2 seconds longer in 0.4.23. If the tap changes the page in that time, the page keeps its styles (#724).
+
 ## 0.4.23 - 2026-12-28
 
 - Faster: a page kept by the edge cache carries only the styles it can use, not those of every other page. It is about a fifth smaller, and a tap on a
