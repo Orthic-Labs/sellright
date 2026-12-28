@@ -56,7 +56,7 @@ The installer checks the signature of the release, installs PostgreSQL 17 from t
 Piped into `sudo sh`, the script itself is protected by HTTPS from GitHub only; it then checks the signature of the program before it runs it. To check the script too, download one version of it, verify and read it, then run it. This needs [cosign](https://docs.sigstore.dev/cosign/system_config/installation/).
 
 ```bash
-v=0.4.26   # the version you want, from the releases page
+v=0.4.27   # the version you want, from the releases page
 base=https://github.com/Orthic-Labs/sellright/releases/download/v$v
 curl -fsSL -O "$base/install.sh" -O "$base/SHA256SUMS" -O "$base/SHA256SUMS.sigstore.json"
 cosign verify-blob --bundle SHA256SUMS.sigstore.json \
@@ -110,6 +110,8 @@ The services are `sellright.service`, `sellright-storefront.service` and `sellri
 
 It downloads the new release and checks its signature and checksums while the shop runs. Then it turns maintenance on, writes a backup, migrates the database, switches to the new version, starts it and checks that it works. If it does not work, the update goes back to the version before by itself and opens the shop again. The database is not taken back: every version accepts the schema of the next, and orders that came in meanwhile are kept.
 
+The storefront keeps the script files of earlier versions for 8 days in `/var/lib/sellright-storefront`, so a page that is open during the update goes on working.
+
 A release is signed by the release workflow of this repository. The signature names the version, so a file from another place, another workflow or another version is refused.
 
 ### Another web server in front
@@ -141,7 +143,7 @@ What you need: Docker Engine with the Compose plugin, on x86-64 or ARM64; a doma
 Use a new, empty folder, and name the version. The [Caddy in the example](#https-with-the-caddy-in-the-example) needs 0.2.0 or newer.
 
 ```bash
-v=0.4.26   # the version you want, from the releases page; for the Caddy in the example, 0.2.0 or newer
+v=0.4.27   # the version you want, from the releases page; for the Caddy in the example, 0.2.0 or newer
 mkdir sellright && cd sellright
 docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" ghcr.io/orthic-labs/sellright:$v container init --domain admin.example.com --storefront shop.example.com
 docker compose up -d --wait
@@ -206,6 +208,7 @@ fi
 - Caddy gets and renews the certificates and sends HTTP to HTTPS. It answers 421 to any other name. It refuses to start when a name in `.env` is not a domain name; `docker compose logs caddy` says why, and why a certificate did not come.
 - It uses the host's network, so that visitors' addresses are real ones. It passes on the public host name, `https` and that address, and replaces whatever a visitor claimed. It keeps no page cache.
 - Certificates are in the volume `caddy_data`. It stays through restarts and updates; `docker compose down -v` deletes it with everything else.
+- The volume `page_files` holds the storefront's script files of earlier versions, for 8 days: a page that is open during an update goes on working. It needs no backup. A `compose.yaml` from before it has no such volume; the storefront then says so in its log and runs as before. To add it, replace `compose.yaml` the way the section on Caddy above does.
 - Behind a CDN or another proxy, Caddy would see that proxy's address as the visitor's: use [your own proxy](#https-with-your-own-proxy) setup there.
 - When you change a domain, change it in `sellright.env` and in `.env`, then run `docker compose up -d --wait`.
 

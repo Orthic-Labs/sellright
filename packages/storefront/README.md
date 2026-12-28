@@ -115,6 +115,8 @@ PostgreSQL, the engine and the storefront; the HTTPS proxy is yours. A
 storefront container needs `SELLRIGHT_API_URL` (the engine's address, port
 3300), listens on port 4100, and takes `SELLRIGHT_TRUST_FORWARDED_HOST=1` only
 when a proxy that sets `X-Forwarded-Host` is the only way in.
+With `SELLRIGHT_KEPT_FILES` set to a folder it may write, the server keeps its
+script files there for 8 days after an update, for pages that are still open.
 
 ### From source (developers)
 

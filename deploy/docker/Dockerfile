@@ -18,7 +18,9 @@ FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872
 ARG TARGETARCH
 COPY --from=node /usr/lib/*-linux-gnu/libatomic.so.1 /usr/lib/
 COPY ${TARGETARCH}/web/storefront/ /app/
-ENV NODE_ENV=production HOST=0.0.0.0 PORT=4100
+# Empty: a new volume takes its owner from here.
+COPY --chown=65532:65532 data/state/ /var/lib/sellright-storefront/
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=4100 SELLRIGHT_KEPT_FILES=/var/lib/sellright-storefront
 WORKDIR /app
 EXPOSE 4100
 ENTRYPOINT ["/app/node", "server/entry.express.js"]

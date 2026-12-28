@@ -68,6 +68,9 @@ StartLimitIntervalSec=0
 
 [Service]
 DynamicUser=yes
+# Page files of earlier versions, for pages that are open during an update.
+StateDirectory=sellright-storefront
+Environment=SELLRIGHT_KEPT_FILES=%S/sellright-storefront
 EnvironmentFile=` + storefrontFile + `
 WorkingDirectory=` + currentLink + `/storefront
 ExecStart=` + currentLink + `/storefront/node server/entry.express.js

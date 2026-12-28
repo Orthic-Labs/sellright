@@ -61,6 +61,7 @@ services:
     environment:
       SELLRIGHT_API_URL: http://sellright:3300
       SELLRIGHT_TRUST_FORWARDED_HOST: '1'
+    volumes: ['page_files:/var/lib/sellright-storefront'] # of earlier versions, for pages that are open during an update
     depends_on:
       sellright: { condition: service_healthy }
     read_only: true
@@ -138,6 +139,7 @@ services:
 volumes:
   database:
   data:
+  page_files:
   # Certificates and their keys: keep these through updates.
   caddy_data:
   caddy_config:
