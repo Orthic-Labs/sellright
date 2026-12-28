@@ -7,7 +7,6 @@ export default [
       '**/.audit/**',
       '**/.agent/**',
       '**/.cache/**',
-      '.right-release/**',
       '**/src/generated/**',
       '**/*.config.*',
       'packages/**',

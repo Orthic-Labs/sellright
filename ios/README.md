@@ -84,14 +84,15 @@ presentation checks.
 
 ## TestFlight
 
-RightKit's shared iOS recipe (`targets.ios` in the root `right-release.config.mjs`).
+RightKit's `right-testflight`, with the settings in `right-testflight.json`.
 Archive and export run from the logged-in desktop session on the Mac (an SSH
 session is refused); the upload uses the shared App Store Connect key in the Mac
 Keychain and adds the build to the `Internal` group.
 
 ```sh
-right-release build --platform ios
-right-release upload --platform ios --release <sealed-id> --apply
+V=3d254714dec9f3710fdc3a72bffc50d3fc969de2
+go run github.com/bogusyogi/rightkit/right-testflight@$V --commit <sha> --out <folder> ios/right-testflight.json
+go run github.com/bogusyogi/rightkit/right-testflight@$V --apply <folder>
 ```
 
 ## Server contract

@@ -1,6 +1,6 @@
 # SellRight Admin (iPhone + iPad): dashboard, orders, products, customers, push + Live Activity.
 # Generated project is XcodeGen output (gitignored): cd ios && xcodegen generate
-# Ships to TestFlight through RightKit's shared iOS recipe (targets.ios in right-release.config.mjs).
+# Ships to TestFlight through RightKit's right-testflight (right-testflight.json).
 # RightKitSwift pin: git URL at the released tag, never a path dep (docs/RIGHTKIT-SHARED-PACKAGES.md).
 name: SellRightAdmin
 options:

@@ -5,7 +5,7 @@
       "package": "RightKit dependency allowlist",
       "path": "package.json",
       "owner": "sellright",
-      "reason": "@typescript/typescript6 is the server workspace's TypeScript compiler; it never enters the iOS app, which is what right-release builds from this repository.",
+      "reason": "@typescript/typescript6 is the server workspace's TypeScript compiler; it never enters the iOS app, the only app built from this repository.",
       "date": "2026-10-24"
     },
     {
