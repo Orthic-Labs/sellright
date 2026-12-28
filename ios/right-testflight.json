@@ -1,0 +1,10 @@
+{
+  "project": "SellRightAdmin.xcodeproj",
+  "projectSpec": "project.yml",
+  "scheme": "SellRightAdmin",
+  "team": "6KLGD3LLKF",
+  "bundleId": "app.sellright.ios.admin",
+  "groups": [
+    "Internal"
+  ]
+}
