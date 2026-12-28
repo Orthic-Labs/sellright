@@ -18,7 +18,7 @@ must update the matching changelog in the same push.
   change at that moment (#721).
 - Changed: product pages state the price in their structured data for search engines without a setting. A shop that does not want that sets
   `pdp.priceInJsonLd` to `false`; `deploy/edge-conformance.mjs` then needs `--no-price-in-jsonld` (#720).
-- Added: `prefetchShopWhenQuiet()` for a shop whose links load whole pages: it loads the HTML of `/shop/` early, once, after the page has gone quiet.
+- Added: `prefetchShopWhenQuiet()` in `~/platform/views` for a shop whose links load whole pages: it loads the HTML of `/shop/` early, once, after the page has gone quiet.
   No scripts run and nothing changes for a shop that does not call it (#722).
 
 ## 0.4.22 - 2026-12-27
