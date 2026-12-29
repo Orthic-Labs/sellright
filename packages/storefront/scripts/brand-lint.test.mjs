@@ -74,7 +74,7 @@ test('module specifiers, type literals, identifiers and comments are not scanned
 });
 
 test('scope: base files only (not L3, not tests, not overlay-origin); explicit files bypass the scope', () => {
-  const overlay = fs.readFileSync(path.join(ROOT, '.compose-overlay-files.txt'), 'utf8').split('\n').filter(Boolean);
+  const overlay = fs.readFileSync(path.join(ROOT, '.compose-overlay-files.txt'), 'utf8').split(/\r?\n/).filter(Boolean);
   const scoped = scopedFiles(ROOT, layers, overlay);
   assert.ok(scoped.includes('src/lint-negative/brand-name.tsx'));
   assert.equal(scoped.includes('src/brand/own-brand.tsx'), false, 'L3 is brand-owned');

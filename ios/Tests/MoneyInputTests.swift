@@ -24,6 +24,8 @@ final class MoneyInputTests: XCTestCase {
     func testPlainAmounts() {
         assertCents("49.99", us, 4999)
         assertCents("12.5", us, 1250)
+        assertCents("12.50", us, 1250)
+        assertCents("12,50", germany, 1250)
         assertCents("12", us, 1200)
         assertCents(".50", us, 50)
         assertCents("0", us, 0)

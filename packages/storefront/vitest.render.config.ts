@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 import { qwikVite } from '@qwik.dev/core/optimizer';
@@ -13,6 +14,13 @@ export default defineConfig({
   plugins: [qwikVite({ devTools: { hmr: false } }), tsconfigPaths()],
   resolve: {
     alias: {
+      // Exercise the checked-out client, even on a clean machine with no compiled dist.
+      '@sellright/storefront-client': fileURLToPath(new URL(
+        existsSync(new URL('./.compose-managed.json', import.meta.url))
+          ? './vendor/storefront-client/src/index.ts'
+          : '../storefront-client/src/index.ts',
+        import.meta.url,
+      )),
       'virtual:sellright-brand-data': fileURLToPath(new URL('./src/platform/brand-data/__stubs__/empty.ts', import.meta.url)),
       'virtual:sellright-brand-slots': fileURLToPath(new URL('./src/platform/gateway/__stubs__/brand-slots.ts', import.meta.url)),
     },

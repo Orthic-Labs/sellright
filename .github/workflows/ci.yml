@@ -79,6 +79,9 @@ jobs:
       - run: go build -o "$RUNNER_TEMP/sellright-engine" ./cmd/sellright-engine
       - name: This database need not survive a power cut
         run: for s in fsync synchronous_commit full_page_writes; do psql -q -d postgres -c "ALTER SYSTEM SET $s = off"; done; psql -q -d postgres -c "SELECT pg_reload_conf()"
+      - name: Reject partial or empty engine selections
+        if: matrix.shard == 1 && matrix.postgres == 17
+        run: bash scripts/ci/shard.test.sh
       - run: scripts/ci/template.sh "$RUNNER_TEMP/sellright-engine"
       - run: scripts/ci/test.sh ${{ matrix.shard }} 4
 

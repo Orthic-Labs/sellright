@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { constants } from 'node:fs';
 import { mkdtemp, mkdir, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -19,8 +20,13 @@ afterEach(async () => {
 	await rm(dir, { recursive: true, force: true });
 });
 
+const canOpen = typeof constants.O_NOFOLLOW === 'number' && typeof constants.O_NONBLOCK === 'number';
+it.runIf(!canOpen)('refuses even a valid summary where safe local opens are unavailable', async () => {
+	await writeFile(file, JSON.stringify(first));
+	await expect(readReviewSummary()).resolves.toBeNull();
+});
 describe('optional runtime editorial review summary', () => {
-	it('reads each published generation afresh, projecting only displayed data', async () => {
+	it.runIf(canOpen)('reads each published generation afresh, projecting only displayed data', async () => {
 		await writeFile(file, JSON.stringify({ ...first, updatedAt: 'private producer metadata', path: '/private', reviews: [{ ...first.reviews[0], internal: 'never display' }] }));
 		expect(await readReviewSummary()).toEqual(first);
 		const second = { score: '4.8', count: '310', reviews: [{ text: 'New published review.', name: 'New customer' }] };
@@ -54,7 +60,7 @@ describe('optional runtime editorial review summary', () => {
 		}
 	});
 
-	it('accepts exactly 64 KiB and six reviews', async () => {
+	it.runIf(canOpen)('accepts exactly 64 KiB and six reviews', async () => {
 		const value = { ...first, reviews: Array.from({ length: 6 }, () => ({ ...first.reviews[0] })) };
 		const json = JSON.stringify(value);
 		await writeFile(file, json + ' '.repeat(64 * 1024 - Buffer.byteLength(json)));

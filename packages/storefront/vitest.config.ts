@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
 import tsconfigPaths from 'vite-tsconfig-paths';
@@ -13,11 +14,20 @@ export default defineConfig({
   resolve: {
     // The virtual brand-data module only exists inside the Vite build; unit tests see "no brand data" (today's defaults).
     alias: {
+      // Exercise the checked-out client, even on a clean machine with no compiled dist.
+      '@sellright/storefront-client': fileURLToPath(new URL(
+        existsSync(new URL('./.compose-managed.json', import.meta.url))
+          ? './vendor/storefront-client/src/index.ts'
+          : '../storefront-client/src/index.ts',
+        import.meta.url,
+      )),
       'virtual:sellright-brand-data': fileURLToPath(new URL('./src/platform/brand-data/__stubs__/empty.ts', import.meta.url)),
     },
   },
   test: {
     environment: 'jsdom',
+    // Missing-pin tests must still exercise an unconfigured store inside a branded checkout.
+    env: { VITE_SELLRIGHT_STORE_SLUG: '' },
     include: ['src/**/*.test.ts'],
     // Node 26 defines its own Web Storage globals, which shadow jsdom's localStorage/sessionStorage in test workers.
     // Disable them so tests see the browser storage they run against; harmless on Node 24.

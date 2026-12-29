@@ -38,7 +38,7 @@ xcodebuild -project SellRightAdmin.xcodeproj -scheme SellRightAdmin \
 
 Or open the generated `SellRightAdmin.xcodeproj` (gitignored) in Xcode and run. The
 `RightKitSwift` package (`github.com/bogusyogi/rightkit`, pinned exactly in
-`project.yml`, now `0.9.7`) is public; `-scmProvider system` makes xcodebuild use
+`project.yml`) is public. `-scmProvider system` makes xcodebuild use
 system git instead of Xcode's own SCM store. The app needs iOS 18 and is written
 in Swift 6 mode.
 

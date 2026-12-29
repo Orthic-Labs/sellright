@@ -64,7 +64,16 @@ describe('discoverSlots', () => {
 
 	it("the base's own src/brand-slots defaults are valid", () => {
 		const entries = discoverSlots(fileURLToPath(new URL('../../brand-slots', import.meta.url)));
-		expect(entries.map((e) => e.name).sort()).toEqual(['legal.copy', 'payment.badges', 'pdp.payment-widget']);
+		const expected = new Set(['legal.copy', 'payment.badges', 'pdp.payment-widget']);
+		const root = fileURLToPath(new URL('../../../', import.meta.url));
+		if (fs.existsSync(path.join(root, '.compose-managed.json'))) {
+			const files = fs.readFileSync(path.join(root, '.compose-overlay-files.txt'), 'utf8').split(/\r?\n/);
+			for (const rel of files) {
+				const match = /^src\/brand-slots\/([^/]+)\.tsx$/.exec(rel);
+				if (match) expected.add(match[1]);
+			}
+		}
+		expect(entries.map((e) => e.name).sort()).toEqual([...expected].sort());
 	});
 
 	it('the compiled fixture slots (e2e/slots.spec.ts) are valid and omit one slot on purpose', () => {

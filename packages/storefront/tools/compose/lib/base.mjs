@@ -18,6 +18,7 @@ import { ComposeError, PIN_RE, realDir, sha256, treeHash, walkFiles } from './ut
 export const STOREFRONT_SRC = 'packages/storefront';
 export const CLIENT_SRC = 'packages/storefront-client';
 export const CLIENT_DEST = 'vendor/storefront-client';
+const CORPUS = 'engine/internal/checkoutrules/testdata/corpus.jsonl';
 const ARCHIVE_PATHS = [STOREFRONT_SRC, CLIENT_SRC, 'tsconfig.base.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml'];
 export const DEFAULT_BASE_EXCLUDE = ['tools'];
 
@@ -54,7 +55,10 @@ export function assertPinExists(repo, pin) {
  */
 export function openBase(opts) {
 	const { baseDir, repo, pin } = opts;
-	const baseExclude = opts.baseExclude ?? DEFAULT_BASE_EXCLUDE;
+	const baseExclude = [...(opts.baseExclude ?? DEFAULT_BASE_EXCLUDE)];
+	// Deployment & rollback import the composer's journal, locks and durable file helpers.
+	// These Linux tools stay together in the producer. Brands keep their app journeys.
+	if (baseExclude.includes('tools/compose')) baseExclude.push('tools/deploy');
 	if (!PIN_RE.test(pin ?? '')) throw new ComposeError('bad-pin', `pin must be a full 40-character lowercase SHA, got ${JSON.stringify(pin)}`);
 	let root;
 	let temp = null;
@@ -64,7 +68,12 @@ export function openBase(opts) {
 		if (!repo) throw new ComposeError('bad-args', 'either baseDir or repo is required');
 		assertPinExists(repo, pin);
 		temp = makeTempDir('compose-base-');
-		const arc = git(['-C', repo, 'archive', '--format=tar', pin, ...ARCHIVE_PATHS]);
+		const wantsCorpus = git(['-C', repo, 'ls-tree', '--name-only', pin, '--', STOREFRONT_SRC + '/src/utils/address-rules.test.ts']);
+		if (wantsCorpus.status !== 0) {
+			removeTree(temp);
+			throw new ComposeError('git-archive', 'could not enumerate the pinned storefront tests');
+		}
+		const arc = git(['-C', repo, 'archive', '--format=tar', pin, ...ARCHIVE_PATHS, ...(wantsCorpus.stdout.length ? [CORPUS] : [])]);
 		if (arc.status !== 0) {
 			removeTree(temp);
 			throw new ComposeError('git-archive', `git archive ${pin} failed: ${String(arc.stderr).trim()}`);
@@ -85,6 +94,11 @@ export function openBase(opts) {
 		for (const f of walkFiles(sf, makeSkip('', baseExclude))) add(f.rel, f.abs, f.mode);
 		const cl = realDir(path.join(root, CLIENT_SRC), 'base packages/storefront-client');
 		for (const f of walkFiles(cl, makeSkip(`${CLIENT_DEST}/`, baseExclude))) add(`${CLIENT_DEST}/${f.rel}`, f.abs, f.mode);
+		if (files.has('src/utils/address-rules.test.ts')) {
+			const [corpus] = walkFiles(root, (rel) => rel !== CORPUS && !CORPUS.startsWith(rel + '/'));
+			if (corpus?.rel !== CORPUS) throw new ComposeError('bad-base', 'the pinned checkout address corpus is missing');
+			add('scripts/fixtures/checkout-addresses.jsonl', corpus.abs, corpus.mode);
+		}
 		const tsb = walkFiles(root, (rel) => rel !== 'tsconfig.base.json').filter((f) => f.rel === 'tsconfig.base.json');
 		for (const f of tsb) add('tsconfig.base.json', f.abs, f.mode);
 	} catch (e) {

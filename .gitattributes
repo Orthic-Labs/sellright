@@ -7,3 +7,11 @@
 .agent/index.json -diff merge=ours linguist-generated=true eol=lf
 .agent/queue.json -diff merge=ours linguist-generated=true eol=lf
 .agent/flows.json -diff merge=ours linguist-generated=true eol=lf
+
+# Composition hashes exact source bytes. Keep existing CRLF fixtures unchanged.
+packages/storefront/** text=auto eol=lf
+packages/storefront-client/** text=auto eol=lf
+packages/storefront/edge/edge-reads.worker.js -text
+packages/storefront/src/platform/edge-reads-worker.test.ts -text
+packages/storefront/tools/journey/*.mjs -text
+engine/scripts/ci/*.sh text eol=lf

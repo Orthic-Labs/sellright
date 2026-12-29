@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { constants } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const io = vi.hoisted(() => ({ lstat: vi.fn(), realpath: vi.fn(), open: vi.fn(), read: vi.fn(), stat: vi.fn(), close: vi.fn() }));
@@ -18,7 +19,8 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
-describe('bounded regular-file reads', () => {
+const canOpen = typeof constants.O_NOFOLLOW === 'number' && typeof constants.O_NONBLOCK === 'number';
+describe.runIf(canOpen)('bounded regular-file reads', () => {
 	it('never opens a FIFO/device or oversized file', async () => {
 		for (const stat of [{ ...regular, isFile: () => false }, { ...regular, size: 64 * 1024 + 1 }]) {
 			io.lstat.mockResolvedValueOnce(stat);

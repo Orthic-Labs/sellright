@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
@@ -140,7 +140,9 @@ describe('lenient (server) mode (#407)', () => {
 
 // The engine is tested against the same file (engine/internal/checkoutrules/corpus_test.go).
 describe('the browser and the server accept the same addresses', () => {
-  const rows = readFileSync(resolve(import.meta.dirname, '../../../../engine/internal/checkoutrules/testdata/corpus.jsonl'), 'utf8')
+  const composed = existsSync(resolve(import.meta.dirname, '../../.compose-managed.json'));
+  const corpus = composed ? '../../scripts/fixtures/checkout-addresses.jsonl' : '../../../../engine/internal/checkoutrules/testdata/corpus.jsonl';
+  const rows = readFileSync(resolve(import.meta.dirname, corpus), 'utf8')
     .trim().split('\n').map((line) => JSON.parse(line));
   const message = (r: RuleResult) => (r.isValid ? '' : r.message);
   const answers: Record<string, (input: any) => unknown> = {

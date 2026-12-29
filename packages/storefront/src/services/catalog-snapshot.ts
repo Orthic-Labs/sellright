@@ -27,11 +27,11 @@ export async function readCatalogGeneration<T>(
   const fsp = await import('node:fs/promises');
   const realpath = fsp.realpath;
   const readFile = io?.readFile ?? ((path: string, enc: 'utf8') => fsp.readFile(path, enc));
-  const { resolve, join, relative } = await import('node:path');
+  const { resolve, join, relative, sep } = await import('node:path');
   const root = await realpath(resolve(config.directory));
   // Pin one generation before reading its marker and data; current can swap meanwhile.
   const generation = await realpath(join(root, 'current'));
-  const name = relative(root, generation);
+  const name = relative(root, generation).split(sep).join('/');
   if (!/^generations\/[0-9a-f-]{36}$/.test(name)) throw new Error('Invalid catalog generation');
   const marker = JSON.parse(await readFile(join(generation, 'marker.json'), 'utf8'));
   // No age-based expiry: the publisher regenerates on every stock change, so an old but intact generation is still current.

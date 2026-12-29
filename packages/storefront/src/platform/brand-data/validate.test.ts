@@ -251,7 +251,7 @@ describe('loadBrandData / virtual module', () => {
 			for (const e of fs.readdirSync(d, { withFileTypes: true })) {
 				const p = path.join(d, e.name);
 				if (e.isDirectory()) walk(p);
-				else if (/\.(ts|tsx)$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) && /from 'virtual:sellright-brand-data'/.test(fs.readFileSync(p, 'utf8'))) hits.push(path.relative(src, p));
+				else if (/\.(ts|tsx)$/.test(e.name) && !/\.test\.tsx?$/.test(e.name) && /from 'virtual:sellright-brand-data'/.test(fs.readFileSync(p, 'utf8'))) hits.push(path.relative(src, p).split(path.sep).join('/'));
 			}
 		};
 		walk(src);

@@ -1,3 +1,9 @@
+setup = [
+  { cmd = "pnpm install --frozen-lockfile --ignore-scripts", reads = ["package.json", "pnpm-workspace.yaml", "pnpm-lock.yaml", "packages/storefront/package.json", "packages/storefront-client/package.json"], outputs = ["node_modules", "packages/storefront/node_modules"] },
+  { cmd = "node packages/storefront/scripts/generate-placeholder-assets.mjs", reads = ["packages/storefront/scripts/generate-placeholder-assets.mjs", "pnpm-lock.yaml"], outputs = ["packages/storefront/src/media/hero.jpg", "packages/storefront/src/media/sec2.jpg", "packages/storefront/src/media/homelast.png", "packages/storefront/public/og-image.jpg", "packages/storefront/public/social-image.jpg"] },
+  { systems = ["linux"], cmd = "pnpm --dir packages/storefront/tools/compose install --frozen-lockfile --ignore-scripts", reads = ["packages/storefront/tools/compose/package.json", "packages/storefront/tools/compose/pnpm-lock.yaml"], outputs = ["packages/storefront/tools/compose/node_modules"] },
+]
+
 [[check]]
 id = "manifests-json"
 cmd = "node -e \"for (const f of ['package.json','packages/admin/package.json']) JSON.parse(require('fs').readFileSync(f,'utf8'))\""
@@ -5,3 +11,21 @@ cmd = "node -e \"for (const f of ['package.json','packages/admin/package.json'])
 [[check]]
 id = "deploy-unit-tests"
 cmd = "node --test deploy/demo/generate-demo-assets.test.mjs"
+
+[[check]]
+id = "engine-shards"
+systems = ["macos", "linux"]
+cmd = "bash engine/scripts/ci/shard.test.sh"
+
+[[check]]
+id = "storefront-scripts"
+cmd = "pnpm --dir packages/storefront run test:scripts"
+
+[[check]]
+id = "storefront-tests"
+cmd = "pnpm --dir packages/storefront run test"
+
+[[check]]
+id = "storefront-tools"
+systems = ["linux"]
+cmd = "pnpm --dir packages/storefront run test:tools"

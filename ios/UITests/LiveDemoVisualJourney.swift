@@ -284,50 +284,9 @@ final class LiveDemoVisualJourney: XCTestCase {
     }
 
     private func selectTab(_ name: String) {
-        let tabButton = app.tabBars.buttons.matching(NSPredicate(format: "label == %@", name)).firstMatch
-        let symbolIdentifiers = [
-            "Home": "house",
-            "Orders": "shippingbox",
-            "Products": "tag",
-            "Customers": "person.2",
-            "Settings": "gearshape",
-        ]
-        let topButton = app.buttons.matching(NSPredicate(
-            format: "label == %@ AND identifier == %@", name, symbolIdentifiers[name] ?? ""
-        )).firstMatch
-        let sidebarCell = app.collectionViews.cells.matching(NSPredicate(format: "label == %@", name)).firstMatch
-        let control: XCUIElement
-        if tabButton.waitForExistence(timeout: 2), tabButton.isHittable {
-            control = tabButton
-        } else {
-            let hasTopButton = topButton.waitForExistence(timeout: 2)
-            let nextPage = app.buttons["Next Page"]
-            let clippedByOverflow = hasTopButton && nextPage.exists && topButton.frame.intersects(nextPage.frame)
-            if hasTopButton && topButton.isHittable && !clippedByOverflow {
-                control = topButton
-            } else if sidebarCell.waitForExistence(timeout: 1), sidebarCell.isHittable {
-                control = sidebarCell
-            } else {
-                let sidebarToggle = app.buttons.matching(NSPredicate(format: "identifier == %@", "ToggleSideBar")).firstMatch
-                wait(sidebarToggle, timeout: 10)
-                XCTAssertTrue(sidebarToggle.isHittable, "Sidebar toggle is not hittable.\n\(app.debugDescription)")
-                sidebarToggle.tap()
-                wait(sidebarCell, timeout: 10)
-                control = sidebarCell
-            }
-        }
         dumpHierarchy("before-tab-\(name)")
 
-        let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: control)
-        XCTAssertEqual(
-            XCTWaiter.wait(for: [hittable], timeout: 5),
-            .completed,
-            "Tab or sidebar item is not hittable; inspect UI obstruction before selecting \(name).\n\(app.debugDescription)"
-        )
-        control.tap()
-
-        let selected = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: control)
-        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 5), .completed, "Tab did not become selected: \(name)")
+        app.selectAdminTab(name)
         dumpHierarchy("after-tab-\(name)")
         shot("after-tab-\(name)")
     }
