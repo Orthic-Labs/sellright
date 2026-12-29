@@ -7,6 +7,7 @@ export default [
       '**/.audit/**',
       '**/.agent/**',
       '**/.cache/**',
+      '.right-release/ios/DerivedData/**',
       '**/src/generated/**',
       '**/*.config.*',
       'packages/**',

@@ -28,7 +28,7 @@ export interface BrandDataSources {
 /** The brand data files, in the order the virtual module exports them. */
 export const BRAND_DATA_FILES = ['head.json', 'routes.json', 'hosts.json', 'license.json'] as const;
 
-/** One open descriptor: O_NOFOLLOW rejects a symlink at open, fstat checks the file kind, and the read uses the same descriptor (no check-then-use gap). */
+/** Read only a regular file matching its opened descriptor, including on Windows without O_NOFOLLOW. */
 function readJsonFile(file: string, label: string, problems: BrandDataProblem[]): unknown | null {
 	let fd: number;
 	try {
@@ -40,7 +40,9 @@ function readJsonFile(file: string, label: string, problems: BrandDataProblem[])
 		throw e;
 	}
 	try {
-		if (!fs.fstatSync(fd).isFile()) { problems.push({ file: label, message: 'must be a regular file (no symlink or directory)' }); return null; }
+		const opened = fs.fstatSync(fd);
+		const entry = fs.lstatSync(file);
+		if (!entry.isFile() || !opened.isFile() || opened.dev !== entry.dev || opened.ino !== entry.ino) { problems.push({ file: label, message: 'must be a regular file (no symlink or directory)' }); return null; }
 		return JSON.parse(fs.readFileSync(fd, 'utf8'));
 	} catch (e) {
 		problems.push({ file: label, message: `is not valid JSON: ${(e as Error).message}` });

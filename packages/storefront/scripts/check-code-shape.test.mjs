@@ -143,12 +143,15 @@ test('CLI --base: report mode lists the call and exits 0; block mode exits 1', (
   assert.match(block.stdout, /FAIL src\/components\/legacy\/LegacyCart\.tsx/);
 });
 
-test('CLI overlay mode: the fixture overlay fails, the positives alone pass, base alone passes', () => {
+test('CLI overlay mode: the fixture overlay fails, the positives alone pass, base alone passes', (t) => {
   assert.equal(cli([]).status, 1);
   const positives = tree.overlay.filter((o) => o.kind === 'positive').map((o) => o.rel);
   const ok = cli(positives);
   assert.equal(ok.status, 0, ok.stderr);
-  const none = spawnSync(process.execPath, [SCRIPT, '--root', PACKAGE_ROOT, '--layers', LAYERS], { encoding: 'utf8' });
+  // A composed storefront really has an overlay. Exercise the empty case in its own root.
+  const baseOnly = fs.mkdtempSync(path.join(os.tmpdir(), 'sr-shape-empty-'));
+  t.after(() => fs.rmSync(baseOnly, { recursive: true, force: true }));
+  const none = spawnSync(process.execPath, [SCRIPT, '--root', baseOnly, '--layers', LAYERS], { encoding: 'utf8' });
   assert.equal(none.status, 0, none.stderr);
   assert.match(none.stdout, /base alone/);
 });

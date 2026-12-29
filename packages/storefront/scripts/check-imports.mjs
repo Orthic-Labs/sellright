@@ -573,7 +573,10 @@ export function checkOverlayImports({ root, layers, files, deployFiles = [] }) {
       findings.push(...executableAssetFindings(rel, () => { try { return fs.readFileSync(abs, 'utf8'); } catch { return null; } }));
     }
     if (!isCodeFile(layers, rel)) continue;
-    // One open decides everything: O_NOFOLLOW refuses a symlink atomically, so nothing can be swapped in between a check and the read.
+    // Windows does not implement O_NOFOLLOW. Check path components before opening
+    // and compare the open handle with the same regular file before reading.
+    const pathFindings = presenceFindings(resolver.rootReal, rel);
+    if (pathFindings.length) { findings.push(...pathFindings); continue; }
     let fd;
     try {
       fd = fs.openSync(abs, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
@@ -585,6 +588,12 @@ export function checkOverlayImports({ root, layers, files, deployFiles = [] }) {
     }
     let text;
     try {
+      const entry = fs.lstatSync(abs);
+      const opened = fs.fstatSync(fd);
+      if (!entry.isFile() || entry.dev !== opened.dev || entry.ino !== opened.ino) {
+        findings.push({ file: rel, line: 1, col: 1, rule: 'file-not-regular', message: 'file changed while opening' });
+        continue;
+      }
       text = fs.readFileSync(fd, 'utf8');
     } finally {
       fs.closeSync(fd);

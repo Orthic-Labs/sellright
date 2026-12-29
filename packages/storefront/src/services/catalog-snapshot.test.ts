@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { mkdtemp, mkdir, readlink, rm, symlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -56,7 +56,7 @@ describe('SellRight catalog snapshot reader', () => {
   });
   it('throws when the marker is unparsable or missing', async () => {
     const config = await fixture();
-    const generation = (await readlink(join(config.directory, 'current'))).replace('generations/', '');
+    const generation = basename(await readlink(join(config.directory, 'current')));
     await writeFile(join(config.directory, 'generations', generation, 'marker.json'), '{not json');
     await expect(readCatalogSnapshot('shop-catalog.json', config)).rejects.toThrow();
     await rm(join(config.directory, 'generations', generation, 'marker.json'));
@@ -107,7 +107,7 @@ describe('readCatalogGeneration (brand views PR2 §7)', () => {
     const config = await fixture();
     const { files: before } = await readCatalogGeneration(['products-v2/native.json'], config);
     expect(before['products-v2/native.json']).toBeNull();
-    const generation = (await readlink(join(config.directory, 'current'))).split('/').pop()!;
+    const generation = basename(await readlink(join(config.directory, 'current')));
     await mkdir(join(config.directory, 'generations', generation, 'products-v2'));
     await writeFile(join(config.directory, 'generations', generation, 'products-v2/native.json'), JSON.stringify({ inStock: true }));
     const { files } = await readCatalogGeneration(['products/native.json', 'products-v2/native.json'], config);

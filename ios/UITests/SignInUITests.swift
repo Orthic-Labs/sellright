@@ -42,9 +42,7 @@ final class SignInUITests: XCTestCase {
         app.launchArguments = ["-SellRightDemo", "-pushRegistrations.v1", ""]
         app.launch()
 
-        let settingsTab = app.buttons["Settings"].firstMatch
-        XCTAssertTrue(settingsTab.waitForExistence(timeout: 10))
-        settingsTab.tap()
+        app.selectAdminTab("Settings")
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Signed in as, owner@example.com"].waitForExistence(timeout: 5))
 

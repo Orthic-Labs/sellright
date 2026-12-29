@@ -571,6 +571,8 @@ function attrExprProblem(ctx, expr) {
 
 /** (a) over every L1 file in the program. */
 export function callSiteFindings({ root, layers, program }) {
+  // TypeScript always uses forward slashes in SourceFile.fileName.
+  root = root.split(path.sep).join('/').replace(/\/?$/, '/');
   const checker = program.getTypeChecker();
   const ctx = { checker, program, root };
   CHECK_CTX.set(checker, { program, root });

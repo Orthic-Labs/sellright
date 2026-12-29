@@ -50,6 +50,18 @@ const editBrand = (w, fn) => {
 
 // ---------------------------------------------------------------- happy path and read-only base
 
+test('brand composition carries the engine address cases but never half a deployment tool', (t) => {
+	const base = openBase({ baseDir: REPO_ROOT, pin: PIN, baseExclude: ['tools/compose', 'tools/env', 'tools/bump', 'tools/drift', 'tools/inventory'] });
+	t.after(() => base.cleanup());
+	assert.equal(base.has('tools/deploy/rollback.mjs'), false);
+	assert.deepEqual(base.read('scripts/fixtures/checkout-addresses.jsonl'),
+		readFileSync(path.join(REPO_ROOT, 'engine/internal/checkoutrules/testdata/corpus.jsonl')));
+	// An explicitly complete tools tree still contains both halves.
+	const complete = openBase({ baseDir: REPO_ROOT, pin: PIN, baseExclude: [] });
+	t.after(() => complete.cleanup());
+	assert.ok(complete.has('tools/deploy/rollback.mjs') && complete.has('tools/compose/lib/durable.mjs'));
+});
+
 test('happy path from a read-only base fixture', async (t) => {
 	const w = makeWorld();
 	t.after(w.cleanup);
@@ -63,6 +75,7 @@ test('happy path from a read-only base fixture', async (t) => {
 	assert.equal(scripts.build, 'bash scripts/build-production.sh');
 	assert.equal('prebuild' in scripts, false, 'prebuild is removed by the patch');
 	assert.equal(scripts.clean, 'node scripts/clean.mjs');
+	assert.equal('test:tools' in scripts, false, 'a brand must not advertise absent producer tools');
 
 	const ws = readFileSync(w.outPath('pnpm-workspace.yaml'), 'utf8');
 	assert.ok(ws.startsWith('packages:\n  - "."\n  - "vendor/storefront-client"\n'));
@@ -105,7 +118,7 @@ test('happy path from a read-only base fixture', async (t) => {
 	assert.ok(report.importCheck.checked >= 3, 'the deploy file, the ejected component and the slot were all checked');
 	assert.ok(list.includes('ecosystem.config.cjs'), 'the declared deploy file is an overlay code file that sits in no layer');
 	assert.deepEqual(report.closure.generatedArtifacts, ['server/entry.express.js'], 'a generated runtime artifact is not a missing input');
-	assert.deepEqual(report.closure.excludedTooling, ['tools/compose/compose.test.mjs'], 'composition-excluded tooling is not a missing input');
+	assert.deepEqual(report.closure.excludedTooling, [], 'the result must not call excluded producer tests');
 	assert.equal(report.hashes.overlayTree.length, 64);
 
 	const h = path.join(w.repo, '.compose-history', r.historyId);

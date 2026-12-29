@@ -1,6 +1,6 @@
 import { mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { clientDistDir, GLOBAL_SHEET_SCRIPT, inlineStylesheetInjections, readBuiltCss } from './inline-stylesheet.server';
@@ -93,8 +93,8 @@ describe('inline global stylesheet (#425 step 2)', () => {
 	});
 
 	it('maps server[-suffix]/ to dist[-suffix]/', () => {
-		expect(clientDistDir(pathToFileURL('/app/server/entry.ssr.js').href)).toBe('/app/dist');
-		expect(clientDistDir(pathToFileURL('/app/server-demo/assets/x.js').href)).toBe('/app/dist-demo');
+		expect(clientDistDir(pathToFileURL('/app/server/entry.ssr.js').href)).toBe(resolve('/app/dist'));
+		expect(clientDistDir(pathToFileURL('/app/server-demo/assets/x.js').href)).toBe(resolve('/app/dist-demo'));
 		expect(clientDistDir(pathToFileURL('/app/other/x.js').href)).toBeNull();
 	});
 });

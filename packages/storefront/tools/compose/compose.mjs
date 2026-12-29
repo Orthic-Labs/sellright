@@ -81,7 +81,7 @@ export function renderWorkspace(rootYaml) {
 	return `packages:\n  - "."\n  - "vendor/storefront-client"\n\n${out.join('\n').replace(/\n*$/, '\n')}`;
 }
 
-function patchPackageJson(baseText, scripts, problems, entryKeys) {
+function patchPackageJson(baseText, scripts, problems, entryKeys, base) {
 	let pkg;
 	try {
 		pkg = JSON.parse(baseText);
@@ -92,6 +92,11 @@ function patchPackageJson(baseText, scripts, problems, entryKeys) {
 	const indent = /^\{\n(\t+|\s+)"/.exec(baseText)?.[1] ?? '  ';
 	const patched = [];
 	pkg.scripts ??= {};
+	// A command belongs only to a tree containing its suite. Partial copies of a
+	// tool suite must still pass closure, which verifies every individual target.
+	if (![...base.files.keys()].some((name) => name.startsWith('tools/') && name.endsWith('.test.mjs'))) {
+		delete pkg.scripts['test:tools'];
+	}
 	for (const [k, v] of Object.entries(scripts)) {
 		if (!entryKeys.has(k)) {
 			problems.add('script-undeclared', `packageScripts.${k} has no package-script entry in overlay.manifest.json`, 'brand.json');
@@ -299,7 +304,7 @@ export async function plan(opts) {
 			outputs.set(rel, { buf: readFileSync(f.abs), mode: f.mode & 0o111 ? 0o755 : 0o644, origin: ejectPaths.has(rel) ? 'eject' : 'overlay' });
 		}
 		const entryKeys = new Set((layer.manifest.entries ?? []).filter((e) => e.kind === 'package-script').map((e) => e.key));
-		const pj = patchPackageJson(base.read('package.json').toString('utf8'), brand.packageScripts ?? {}, problems, entryKeys);
+		const pj = patchPackageJson(base.read('package.json').toString('utf8'), brand.packageScripts ?? {}, problems, entryKeys, base);
 		outputs.set('package.json', { buf: Buffer.from(pj.text), mode: 0o644, origin: 'generated' });
 		if (workspaceYaml) outputs.set('pnpm-workspace.yaml', { buf: Buffer.from(renderWorkspace(workspaceYaml.toString('utf8'))), mode: 0o644, origin: 'generated' });
 		outputs.set('pnpm-lock.yaml', { buf: layer.lockBuf, mode: 0o644, origin: 'overlay' });
