@@ -404,6 +404,7 @@
 {"method":"DELETE","path":"/v1/admin/devices/:token","openapi":true},
 {"method":"GET","path":"/v1/admin/licenses/entitlement-inventory","openapi":true},
 {"method":"POST","path":"/v1/admin/licenses","openapi":true},
+{"method":"POST","path":"/v1/admin/licenses/:id/key","openapi":true},
 {"method":"GET","path":"/v1/admin/licenses","openapi":true},
 {"method":"GET","path":"/v1/admin/agents","openapi":true},
 {"method":"POST","path":"/v1/admin/agents","openapi":true},

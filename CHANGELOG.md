@@ -10,6 +10,13 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.32 - 2026-12-29
+
+- Changed: `GET /v1/admin/licenses` gives `licenseKeyEnd`, the last four characters of each key, instead of `licenseKey`. The new
+  `POST /v1/admin/licenses/:id/key` gives the whole key to a person who may issue licences and records it in the audit log; agents cannot use it (#746).
+- Changed: the social accounts in a store's identity have to be web addresses (`https://` or `http://`). Anything else is refused when saved, and what an
+  older version stored is left out of the shop (#746).
+
 ## 0.4.31 - 2026-12-29
 
 - Changed: every store has its own folder for download files, `DOWNLOAD_DIR/<store id>/`, and a release names a file in it or a web address. An installation

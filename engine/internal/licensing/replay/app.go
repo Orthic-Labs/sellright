@@ -255,6 +255,7 @@ func (a *App) Rules(name string) error {
 		"GET /v1/admin/apps/releases":                   licences.ListReleases,
 		"GET /v1/admin/licenses":                        licences.ListLicenses,
 		"POST /v1/admin/licenses":                       licences.MintLicense,
+		"POST /v1/admin/licenses/{id}/key":              licences.RevealLicenseKey,
 		"GET /v1/admin/licenses/entitlement-inventory":  licences.TokenInventory,
 	}
 	routes["POST /v1/admin/licenses/{id}/revoke"], routes["POST /v1/admin/licenses/{id}/restore"] = licences.RevokeLicense, licences.RestoreLicense

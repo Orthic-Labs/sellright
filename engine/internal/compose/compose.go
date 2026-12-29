@@ -617,6 +617,7 @@ func (b *build) apps() error {
 		"GET /v1/admin/apps/releases":                   l.ListReleases,
 		"GET /v1/admin/licenses":                        l.ListLicenses,
 		"POST /v1/admin/licenses":                       l.MintLicense,
+		"POST /v1/admin/licenses/{id}/key":              l.RevealLicenseKey,
 		"GET /v1/admin/licenses/entitlement-inventory":  l.TokenInventory,
 	})
 }

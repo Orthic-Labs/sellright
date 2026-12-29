@@ -505,13 +505,17 @@ func identityBody() reqin.Type {
 		return reqin.Shape(fields...)
 	}
 	policy := words("label", "sub")
+	accounts := []reqin.Field{}
+	for _, n := range []string{"instagram", "facebook", "twitter", "tiktok", "youtube"} { // the shop links to them
+		accounts = append(accounts, field(n, reqin.Optional(reqin.String(reqin.Pattern(`^$|^[Hh][Tt][Tt][Pp][Ss]?:\/\/`)))))
+	}
 	str := reqin.String()
 	face := reqin.Shape(field("family", reqin.String(reqin.Max(160))), field("url", reqin.String(reqin.Pattern(`^\/[A-Za-z0-9/._-]{1,200}\.woff2$`))),
 		field("weight", reqin.Optional(reqin.String(reqin.Max(7)))), field("style", reqin.Optional(reqin.Enum("normal", "italic"))))
 	return reqin.Shape(field("storeName", str), field("legalName", str), field("tagline", str), field("supportEmail", str), field("logoText", str), field("logoImageUrl", reqin.Nullable(str)),
 		field("ogImageUrl", str), field("siteOrigin", str), field("locale", str),
 		field("address", reqin.Nullable(reqin.Shape(field("streetAddress", str), field("addressLocality", str), field("addressRegion", str), field("postalCode", str), field("addressCountry", str)))),
-		field("social", words("instagram", "facebook", "twitter", "tiktok", "youtube")),
+		field("social", reqin.Shape(accounts...)),
 		field("colors", words("primary", "secondary", "accent", "background", "surface", "text", "textMuted", "border")), field("fonts", words("display", "body", "mono", "logo")),
 		field("fontFaces", reqin.Array(face, reqin.Max(12))),
 		field("policies", reqin.Shape(field("shipping", policy), field("returns", policy), field("payment", policy)).Partial())).Partial()

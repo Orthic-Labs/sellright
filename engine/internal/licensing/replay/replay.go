@@ -327,7 +327,11 @@ func (r *run) sideEffects(i int, o op) {
 	}
 }
 
-var keyShape = regexp.MustCompile(`SR-[A-Z]+-[0-9A-F]{32}`)
+var (
+	keyShape = regexp.MustCompile(`SR-[A-Z]+-[0-9A-F]{32}`)
+	wholeKey = regexp.MustCompile(`"licenseKey":"(?:[^"\\]|\\.)*",`)
+	keyEnd   = regexp.MustCompile(`"licenseKeyEnd":"(?:[^"\\]|\\.)*",`)
+)
 
 func (r *run) http(i int, o op) {
 	w := r.serve(o.step, fmt.Sprintf("r-%d", i), true)
@@ -345,7 +349,11 @@ func (r *run) http(i int, o op) {
 	}
 	r.App.mu.Unlock()
 	r.keep(from, o.Keep)
-	got, want := r.text(text, r.at), r.text(o.Text, time.UnixMilli(r.s.At))
+	recorded := o.Text
+	if o.Method == "GET" && strings.HasPrefix(o.Path, "/v1/admin/licenses") { // the TypeScript engine listed whole keys
+		text, recorded = keyEnd.ReplaceAllString(text, ""), wholeKey.ReplaceAllString(recorded, "")
+	}
+	got, want := r.text(text, r.at), r.text(recorded, time.UnixMilli(r.s.At))
 	if w.Code != o.Status || got != want {
 		g, x := excerpt(got, want)
 		r.report("step %d %s\n%.400s\n got: %d %s\nwant: %d %s", i, o.Tag, deref(o.Body), w.Code, g, o.Status, x)

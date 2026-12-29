@@ -99,6 +99,7 @@ SellRight keeps the core rules explicit:
 The software-sales subsystem supports catalog products that issue app licenses:
 
 - license rows issued from paid order lines;
+- a license list with the end of each key, and the whole key on request, with an audit entry;
 - app key scoping;
 - license activation by device;
 - seat limits;

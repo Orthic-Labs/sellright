@@ -109,6 +109,7 @@ var agentDeniedRoutes = denyMap(map[DenyGroup][]string{
 	// licences, reservations, verifications
 	DenyEntitlement: {
 		"POST /v1/admin/licenses",
+		"POST /v1/admin/licenses/:id/key",
 		"POST /v1/admin/payment-reconciliation/reservations/:id/override-release",
 		"POST /v1/admin/payment-reconciliation/effects/:id/approve-issuance",
 		"POST /v1/admin/sheerid/revoke",

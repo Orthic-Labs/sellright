@@ -269,6 +269,7 @@ IOMSR----  POST /v1/admin/devices
 IOMSR----  DELETE /v1/admin/devices/:token
 IOMSRA---  GET /v1/admin/licenses/entitlement-inventory
 IOM------  POST /v1/admin/licenses
+IOM------  POST /v1/admin/licenses/:id/key
 IOMSRA---  GET /v1/admin/licenses
 IOM--A---  GET /v1/admin/agents
 IOM------  POST /v1/admin/agents

@@ -57,6 +57,10 @@ func TestMatchesTypeScriptResponses(t *testing.T) {
 				left := time.Until(day)
 				return err == nil && left > 363*24*time.Hour && left <= 365*24*time.Hour && bytes.Equal(validUntil.ReplaceAll(got, nil), validUntil.ReplaceAll([]byte(s.Body), nil))
 			}
+			// The TypeScript engine handed out whatever was stored as a social account; the shop links to web addresses only.
+			if strings.HasPrefix(s.Path, "/v1/shop/identity") && strings.Contains(s.Body, `"social":{"instagram":"i",`) {
+				return string(got) == strings.Replace(s.Body, `"instagram":"i",`, "", 1)
+			}
 			// The TypeScript engine offered Sezzle to shops that it then turns every order of away (sezzle.Serves).
 			if strings.HasPrefix(s.Path, "/v1/shop/config") {
 				return bytes.Contains(got, []byte(`"sezzle":false`)) && string(got) == strings.Replace(s.Body, `"sezzle":true`, `"sezzle":false`, 1)

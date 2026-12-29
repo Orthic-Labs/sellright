@@ -209,7 +209,7 @@ func afterDays(now time.Time, days *int64) *time.Time {
 type licenseRow struct {
 	ID           string  `json:"id"`
 	App          string  `json:"appKey"`
-	Key          string  `json:"licenseKey"`
+	KeyEnd       string  `json:"licenseKeyEnd"`
 	Source       string  `json:"source"`
 	Status       string  `json:"status"`
 	Seats        int64   `json:"seats"`
@@ -219,7 +219,8 @@ type licenseRow struct {
 	ExpiresAt    *string `json:"expiresAt"`
 }
 
-// ListLicenses is GET /v1/admin/licenses.
+// ListLicenses is GET /v1/admin/licenses. Every member of the store may read it, so of a key, which activates the app for
+// whoever holds it, it shows the last four characters: enough to find a licence, and of a short key nothing.
 func (s *Service) ListLicenses(w http.ResponseWriter, r *http.Request) error {
 	q, err := queryText(r, schema.None, "appKey")
 	if err != nil {
@@ -231,7 +232,7 @@ func (s *Service) ListLicenses(w http.ResponseWriter, r *http.Request) error {
 	}
 	var out []licenseRow
 	if err := s.DB.WithStore(r.Context(), st.StoreID, func(ctx context.Context, tx *tenancy.Tx) error {
-		rows, err := tx.Query(ctx, `SELECT id::text, app_key, license_key, source, status::text, seats, issued_by, issue_reason, updates_until, expires_at FROM license
+		rows, err := tx.Query(ctx, `SELECT id::text, app_key, CASE WHEN length(license_key) >= 12 THEN right(license_key, 4) ELSE '' END, source, status::text, seats, issued_by, issue_reason, updates_until, expires_at FROM license
 			WHERE store_id = $1 AND ($2 = '' OR app_key = $2) ORDER BY created_at DESC, id LIMIT 200`, tx.StoreID(), q["appKey"])
 		if err != nil {
 			return err
@@ -240,7 +241,7 @@ func (s *Service) ListLicenses(w http.ResponseWriter, r *http.Request) error {
 		for rows.Next() {
 			var x licenseRow
 			var updates, expires *time.Time
-			if err := rows.Scan(&x.ID, &x.App, &x.Key, &x.Source, &x.Status, &x.Seats, &x.IssuedBy, &x.Reason, &updates, &expires); err != nil {
+			if err := rows.Scan(&x.ID, &x.App, &x.KeyEnd, &x.Source, &x.Status, &x.Seats, &x.IssuedBy, &x.Reason, &updates, &expires); err != nil {
 				return err
 			}
 			x.UpdatesUntil, x.ExpiresAt = jsval.ISOOrNil(updates), jsval.ISOOrNil(expires)
@@ -251,6 +252,34 @@ func (s *Service) ListLicenses(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return httpx.WriteJSON(w, http.StatusOK, items[licenseRow]{list(out)})
+}
+
+// RevealLicenseKey is POST /v1/admin/licenses/{id}/key: the whole key, for somebody who may also issue one. Each time is on
+// record, and an agent may not (auth's agent policy).
+func (s *Service) RevealLicenseKey(w http.ResponseWriter, r *http.Request) error {
+	id, err := licenseID(r)
+	if err != nil {
+		return err
+	}
+	a, st, err := s.mayWrite(r, "licenses")
+	if err != nil {
+		return err
+	}
+	var app, key string
+	if err := s.DB.WithStore(r.Context(), st.StoreID, func(ctx context.Context, tx *tenancy.Tx) error {
+		if err := tx.QueryRow(ctx, "SELECT app_key, license_key FROM license WHERE id = $1 AND store_id = $2", id, tx.StoreID()).Scan(&app, &key); err != nil {
+			return err
+		}
+		return effects.Audit(ctx, tx, a.Email, "license", id, "reveal_key", map[string]any{"appKey": app})
+	}); tenancy.NoRows(err) {
+		return httpx.NewError(http.StatusNotFound, "NOT_FOUND", "license not found")
+	} else if err != nil {
+		return err
+	}
+	return httpx.WriteJSON(w, http.StatusOK, struct {
+		ID  string `json:"licenseId"`
+		Key string `json:"licenseKey"`
+	}{id, key})
 }
 
 const revocationPermission = "license_revocation"
