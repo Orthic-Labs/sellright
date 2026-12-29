@@ -45,6 +45,8 @@ interface CheckoutPaymentPanelProps {
 	stripeConfirmTrigger: Signal<number>;
 	/** The wallet buttons above the form are shown, or are known not to come (#682). */
 	walletsSettled: Signal<boolean>;
+	/** Stripe's form can be used. PLACE ORDER waits for it, and so does the pay-later line above. */
+	cardFormReady: Signal<boolean>;
 	stripePublishableKey: Signal<string>;
 	/** #372: the order PAY charges — created on the first PAY, before that the controls are mounted with no order. */
 	ensureOrder$: QRL<() => Promise<PayableOrder | null>>;
@@ -75,7 +77,6 @@ export const CheckoutPaymentPanel = component$<CheckoutPaymentPanelProps>((props
 	const methods = availableMethods(props.shopConfig.value);
 	// NMI hosted fields: PLACE ORDER stays disabled until Collect.js reports them usable (a press before that did nothing).
 	const cardFieldsReady = useSignal(false);
-	const stripeReady = useSignal(false); // the same for Stripe's form
 	// Stripe's form comes after the wallet buttons above it, with its code: on a slow line it made them late (#682). At the latest it
 	// comes when the details are complete or the shopper gets to it. Once it can be used it stays.
 	const formWanted = useSignal(false);
@@ -239,7 +240,7 @@ export const CheckoutPaymentPanel = component$<CheckoutPaymentPanelProps>((props
 													confirmTrigger={props.stripeConfirmTrigger}
 													onError$={props.onPaymentError$}
 													onProcessingChange$={props.onPaymentProcessingChange$}
-													onReadyChange$={$((ready: boolean) => { stripeReady.value = ready; if (ready) formWanted.value = true; })}
+													onReadyChange$={$((ready: boolean) => { props.cardFormReady.value = ready; if (ready) formWanted.value = true; })}
 													billingDefaults={billingDefaults.value}
 												/> : <PaymentFormToCome onView$={$(() => { formWanted.value = true; })} />}
 												<button
@@ -251,13 +252,13 @@ export const CheckoutPaymentPanel = component$<CheckoutPaymentPanelProps>((props
 														if (props.srState.phase === 'paying' && needsTotalConsent(props.srState.shownTotal, props.srState.grandTotal, props.totalConfirmed.value)) return;
 														props.stripeConfirmTrigger.value = props.stripeConfirmTrigger.value + 1;
 													})}
-													disabled={props.state.loading || props.isOrderProcessing.value || needsConsent || !stripeReady.value}
+													disabled={props.state.loading || props.isOrderProcessing.value || needsConsent || !props.cardFormReady.value}
 													class="checkout-cta"
 													style="margin-top:14px;"
 												>
 													{props.state.loading
 														? 'Processing...'
-														: !stripeReady.value
+														: !props.cardFormReady.value
 															? 'Loading payment form…'
 															: (payLabel ? `PLACE ORDER — ${payLabel}` : 'PLACE ORDER')}
 												</button>

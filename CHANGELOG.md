@@ -10,6 +10,11 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.33 - 2026-12-29
+
+- Changed: at the checkout the card form comes about a second sooner for a shopper who comes from the bag. The browser holds Stripe's files then, so the
+  form no longer waits for the wallet buttons, and the pay-later line comes after the form. A first visit loads as before (#749).
+
 ## 0.4.32 - 2026-12-29
 
 - Changed: `GET /v1/admin/licenses` gives `licenseKeyEnd`, the last four characters of each key, instead of `licenseKey`. The new

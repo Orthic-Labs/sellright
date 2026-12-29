@@ -92,6 +92,7 @@ export const CheckoutPageView = component$<CheckoutPageViewProps>((props) => {
   const identity = useStoreIdentityLoader();
   const lead = useSignal<HTMLElement>();
   const walletsSettled = useSignal(false);
+  const cardFormReady = useSignal(false);
   useVisibleTask$(({ track, cleanup }) => {
     const el = track(() => lead.value);
     if (el) cleanup(holdPlace(el));
@@ -147,7 +148,7 @@ export const CheckoutPageView = component$<CheckoutPageViewProps>((props) => {
               onRedeemToggle$={props.onRedeemToggle$}
               shippingCents={props.shippingCents}
             />
-            <CheckoutPaymentPanel {...props} walletsSettled={walletsSettled}>
+            <CheckoutPaymentPanel {...props} walletsSettled={walletsSettled} cardFormReady={cardFormReady}>
               {/* Express row + pay-later messaging: below the order summary, inside the form column's gutter (#338). */}
               <div q:slot="lead" ref={lead}>
                 <ExpressCheckout
@@ -165,7 +166,7 @@ export const CheckoutPageView = component$<CheckoutPageViewProps>((props) => {
                   onError$={props.onExpressError$}
                   onSettled$={$(() => { walletsSettled.value = true; })}
                 />
-                <CheckoutPaymentMessaging options={props.paymentMessaging.value} reserve />
+                <CheckoutPaymentMessaging options={props.paymentMessaging.value} reserve after={cardFormReady} />
               </div>
             </CheckoutPaymentPanel>
           </div>
