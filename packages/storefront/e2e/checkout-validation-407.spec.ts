@@ -2,8 +2,10 @@
 // fields autofill (real <form>, name + autocomplete), change-only autofill unlocks payment, and phone/state/postcode
 // are required only where they apply. CHECKOUT_SHOTS=<dir> also saves the error-state screenshots for review.
 import type { Page } from '@playwright/test';
-import { addToCart, goToCheckout } from './support/flows';
+import { addToCart, goToCheckout, placeOrderButton } from './support/flows';
 import { expect, skipExternal, test } from './fixtures';
+import { STRIPE_ENABLED } from './support/env.mjs';
+import { installStripeStub } from './support/stripe-stub';
 
 const SHOTS = process.env.CHECKOUT_SHOTS;
 
@@ -108,6 +110,54 @@ test.describe('#407 checkout validation', () => {
 		await type(page, '#postalCode', '');
 		await type(page, '#city', 'Central');
 		await expectUnlocked(page, 5_000);
+	});
+
+	// #754: the new country counts half a second after the pick. What is typed in that time stays, on the screen and in what the order gets.
+	const completeUs = async (page: Page) => {
+		if (STRIPE_ENABLED) await installStripeStub(page);
+		await toCheckout(page);
+		await expect(async () => {
+			for (const [selector, value] of [['#checkout-email', 'switch@example.org'], ['#checkout-first-name', 'Ada'], ['#checkout-last-name', 'Lovelace'],
+				['#streetLine1', '123 Main St'], ['#city', 'Austin'], ['#province', 'TX'], ['#postalCode', '78701']] as const) await type(page, selector, value);
+			await expectUnlocked(page);
+		}).toPass({ timeout: 30_000 });
+		await page.waitForTimeout(600); // the address is stored
+	};
+	/** Presses PLACE ORDER and gives the address the shop is sent. */
+	const orderedAddress = async (page: Page) => {
+		const sent = page.waitForRequest((r) => r.url().includes('/v1/shop/checkout') && r.method() === 'POST');
+		await placeOrderButton(page).click();
+		return JSON.stringify((await sent).postDataJSON());
+	};
+
+	test('a postcode typed right after the country was changed stays valid (#754)', async ({ apiProxyPage: page }) => {
+		await completeUs(page);
+		await page.locator('#countryCode').selectOption('GB');
+		await type(page, '#postalCode', 'SW1A 1AA');
+		await type(page, '#streetLine1', '10 Downing St');
+		await type(page, '#city', 'London');
+		await page.waitForTimeout(1_500);
+		await expect(page.locator('#postalCode')).toHaveValue('SW1A 1AA');
+		await expect(page.locator('#postalCode-error')).toHaveCount(0);
+		await expectUnlocked(page);
+		const sent = await orderedAddress(page);
+		for (const v of ['SW1A 1AA', '10 Downing St', 'London']) expect(sent).toContain(v);
+	});
+
+	test('the street typed right after the country was changed is the one the order gets (#754)', async ({ apiProxyPage: page }) => {
+		await completeUs(page);
+		await page.locator('#countryCode').selectOption('CA'); // TX is no province there: nothing is stored until a new one is typed
+		await type(page, '#streetLine1', '111 Wellington St');
+		await page.waitForTimeout(1_500);
+		await type(page, '#city', 'Ottawa');
+		await type(page, '#province', 'ON');
+		await type(page, '#postalCode', 'K1A 0B1');
+		await page.waitForTimeout(1_500);
+		await expect(page.locator('#streetLine1')).toHaveValue('111 Wellington St');
+		await expectUnlocked(page);
+		const sent = await orderedAddress(page);
+		for (const v of ['111 Wellington St', 'Ottawa', 'K1A 0B1']) expect(sent).toContain(v);
+		expect(sent).not.toContain('123 Main St');
 	});
 
 	test('change-only autofill (no input event, no blur) unlocks payment', async ({ apiProxyPage: page }) => {

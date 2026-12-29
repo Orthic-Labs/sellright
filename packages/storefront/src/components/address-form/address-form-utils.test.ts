@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { countryChangeClearPatch, postalLookupPatch } from './address-form-utils';
+import { countryChangeClearPatch, postalLookupPatch, storedAddressPatch } from './address-form-utils';
 
 const base = {
 	current: { city: '', province: '' },
@@ -61,5 +61,20 @@ describe('countryChangeClearPatch', () => {
 
 	it('does nothing to empty fields', () => {
 		expect(countryChangeClearPatch({ country: 'GB', current: { city: '', province: '' }, autofilled: { city: 'Reno' } })).toEqual({});
+	});
+});
+
+describe('storedAddressPatch (#754)', () => {
+	const us = { streetLine1: '123 Main St', streetLine2: '', city: 'Austin', province: 'TX', postalCode: '78701' };
+	it('takes nothing over when only the country changed, so what was typed since stays', () => {
+		expect(storedAddressPatch(us, { ...us })).toEqual({});
+	});
+	it('takes over what changed in the stored address, a whole other address too', () => {
+		expect(storedAddressPatch(us, { ...us, city: 'Dallas', postalCode: '75201' })).toEqual({ city: 'Dallas', postalCode: '75201' });
+		const other = { streetLine1: '1 Queens Road', streetLine2: 'Flat 2', city: 'Central', province: 'HK', postalCode: '0' };
+		expect(storedAddressPatch(us, other)).toEqual(other);
+	});
+	it('does not empty a field because the stored one was emptied', () => {
+		expect(storedAddressPatch(us, { ...us, province: '' })).toEqual({});
 	});
 });

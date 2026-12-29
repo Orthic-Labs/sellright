@@ -10,6 +10,8 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Fixed: a postcode, street or city typed in the half second after the country was changed stays what was typed. The checkout took the old values back
+  without showing them, called the new postcode invalid and kept the payment locked (#754).
 - Fixed: Stripe's form is told about the billing address when it changed, no longer on every keystroke in the checkout (#751).
 - Fixed: on phones the text of the licence shop pages keeps its distance from the screen edge (#752).
 

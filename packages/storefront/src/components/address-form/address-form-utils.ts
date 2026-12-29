@@ -95,6 +95,13 @@ export const isShippingAddressFieldsValid = (address: ShippingAddress): boolean 
   && validatePostalCode(address.postalCode || '', countryCode).isValid;
 };
 
+export const ADDRESS_TEXTS = ['streetLine1', 'streetLine2', 'city', 'province', 'postalCode'] as const;
+export type AddressText = (typeof ADDRESS_TEXTS)[number];
+
+/** What the form takes over from the stored address: the fields that changed there since the last time and are not empty (#754). */
+export const storedAddressPatch = (before: Record<AddressText, string>, now: Record<AddressText, string>): Partial<Record<AddressText, string>> =>
+ Object.fromEntries(ADDRESS_TEXTS.filter((field) => now[field] && now[field] !== before[field]).map((field) => [field, now[field]]));
+
 export type PostalLookupField = 'city' | 'province';
 
 /**

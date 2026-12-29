@@ -15,6 +15,9 @@ import {
  normalizeShippingAddress,
  countryChangeClearPatch,
  postalLookupPatch,
+ storedAddressPatch,
+ ADDRESS_TEXTS,
+ type AddressText,
  validateAddressField,
 } from './address-form-utils';
 
@@ -85,23 +88,19 @@ export default component$<IProps>(({ shippingAddress, formApi, isReviewMode, onU
 		}
 	}));
 
+	// What the stored address held when it was last taken over, field by field.
+	const taken = useStore<Record<AddressText, string>>({ ...localFormData.value });
 	useTask$(({ track }) => {
-		track(() => shippingAddress.streetLine1);
-		track(() => shippingAddress.streetLine2);
-		track(() => shippingAddress.city);
-		track(() => shippingAddress.province);
-		track(() => shippingAddress.postalCode);
+		const stored = Object.fromEntries(ADDRESS_TEXTS.map((field) => [field, track(() => shippingAddress[field]) || ''])) as Record<AddressText, string>;
 		track(() => shippingAddress.countryCode);
-		
+
 		if (!hasUserInteracted.value) {
-			localFormData.value = {
-				streetLine1: shippingAddress.streetLine1 || localFormData.value.streetLine1,
-				streetLine2: shippingAddress.streetLine2 || localFormData.value.streetLine2,
-				city: shippingAddress.city || localFormData.value.city,
-				province: shippingAddress.province || localFormData.value.province,
-				postalCode: shippingAddress.postalCode || localFormData.value.postalCode,
-			};
-			
+			// Only what changed in the stored address. A new country alone brings no new street or postcode, and what was typed since is
+			// stored only once the whole address is valid: taking everything over put the old values back under what the fields show (#754).
+			const patch = storedAddressPatch(taken, stored);
+			Object.assign(taken, stored);
+			if (Object.keys(patch).length) localFormData.value = { ...localFormData.value, ...patch };
+
 			if (shippingAddress.countryCode && shippingAddress.countryCode !== localCountryCode.value) {
 				localCountryCode.value = shippingAddress.countryCode;
 			}
@@ -246,6 +245,8 @@ export default component$<IProps>(({ shippingAddress, formApi, isReviewMode, onU
 					if (country) {
 						appState.shippingAddress.country = country.name;
 					}
+					// What was typed since the pick was checked against the old country: once more, now against this one (#754).
+					scheduleSync$();
 				}
 				
 				dropdownState.debounceTimer = null;
