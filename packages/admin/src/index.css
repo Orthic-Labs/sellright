@@ -37,9 +37,12 @@
   --color-brand: rgb(var(--accent));
   --color-brand-hover: rgb(var(--accent-hover));
   --color-brand-light: rgb(var(--accent-soft));
-  --color-brand-ring: rgb(var(--ring));
   --color-brand-on: rgb(var(--on-accent));
   --color-accent: rgb(var(--accent));
+  --text-color-brand: rgb(var(--accent-text));
+  --text-color-accent: rgb(var(--accent-text));
+  --border-color-accent: rgb(var(--accent-text));
+  --ring-color-accent: rgb(var(--accent-text));
   --color-accent-hover: rgb(var(--accent-hover));
   --color-accent-soft: rgb(var(--accent-soft));
   --color-accent-on: rgb(var(--on-accent));
@@ -182,7 +185,7 @@ body { @apply bg-canvas text-ink antialiased font-sans; }
 
 @layer base {
   /* Keyboard focus ring — theme accent (with baked alpha), offset by the surface. */
-  :focus-visible { outline: none; box-shadow: 0 0 0 1px rgb(var(--surface)), 0 0 0 3px rgb(var(--accent) / 0.4); border-radius: 6px; }
+  :focus-visible { outline: none; box-shadow: 0 0 0 1px rgb(var(--surface)), 0 0 0 3px rgb(var(--accent-text) / 0.4); border-radius: 6px; }
   .tnum { font-variant-numeric: tabular-nums; }
 }
 

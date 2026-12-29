@@ -3,7 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard, ShoppingBag, Package, Layers, Boxes, Users, Settings, ChevronDown,
   LogOut, Percent, Cloud, HardDrive, Mail, BarChart3, Activity, Search, HandCoins, FileText, FileUp, ListChecks, Download,
-  RotateCcw, Gift, Award, Webhook, Warehouse, Receipt, Coins, Shield, CreditCard, Star, BellRing, Globe, MoreHorizontal, Check, Menu, X,
+  RotateCcw, Gift, Award, Webhook, Warehouse, Receipt, Coins, Shield, CreditCard, Star, BellRing, Globe, MoreHorizontal, Check, Menu, Palette, X,
 } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../auth';
@@ -17,7 +17,7 @@ import { ThemeMenu } from '../theme';
 import { AppErrorBoundary } from './ErrorBoundary';
 import { Loading } from './ui';
 import { confirmLeave, useLeaveGuardRoot } from '../redesign/leave-guard';
-import { OPEN_PALETTE_EVENT } from './palette-event';
+import { OPEN_APPEARANCE_EVENT, OPEN_PALETTE_EVENT } from './palette-event';
 import { useDialogFocus } from './useDialogFocus';
 
 type IconType = ComponentType<{ size?: number | string; className?: string }>;
@@ -207,6 +207,7 @@ function AccountMenu() {
             <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
             <div ref={menu} className="menu" style={{ left: 14, bottom: 46 }} role="menu">
               <Link role="menuitem" to="/accounts" onClick={() => setOpen(false)}><Users size={14} /> Saved accounts</Link>
+              <button role="menuitem" onClick={() => { setOpen(false); window.dispatchEvent(new Event(OPEN_APPEARANCE_EVENT)); }}><Palette size={14} /> Appearance</button>
               <button role="menuitem" className="dng" onClick={() => void logout()}><LogOut size={14} /> {hub.slot ? 'Leave this saved account' : 'Sign out'}</button>
             </div>
           </>
@@ -293,6 +294,8 @@ export default function Layout() {
   const closeNav = useCallback(() => setNavOpen(false), []);
   useDialogFocus(navOpen, drawer, closeNav);
   useEffect(() => { setNavOpen(false); }, [loc.pathname]);
+  // The Appearance panel holds the focus as the drawer does: only one of them may be open.
+  useEffect(() => { window.addEventListener(OPEN_APPEARANCE_EVENT, closeNav); return () => window.removeEventListener(OPEN_APPEARANCE_EVENT, closeNav); }, [closeNav]);
   useEffect(() => {
     if (!navOpen) {
       if (wasOpen.current) { wasOpen.current = false; menuBtn.current?.focus(); }

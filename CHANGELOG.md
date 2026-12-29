@@ -10,6 +10,15 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.30 - 2026-12-29
+
+- Changed: the admin's standard look is neutral, light or dark after the computer's setting, with a sidebar that follows the page. Whoever picked one of
+  the four earlier palettes keeps it (#741).
+- Added: Appearance, by name in the top bar, in the account menu and in the quick search: light, dark or automatic, the site's own color or any other one,
+  five backgrounds, and the sidebar. A chosen color stays readable: SellRight adapts the text on it and in it. The choice is saved for the person and is
+  there in the next browser (#741).
+- Fixed: the chosen look was painted only after the admin had started, because the security policy refused the script that sets it earlier (#741).
+
 ## 0.4.29 - 2026-12-28
 
 - Added: a private Cloudflare R2 bucket with one key. The setup and Settings, Picture storage open Cloudflare's page for a new key with the permissions
