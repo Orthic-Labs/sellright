@@ -174,6 +174,8 @@ type address struct {
 	Country    string `json:"addressCountry"`
 }
 
+var webAddress = regexp.MustCompile(`(?i)^https?://`)
+
 type social struct {
 	Instagram *string `json:"instagram,omitempty"`
 	Facebook  *string `json:"facebook,omitempty"`
@@ -248,7 +250,8 @@ func identityFor(st *Store) identity {
 		return def
 	}
 	account := func(key string) *string {
-		if s, ok := jsval.Text(jsval.Get(id, "social", key)); ok {
+		// Shops link to it: an address stored before only web addresses were accepted is left out.
+		if s, ok := jsval.Text(jsval.Get(id, "social", key)); ok && (s == "" || webAddress.MatchString(s)) {
 			return &s
 		}
 		return nil
