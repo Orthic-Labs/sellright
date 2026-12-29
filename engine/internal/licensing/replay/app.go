@@ -13,6 +13,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -153,11 +154,19 @@ func New(o Options) (*App, error) {
 
 func (a *App) Close() { a.stripe.Close() }
 
+// ServeHTTP answers a request outside of any scenario.
+func (a *App) ServeHTTP(w http.ResponseWriter, r *http.Request) { a.handler.ServeHTTP(w, r) }
+
 // reset starts a scenario. The rate limits stay, as they do in the process that wrote it.
 func (a *App) reset(store, slug string) error {
 	a.sent, a.store = 0, store
 	if err := a.partner.tell(map[string]any{"op": "reset", "store": store, "slug": slug}); err != nil {
 		return err
+	}
+	if files := os.Getenv("LICENSING_FILES"); files != "" { // the recorded rows name files beside the stores' folders
+		if err := os.Symlink(files, filepath.Join(files, store)); err != nil && !errors.Is(err, os.ErrExist) {
+			return err
+		}
 	}
 	return a.Rules("none")
 }

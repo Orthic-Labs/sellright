@@ -104,7 +104,7 @@ The software-sales subsystem supports catalog products that issue app licenses:
 - seat limits;
 - updates eligibility;
 - protected update manifests;
-- protected download artifacts.
+- protected download artifacts, each store's files in its own folder (`DOWNLOAD_DIR/<store id>/`).
 
 This is distinct from licensing SellRight itself as a backend product.
 

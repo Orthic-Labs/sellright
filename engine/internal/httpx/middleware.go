@@ -12,6 +12,7 @@ import (
 	"runtime/debug"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -165,8 +166,18 @@ func deniedCachePath(forms ...string) bool {
 	return false
 }
 
+type privateKey struct{}
+
+// KeepPrivate marks the request's answer as one for this visitor alone: CachePolicy then lets no shared cache keep it, whatever
+// the route and its handler say.
+func KeepPrivate(r *http.Request) {
+	if private, ok := r.Context().Value(privateKey{}).(*atomic.Bool); ok {
+		private.Store(true)
+	}
+}
+
 // CachePolicy forces private, no-store on every response unless the path is on the reviewed list, the request is a
-// read, the status is 200 and no x-store-slug header selected another tenant. A new route therefore fails closed.
+// read, the status is 200, nothing marked the answer private and no x-store-slug header selected another tenant. A new route therefore fails closed.
 func CachePolicy(next http.Handler) http.Handler { return CachePolicyWith(nil)(next) }
 
 // CachePolicyWith also keeps a plugin's listed routes cacheable, when the handler said so and the request carried no
@@ -194,11 +205,13 @@ func CachePolicyWith(extra []Cacheable, licenseHeaders ...string) func(http.Hand
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			_, slugged := r.Header["X-Store-Slug"]
+			private := new(atomic.Bool)
+			r = r.WithContext(context.WithValue(r.Context(), privateKey{}, private))
 			next.ServeHTTP(&headerWriter{ResponseWriter: w, before: func(status int) {
 				h := w.Header()
 				h.Del("Cache-Tag")
 				value := strings.Join(h.Values("Cache-Control"), ", ")
-				if !slugged && status == http.StatusOK && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
+				if !slugged && !private.Load() && status == http.StatusOK && (r.Method == http.MethodGet || r.Method == http.MethodHead) {
 					for _, p := range staticCacheable {
 						if p.MatchString(r.URL.Path) {
 							return

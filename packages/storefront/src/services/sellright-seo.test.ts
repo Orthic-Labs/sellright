@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { sitemapHandler, robotsHandler, indexNowKeyFile, getIndexNowKey, jsonLdOrganization, jsonLdProduct } from './sellright-seo';
+import { sitemapHandler, robotsHandler, indexNowKeyFile, getIndexNowKey, jsonLdOrganization, jsonLdProduct, seoCacheControl } from './sellright-seo';
+import { sellrightPreviewToken } from '~/utils/sellright-preview-token.server';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -37,6 +38,20 @@ describe('SellRight SEO proxies', () => {
     const ctx = makeCtx();
     await robotsHandler(ctx);
     expect(ctx.sent[0].body).toContain('Disallow: /admin/');
+  });
+
+  it('lets no shared cache keep what a preview shows', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async () => new Response('User-agent: *', { status: 200 })));
+    for (const handler of [robotsHandler, sitemapHandler('index'), sitemapHandler('products')]) {
+      const preview = makeCtx();
+      await sellrightPreviewToken.run('synthetic-token', () => handler(preview) as Promise<void>);
+      expect(preview.headerMap.get('Cache-Control')).toBe('private, no-store');
+      const visitor = makeCtx();
+      await handler(visitor);
+      expect(visitor.headerMap.get('Cache-Control')).toBe('public, max-age=300');
+    }
+    expect(sellrightPreviewToken.run('synthetic-token', () => seoCacheControl(200, 3600))).toBe('private, no-store');
+    expect(seoCacheControl(200, 3600)).toBe('public, max-age=3600');
   });
 
   it('serves the IndexNow key file only when the requested filename matches the configured key', async () => {

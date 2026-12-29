@@ -319,6 +319,9 @@ func (s *Service) Create(w http.ResponseWriter, r *http.Request) error {
 			return invalid()
 		}
 	}
+	if err := checkPaths(storeID, body.Artifacts); err != nil {
+		return err
+	}
 	id, err := s.write(r.Context(), storeID, body, policy != nil && policy.RepointArtifacts)
 	if err != nil {
 		return err

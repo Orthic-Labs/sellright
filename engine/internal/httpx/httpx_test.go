@@ -97,6 +97,20 @@ func TestCachePolicyFailsClosed(t *testing.T) {
 	}
 }
 
+func TestNoSharedCacheKeepsAPrivateAnswer(t *testing.T) {
+	w := httptest.NewRecorder()
+	CachePolicy(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		KeepPrivate(r)
+		w.Header().Set("Cache-Control", "public, max-age=300")
+		w.Header().Set("Cdn-Cache-Control", "max-age=300")
+		_, _ = w.Write([]byte("a preview"))
+	})).ServeHTTP(w, httptest.NewRequest("GET", "/v1/shop/seo/robots.txt", nil))
+	if h := w.Header(); h.Get("Cache-Control") != NoStore || h.Get("Cdn-Cache-Control") != "" {
+		t.Fatalf("%v", h)
+	}
+	KeepPrivate(httptest.NewRequest("GET", "/", nil)) // without the policy around it: nothing to mark
+}
+
 func TestTooManyNamesTheWaitInTheHeader(t *testing.T) {
 	w := httptest.NewRecorder()
 	WriteError(w, httptest.NewRequest("GET", "/", nil), TooMany(42, "too many attempts — try again in 42s"))

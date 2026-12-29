@@ -10,6 +10,13 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.31 - 2026-12-29
+
+- Changed: every store has its own folder for download files, `DOWNLOAD_DIR/<store id>/`, and a release names a file in it or a web address. An installation
+  with one store may keep its files directly in `DOWNLOAD_DIR`. One with several stores has to move each store's files into that store's folder; until
+  then the engine refuses them and says so in its log (#744).
+- Changed: what the preview of an unpublished store shows, sitemaps and robots.txt included, is always answered with `private, no-store` (#744).
+
 ## 0.4.30 - 2026-12-29
 
 - Changed: the admin's standard look is neutral, light or dark after the computer's setting, with a sidebar that follows the page. Whoever picked one of

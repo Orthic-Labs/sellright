@@ -29,6 +29,12 @@ async function proxy(path: string): Promise<{ status: number; body: string; cont
   }
 }
 
+/** What a preview shows is for its holder: no shared cache may keep it, whether the token came by query or by cookie. */
+export function seoCacheControl(status: number, seconds = 300): string {
+  if ('x-preview-token' in storeResolutionHeaders()) return 'private, no-store';
+  return status === 200 ? `public, max-age=${seconds}` : 'no-store';
+}
+
 export type SitemapKind = 'index' | 'main' | 'products' | 'blog' | 'collections' | 'galleries';
 
 const SITEMAP_PATH: Record<SitemapKind, string> = {
@@ -44,7 +50,7 @@ export function sitemapHandler(kind: SitemapKind): RequestHandler {
   return async ({ send, headers }) => {
     const { status, body, contentType } = await proxy(SITEMAP_PATH[kind]);
     headers.set('Content-Type', contentType);
-    headers.set('Cache-Control', status === 200 ? 'public, max-age=300' : 'no-store');
+    headers.set('Cache-Control', seoCacheControl(status));
     send(status === 200 ? 200 : 503, body || '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"></urlset>');
   };
 }
@@ -52,7 +58,7 @@ export function sitemapHandler(kind: SitemapKind): RequestHandler {
 export const robotsHandler: RequestHandler = async ({ send, headers }) => {
   const { status, body, contentType } = await proxy('/v1/shop/seo/robots.txt');
   headers.set('Content-Type', contentType);
-  headers.set('Cache-Control', status === 200 ? 'public, max-age=300' : 'no-store');
+  headers.set('Cache-Control', seoCacheControl(status));
   send(status === 200 ? 200 : 503, body || 'User-agent: *\nDisallow: /\n');
 };
 
