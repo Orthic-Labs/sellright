@@ -214,7 +214,17 @@ for (const [viewportName, viewport] of [
 				await page.locator('#billingStreetLine1').fill('1 Market St');
 				await page.locator('#billingCity').fill('San Francisco');
 				await page.locator('#billingProvince').fill('CA');
+				// With its last digit, not when the page's 200 ms timer has judged the address: a quick shopper is in the card field by then (#756).
+				await page.evaluate(() => {
+					const w = window as unknown as { __stripeCalls: Array<{ type?: string }>; __givenSoon?: string };
+					document.getElementById('billingPostalCode')!.addEventListener('input', (e) => {
+						if ((e.target as HTMLInputElement).value === '94107') setTimeout(() => { w.__givenSoon = JSON.stringify(w.__stripeCalls.filter((c) => c.type === 'payment').at(-1)); }, 150);
+					});
+				});
 				await page.locator('#billingPostalCode').pressSequentially('94107');
+				await expect.poll(() => page.evaluate(() => (window as unknown as { __givenSoon?: string }).__givenSoon)).toContain('"postal_code":"94107"');
+				// And no ZIP that was still being typed.
+				expect((await given()).map((x) => x!.postal_code).filter((z) => z && !['78701', '94107'].includes(z))).toEqual([]);
 				await page.keyboard.press('Tab');
 				await expect.poll(async () => (await given()).at(-1)).toMatchObject({ country: 'US', postal_code: '94107', line1: '1 Market St' });
 				await toggle.click();
