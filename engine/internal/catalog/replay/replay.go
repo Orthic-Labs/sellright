@@ -129,6 +129,10 @@ func Check(h http.Handler, s *Step, known func(s *Step, got []byte) bool) string
 	if n, err := strconv.Atoi(got["retry-after"]); s.Status == http.StatusTooManyRequests && err == nil && n >= 50 && n <= 60 && s.Header["retry-after"] != "" {
 		got["retry-after"] = s.Header["retry-after"]
 	}
+	// The TypeScript engine let shared caches keep what a preview of an unpublished store showed.
+	if got["cache-control"] == httpx.NoStore && strings.HasPrefix(s.Header["cache-control"], "public") && r.URL.Query().Has("preview_token") {
+		got["cache-control"] = s.Header["cache-control"]
+	}
 	for k := range got {
 		if got[k] != s.Header[k] {
 			return "header " + k + ": got " + got[k] + ", want " + s.Header[k]

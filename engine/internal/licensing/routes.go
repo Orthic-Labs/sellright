@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -699,30 +698,28 @@ func (s *Service) File(w http.ResponseWriter, r *http.Request) error {
 		w.WriteHeader(http.StatusFound)
 		return nil
 	}
-	return s.serve(w, name, paths[0], missing)
+	f, err := openFile(s.cfg.DownloadDir, strings.ToLower(store), paths[0], func() (bool, error) {
+		all, err := s.DB.Stores(r.Context())
+		return len(all) == 1, err
+	})
+	switch {
+	case errors.Is(err, errShared):
+		s.Log.Error("a download was refused: with several stores, each store's files belong in the folder of the download directory that is named after its id", "storeId", store, "artifactKey", name)
+		return missing
+	case err != nil:
+		return err
+	case f == nil:
+		return missing
+	}
+	return serve(w, name, f)
 }
 
-// serve streams a file from the private directory. A stored path that leads out of it is not found.
-func (s *Service) serve(w http.ResponseWriter, name, stored string, missing error) error {
-	base, err := filepath.Abs(s.cfg.DownloadDir)
-	if err != nil {
-		return err
-	}
-	path := filepath.Clean(stored)
-	if !filepath.IsAbs(stored) {
-		path = filepath.Join(base, stored)
-	}
-	if !strings.HasPrefix(path, base+string(filepath.Separator)) {
-		return missing
-	}
-	f, err := os.Open(path)
-	if err != nil {
-		return missing
-	}
+// serve streams an open file and closes it.
+func serve(w http.ResponseWriter, name string, f *os.File) error {
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
-	if err != nil || !info.Mode().IsRegular() {
-		return missing
+	if err != nil {
+		return err
 	}
 	h := w.Header()
 	h.Set("Content-Type", "application/octet-stream")

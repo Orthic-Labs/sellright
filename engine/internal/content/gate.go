@@ -102,9 +102,12 @@ func PublishGate(storeFor func(*http.Request) (*Store, error)) func(http.Handler
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			shop := r.URL.Path == "/v1/shop" || strings.HasPrefix(r.URL.Path, "/v1/shop/")
 			if shop && r.Method != http.MethodOptions && r.URL.Path != "/v1/shop/config" {
-				if st, err := storeFor(r); err == nil && !CanView(st.Config, previewToken(r)) {
-					httpx.WriteError(w, r, httpx.NewError(http.StatusNotFound, "NOT_FOUND", errNotPublished.Message))
-					return
+				if st, err := storeFor(r); err == nil && !Published(st.Config) {
+					httpx.KeepPrivate(r) // what a preview shows is for its holder, however the token came
+					if !CanView(st.Config, previewToken(r)) {
+						httpx.WriteError(w, r, httpx.NewError(http.StatusNotFound, "NOT_FOUND", errNotPublished.Message))
+						return
+					}
 				}
 			}
 			next.ServeHTTP(w, r)

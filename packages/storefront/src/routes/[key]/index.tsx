@@ -7,7 +7,7 @@
 // (where onGet does not run) renders today's 404 markup, never the content view.
 import { component$ } from '@qwik.dev/core';
 import { useLocation, type DocumentHead, type DocumentHeadValue, type RequestHandler } from '@qwik.dev/router';
-import { indexNowKeyFile } from '~/services/sellright-seo';
+import { indexNowKeyFile, seoCacheControl } from '~/services/sellright-seo';
 import { DECLARED_CONTENT } from '~/platform/brand-data';
 import { matchDeclaredPath } from '~/platform/content-routes';
 import { contentHead } from '~/platform/head-resolve';
@@ -34,7 +34,7 @@ const classify: RequestHandler = async ({ params, send, headers, status, url }) 
 		return;
 	}
 	headers.set('Content-Type', 'text/plain; charset=utf-8');
-	headers.set('Cache-Control', 'public, max-age=3600');
+	headers.set('Cache-Control', seoCacheControl(200, 3600));
 	send(200, result.body);
 };
 export const onGet = classify;
