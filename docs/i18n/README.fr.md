@@ -71,7 +71,7 @@ Pour vérifier et lire d’abord le programme d’installation, voir [Lire le pr
 
 ```sh
 mkdir sellright && cd sellright   # a new, empty folder
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" ghcr.io/orthic-labs/sellright:0.4.32 container init --domain admin.example.com --storefront shop.example.com
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/out" ghcr.io/orthic-labs/sellright:0.4.33 container init --domain admin.example.com --storefront shop.example.com
 docker compose up -d --wait
 docker compose exec -T sellright sellright-engine setup-link
 ```

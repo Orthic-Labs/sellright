@@ -56,6 +56,7 @@ const Page = component$<{ server: ServerCartValue; client?: Cart }>((props) => {
 	const stripeConfirmTrigger = useSignal(0);
 	const stripePublishableKey = useSignal('');
 	const walletsSettled = useSignal(false);
+	const cardFormReady = useSignal(false);
 	const chargeTotalCents = useSignal(0);
 	const paymentInit = useStore({ gen: 0, key: 0, failed: false });
 	const srState = useStore({ phase: 'idle' as CheckoutPhase, code: '', receiptToken: '', clientSecret: '', grandTotal: 0, shownTotal: 0 });
@@ -75,7 +76,7 @@ const Page = component$<{ server: ServerCartValue; client?: Cart }>((props) => {
 					onGatewaySuccess$={ignore} onGatewayUnresolved$={ignore} onChangeDetails$={ignore} onPaymentInitError$={ignore} onPaymentError$={ignore} onPaymentFieldError$={ignore} onPaymentProcessingChange$={ignore}
 					onPlaceOrder$={ignore} pageLoading={pageLoading} serverCart={serverCart} paymentInit={paymentInit} paymentMethod={paymentMethod}
 					shopConfig={shopConfig} srState={srState} state={state} stripeConfirmTrigger={stripeConfirmTrigger}
-					stripePublishableKey={stripePublishableKey} walletsSettled={walletsSettled} ensureOrder$={$(async () => null)} chargeTotalCents={chargeTotalCents} currency="USD"
+					stripePublishableKey={stripePublishableKey} walletsSettled={walletsSettled} cardFormReady={cardFormReady} ensureOrder$={$(async () => null)} chargeTotalCents={chargeTotalCents} currency="USD"
 				/>
 			</div>
 		</div>

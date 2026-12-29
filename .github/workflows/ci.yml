@@ -188,7 +188,7 @@ jobs:
           - part: storefront with Stripe
             package: storefront
             stripe: '1'
-            run: pnpm exec playwright test payment-init-browser express-checkout
+            run: pnpm exec playwright test payment-init-browser express-checkout checkout-press
           - part: storefront stock rules
             package: storefront
             run: bash e2e/support/run-parity.sh
