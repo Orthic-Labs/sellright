@@ -35,9 +35,6 @@ targets:
       # Session token in the Keychain (SecretsStore), the same owner every Orthic app uses.
       - package: RightKitSwift
         product: RightKitCredentials
-      # Liquid Glass with the shared accessibility and older-OS fallback.
-      - package: RightKitSwift
-        product: RightKitUI
       - target: SellRightWidgets
     info:
       path: SellRightAdmin/Info.plist
