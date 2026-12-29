@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, ArrowRight, ShoppingBag, Package, Users, FileText, Cloud, HardDrive, Mail, BarChart3, Gift, Award, Settings, Warehouse, HandCoins, Receipt, Webhook, Coins, RotateCcw, Layers, Percent, Boxes, Activity, Shield, Plus, Upload, ShoppingCart, BadgeCheck, Star, BellRing, Globe, CreditCard, Truck, ShieldCheck } from 'lucide-react';
+import { Search, ArrowRight, ShoppingBag, Package, Users, FileText, Cloud, HardDrive, Mail, BarChart3, Gift, Award, Settings, Warehouse, HandCoins, Receipt, Webhook, Coins, RotateCcw, Layers, Percent, Boxes, Activity, Shield, Plus, Upload, ShoppingCart, BadgeCheck, Star, BellRing, Globe, CreditCard, Truck, ShieldCheck, Palette,
+} from 'lucide-react';
 import { api } from '../api';
 import { useAuth } from '../auth';
 import { offered } from '../lib/page-access';
@@ -51,7 +52,7 @@ interface SearchResult {
 const RECENT_KEY = 'sr_palette_recent';
 const RECENT_MAX = 6;
 
-import { OPEN_PALETTE_EVENT, paletteWanted } from './palette-event';
+import { OPEN_APPEARANCE_EVENT, OPEN_PALETTE_EVENT, paletteWanted } from './palette-event';
 
 export { OPEN_PALETTE_EVENT };
 
@@ -127,7 +128,8 @@ export function CommandPalette() {
     { id: 'act:import-tracking', label: 'Import tracking numbers', section: 'Create', keywords: ['import','tracking','csv'], to: '/fulfilment/upload', icon: Upload },
     { id: 'act:abandoned-carts', label: 'View abandoned carts', section: 'Create', keywords: ['abandoned','carts'], to: '/abandoned-carts', icon: ShoppingCart },
   ] satisfies LocalCommand[]).filter((c) => offered(c.to, store) && (!noShop || inPortfolio(c.to)))
-    .map((c) => (portfolio && c.id === 'go:collections' ? { ...c, label: 'Go to Galleries', keywords: ['galleries', 'collections', 'pictures'] } : c)), [portfolio, noShop, store]);
+    .map((c): LocalCommand => (portfolio && c.id === 'go:collections' ? { ...c, label: 'Go to Galleries', keywords: ['galleries', 'collections', 'pictures'] } : c))
+    .concat({ id: 'act:appearance', label: 'Change the appearance', section: 'Navigate', keywords: ['appearance','theme','color','colour','dark mode','light mode','sidebar'], action: () => { setTimeout(() => window.dispatchEvent(new Event(OPEN_APPEARANCE_EVENT)), 50); }, icon: Palette }), [portfolio, noShop, store]);
 
   // Group A: local commands filtered by query. Group B: remote search.
   const filtered = useMemo(() => {

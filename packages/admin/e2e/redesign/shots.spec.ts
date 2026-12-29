@@ -8,7 +8,7 @@ import { RUN_DIR } from '../support/env.mjs';
 import type { AdminApi } from '../support/api';
 import { seedRedesign } from './seed';
 
-const THEMES = ['vermillion', 'graphite', 'porcelain', 'carbon'] as const;
+const THEMES = ['neutral', 'vermillion', 'graphite', 'porcelain', 'carbon'] as const;
 const OUT = join(RUN_DIR, 'shots-406');
 
 test.skip(!process.env.RD_SHOTS, 'screenshot sweep is opt-in (RD_SHOTS=1)');

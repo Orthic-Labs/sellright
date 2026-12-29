@@ -6,7 +6,7 @@ placeholder).
 ## Stack
 
 - React 18 + Vite 6 + TypeScript
-- Tailwind (light theme, copper-free; `brand` green `#008060` accent)
+- Tailwind 4; palettes and the Appearance panel are described in `docs/ADMIN-THEME-SYSTEM.md`
 - TanStack Query (data) + react-router-dom (routing)
 - **Hand-rolled fetch client** (`src/api.ts`) — NOT the hono `hc` client. The
   session token lives in an httpOnly `sr_admin` cookie, mutations echo the

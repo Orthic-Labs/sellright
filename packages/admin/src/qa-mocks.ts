@@ -355,6 +355,7 @@ export function maybeMock(path: string, qs: URLSearchParams, init?: RequestInit)
       ] } };
     // #381 Order Export page: the count, this admin's saved settings and presets, and the download result.
     if (path === '/order-export/count') return { data: { totalOrders: qs.get('statuses') ? Math.min(qs.get('statuses')!.split(',').length, 5) + 3 : 0 } };
+    if (path === '/preferences/admin.look') return { data: { key: 'admin.look', value: null } };
     if (path === '/preferences/orders.views') return { data: { key: 'orders.views', value: null } };
     if (path === '/preferences/order-export.last') return { data: { key: 'order-export.last', value: null } };
     if (path === '/preferences/order-export.presets') return { data: { key: 'order-export.presets', value: [{ name: 'Avid picking list', settings: { statuses: ['Processing', 'Pre-ordered', 'PartiallyShipped'], rows: 'line', format: 'xlsx' } }] } };

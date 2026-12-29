@@ -7,11 +7,12 @@ import { inviteTokenFor } from './support/mailbox';
 test.describe('menus', () => {
 	test('arrows, Home and End move through a menu; Escape closes it and gives the focus back', async ({ page }) => {
 		await gotoStable(page, '/');
-		for (const name of ['Account menu', 'Theme']) {
+		{
+			const name = 'Account menu';
 			const button = page.getByRole('button', { name, exact: true });
 			await button.focus();
 			await page.keyboard.press('Enter');
-			const items = page.getByRole('menu').getByRole(name === 'Theme' ? 'menuitemradio' : 'menuitem');
+			const items = page.getByRole('menu').getByRole('menuitem');
 			await expect(items.first()).toBeFocused();
 			await page.keyboard.press('ArrowDown');
 			await expect(items.nth(1)).toBeFocused();
@@ -25,6 +26,50 @@ test.describe('menus', () => {
 			await expect(page.getByRole('menu')).toHaveCount(0);
 			await expect(button).toBeFocused();
 		}
+	});
+
+	test('the appearance is found from three places, applies at once and follows the person to another browser', async ({ page, browser }) => {
+		const refused: string[] = [];
+		page.on('console', (m) => { if (/Content Security Policy/.test(m.text())) refused.push(m.text()); });
+		await gotoStable(page, '/');
+		const panel = page.getByRole('dialog', { name: 'Appearance' });
+		await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+		await expect(panel).toBeVisible();
+		await page.keyboard.press('Escape');
+		await expect(panel).toHaveCount(0);
+		await page.getByRole('button', { name: 'Account menu' }).click();
+		await page.getByRole('menuitem', { name: 'Appearance' }).click();
+		await expect(panel).toBeVisible();
+		await page.keyboard.press('Escape');
+		await page.keyboard.press('Control+k');
+		await page.getByLabel('Command palette search').fill('dark mode');
+		await page.keyboard.press('Enter');
+		await expect(panel).toBeVisible();
+		const saved = page.waitForResponse((r) => r.url().endsWith('/preferences/admin.look') && r.request().method() === 'PUT');
+		await panel.getByRole('group', { name: 'Light or dark' }).getByRole('button', { name: 'Dark' }).click();
+		await panel.getByRole('button', { name: 'Violet' }).click();
+		const html = page.locator('html');
+		await expect(html).toHaveClass(/dark/);
+		expect((await saved).status()).toBe(200);
+		// Another browser: the same person, nothing kept locally.
+		const context = await browser.newContext({ baseURL: ADMIN_URL, storageState: { cookies: await page.context().cookies(), origins: [] } });
+		const other = await context.newPage();
+		await other.goto('/');
+		await expect(other.locator('html')).toHaveClass(/dark/);
+		await expect(other.locator('html')).toHaveAttribute('style', /--accent/);
+		await context.close();
+		// And here it is there before the app has started.
+		await page.route(/admin-static.*\.js/, (r) => r.abort());
+		await page.goto('/', { waitUntil: 'commit' });
+		await expect(html).toHaveClass(/dark/);
+		await expect(html).toHaveAttribute('style', /--accent/);
+		await page.unroute(/admin-static.*\.js/);
+		await page.goto('/');
+		await page.getByRole('button', { name: 'Appearance', exact: true }).click();
+		const reset = page.waitForResponse((r) => r.url().endsWith('/preferences/admin.look') && r.request().method() === 'PUT');
+		await panel.getByRole('button', { name: 'Back to standard' }).click();
+		await reset;
+		expect(refused).toEqual([]);
 	});
 
 	test('a discount’s menu too', async ({ page, api }) => {
