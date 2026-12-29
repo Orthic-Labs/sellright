@@ -26,7 +26,7 @@ a { color: inherit; text-decoration: none; }
 h1 { font-family: var(--font-display); font-weight: 800; letter-spacing: -.02em; line-height: 1.1; }
 .lead { color: var(--muted); margin-top: 8px; }
 
-.section { padding: 48px 0; }
+.section { padding-block: 48px; } /* the sides are .wrap's */
 .grid { display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-top: 28px; }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 26px 24px; }
 .card h2 { font-family: var(--font-display); font-weight: 700; font-size: 19px; }
