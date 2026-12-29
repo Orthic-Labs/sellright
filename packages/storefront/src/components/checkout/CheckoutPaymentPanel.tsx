@@ -1,6 +1,7 @@
 import { $, component$, Slot, useComputed$, useContext, useSignal, type QRL, type ReadonlySignal, type Signal } from '@qwik.dev/core';
 import { APP_STATE } from '~/constants';
 import { billingDefaultValues } from './payment-element-options';
+import { validateBillingSection } from '~/utils/checkout-section-validation';
 import { CheckoutAddresses } from '~/components/checkout/CheckoutAddresses';
 import type { ServerCartValue } from '~/routes/checkout/summary-cart';
 import { PaymentLock } from './LockedPaymentBox';
@@ -66,12 +67,14 @@ const fullName = (p: { firstName?: string; lastName?: string } | null | undefine
 export const CheckoutPaymentPanel = component$<CheckoutPaymentPanelProps>((props) => {
 	// #400: the Payment Element's billing country/ZIP follow the checkout address (never the visitor's geo country).
 	const appState = useContext(APP_STATE);
-	// Which address that is, the shopper's choice says: the closed billing form holds a country too, its select's.
+	// Which address that is, the shopper's choice says: the closed billing form holds a country too, its select's. Whether that one is complete is
+	// asked here, with its last digit: the page's own answer comes 200 ms later, when a quick shopper is in the card field already (#756).
 	const billingDefaults = useComputed$(() => {
 		const v = props.checkoutValidation;
 		const email = v.isCustomerValid ? appState.customer?.emailAddress : null;
 		return v.useDifferentBilling
-			? billingDefaultValues({ ...appState.billingAddress, fullName: fullName(appState.billingAddress), phoneNumber: appState.shippingAddress?.phoneNumber }, v.isBillingAddressValid, email)
+			? billingDefaultValues({ ...appState.billingAddress, fullName: fullName(appState.billingAddress), phoneNumber: appState.shippingAddress?.phoneNumber },
+				validateBillingSection(appState.billingAddress || {}).isValid, email)
 			: billingDefaultValues({ ...appState.shippingAddress, fullName: fullName(appState.customer) }, v.isShippingAddressValid, email);
 	});
 	const methods = availableMethods(props.shopConfig.value);

@@ -10,6 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.34 - 2026-12-29
+
+- Fixed: Stripe's form has a separate billing address with its last digit. A shopper who went on to the card at once found the ZIP there empty (#756).
 - Fixed: a postcode, street or city typed in the half second after the country was changed stays what was typed. The checkout took the old values back
   without showing them, called the new postcode invalid and kept the payment locked (#754).
 - Fixed: Stripe's form is told about the billing address when it changed, no longer on every keystroke in the checkout (#751).
