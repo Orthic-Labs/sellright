@@ -62,6 +62,8 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 	const stripeRef = useSignal<unknown>(null);
 	const elementsRef = useSignal<unknown>(null);
 	const paymentElementRef = useSignal<unknown>(null);
+	// The billing defaults Stripe has, as text: the page hands over a new object on every keystroke, mostly with the same values (#751).
+	const sentDefaults = useSignal('null');
 	// How this form was opened, for as long as it lives: without the order's secret (deferred) or with it. `clientSecret` arrives as
 	// a prop once the first press has made the order, so after a declined card it no longer tells which one this form is.
 	const deferred = useSignal(false);
@@ -98,6 +100,7 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 			const elements: StripeElements = props.clientSecret
 				? stripe.elements({ clientSecret: props.clientSecret })
 				: stripe.elements({ mode: 'payment', amount: Math.max(1, Math.round(props.amount ?? 0)), currency: (props.currency || 'usd').toLowerCase() });
+			sentDefaults.value = JSON.stringify(props.billingDefaults ?? null);
 			const element = elements.create('payment', paymentElementOptions(props.billingDefaults));
 			paymentElement = element;
 			dispose = stripeDisposer(element);
@@ -130,7 +133,8 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 	useVisibleTask$(({ track }) => {
 		const key = track(() => JSON.stringify(props.billingDefaults ?? null));
 		const element = track(() => paymentElementRef.value) as StripePaymentElementHandle | null;
-		if (!element || disposed.value || key === 'null') return;
+		if (!element || disposed.value || key === 'null' || key === sentDefaults.value) return;
+		sentDefaults.value = key;
 		element.update({ defaultValues: props.billingDefaults });
 	}, { strategy: 'document-ready' });
 

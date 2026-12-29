@@ -10,6 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Fixed: Stripe's form is told about the billing address when it changed, no longer on every keystroke in the checkout (#751).
+- Fixed: on phones the text of the licence shop pages keeps its distance from the screen edge (#752).
+
 ## 0.4.33 - 2026-12-29
 
 - Changed: at the checkout the card form comes about a second sooner for a shopper who comes from the bag. The browser holds Stripe's files then, so the

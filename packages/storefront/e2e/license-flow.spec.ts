@@ -82,6 +82,14 @@ test.describe('license commerce flow (license build)', () => {
 		for (const path of ['/shop/', '/products/e2e-shirt/', '/cart/', '/sign-in/']) expect((await ssr(path, 'alpha.test')).status, path).toBe(404);
 	});
 
+	test('on a phone the text keeps its distance from the screen edge (#752)', async ({ page }) => {
+		await page.setViewportSize({ width: 390, height: 844 });
+		for (const path of ['/', '/pricing/', '/checkout/']) {
+			await page.goto(path);
+			expect((await page.locator('main h1').first().boundingBox())!.x, path).toBeGreaterThanOrEqual(16);
+		}
+	});
+
 	test('pricing -> checkout: legal acceptance gates the order; the API stores the receipt; unconfigured Stripe is inert', async ({ apiProxyPage: page }) => {
 		await page.goto('/pricing/');
 		await page.getByRole('link', { name: 'Buy license' }).click();

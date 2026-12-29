@@ -20,6 +20,7 @@ vi.mock('@stripe/stripe-js/pure', () => {
 
 const Host = component$(() => {
 	const country = useSignal('US');
+	const typed = useSignal(0);
 	const shown = useSignal(true);
 	const confirm = useSignal(0);
 	const failures = useSignal(0);
@@ -27,11 +28,12 @@ const Host = component$(() => {
 	return (
 		<main>
 			<button id="country" onClick$={() => { country.value = 'CA'; }} />
+			<button id="type" onClick$={() => { typed.value++; }} />
 			<button id="leave" onClick$={() => { shown.value = false; }} />
 			<output>{failures.value}</output>
 			<i>{usable.value}</i>
 			{shown.value && <StripePaymentElement publishableKey="pk_test" clientSecret="" amount={1000} currency="usd" returnUrl="/" confirmTrigger={confirm}
-				billingDefaults={{ billingDetails: { address: { country: country.value } } }} onError$={$(() => { failures.value++; })} onReadyChange$={$((v: boolean) => { usable.value = v ? 'yes' : 'no'; })} />}
+				billingDefaults={typed.value >= 0 ? { billingDetails: { address: { country: country.value } } } : undefined} onError$={$(() => { failures.value++; })} onReadyChange$={$((v: boolean) => { usable.value = v ? 'yes' : 'no'; })} />}
 		</main>
 	);
 });
@@ -63,6 +65,16 @@ describe('StripePaymentElement after a failed load', () => {
 		expect(h.updates).toBe(before + 1);
 		await click('leave');
 		expect([h.destroyed, h.thrown]).toEqual([1, []]);
+	});
+	it('is told about an address once, not on every keystroke that leaves it as it was (#751)', async () => {
+		const { click } = await mount();
+		h.on.ready!({});
+		expect(h.updates).toBe(0); // it was made with this address
+		for (let i = 0; i < 3; i++) await click('type');
+		expect(h.updates).toBe(0);
+		await click('country');
+		await click('type');
+		expect(h.updates).toBe(1);
 	});
 	it('left while it still loads, it is not destroyed, and a failure after that throws nothing (#687)', async () => {
 		const { click, document } = await mount();
