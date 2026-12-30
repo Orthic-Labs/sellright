@@ -57,7 +57,7 @@ describe('signInInstead', () => {
 	it('signed out: the sign-in, leading back; the script in the page gives the browser the same address', () => {
 		expect(signInInstead('GET', url, 'shop.test', undefined, PATH)).toBe(to);
 		const replaced: string[] = [];
-		new Function('location', 'history', 'document', SIGN_IN_ADDRESS_SCRIPT)({ pathname: '/sign-in/app', search: url.slice(url.indexOf('?')) }, { state: null, replaceState: (_: unknown, __: string, u: string) => replaced.push(u) }, { documentElement: { classList: { add: () => {} } } });
+		new Function('location', 'history', 'document', SIGN_IN_ADDRESS_SCRIPT)({ origin: 'https://shop.test', pathname: '/sign-in/app', search: url.slice(url.indexOf('?')) }, { state: null, replaceState: (_: unknown, __: string, u: string) => replaced.push(u) }, { documentElement: { classList: { add: () => {} } } });
 		expect(replaced).toEqual([to]);
 	});
 	it('new=1, and only that, puts the form for a new account first, in both', () => {
@@ -65,7 +65,7 @@ describe('signInInstead', () => {
 		const at = signInInstead('GET', fresh, 'shop.test', undefined, PATH);
 		expect(at).toMatch(/^\/sign-in\/\?view=signup&next=/);
 		const replaced: string[] = [];
-		new Function('location', 'history', 'document', SIGN_IN_ADDRESS_SCRIPT)({ pathname: '/sign-in/app', search: fresh.slice(fresh.indexOf('?')) }, { state: null, replaceState: (_: unknown, __: string, u: string) => replaced.push(u) }, { documentElement: { classList: { add: () => {} } } });
+		new Function('location', 'history', 'document', SIGN_IN_ADDRESS_SCRIPT)({ origin: 'https://shop.test', pathname: '/sign-in/app', search: fresh.slice(fresh.indexOf('?')) }, { state: null, replaceState: (_: unknown, __: string, u: string) => replaced.push(u) }, { documentElement: { classList: { add: () => {} } } });
 		expect(replaced).toEqual([at]);
 		expect(signInInstead('GET', `${url}&new=2`, 'shop.test', undefined, PATH)).toMatch(/^\/sign-in\/\?next=/);
 	});
@@ -75,6 +75,11 @@ describe('signInInstead', () => {
 		expect(sharedSignIn('GET', url, 'other=1', PATH)).toBe('/sign-in/');
 		expect(sharedSignIn('GET', `/sign-in/app/new${q}`, undefined, PATH)).toBe('/sign-in/?view=signup');
 		expect(sharedSignIn('GET', url, '__Host-sr_cust=x', PATH)).toBeNull();
+		expect(sharedSignIn('GET', `${url}&new=1`, undefined, PATH)).toBeNull();
+		expect(sharedSignIn('GET', '/sign-in/app/?refused=1', undefined, PATH)).toBeNull();
+		const gone: string[] = [];
+		new Function('location', 'history', 'document', SIGN_IN_ADDRESS_SCRIPT)({ origin: 'https://shop.test', pathname: '/sign-in/app/', search: q.replace('127.0.0.1', 'evil.example'), replace: (u: string) => gone.push(u) }, { state: null, replaceState: () => {} }, { documentElement: { classList: { add: () => {} } } });
+		expect(gone).toEqual(['/sign-in/app/?refused=1']);
 		expect(appPageForCustomer('GET', `/sign-in/app/new${q}`, '__Host-sr_cust=x', PATH)).toBe(`/sign-in/app/${q}`);
 		expect(appPageForCustomer('GET', url, '__Host-sr_cust=x', PATH)).toBeNull();
 	});

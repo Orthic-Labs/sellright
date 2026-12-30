@@ -53,7 +53,9 @@ export function signInInstead(method: string | undefined, url: string, host: str
  */
 export function sharedSignIn(method: string | undefined, url: string, cookie: string | undefined, path = appSignInPath()): string | null {
 	const at = appPageQuery(method, url, path);
-	return at < 0 || hasSessionCookie(cookie) ? null : `/sign-in/${/^\/sign-in\/app\/new/.test(url) ? '?view=signup' : ''}`;
+	// Not for `new=1` or a query without the app's question: a cache that leaves the query out would mix them up.
+	const q = new URLSearchParams(at < 0 ? '' : url.slice(at));
+	return at < 0 || hasSessionCookie(cookie) || q.has('new') || !q.get('redirect_uri') || !q.get('code_challenge') || !q.get('state') ? null : `/sign-in/${/^\/sign-in\/app\/new/.test(url) ? '?view=signup' : ''}`;
 }
 
 /** `/sign-in/app/new` for somebody who is signed in is the app's page like any other. */
@@ -70,7 +72,7 @@ const appPageQuery = (method: string | undefined, url: string, path: string | nu
 /** The app's "Get started": the form for a new account comes first. Nothing else depends on it. */
 const isNewPerson = (url: string, at: number): boolean => /\/new\/?$/.test(url.slice(0, at)) || new URLSearchParams(url.slice(at)).get('new') === '1';
 /** First in the head of the sign-in page: answered at the app page's address, it becomes the address it is. `sr-from-app` on <html>: a brand leaves out what leads out of the app's sheet. */
-export const SIGN_IN_ADDRESS_SCRIPT = "/^(\\/sign-in\\/app|\\?(view=signup&)?next=(%2F|\\/)sign-in(%2F|\\/)app)/.test(location.pathname.indexOf('/sign-in/app')?location.search:location.pathname)&&document.documentElement.classList.add('sr-from-app');/^\\/sign-in\\/app(\\/new)?\\/?$/.test(location.pathname)&&history.replaceState(history.state,'','/sign-in/?'+(/new\\/?$/.test(location.pathname)||new URLSearchParams(location.search).get('new')==='1'?'view=signup&':'')+'next='+encodeURIComponent('/sign-in/app/'+location.search))";
+export const SIGN_IN_ADDRESS_SCRIPT = "/^\\/sign-in\\/app/.test(location.pathname)&&(function(r){/^http:\\/\\/127\\.0\\.0\\.1:[1-9]\\d{3,4}\\/signed-in$/.test(r)||r===location.origin+'/signed-in/app'||location.replace('/sign-in/app/?refused=1')})(new URLSearchParams(location.search).get('redirect_uri')||'');/^(\\/sign-in\\/app|\\?(view=signup&)?next=(%2F|\\/)sign-in(%2F|\\/)app)/.test(location.pathname.indexOf('/sign-in/app')?location.search:location.pathname)&&document.documentElement.classList.add('sr-from-app');/^\\/sign-in\\/app(\\/new)?\\/?$/.test(location.pathname)&&history.replaceState(history.state,'','/sign-in/?'+(/new\\/?$/.test(location.pathname)||new URLSearchParams(location.search).get('new')==='1'?'view=signup&':'')+'next='+encodeURIComponent('/sign-in/app/'+location.search))";
 
 export type AppSignInResult = { kind: 'go'; to: string } | { kind: 'bad-link' | 'signed-out' | 'unverified' | 'later' };
 
