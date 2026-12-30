@@ -118,7 +118,7 @@ export default component$(() => {
 		<div class="bg-[var(--color-parchment)] flex items-start justify-center py-16 px-4 sm:px-6 lg:px-8">
 			<div class="w-full max-w-md rounded-2xl p-8 text-center space-y-5" data-testid="app-sign-in" data-step={step.value}>
 				<h1 class="text-2xl font-heading text-[var(--color-ink)]">
-					{asking ? <>Continue as <span class="break-all">{email.value}</span>?</> : step.value === 'set-up' ? `Make your ${identity.storeName} first` : `${identity.storeName} app`}
+					{asking ? <>Continue as <span class="break-all">{email.value}</span></> : step.value === 'set-up' ? `Make your ${identity.storeName} first` : `${identity.storeName} app`}
 				</h1>
 				{step.value === 'set-up' && <p class="text-base text-[var(--color-ink-soft)]">There is nothing under this account yet. It takes a few steps, then you go back to the app.</p>}
 				{!asking && step.value !== 'set-up' && <p role="status" class="text-base text-[var(--color-ink-soft)]">{SAYS[step.value]}</p>}
