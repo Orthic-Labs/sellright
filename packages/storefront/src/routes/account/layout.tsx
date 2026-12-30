@@ -8,6 +8,7 @@ import { sanitizePhoneNumber } from '~/utils/validation';
 import { bootstrapCustomer } from '~/providers/shop/account/bootstrap.server';
 import { srErrorStatus } from '~/utils/sellright';
 import { theme } from '~/theme/theme.config';
+import { hasTypedAddress, takeSavedAddress } from '~/utils/saved-address';
 import { signInHref } from '~/utils/sign-in-next';
 
 /** /account/* pages that must work before a session exists (they use layout-public.tsx). */
@@ -75,19 +76,8 @@ export default component$(() => {
 							appState.customer.phoneNumber = sanitizePhoneNumber(defaultShipping.phone);
 						}
 
-						if (defaultShipping && !appState.shippingAddress.streetLine1) {
-							appState.shippingAddress = {
-								id: defaultShipping.id,
-								fullName: defaultShipping.fullName,
-								streetLine1: defaultShipping.line1,
-								streetLine2: defaultShipping.line2 || '',
-								city: defaultShipping.city,
-								province: defaultShipping.province,
-								postalCode: defaultShipping.postalCode,
-								countryCode: defaultShipping.country,
-								phoneNumber: defaultShipping.phone || '',
-								company: defaultShipping.company || '',
-							};
+						if (defaultShipping && !hasTypedAddress(appState)) {
+							takeSavedAddress(appState, defaultShipping);
 
 							if (typeof sessionStorage !== 'undefined') {
 								sessionStorage.setItem('countryCode', defaultShipping.country);

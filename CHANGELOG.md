@@ -12,9 +12,11 @@ must update the matching changelog in the same push.
 
 ## 0.4.38 - 2026-12-30
 
+- Fixed: signing in at the checkout no longer replaces a typed address or name with the saved one. A half-typed address stays as it is and is never
+  completed from the saved one; an empty form takes the saved address as before (#779).
 - Changed: the sign-in window over a page (checkout, account menu) offers everything the sign-in page does: Google, Apple, passkey, mailed link, sign-up
   and reset, and the passkey offer afterwards. `/login` is a second address of the sign-in page (#772).
-- Fixed: the sign-in form no longer moves while the security check and Google's button load (#774).
+- Fixed: the sign-in form no longer moves while the security check and Google's button load, not by the last 7 pixels either (#774).
 - Added: `VITE_NO_OUTSIDE_SCRIPTS=1` builds a site whose pages load and frame nothing from another host, under a fixed strict content policy. Google
   sign-in then goes to Google's page and back (register `<origin>/sign-in/google/`); Apple sign-in, card forms and Turnstile are off (#773).
 - Added: `/sign-in/app/` signs a store's own desktop or phone app in through the browser, after the customer's own press. Off unless

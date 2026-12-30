@@ -1,4 +1,5 @@
 import { $, component$, untrack, useContext, useOnDocument, useStore, useStyles$, useTask$, useVisibleTask$, useSignal, useComputed$ } from '@qwik.dev/core';
+import { takeCustomer, takeSavedAddress } from '~/utils/saved-address';
 import { routeLoader$, useNavigate } from '@qwik.dev/router';
 import { APP_STATE, COUNTRY_COOKIE, CUSTOMER_NOT_DEFINED_ID } from '~/constants';
 import { getCookie } from '~/utils';
@@ -458,36 +459,13 @@ const CheckoutContent = component$(() => {
     }
 
     if (customerData) {
-      // appState.customer's field names are the CheckoutAddresses form
-      // state's own shape (title/emailAddress/phoneNumber), not the native
-      // AuthCustomer wire shape (email/phone, no title) — map explicitly
-      // rather than reshaping appState, which other checkout components
-      // still bind by these names.
-      appState.customer = {
-        title: '',
-        firstName: customerData.firstName ?? '',
-        id: customerData.id,
-        lastName: customerData.lastName ?? '',
-        emailAddress: customerData.email,
-        phoneNumber: customerData.phone ?? '',
-      };
+      // Also after a sign-in on this page: what the shopper typed before it stays (utils/saved-address.ts).
+      takeCustomer(appState, customerData);
 
       try {
         const addresses = await getAddresses();
         if (!isCurrentView(paymentInit, gen)) return;
-        const defaultShipping = addresses.find((a) => a.isDefaultShipping);
-        if (defaultShipping) {
-          appState.shippingAddress = {
-            ...appState.shippingAddress,
-            streetLine1: defaultShipping.line1 || '',
-            streetLine2: defaultShipping.line2 || '',
-            city: defaultShipping.city || '',
-            province: defaultShipping.province || '',
-            postalCode: defaultShipping.postalCode || '',
-            countryCode: defaultShipping.country || appState.shippingAddress.countryCode || '',
-            phoneNumber: defaultShipping.phone || customerData.phone || '',
-          };
-        }
+        takeSavedAddress(appState, addresses.find((a) => a.isDefaultShipping), customerData.phone);
       } catch (e) {
         console.warn('[Checkout] Failed to load customer addresses:', e);
       }

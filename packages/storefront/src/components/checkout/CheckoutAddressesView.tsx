@@ -220,6 +220,7 @@ export const CheckoutAddressesView = component$<CheckoutAddressesViewProps>((pro
         <AddressForm
           shippingAddress={appState.shippingAddress}
           isReviewMode={false}
+          checkout
         />
       </section>
 

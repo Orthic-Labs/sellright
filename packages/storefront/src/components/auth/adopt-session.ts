@@ -1,20 +1,14 @@
 // What a sign-in on the page in front of the visitor takes over: the customer, their addresses, and no guest leftovers.
 import { getMe, clearCustomerCacheAfterMutation } from '~/services/customer';
 import { LocalAddressService } from '~/services/LocalAddressService';
-import type { ActiveCustomer, AppState } from '~/types';
+import type { AppState } from '~/types';
+import { takeCustomer, takeSavedAddress } from '~/utils/saved-address';
 
 export async function adoptSession(appState: AppState): Promise<void> {
 	try {
 		const customer = await getMe();
 		if (customer) {
-			appState.customer = {
-				title: '',
-				firstName: customer.firstName ?? '',
-				id: customer.id,
-				lastName: customer.lastName ?? '',
-				emailAddress: customer.email,
-				phoneNumber: customer.phone ?? '',
-			} as ActiveCustomer;
+			takeCustomer(appState, customer);
 			try {
 				clearCustomerCacheAfterMutation();
 				await LocalAddressService.syncFromServer(customer.id);
@@ -34,21 +28,7 @@ export async function adoptSession(appState: AppState): Promise<void> {
 					defaultShippingAddress: a.isDefaultShipping,
 					defaultBillingAddress: a.isDefaultBilling,
 				}));
-				const first = addresses.find((a) => a.isDefaultShipping) || addresses[0];
-				if (first && !appState.shippingAddress.streetLine1) {
-					appState.shippingAddress = {
-						id: first.id,
-						fullName: first.fullName,
-						streetLine1: first.line1,
-						streetLine2: first.line2 || '',
-						city: first.city,
-						province: first.province,
-						postalCode: first.postalCode,
-						countryCode: first.country,
-						phoneNumber: first.phone || '',
-						company: first.company || '',
-					};
-				}
+				takeSavedAddress(appState, addresses.find((a) => a.isDefaultShipping) || addresses[0], customer.phone);
 			} catch (e) {
 				console.warn('[LoginModal] Address sync after login failed:', e);
 			}
