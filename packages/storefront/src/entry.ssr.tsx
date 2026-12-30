@@ -18,7 +18,9 @@ import { identityFromStaticTheme } from './theme/theme.config';
 import { ipCountry } from './platform/head-analytics';
 import { headOrderWriter } from './platform/head-order';
 import { clientDistDir, GLOBAL_SHEET_SCRIPT, inlineStylesheetInjections, readBuiltCss } from './platform/inline-stylesheet.server';
-import { GOOGLE_RETURN_SCRIPT, isSignInPage, loadSignInGroup, loadWarmScript, NO_WEBAUTHN_SCRIPT, pagePreloads } from './platform/warm-graph.server';
+import { DECLARED_CONTENT } from './platform/brand-data';
+import { appSignInPath, SIGN_IN_ADDRESS_SCRIPT } from './utils/app-sign-in';
+import { GOOGLE_RETURN_SCRIPT, isSignInPage, loadAppGroup, loadSignInGroup, loadWarmScript, NO_WEBAUTHN_SCRIPT, pagePreloads } from './platform/warm-graph.server';
 import { earlyReadsStream } from './platform/early-reads.server';
 import { deferredLoaderInjections } from './platform/deferred-loader.server';
 
@@ -28,6 +30,8 @@ const readCss = readBuiltCss(distDir);
 // #425 step 3: the targeted warm graph that replaces Qwik's preloader (platform/warm-graph.server.ts), built once per process.
 const warm = loadWarmScript(distDir);
 const signIn = loadSignInGroup(distDir);
+const APP_PAGES = DECLARED_CONTENT.filter((c) => c.preload).map((c) => c.path.replace(/\/$/, ''));
+const app = loadAppGroup(distDir, DECLARED_CONTENT.find((c) => c.preload)?.preload);
 const inlined = new WeakMap<object, typeof manifest>();
 function withInlineStylesheet(m: typeof manifest): typeof manifest {
 	if (!m?.injections) return m;
@@ -76,10 +80,14 @@ export default function (opts: ExtendedRenderOptions) {
 	const path = errorPage ? '' : new URL(opts.serverData?.url ?? '/', 'http://x').pathname;
 	const own = pagePreloads(path, signIn);
 	const preload = (href: string) => ({ tag: 'link', location: 'head' as const, attributes: { rel: 'modulepreload', href } });
+	const startsApp = app.scripts.length > 0 && (APP_PAGES.includes(path.replace(/\/$/, '')) || (path === '/' && /(?:^|; ?)(?:__Host-)?sr_cust=[^;]/.test(opts.serverData?.requestHeaders?.cookie ?? '')));
 	const extra = [
+		...(startsApp ? [...app.scripts, ...(loaderSrc ? [loaderSrc] : [])].map(preload) : []),
+		...(startsApp ? app.wasm.map((href) => ({ tag: 'link', location: 'head' as const, attributes: { rel: 'preload', as: 'fetch', type: 'application/wasm', crossorigin: 'anonymous', href } })) : []),
 		...(own.length ? [...own, ...(loaderSrc ? [loaderSrc] : [])].map(preload) : []),
 		...(/^\/sign-in\/google\/?$/.test(path) ? [script(GOOGLE_RETURN_SCRIPT)] : []),
 		...(isSignInPage(path) ? [script(NO_WEBAUTHN_SCRIPT)] : []),
+		...(isSignInPage(path) && appSignInPath() ? [script(SIGN_IN_ADDRESS_SCRIPT)] : []),
 		...(base?.injections?.some((i) => i.tag === 'style' && i.attributes && 'data-sr-global' in i.attributes) ? [script(GLOBAL_SHEET_SCRIPT)] : []),
 		...(loaderSrc ? deferredLoaderInjections(loaderSrc, nonce) : []),
 		...(warm ? [script(warm)] : []),

@@ -402,7 +402,7 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 	const primaryHint = hint(view.value === 'signup' ? signupReady : signinReady);
 
 	return (
-		<div ref={root}>
+		<div ref={root} data-testid="sign-in-panel" data-view={view.value}>
 			{passkeyOffer.value && <PasskeyOffer password={passkeyOffer.value.password} proof={passkeyOffer.value.proof} onDone$={props.onDone$} />}
 			{!passkeyOffer.value && (
 				<>
@@ -462,6 +462,19 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 						<div class="text-center mb-8">
 							<h1 class="font-heading text-2xl font-bold text-[var(--color-ink)]">Create your account</h1>
 						</div>
+						{/* The same press makes an account or finds one. Google's own button (its script) stays on the sign-in form: there is one of it per page. */}
+						{props.methods.google && noOutsideScripts() && (
+							<div class="space-y-3 mb-5">
+								<button type="button" data-testid="google-signup-button" onClick$={handleGoogleRedirect} disabled={loading.value} class={PROVIDER_BUTTON}>
+									Continue with Google
+								</button>
+								<div class="flex items-center gap-3">
+									<div class="h-px flex-1 bg-[var(--color-card-border)]"></div>
+									<span class="text-xs text-[var(--color-ink-soft)]">or with your email</span>
+									<div class="h-px flex-1 bg-[var(--color-card-border)]"></div>
+								</div>
+							</div>
+						)}
 						<div class="space-y-5">
 							<div class="grid grid-cols-2 gap-4">
 								<div>

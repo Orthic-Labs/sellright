@@ -1,3 +1,5 @@
+import { goOnToApp } from './app-sign-in';
+
 /** Same-site path a sign-in may return to (`?next=`): a single-slash absolute path only — never a scheme, `//host` or backslash form. */
 export function safeNextPath(raw: string | null | undefined): string | null {
 	if (!raw || raw.length > 2048 || !raw.startsWith('/') || raw.startsWith('//') || [...raw].some((ch) => ch === '\\' || ch.charCodeAt(0) < 32)) return null;
@@ -43,7 +45,10 @@ export async function goAfterSignIn(
 ): Promise<void> {
 	const url = signInReturnPath() ? null : safeAfterSignInUrl(afterSignInUrl);
 	if (url) return leave(url);
-	await go(signInDestination());
+	const to = signInDestination();
+	// The app's page comes ready from the server and with its own headers: a new document, not a step inside this one.
+	if (/^\/sign-in\/app(?:\/|\?|$)/.test(to)) return (await goOnToApp(to)) ? undefined : leave(to);
+	await go(to);
 }
 
 /** What a store offers at sign-in, as the server read it for this host. */

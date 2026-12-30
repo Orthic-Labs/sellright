@@ -20,6 +20,8 @@ export interface DeclaredContent {
 	pageKey: string;
 	head?: { title?: string; description?: string; noindex?: boolean };
 	/** Only with VITE_NO_OUTSIDE_SCRIPTS=1 (platform/page-policy.ts). */
+	/** `src/brand/<folder>/`: the app this page starts; its files are announced in the page's head, and on the home page for who is signed in. */
+	preload?: string;
 	policy?: { loopbackForms?: true; openerPolicy?: 'same-origin' | 'same-origin-allow-popups' | 'unsafe-none'; referrerPolicy?: 'origin' | 'no-referrer' };
 }
 

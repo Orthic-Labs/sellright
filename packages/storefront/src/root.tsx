@@ -2,6 +2,7 @@ import { component$, useConstant } from '@qwik.dev/core';
 import { QwikRouterProvider, RouterOutlet, ServiceWorkerRegister } from '@qwik.dev/router';
 import { Head } from './components/head/head';
 import { COMMERCE_FLOW } from './platform/license/flow-env';
+import { noOutsideScripts } from './utils/no-outside-scripts';
 import { LicenseRoot } from './platform/license/root';
 import { ClosedShop, useMaintenanceLoader, useStoreIdentityLoader } from './routes/layout';
 import { closedReason } from './utils/closed-shop';
@@ -41,7 +42,7 @@ const CartRoot = component$<RootProps>(({ nonce, country }) => {
 					Skip to main content
 				</a>
 				<ShopOutlet />
-				<ServiceWorkerRegister nonce={nonce} />
+				{!noOutsideScripts() && <ServiceWorkerRegister nonce={nonce} />}
 			</body>
 		</QwikRouterProvider>
 	);
