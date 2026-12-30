@@ -312,7 +312,7 @@ it('appGroup: every file of a brand\'s app with its imports, and the WebAssembly
 		symbols: { a: sym('brand/vault/VaultApp.tsx'), b: sym('components/cart/Cart.tsx'), c: sym('brand/vault/flow/Unlock.tsx', 'onClick$') },
 		mapping: { a: 'q-app.js', b: 'q-cart.js', c: 'q-app.js' },
 		bundles: { 'q-app.js': { imports: ['q-core.js'] }, 'q-cart.js': {}, 'q-core.js': {}, 'q-loader.js': { origins: ['src/brand/vault/core.ts'], imports: ['q-core.js'] } },
-		assets: { 'build/x.wasm': { name: 'x.wasm' }, 'build/x.css': {} },
+		assets: { 'build/x.wasm': { name: 'x.wasm' }, 'assets/x.wasm': { name: 'x.wasm' }, 'build/x.css': {} },
 	} as unknown as Parameters<typeof appGroup>[0];
 	expect(appGroup(m, 'src/brand/vault/')).toEqual({ scripts: ['/build/q-app.js', '/build/q-core.js', '/build/q-loader.js'], wasm: ['/build/x.wasm'] });
 });

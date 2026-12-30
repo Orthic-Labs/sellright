@@ -117,7 +117,7 @@ export function appGroup(m: Manifest & { assets?: Record<string, unknown> }, fol
 	const own = folder.replace(/^src\//, '');
 	const files = Object.entries(m.symbols).filter(([, s]) => s.origin.startsWith(own)).map(([hash]) => m.mapping[hash]);
 	const loaded = Object.entries(m.bundles).filter(([, b]) => (b as { origins?: string[] }).origins?.some((o) => o.replace(/^src\//, '').startsWith(own))).map(([name]) => name);
-	return { scripts: closure(m, [...files, ...loaded], base), wasm: Object.keys(m.assets ?? {}).filter((f) => f.endsWith('.wasm')).map((f) => `/${f}`) };
+	return { scripts: closure(m, [...files, ...loaded], base), wasm: Object.keys(m.assets ?? {}).filter((f) => f.startsWith('build/') && f.endsWith('.wasm')).map((f) => `/${f}`) };
 }
 export function loadAppGroup(distDir: string | null, folder: string | undefined): { scripts: string[]; wasm: string[] } {
 	if (!distDir || !folder) return { scripts: [], wasm: [] };
