@@ -115,7 +115,7 @@ export const isSignInPage = (path: string): boolean => SIGN_IN_PATH.test(path);
  */
 export function appGroup(m: Manifest & { assets?: Record<string, unknown> }, folder: string, base = '/build/'): { scripts: string[]; wasm: string[] } {
 	const own = folder.replace(/^src\//, '');
-	const files = Object.entries(m.symbols).filter(([, s]) => s.origin.startsWith(own)).map(([hash]) => m.mapping[hash]);
+	const files = Object.entries(m.symbols).filter(([, s]) => s.origin.startsWith(own) || (s.origin === 'platform/controllers/content.tsx' && /Brand(Content|Home)Mount/.test(s.displayName))).map(([hash]) => m.mapping[hash]); // and the mount every such page goes through
 	const loaded = Object.entries(m.bundles).filter(([, b]) => (b as { origins?: string[] }).origins?.some((o) => o.replace(/^src\//, '').startsWith(own))).map(([name]) => name);
 	return { scripts: closure(m, [...files, ...loaded], base), wasm: Object.keys(m.assets ?? {}).filter((f) => f.startsWith('build/') && f.endsWith('.wasm')).map((f) => `/${f}`) };
 }
