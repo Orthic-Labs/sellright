@@ -30,9 +30,9 @@ async function sr<T>(path: string, init: RequestInit = {}): Promise<T> {
 		...(PINNED_SLUG ? { 'x-store-slug': PINNED_SLUG } : storeResolutionHeaders()),
 		...(init.headers as Record<string, string> | undefined),
 	};
-	// Double-submit CSRF for cookie-authenticated mutations: the readable `sr_cust_csrf` cookie echoed back.
+	// Double-submit CSRF for cookie-authenticated mutations: the readable `sr_cust_csrf` cookie (or its `__Host-` form) echoed back.
 	if (method !== 'GET' && method !== 'HEAD') {
-		const csrf = getCookie('sr_cust_csrf');
+		const csrf = getCookie('__Host-sr_cust_csrf') ?? getCookie('sr_cust_csrf');
 		if (csrf) headers['x-csrf-token'] = csrf;
 	}
 	const res = await fetch(url(path), { ...init, headers, credentials: 'include' });

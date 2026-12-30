@@ -105,7 +105,7 @@ var csrfExemptShop = set(
 func ShopCSRF(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		p := RequestPath(r)
-		if shopPath(p) && mutating(r.Method) && !csrfExemptShop[p] && Cookie(r, CustomerCookie) != "" && !CustomerCSRFValid(r) {
+		if shopPath(p) && mutating(r.Method) && !csrfExemptShop[p] && customerCookie(r, CustomerCookie) != "" && !CustomerCSRFValid(r) {
 			refuse(w, r, http.StatusForbidden, "CSRF_INVALID", "CSRF token missing or invalid")
 			return
 		}

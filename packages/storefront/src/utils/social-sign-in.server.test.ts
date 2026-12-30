@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { clearSocialSignInCache, idsFromShopConfig, MAX_ENTRIES, socialSignInIdsForHost, TTL_MS } from './social-sign-in.server';
+import { clearSocialSignInCache, signInConfigForHost, idsFromShopConfig, MAX_ENTRIES, socialSignInIdsForHost, TTL_MS } from './social-sign-in.server';
 
 describe('idsFromShopConfig', () => {
 	it('reads the public ids and treats anything else as off', () => {
@@ -80,5 +80,29 @@ describe('failed config reads (FC-7)', () => {
 		const fetcher = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ auth: { googleClientId: 'g' } });
 		await socialSignInIdsForHost('h', opts(fetcher, 0));
 		expect((await socialSignInIdsForHost('h', opts(fetcher, 5_000))).google).toBe('g');
+	});
+});
+
+describe('signInConfigForHost', () => {
+	const at = (now: number, fetcher: (h: Record<string, string>) => Promise<unknown>) => ({ storePin: '', fetcher, now });
+	const byHost = async (h: Record<string, string>) => ({ auth: { passkeys: true, magicLink: true, afterSignInUrl: `https://${h['x-forwarded-host']}.example/welcome` } });
+	const OFF = { passkeys: false, magicLink: false, afterSignInUrl: null };
+
+	it("gives each host its own store's settings", async () => {
+		clearSocialSignInCache();
+		for (const now of [0, 1]) {
+			expect(await signInConfigForHost('one', at(now, byHost))).toEqual({ passkeys: true, magicLink: true, afterSignInUrl: 'https://one.example/welcome' });
+			expect((await signInConfigForHost('two', at(now, byHost))).afterSignInUrl).toBe('https://two.example/welcome');
+		}
+	});
+
+	it('is all off for an unset or unreadable config, and drops the address after a failed read', async () => {
+		clearSocialSignInCache();
+		expect((await signInConfigForHost('a', at(0, async () => ({ auth: { afterSignInUrl: 'javascript:alert(1)' } })))).afterSignInUrl).toBeNull();
+		expect(await signInConfigForHost('b', at(0, async () => ({ auth: {} })))).toEqual(OFF);
+		expect(await signInConfigForHost('c', at(0, async () => null))).toEqual(OFF);
+		await signInConfigForHost('d', at(0, byHost));
+		// The buttons stay as they were; the address does not.
+		expect(await signInConfigForHost('d', at(TTL_MS, async () => { throw new Error('down'); }))).toEqual({ passkeys: true, magicLink: true, afterSignInUrl: null });
 	});
 });

@@ -58,17 +58,13 @@ func appleToken(claims, head M) string {
 	return body + "." + b64(must(rsa.SignPKCS1v15(rand.Reader, appleKey(), crypto.SHA256, sum[:])))
 }
 
-// googleToken is a credential for which the fake answers with the claims.
+// googleToken signs an ID token. claims override the usual ones.
 func googleToken(claims M) string {
-	c := M{"aud": "google-client", "email_verified": "true"}
+	c := M{"iss": "https://accounts.google.com", "aud": "google-client", "email_verified": "true"}
 	for k, v := range claims {
 		c[k] = v
 	}
-	return googleAnswer(200, string(must(json.Marshal(c))))
-}
-
-func googleAnswer(status int, body string) string {
-	return string(must(json.Marshal(M{"Status": status, "Body": body})))
+	return appleToken(c, nil)
 }
 
 const password = "correct horse battery"

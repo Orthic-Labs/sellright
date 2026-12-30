@@ -7,6 +7,8 @@ export const APP_STATE = createContextId<AppState>('app_state');
  *  guards (account layout, auth loader) can only see a signed-in shopper through THIS name; `authToken` was a leftover
  *  from the previous backend and made every full page load of /account/* bounce to /sign-in. */
 export const AUTH_TOKEN = 'sr_cust';
+/** The same cookie on a store with `auth.hostCookie`. The browser needs no setting: it takes whichever is there, this one first. */
+export const HOST_AUTH_TOKEN = `__Host-${AUTH_TOKEN}`;
 export const COUNTRY_COOKIE = 'countryCode';
 export const CUSTOMER_NOT_DEFINED_ID = 'CUSTOMER_NOT_DEFINED_ID';
 export const IMAGE_RESOLUTIONS = [1000, 800, 600, 400];

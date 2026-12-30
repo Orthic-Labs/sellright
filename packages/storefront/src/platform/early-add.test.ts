@@ -89,6 +89,7 @@ describe('#617: the first add, sent before Qwik has loaded', () => {
 
 	it.each([
 		['a cart', () => { document.cookie = 'sr_cart=tok_old; Path=/'; }],
+		['a __Host- session', () => vi.spyOn(document, 'cookie', 'get').mockReturnValue('__Host-sr_cust_csrf=abc')],
 		['a saved cart', () => localStorage.setItem(LEGACY_CART_KEY, '{}')],
 		['a cart with codes', () => localStorage.setItem('sr_cart_intent', '{}')],
 		['no Web Locks', () => Object.defineProperty(navigator, 'locks', { value: undefined, configurable: true })],

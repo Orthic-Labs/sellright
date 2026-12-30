@@ -218,7 +218,7 @@ func TestMatchesTypeScriptCorpus(t *testing.T) {
 			c.SetAuthCookies(w, q, "T", "C")
 			ClearAuthCookies(w)
 			c.SetCustomerCookies(w, q, "T", "C", customer)
-			ClearCustomerCookies(w)
+			ClearCustomerCookies(w, q)
 			c.SetFederatedNonce(w, q, "N", nonce)
 			c.ClearFederatedNonce(w, q)
 			c.SetPasskeyNonce(w, q, "N", nonce)

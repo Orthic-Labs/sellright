@@ -53,7 +53,7 @@ export interface SellRightClientConfig {
   /** SSR per-host store resolution, forwarded as `x-forwarded-host`. */
   forwardedHost?: () => string | undefined;
   /** Browser CSRF cookie read (double-submit `x-csrf-token` on mutations).
-   *  Defaults to reading `sr_cust_csrf` from `document.cookie` — override
+   *  Defaults to reading `__Host-sr_cust_csrf`, else `sr_cust_csrf`, from `document.cookie` — override
    *  only for a non-browser-cookie-jar environment or tests. */
   getCsrfToken?: () => string | undefined;
   /** Default 8000ms (see `client.ts`'s `DEFAULT_TIMEOUT_MS`). */
@@ -76,7 +76,8 @@ export function configureSellRightClient(next: SellRightClientConfig | undefined
 
 function readBrowserCsrfCookie(): string | undefined {
   if (typeof document === 'undefined') return undefined;
-  const match = document.cookie.match(/(?:^|;\s*)sr_cust_csrf=([^;]+)/);
+  // The `__Host-` name (a store with `auth.hostCookie`) wins. The separator is exact: `\s` would accept a padded, planted name.
+  const match = document.cookie.match(/(?:^|; )__Host-sr_cust_csrf=([^;]+)/) ?? document.cookie.match(/(?:^|; )sr_cust_csrf=([^;]+)/);
   return match ? decodeURIComponent(match[1] as string) : undefined;
 }
 

@@ -207,7 +207,7 @@ func (s *Service) ConsumeMagicLink(w http.ResponseWriter, r *http.Request) error
 	if out == nil {
 		return fail(http.StatusConflict, "MAGIC_LINK_INVALID", "token is invalid, expired, or already used")
 	}
-	return s.welcome(w, r, st, out)
+	return s.welcomeProven(w, r, st, out)
 }
 
 // ownerOfToken finds the customer of an unspent token and locks the customer row, before the token is touched. An e-mail
@@ -276,7 +276,7 @@ func (s *Service) ConsumeMagicCode(w http.ResponseWriter, r *http.Request) error
 	if err := budget.clear(ctx); err != nil {
 		return err
 	}
-	return s.welcome(w, r, st, out)
+	return s.welcomeProven(w, r, st, out)
 }
 
 // missedCode counts a wrong guess on the code itself, under the customer's lock. The budget above is checked before the

@@ -5,7 +5,7 @@
  * `sr_legacy_cart` hint for HttpOnly legacy transport, and the same `/v1/shop/auth/me` read that adopts imported
  * credentials (its Set-Cookie headers are forwarded onto this endpoint's response).
  */
-import { AUTH_TOKEN } from '~/constants';
+import { AUTH_TOKEN, HOST_AUTH_TOKEN } from '~/constants';
 import { bootstrapCustomer } from '~/providers/shop/account/bootstrap.server';
 import { srErrorStatus } from '~/utils/sellright';
 import type { SessionCustomer, SessionPayload } from '~/utils/session-customer';
@@ -30,7 +30,7 @@ const ANONYMOUS: SessionPayload = { customer: null };
 
 /** Throws on any API failure other than 401 (the endpoint answers that with a non-200 the client ignores). */
 export async function resolveSessionCustomer({ cookie, headers, url, sharedMap, isDemo }: SessionRequest): Promise<SessionPayload> {
-	const hasToken = !!cookie.get(AUTH_TOKEN)?.value;
+	const hasToken = !!(cookie.get(HOST_AUTH_TOKEN)?.value || cookie.get(AUTH_TOKEN)?.value);
 	const hasLegacyTransport = !!(cookie.get('authToken')?.value || cookie.get('__vendure_session')?.value);
 	if (isDemo || (!hasToken && !hasLegacyTransport)) return ANONYMOUS;
 	// HttpOnly legacy transport is invisible to JS. Presence prompts one proof-checked cart request, never authentication.

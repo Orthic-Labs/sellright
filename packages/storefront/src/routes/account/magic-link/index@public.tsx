@@ -1,6 +1,10 @@
-import { component$, useSignal, useVisibleTask$ } from '@qwik.dev/core';
+import { $, component$, useSignal, useVisibleTask$ } from '@qwik.dev/core';
 import { consumeMagicLink } from '~/providers/shop/account/account';
-import { signInDestination } from '~/utils/sign-in-next';
+import { useSignInConfig } from '~/utils/sign-in-config.loader';
+import { passkeyOfferDue, platformAuthenticator } from '~/providers/shop/account/passkey-offer';
+import { PasskeyOffer } from '~/components/auth/PasskeyOffer';
+import { goAfterSignIn } from '~/utils/sign-in-next';
+export { useSignInConfig };
 import { createSEOHead } from '~/utils/seo';
 
 export const head = () =>
@@ -14,6 +18,14 @@ export const head = () =>
 export default component$(() => {
 	const state = useSignal<'working' | 'failed'>('working');
 	const message = useSignal('');
+	const signInConfig = useSignInConfig();
+	/** The sign-in's proof, while a passkey is on offer. */
+	const passkeyProof = useSignal('');
+
+	const goOn = $(() => {
+		const replace = (to: string) => window.location.replace(to);
+		return goAfterSignIn(replace, signInConfig.value.afterSignInUrl, replace);
+	});
 
 	useVisibleTask$(async () => {
 		const token = new URLSearchParams(window.location.search).get('token');
@@ -22,9 +34,11 @@ export default component$(() => {
 			state.value = 'failed';
 			return;
 		}
+		const platform = platformAuthenticator();
 		const result = await consumeMagicLink(token);
 		if (result.ok) {
-			window.location.replace(signInDestination()); // ?next= (same-site paths only), else /account
+			if (result.passkeyProof && (await passkeyOfferDue(signInConfig.value.passkeys, platform))) passkeyProof.value = result.passkeyProof;
+			else await goOn();
 			return;
 		}
 		message.value = result.code === 'invalid_token' ? 'This sign-in link is invalid, expired, or already used.' : result.message;
@@ -35,7 +49,8 @@ export default component$(() => {
 		<div class="flex flex-col justify-center py-12 sm:px-6 lg:px-8">
 			<div class="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
 				<div class="bg-[#F9F7F4] py-8 px-4 shadow-sm sm:rounded-lg sm:px-10 text-center" data-testid="magic-link-page">
-					{state.value === 'working' && (
+					{passkeyProof.value && <PasskeyOffer proof={passkeyProof.value} onDone$={goOn} />}
+					{!passkeyProof.value && state.value === 'working' && (
 						<>
 							<div class="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-[var(--color-accent)] mb-4"></div>
 							<h1 class="text-lg font-medium text-gray-900 mb-2">Signing you in...</h1>

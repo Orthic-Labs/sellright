@@ -16,6 +16,7 @@ import (
 	"github.com/Orthic-Labs/sellright/engine/internal/jsnum"
 	"github.com/Orthic-Labs/sellright/engine/internal/money"
 	"github.com/Orthic-Labs/sellright/engine/internal/tenancy"
+	"github.com/Orthic-Labs/sellright/engine/internal/weburl"
 )
 
 type loyaltyTerms struct {
@@ -86,6 +87,7 @@ type runtimeConfig struct {
 		Passkeys        bool    `json:"passkeys"`
 		GoogleClientID  *string `json:"googleClientId"`
 		AppleServicesID *string `json:"appleServicesId"`
+		AfterSignInURL  *string `json:"afterSignInUrl"`
 	} `json:"auth"`
 	StripeMode           gateway.Mode `json:"stripeMode"`
 	StripePublishableKey *string      `json:"stripePublishableKey"`
@@ -136,6 +138,12 @@ func (s *Service) Config(w http.ResponseWriter, r *http.Request) error {
 	}
 	if id, ok := jsval.Trimmed(jsval.Get(config, "auth", "appleServicesId")); ok {
 		out.Auth.AppleServicesID = &id
+	}
+	// Checked again on the way out: the browser is sent there.
+	if s, ok := jsval.Text(jsval.Get(config, "auth", "afterSignInUrl")); ok {
+		if address, ok := weburl.Landing(s); ok {
+			out.Auth.AfterSignInURL = &address
+		}
 	}
 	out.StripeMode = stripe.ModeFromConfig(st.Config)
 	creds, err := s.Stripe.Resolve(ctx, st.ID, out.StripeMode)

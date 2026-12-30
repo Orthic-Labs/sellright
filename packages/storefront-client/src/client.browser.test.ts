@@ -40,6 +40,20 @@ describe('browser CSRF cookie read', () => {
     expect(calls[0]?.headers.get('x-csrf-token')).toBe('browser-csrf-value');
   });
 
+  it.each([
+    ['sr_cust_csrf=plain; __Host-sr_cust_csrf=host', 'host'],
+    ['__Host-sr_cust_csrf=host', 'host'],
+    ['sr_cust_csrf=plain; \u00a0__Host-sr_cust_csrf=planted', 'plain'],
+  ])('reads %j as %s', async (cookie, token) => {
+    setCookie(cookie);
+    const { createStorefrontClient } = await import('./client.js');
+    const calls: Request[] = [];
+    const fetchFn = vi.fn(async (input: Request) => { calls.push(input); return jsonResponse(200, {}); });
+    const client = createStorefrontClient({ baseUrl: 'http://api.test', fetch: fetchFn });
+    await client.raw.POST('/v1/shop/cart', { body: {} });
+    expect(calls[0]?.headers.get('x-csrf-token')).toBe(token);
+  });
+
   it('does NOT pick up the admin sr_csrf cookie for a shop-surface call', async () => {
     setCookie('sr_csrf=admin-csrf-value'); // no sr_cust_csrf at all
     const { createStorefrontClient } = await import('./client.js');

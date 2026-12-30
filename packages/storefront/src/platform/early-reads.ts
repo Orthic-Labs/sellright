@@ -235,7 +235,7 @@ const SCRIPT_BODY =
 	"if(EK){try{var mo=new MutationObserver(X);mo.observe(d.documentElement,{childList:true,characterData:true,subtree:true});d.addEventListener('DOMContentLoaded',function(){X(1);mo.disconnect();});}catch(e){}}" +
 	"try{w.navigation.addEventListener('navigate',function(e){var u=new URL(e.destination.url);if(u.pathname+u.search!==S.h)S.r={};});}catch(e){}" +
 	"for(var i=0;i<P.g.length;i++)f(P.g[i][0],P.g[i][1]);" +
-	"if(/(?:^|;\\s*)(?:sr_cust_csrf|authToken|sr_legacy_cart)=[^;\\s]/.test(c))f('/api/session/',1);" +
+	"if(/(?:^|;\\s*)(?:(?:__Host-)?sr_cust_csrf|authToken|sr_legacy_cart)=[^;\\s]/.test(c))f('/api/session/',1);" +
 	"var m=c.match(/(?:^|; )sr_cart=([^;]*)/),t=null;try{t=m&&m[1]?decodeURIComponent(m[1]):null;}catch(e){}" +
 	"if(t&&!/(?:^|;\\s*)(?:authToken=[^;]+|sr_legacy_cart=1)(?:;|$)/.test(c)){var L=w.localStorage,ok=1,co='US';" +
 	"try{if(L.getItem('vendure_local_cart')!==null)ok=0;var it=JSON.parse(L.getItem('sr_cart_intent')||'null');" +

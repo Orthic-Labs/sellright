@@ -97,3 +97,25 @@ it('a shop becomes a portfolio, closes its shop, and is told what it needs befor
     { portfolio: true, selling: true }, { portfolio: true, selling: false }, { portfolio: true, selling: true }, { portfolio: false, selling: true }]);
   done();
 });
+
+it('an owner sets where customers go after signing in, and clears it again', async () => {
+  let url: string | null = null;
+  const sent = serve({
+    'GET /settings/store': () => json({ name: 'Main', currency: 'USD', afterSignInUrl: url }), 'GET /2fa': () => json({ enabled: false }), 'GET /settings/security': () => json({}),
+    'PATCH /settings/store': (raw) => { url = (raw as { afterSignInUrl: string | null }).afterSignInUrl; return json({ ok: true }); },
+  });
+  const { container, done } = await open('/settings/sign-in');
+  const last = () => sent.filter((s) => s.method === 'PATCH').at(-1)!.body;
+  const card = () => [...container.querySelectorAll('h2, h3')].find((h) => h.textContent === 'After sign-in')!.closest('section, .card') as HTMLElement;
+  expect(card().textContent).toContain('The account page');
+  await click(button(card(), 'Set up'));
+  await type(field(container, 'After signing in, go to'), ' https://example.com/welcome ');
+  await click(button(card(), 'Save'));
+  expect(last()).toEqual({ afterSignInUrl: 'https://example.com/welcome', expected: { afterSignInUrl: null } });
+  expect(card().textContent).toContain('https://example.com/welcome');
+  await click(button(card(), 'Change'));
+  await type(field(container, 'After signing in, go to'), '');
+  await click(button(card(), 'Save'));
+  expect(last()).toEqual({ afterSignInUrl: null, expected: { afterSignInUrl: 'https://example.com/welcome' } });
+  done();
+});

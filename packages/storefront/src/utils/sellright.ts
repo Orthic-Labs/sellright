@@ -98,8 +98,8 @@ export function readCsrfCookie(): string | undefined {
   // A signed-in customer on the real API gets `sr_cust_csrf` (customerCsrfValid
   // checks that one); the isolated demo has no customer accounts and uses
   // `sr_csrf`. Same precedence as the native client (~/sellright/client).
-  for (const name of ['sr_cust_csrf', 'sr_csrf']) {
-    const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+  for (const name of ['__Host-sr_cust_csrf', 'sr_cust_csrf', 'sr_csrf']) {
+    const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]+)`));
     if (match) return decodeURIComponent(match[1]);
   }
   return undefined;

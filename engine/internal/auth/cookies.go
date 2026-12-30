@@ -70,15 +70,22 @@ func csrfValid(r *http.Request, cookieName string) bool {
 // CSRFValid checks an admin mutation. A bearer request is exempt: a browser never sends that header by itself.
 func CSRFValid(r *http.Request) bool { return csrfValid(r, CSRFCookie) }
 
-// CustomerCSRFValid is the same check for the storefront's cookies.
-func CustomerCSRFValid(r *http.Request) bool { return csrfValid(r, CustomerCSRFCookie) }
+// CustomerCSRFValid is the same check for the storefront's cookies, under the names the request's store uses.
+func CustomerCSRFValid(r *http.Request) bool {
+	// Only a usable bearer credential waives the check, as above. It also spares the store lookup.
+	if jsnum.Trim(bearerOf(r)) != "" {
+		return true
+	}
+	h, _ := Header(r, "X-Csrf-Token")
+	return csrfEqual(h, customerCookie(r, CustomerCSRFCookie))
+}
 
 // CustomerToken returns the customer session token from the bearer header, else the cookie, else "".
 func CustomerToken(r *http.Request) string {
 	if t := bearerOf(r); t != "" {
 		return t
 	}
-	return Cookie(r, CustomerCookie)
+	return customerCookie(r, CustomerCookie)
 }
 
 // AdminToken is the same for the admin session. It may hold an agent token.
@@ -117,15 +124,32 @@ func ClearAuthCookies(w http.ResponseWriter) {
 // passes ceil(TTLMS/1000) instead: a cookie shorter than its session signs the customer out early.
 func (c Config) CustomerCookieMaxAge() float64 { return math.Ceil(c.SessionTTLDays * 24 * 3600) }
 
+// SetCustomerCookies signs a browser in under the names the request's store uses.
 func (c Config) SetCustomerCookies(w http.ResponseWriter, r *http.Request, token, csrf string, maxAgeSeconds float64) {
-	base := "Path=/; Max-Age=" + jsNumber(maxAgeSeconds) + "; SameSite=Lax" + c.secure(r)
-	addCookie(w, CustomerCookie+"="+token+"; HttpOnly; "+base)
-	addCookie(w, CustomerCSRFCookie+"="+csrf+"; "+base)
+	scheme := cookieScheme(r)
+	if scheme == schemeUnknown {
+		return
+	}
+	prefix, secure := "", c.secure(r)
+	if scheme == schemeHost {
+		prefix, secure = hostPrefix, "; Secure" // a browser refuses a __Host- cookie without it
+	}
+	base := "Path=/; Max-Age=" + jsNumber(maxAgeSeconds) + "; SameSite=Lax" + secure
+	addCookie(w, prefix+CustomerCookie+"="+token+"; HttpOnly; "+base)
+	addCookie(w, prefix+CustomerCSRFCookie+"="+csrf+"; "+base)
 }
 
-func ClearCustomerCookies(w http.ResponseWriter) {
-	addCookie(w, CustomerCookie+"=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax")
-	addCookie(w, CustomerCSRFCookie+"=; Path=/; Max-Age=0; SameSite=Lax")
+func ClearCustomerCookies(w http.ResponseWriter, r *http.Request) {
+	scheme := cookieScheme(r)
+	if scheme == schemeUnknown {
+		return
+	}
+	prefix, secure := "", ""
+	if scheme == schemeHost {
+		prefix, secure = hostPrefix, "; Secure" // also needed to expire one
+	}
+	addCookie(w, prefix+CustomerCookie+"=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax"+secure)
+	addCookie(w, prefix+CustomerCSRFCookie+"=; Path=/; Max-Age=0; SameSite=Lax"+secure)
 }
 
 // SetFederatedNonce binds a mailed sign-in link to the browser that asked for it.

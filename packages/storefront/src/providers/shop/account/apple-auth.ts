@@ -15,7 +15,7 @@ export async function loginWithApple(identityToken: string): Promise<LoginResult
 		// 202: Apple cannot vouch for this address, so the API mailed it a confirmation link instead of signing in. The
 		// reply is identical whether or not an account exists; say only that.
 		if (!data || !('customer' in data)) return { ok: false, code: 'unknown', message: 'Check your email: we sent a link to confirm this Apple sign-in. Open it in this same browser; it expires in 30 minutes.' };
-		return { ok: true, customer: data.customer };
+		return { ok: true, customer: data.customer, passkeyProof: data.passkeyProof };
 	} catch (e) {
 		const err = describeAccountError(e);
 		const status = (e as { status?: number } | null)?.status;

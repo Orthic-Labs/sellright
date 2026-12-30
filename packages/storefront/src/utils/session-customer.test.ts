@@ -83,6 +83,8 @@ describe('lane 11: no GET /api/session/ without a session marker cookie', () => 
 		expect(hasSessionMarker('xsr_cust_csrf=abc')).toBe(false);
 		expect(hasSessionMarker('_ga=1; sr_cust_csrf=abc')).toBe(true);
 		expect(hasSessionMarker('authToken=tok')).toBe(true);
+		expect(hasSessionMarker('_ga=1; __Host-sr_cust_csrf=abc')).toBe(true);
+		expect(hasSessionMarker('__Host-sr_cust_csrf=')).toBe(false);
 		expect(hasSessionMarker('sr_legacy_cart=1')).toBe(true);
 	});
 

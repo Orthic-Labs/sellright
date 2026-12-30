@@ -119,6 +119,7 @@ func (s *Server) Handler() http.Handler {
 	}
 	h = s.Published(h)
 	h = auth.ShopCSRF(h)
+	h = auth.CustomerCookieScheme(StoreFor(s.Stores))(h)
 	h = s.guard(h)
 	if s.Uploads != nil {
 		h = s.Uploads(h)

@@ -247,7 +247,7 @@ func handler(db *tenancy.DB, fake string, log *slog.Logger, extra Extra) (http.H
 	if err != nil {
 		return nil, err
 	}
-	h = auth.RequireAdminCredential(auth.AdminCSRF(sessions.AgentGuard(known, agents)(auth.ShopCSRF(h))))
+	h = auth.RequireAdminCredential(auth.AdminCSRF(sessions.AgentGuard(known, agents)(auth.CustomerCookieScheme(storeFor)(auth.ShopCSRF(h)))))
 	h = httpx.Recover(log)(h)
 	h = httpx.CORS(func(*http.Request, string) bool { return false })(h)
 	h = contract.Checked(httpx.CachePolicy(httpx.RequestIDs(h)))
@@ -335,22 +335,12 @@ func (f *Fake) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h(w, r, string(body))
 		return
 	}
-	if host != "appleid.apple.com" { // its keys are cached for an hour by either engine
+	if host != "appleid.apple.com" && host != "www.googleapis.com" { // signing keys are cached for an hour
 		f.calls = append(f.calls, fmt.Sprintf("%s %s/%s?%s %s %s", r.Method, host, path, r.URL.Query().Encode(), form.Encode(), r.Header.Get("Authorization")))
 	}
 	w.Header().Set("Content-Type", "application/json")
 	switch host {
-	case "oauth2.googleapis.com": // the credential is the answer
-		var a struct {
-			Status int
-			Body   string
-		}
-		if json.Unmarshal([]byte(r.URL.Query().Get("id_token")), &a) != nil || a.Status == 0 {
-			a.Status = 400
-		}
-		w.WriteHeader(a.Status)
-		_, _ = io.WriteString(w, a.Body)
-	case "appleid.apple.com":
+	case "appleid.apple.com", "www.googleapis.com": // one test key stands for both
 		_, _ = io.WriteString(w, appleKeySet())
 	case "challenges.cloudflare.com":
 		_, _ = fmt.Fprintf(w, `{"success":%t}`, form.Get("response") == "pass")

@@ -10,6 +10,21 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.37 - 2026-12-30
+
+- Changed: the sign-in page has its Google and passkey buttons from the start, and its code comes in one go. Far from the server they appeared
+  seconds after the form (#769).
+- Added: after signing in with Google, Apple, a password or a mailed link, a customer without a passkey is offered one, with one press. "Not now" is
+  remembered in that browser; a sign-in on the way to the checkout is not interrupted (#770).
+- Added: a store setting for the page customers go to after signing in (Settings > Customer sign-in), for shops whose accounts belong to an app (#766).
+- Added: `/sign-in/?view=signup` opens the sign-up form (#765).
+- Added: `auth.hostCookie` in a store's configuration names its customer session cookie `__Host-sr_cust`, for a shop that shares its parent domain with
+  other sites. Turning it on signs customers out once (#768).
+- Changed: Google sign-ins are checked by SellRight itself with Google's published keys. Google and Apple sign-ins accept an optional `nonce`;
+  `auth.requireNonce` makes it required, for a storefront of your own that sends one (#767).
+- Fixed: the account of a site that sells nothing no longer lists orders, addresses and rewards (#764).
+- Fixed: a signed-out customer who opens a page of the account comes back to it after signing in (#766).
+
 ## 0.4.36 - 2026-12-30
 
 - Changed: for a shopper who comes from the bag the wallet buttons and the pay-later line come before the card form again. That form is locked until

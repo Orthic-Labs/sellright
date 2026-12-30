@@ -11,12 +11,16 @@ import {
 import { getOrders } from '~/services/customer';
 import { ActiveCustomer } from '~/types';
 import { createSEOHead } from '~/utils/seo';
+import { sells } from '~/utils/selling';
+import { useStoreIdentityLoader } from '~/routes/layout';
 
 // A17 mount point: a badge beside the loyalty balance. No base fallback: absent slot renders nothing.
 const hasSustainabilityBadge = hasView('account.sustainability-badge');
 
 export default component$(() => {
 	const appState = useContext(APP_STATE);
+	// A store that sells nothing has no orders or points to show, and asks for none.
+	const selling = sells(useStoreIdentityLoader().value.identity);
 	const isEditing = useSignal(false);
 	const showModal = useSignal(false);
 	const newEmail = useSignal('');
@@ -37,7 +41,7 @@ export default component$(() => {
 	});
 
 	useOnDocument('qinit', $(async () => {
-
+		if (!selling) return;
 		// Real total from the API's own pagination — never the page length.
 		const orders = await getOrders({ limit: 1 });
 		orderCount.value = orders.total;
@@ -113,38 +117,42 @@ export default component$(() => {
 				</div>
 			)}
 
-			{/* Quick Stats Panel */}
-			<LoyaltyBalanceCard />
-			{hasSustainabilityBadge && <SustainabilityBadgeView orderCount={orderCount.value} statsLoaded={statsLoaded.value} />}
+			{selling && (
+				<>
+					{/* Quick Stats Panel */}
+					<LoyaltyBalanceCard />
+					{hasSustainabilityBadge && <SustainabilityBadgeView orderCount={orderCount.value} statsLoaded={statsLoaded.value} />}
 
-			<div class="mb-8">
-				{/* Only what the API can actually report: the account order
-				    endpoint's real `total`. No per-status breakdown (Delivered,
-				    etc.) — the order-history list doesn't carry fulfillment state,
-				    so that count would have to be fabricated. */}
-				<a href="/account/orders/" class="block max-w-xs bg-white rounded-lg p-8 shadow-soft border border-gray-100/50 hover:shadow-medium transition-all duration-300 text-center group cursor-pointer no-underline">
-					<div class="flex justify-center mb-4">
-						<div class="w-12 h-12 bg-[#F5F0E8] rounded-full flex items-center justify-center transition-colors duration-300">
-							<svg class="w-6 h-6 text-[var(--color-accent)] transition-colors duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-								<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path>
-							</svg>
-						</div>
+					<div class="mb-8">
+						{/* Only what the API can actually report: the account order
+						    endpoint's real `total`. No per-status breakdown (Delivered,
+						    etc.) — the order-history list doesn't carry fulfillment state,
+						    so that count would have to be fabricated. */}
+						<a href="/account/orders/" class="block max-w-xs bg-white rounded-lg p-8 shadow-soft border border-gray-100/50 hover:shadow-medium transition-all duration-300 text-center group cursor-pointer no-underline">
+							<div class="flex justify-center mb-4">
+								<div class="w-12 h-12 bg-[#F5F0E8] rounded-full flex items-center justify-center transition-colors duration-300">
+									<svg class="w-6 h-6 text-[var(--color-accent)] transition-colors duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+										<path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"></path>
+									</svg>
+								</div>
+							</div>
+							<div class="text-4xl font-heading font-light text-[var(--color-accent)] mb-2">
+								{statsLoaded.value ? (
+									orderCount.value
+								) : (
+									<div class="h-10 w-16 mx-auto bg-gray-200 rounded animate-pulse" />
+								)}
+							</div>
+							<div class="text-xs uppercase tracking-wider text-gray-600 font-medium mb-3">
+								Total Orders
+							</div>
+							<div class="text-xs text-gray-500 group-hover:text-[var(--color-accent)] transition-colors">
+								View all orders →
+							</div>
+						</a>
 					</div>
-					<div class="text-4xl font-heading font-light text-[var(--color-accent)] mb-2">
-						{statsLoaded.value ? (
-							orderCount.value
-						) : (
-							<div class="h-10 w-16 mx-auto bg-gray-200 rounded animate-pulse" />
-						)}
-					</div>
-					<div class="text-xs uppercase tracking-wider text-gray-600 font-medium mb-3">
-						Total Orders
-					</div>
-					<div class="text-xs text-gray-500 group-hover:text-[var(--color-accent)] transition-colors">
-						View all orders →
-					</div>
-				</a>
-			</div>
+				</>
+			)}
 
 			{/* Email Change Modal */}
 			<Modal

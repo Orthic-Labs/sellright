@@ -50,6 +50,18 @@ var (
 	added = regexp.MustCompile(`"misses": \d+(, )?|(<p style=\\"[^>]*>)?If you didn't create this account, [^.]*\.(</p>)?(\\n)*`)
 )
 
+// A sign-in by provider or mail also hands out a proof to add a passkey (#770): a member of the answer, a nonce cookie and a
+// token row. The recordings are older. Only those routes are stripped, so that one from anywhere else still shows.
+var (
+	provenSignIn = regexp.MustCompile(`^/v1/shop/auth/(google|apple|federated/confirm|magic-link/consume(-code)?)$`)
+	proofMember  = regexp.MustCompile(`,"passkeyProof":"[A-Za-z0-9_-]{43}"`)
+	proofCookie  = regexp.MustCompile(`sr_pk_nonce=[A-Za-z0-9_-]{43}; HttpOnly; Path=/; Max-Age=300; SameSite=Strict(; Secure)? \| `)
+)
+
+func withoutProof(seen string) string {
+	return proofCookie.ReplaceAllString(proofMember.ReplaceAllString(seen, ""), "")
+}
+
 func made(s string) bool { // a token either engine makes: 43 or 22 characters of base64url, or 64 or 32 of hex
 	return len(s) == 43 || len(s) == 22 || hexToken.MatchString(s)
 }
@@ -181,6 +193,9 @@ func (r *R) finish(name string, tables []string) (*Transcript, error) {
 			return nil, err
 		}
 		for _, row := range list {
+			if table == "customer_token" && strings.Contains(row, `"signIn": true`) {
+				continue // see provenSignIn
+			}
 			if table == "customer" {
 				var c struct{ ID string }
 				_ = json.Unmarshal([]byte(row), &c)

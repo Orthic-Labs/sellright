@@ -34,11 +34,12 @@ const pageRead: { latest?: Promise<SessionResult>; early?: Promise<SessionResult
 
 /**
  * Lane 11: the readable cookies that can mean "this browser may be signed in". Sign-in (API auth/cookies.ts setCustomerCookies)
- * sets the HttpOnly `sr_cust` together with the readable `sr_cust_csrf`, same path and lifetime, and sign-out clears both. The
+ * sets the HttpOnly `sr_cust` together with the readable `sr_cust_csrf` (both `__Host-` on a store with `auth.hostCookie`), same
+ * path and lifetime, and sign-out clears both. The
  * imported legacy transport is `authToken` (the previous Damned store wrote it from JS, so it is readable) or the endpoint's own
  * `sr_legacy_cart` hint. Without any of them the endpoint can only answer "anonymous", so the page skips the request.
  */
-export const SESSION_MARKER_COOKIES = ['sr_cust_csrf', 'authToken', 'sr_legacy_cart'] as const;
+export const SESSION_MARKER_COOKIES = ['__Host-sr_cust_csrf', 'sr_cust_csrf', 'authToken', 'sr_legacy_cart'] as const;
 
 /** Whether `cookieHeader` (document.cookie) carries a session marker (non-empty value). Pure. */
 export function hasSessionMarker(cookieHeader: string): boolean {

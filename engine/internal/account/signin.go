@@ -219,7 +219,7 @@ func (s *Service) Login(w http.ResponseWriter, r *http.Request) error {
 			return nil
 		}
 		token, err := s.Auth.CreateSession(ctx, tx, c.ID, &policy)
-		out = &signedIn{token, c.customerOut}
+		out = &signedIn{Token: token, Customer: c.customerOut}
 		return err
 	})
 	if err != nil {
@@ -370,6 +370,6 @@ func (s *Service) Logout(w http.ResponseWriter, r *http.Request) error {
 			return err
 		}
 	}
-	auth.ClearCustomerCookies(w)
+	auth.ClearCustomerCookies(w, r)
 	return httpx.WriteJSON(w, http.StatusOK, done{true})
 }

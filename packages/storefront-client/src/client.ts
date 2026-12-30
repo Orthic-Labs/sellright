@@ -62,7 +62,7 @@ export interface StorefrontClientOptions {
    *  fetch bound. */
   timeoutMs?: number;
   /** Override the CSRF cookie read (tests, non-browser environments with
-   *  their own cookie jar). Defaults to reading `sr_cust_csrf` from
+   *  their own cookie jar). Defaults to reading `__Host-sr_cust_csrf`, else `sr_cust_csrf`, from
    *  `document.cookie` in a browser, and to nothing during SSR (SSR
    *  mutations authenticate via `forwardCookie`, whose CSRF cookie is
    *  already IN that forwarded Cookie header — double-submit still checks
@@ -83,7 +83,9 @@ export interface StorefrontClientOptions {
 
 function readBrowserCsrfCookie(): string | undefined {
   if (!isBrowser) return undefined;
-  const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${CUST_CSRF_COOKIE}=([^;]+)`));
+  // The `__Host-` name (a store with `auth.hostCookie`) wins. The separator is exact: `\s` would accept a padded, planted name.
+  const read = (name: string) => document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]+)`));
+  const match = read(`__Host-${CUST_CSRF_COOKIE}`) ?? read(CUST_CSRF_COOKIE);
   return match ? decodeURIComponent(match[1] as string) : undefined;
 }
 

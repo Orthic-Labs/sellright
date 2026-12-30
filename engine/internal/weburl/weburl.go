@@ -193,6 +193,22 @@ func Storefront(raw string) (string, bool) {
 	return strings.TrimRight(name+"://"+host+normalPath(path), "/"), true
 }
 
+// Landing is a fixed address a browser is sent to: https, a plain host, no credentials, no fragment, at most 2048 bytes.
+// Stricter than Storefront: what is written is what is kept, path and query included.
+func Landing(raw string) (string, bool) {
+	if len(raw) > 2048 || strings.ContainsAny(raw, `\#`) || strings.IndexFunc(raw, func(r rune) bool { return r <= ' ' || r == 0x7f }) >= 0 {
+		return "", false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Opaque != "" || u.User != nil || u.Host == "" {
+		return "", false
+	}
+	if _, ok := Storefront("https://" + u.Host); !ok {
+		return "", false
+	}
+	return raw, true
+}
+
 var dnsName = regexp.MustCompile(`^[a-z0-9_-]+(\.[a-z0-9_-]+)*\.?$`)
 
 // plainHost refuses what the URL standard lets through and no shop's address holds: other characters in a name, and an

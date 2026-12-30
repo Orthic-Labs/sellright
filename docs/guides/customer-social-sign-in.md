@@ -25,3 +25,21 @@ Requires a paid Apple Developer membership (Account Holder or Admin).
 4. Paste the **Services ID** into admin.
 
 The IDs are public. The API checks every sign-in against the IDs saved for that store.
+
+## Passkeys
+
+Nothing to set up. After signing in another way, a customer whose device has a fingerprint reader, face recognition or a PIN is offered a passkey once;
+"Not now" is remembered in that browser. They are managed under *Account → Passkeys*.
+
+## After signing in
+
+**Admin → Settings → Customer sign-in → After signing in, go to** takes one `https` address, for a shop whose accounts belong to an app elsewhere. Only an
+owner can set it. A customer who signed in for a page of the shop itself still goes there.
+
+## For special cases
+
+Two keys under `auth` in the store's configuration, without a switch in admin:
+
+- `hostCookie: true` names the session cookie `__Host-sr_cust` (and `__Host-sr_cust_csrf`). Browsers then accept it only from the shop's own host. For a
+  shop that shares its parent domain with other sites. The shop accepts only these names, so everybody signs in once more. It needs HTTPS.
+- `requireNonce: true` refuses Google and Apple sign-ins without a `nonce`. The shipped storefront sends none: only for a storefront of your own.

@@ -40,8 +40,8 @@ export { SellRightError, idempotency };
  *  demo (no customer accounts) sets `sr_csrf` instead. */
 function readCsrfCookie(): string | undefined {
 	if (isServer || typeof document === 'undefined') return undefined;
-	for (const name of ['sr_cust_csrf', 'sr_csrf']) {
-		const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${name}=([^;]+)`));
+	for (const name of ['__Host-sr_cust_csrf', 'sr_cust_csrf', 'sr_csrf']) {
+		const match = document.cookie.match(new RegExp(`(?:^|; )${name}=([^;]+)`));
 		if (match) return decodeURIComponent(match[1]);
 	}
 	return undefined;

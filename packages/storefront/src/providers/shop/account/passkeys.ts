@@ -146,13 +146,22 @@ export const requestMailboxGrant = (): Promise<PasskeyResult> => wrap(async () =
 export const confirmMailboxGrant = (token: string): Promise<PasskeyResult<{ grant: string }>> =>
 	wrap(async () => ({ grant: (await call<{ grant: string }>('POST', `${P}/grant/confirm`, { token })).grant }));
 
-/** Enrol a passkey on this device. Needs a grant from one of the three paths above. */
-export const registerPasskey = (grant: string, label: string): Promise<PasskeyResult<{ passkey: PasskeyItem }>> =>
+/** What the device prompt needs. Asked for ahead of the click where it can be: Safari shows no prompt long after one. */
+export const passkeyOptions = (grant: string): Promise<PasskeyResult<{ options: PublicKeyCredentialCreationOptionsJSON }>> =>
+	wrap(async () => ({ options: (await call<{ options: PublicKeyCredentialCreationOptionsJSON }>('POST', `${P}/register/options`, { grant })).options }));
+
+/** The device prompt, and the new passkey to the API. */
+export const enrolPasskey = (options: PublicKeyCredentialCreationOptionsJSON, label: string): Promise<PasskeyResult<{ passkey: PasskeyItem }>> =>
 	wrap(async () => {
-		const { options } = await call<{ options: PublicKeyCredentialCreationOptionsJSON }>('POST', `${P}/register/options`, { grant });
 		const response: RegistrationResponseJSON = await startRegistration({ optionsJSON: options });
 		return { passkey: await call<PasskeyItem>('POST', `${P}/register/verify`, { response, label: label.trim() }) };
 	});
+
+/** Enrol a passkey on this device. Needs a grant from one of the three paths above. */
+export const registerPasskey = async (grant: string, label: string): Promise<PasskeyResult<{ passkey: PasskeyItem }>> => {
+	const ready = await passkeyOptions(grant);
+	return ready.ok ? enrolPasskey(ready.options, label) : ready;
+};
 
 export const listPasskeys = (): Promise<PasskeyResult<{ items: PasskeyItem[] }>> =>
 	wrap(async () => ({ items: (await call<{ items: PasskeyItem[] }>('GET', '/v1/shop/account/passkeys')).items }));

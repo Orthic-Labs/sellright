@@ -244,7 +244,11 @@ func (r *R) send(e engine, req Req) (Response, string, error) {
 		}
 	}
 	slices.Sort(heads)
-	return out, fmt.Sprintf("%d\n%s\n%s", res.StatusCode, strings.Join(heads, "\n"), b), nil
+	seen := fmt.Sprintf("%d\n%s\n%s", res.StatusCode, strings.Join(heads, "\n"), b)
+	if provenSignIn.MatchString(req.Path) {
+		seen = withoutProof(seen)
+	}
+	return out, seen, nil
 }
 
 func brief(v any) string {
