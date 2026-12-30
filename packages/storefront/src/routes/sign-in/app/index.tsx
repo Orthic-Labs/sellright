@@ -45,7 +45,7 @@ type Step = 'loading' | 'ask' | 'sending' | 'bad-link' | 'unverified' | 'later';
 
 const SAYS: Partial<Record<Step, string>> = {
 	loading: 'One moment…',
-	'bad-link': 'This link does not come from the app. Start again in the app.',
+	'bad-link': 'Close this page and start again in the app.',
 	unverified: 'Your email address is not confirmed yet. Open the link we sent you, then start again in the app.',
 	later: 'That did not work. Try again in a moment.',
 };
@@ -125,7 +125,7 @@ export default component$(() => {
 		<div class="bg-[var(--color-parchment)] flex items-start justify-center py-16 px-4 sm:px-6 lg:px-8">
 			<div class="w-full max-w-md rounded-2xl p-8 text-center space-y-5" data-testid="app-sign-in" data-step={step.value}>
 				<h1 class="text-2xl font-heading text-[var(--color-ink)]">
-					{asking ? <>Continue as <span class="break-all">{email.value}</span></> : `${identity.storeName} app`}
+					{asking ? <>Sign in to the {identity.storeName} app as <span class="break-all">{email.value}</span></> : step.value === 'bad-link' ? 'This sign-in link is not valid' : `${identity.storeName} app`}
 				</h1>
 				{!asking && <p role="status" class="text-base text-[var(--color-ink-soft)]">{SAYS[step.value]}</p>}
 				{asking && known?.computer && <p class="text-sm text-[var(--color-ink-soft)]">Only go on if you started this in the {identity.storeName} app on this computer.</p>}
