@@ -28,10 +28,12 @@ import { googleClientId, googleIdentityCsp, googleSignInHosts, googleSignInRefus
 import { socialSignInIdsForHost, storeGatewaysForHost } from "./utils/social-sign-in.server";
 import { GATEWAYS_HEADER } from "./platform/dns-prefetch";
 import { createCanonicalUrlMiddleware, parseCanonicalSections } from"./utils/canonical-url";
-import { buildCsp } from"./utils/csp";
+import { buildCsp, builtScriptPolicy } from"./utils/csp";
+import { noOutsideScripts } from "./utils/no-outside-scripts";
 import { theme } from"./theme/theme.config";
 import { analyticsCsp } from"./platform/head-analytics";
-import { BRAND_HEAD, BRAND_REDIRECTS } from"./platform/brand-data";
+import { BRAND_HEAD, BRAND_REDIRECTS, DECLARED_CONTENT } from"./platform/brand-data";
+import { createPagePolicy, STRICT_OPENER_POLICY } from "./platform/page-policy";
 import { createLegacyRedirects } from "./platform/legacy-redirects";
 import { getRouterOrigin, validatedRequestHost } from"./utils/trusted-request.server";
 
@@ -126,6 +128,7 @@ export const neverServedFromDisk = (rawPath: string): boolean => {
 // the handler that uses it behind express.static, which then answered everything uncompressed (e2e/build-files.spec.ts checks the built server).
 app.use(['/build', '/assets', '/fonts'], (_req, res, next) => { res.setHeader('X-Content-Type-Options', 'nosniff'); next(); });
 app.use(['/build', '/assets', '/fonts'], snapshotGuard);
+if (noOutsideScripts()) app.use(['/build', '/assets'], builtScriptPolicy());
 app.use('/build', precompressedStatic(buildDir, { skip: neverServedFromDisk }));
 app.use('/build', express.static(buildDir, { immutable: true, maxAge: '1y' }));
 // What this build does not have, a page from before the last update may still ask for (#734, platform/keep-build.server.ts). Off without a folder.
@@ -165,7 +168,9 @@ app.use(async (req, res, next) => {
 	res.setHeader('X-XSS-Protection', '0');
 
 	// Prevent clickjacking
-	res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+	res.setHeader('X-Frame-Options', noOutsideScripts() ? 'DENY' : 'SAMEORIGIN');
+	// A page of its own (routes.json content[].policy) may name another; see createPagePolicy.
+	if (noOutsideScripts()) res.setHeader('Cross-Origin-Opener-Policy', STRICT_OPENER_POLICY);
 
 	// Prevent MIME type sniffing
 	res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -234,6 +239,7 @@ app.use(async (req, res, next) => {
 		// Brand views: GTM origins only when head.json declares analytics (undefined = the policy is unchanged).
 		analytics: analyticsCsp(BRAND_HEAD.analytics),
 		youtubeEmbed: BRAND_HEAD.embeds?.youtube === true,
+		noOutsideScripts: noOutsideScripts(),
 	});
 
 	res.setHeader('Content-Security-Policy', cspDirectives);
@@ -321,6 +327,7 @@ app.use(createShellCacheMiddleware({
 // every asset handler, and it inherits the no-store default above. Only page GET/HEAD requests are ever redirected.
 // routes.json redirects: legacy URLs 301 to their live page (platform/legacy-redirects.ts), before canonicalisation and routing.
 app.use(createLegacyRedirects(BRAND_REDIRECTS));
+if (noOutsideScripts()) app.use(createPagePolicy(DECLARED_CONTENT));
 
 app.use(createCanonicalUrlMiddleware(parseCanonicalSections(process.env.STOREFRONT_CANONICAL_SECTIONS)));
 

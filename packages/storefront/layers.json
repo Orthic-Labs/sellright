@@ -149,7 +149,7 @@
       "@qwik.dev/core": [
         "component$", "$", "useSignal", "useStore", "useComputed$", "useTask$", "useVisibleTask$",
         "useStyles$", "useStylesScoped$", "useId", "useOn", "useOnDocument", "useOnWindow", "Slot", "Fragment", "sync$",
-        "type:QRL", "type:Signal", "type:Component", "type:JSXOutput", "type:PropsOf", "type:CSSProperties"
+        "type:QRL", "type:Signal", "type:Component", "type:JSXOutput", "type:PropsOf", "type:CSSProperties", "useServerData", "noSerialize", "type:NoSerialize"
       ],
       "@qwik.dev/router": ["Link", "useLocation", "useNavigate", "type:DocumentHead"]
     },

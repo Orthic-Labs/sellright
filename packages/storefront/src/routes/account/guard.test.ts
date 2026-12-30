@@ -47,7 +47,7 @@ describe('account guard', () => {
 	it('a hostile path stays refused', async () => {
 		const to = await sentTo('/account/orders/?next=//evil.example');
 		expect(signInDestination(new URL(to!, 'https://shop.test').search)).toBe('/account/orders/?next=//evil.example'); // still this shop's page
-		expect(await sentTo(`/account/orders/?q=${'a'.repeat(600)}`)).toBe('/sign-in');
+		expect(await sentTo(`/account/orders/?q=${'a'.repeat(2100)}`)).toBe('/sign-in');
 		for (const hostile of ['//evil.example', '/\\evil.example', 'https://evil.example', '/\t/evil.example']) expect(safeNextPath(hostile), hostile).toBeNull();
 	});
 });

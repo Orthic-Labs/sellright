@@ -158,6 +158,8 @@ export default component$(() => {
 						{selling && (
 							<div class="hidden md:flex header-icon-btn" ref={userMenuRef} data-user-menu>
 								<svg
+									data-warm="login"
+									tabindex={-1}
 									onPointerDown$={warmLogin$}
 									onMouseEnter$={warmLogin$}
 									onClick$={() => {
@@ -294,15 +296,18 @@ export default component$(() => {
 						{selling && (
 							<button
 								class={`mobile-nav-link w-full ${
-									location.url.pathname.startsWith('/account') || location.url.pathname.startsWith('/sign-in')
+									location.url.pathname.startsWith('/account') || location.url.pathname.startsWith('/sign-in') || location.url.pathname.startsWith('/login')
 										? 'active' : ''
 								}`}
+								data-warm="login"
 								onPointerDown$={warmLogin$}
 								onFocus$={warmLogin$}
 								onClick$={() => {
 									if (appState.customer.id !== CUSTOMER_NOT_DEFINED_ID) {
 										appState.showMobileUserMenu = !appState.showMobileUserMenu;
 									} else {
+										// The menu closes with this: the modal gives focus back to its button.
+										document.querySelector<HTMLElement>('.burger-btn')?.focus();
 										openLoginModal();
 										appState.showMenu = false;
 									}

@@ -165,6 +165,10 @@ test('r7: HTML insertion props, forbidden tags and insertion calls are flagged; 
   assert.ok(shape('export const A = () => <script />;').includes('inject-tag'));
   assert.ok(shape('export const A = () => <meta name="x" />;').includes('inject-tag'));
   assert.ok(shape('export const a = (d: any) => d.write("x");').includes('inject-call'));
+  assert.deepEqual(shape('export const a = (i: any) => navigator.clipboard.write([i]);'), []); // Safari copies a value still being fetched only this way
+  for (const own of ['const navigator = { clipboard: document };', 'function f(navigator: any) { return navigator; }', "import { navigator } from './x';", "import { x as navigator } from './x';", 'const { navigator } = window as any;', 'navigator = { clipboard: document } as any;', '(navigator as any).clipboard = document;'])
+    assert.ok(shape(`${own} export const a = () => navigator.clipboard.write("x" as any);`).includes('inject-call'), own);
+  assert.ok(shape('export const a = (clipboard: any) => clipboard.write("x");').includes('inject-call'));
   assert.ok(shape('const e = eval; export { e };').includes('inject-call'));
   assert.deepEqual(shape("import { RichContent, Link } from '~/platform/views'; export const A = (p: any) => <Link href=\"/\"><RichContent content={p.c} /></Link>;"), []);
   assert.deepEqual(shape('export const A = () => <link-like />;'), []);

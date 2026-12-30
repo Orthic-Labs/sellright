@@ -34,6 +34,8 @@ import { AnalyticsMount } from '~/platform/controllers/analytics-mount';
 import { BRAND_HEAD } from '~/platform/brand-data';
 import { isPortfolio, isSellingPage, sells } from '~/utils/selling';
 import { closedReason, type ClosedReason } from '~/utils/closed-shop';
+import { signInConfigForHost, socialSignInIdsForHost } from '~/utils/social-sign-in.server';
+import { validatedRequestHost } from '~/utils/trusted-request.server';
 import { canRestorePreferredCountry } from '~/components/checkout/checkout-country';
 import { anonymousCustomer, fetchSessionCustomer, nextCustomer } from '~/utils/session-customer';
 import { getCookie } from '~/utils';
@@ -71,7 +73,11 @@ const SELLING_PAGE = 'sr.selling-page';
  * "coming soon" page instead of the real storefront chrome (plan §1.5): an
  * unpublished store, viewed by someone without a valid preview token.
  */
-export const useStoreIdentityLoader = routeLoader$(async ({ cookie, query, status, headers, sharedMap, redirect }) => {
+export const useStoreIdentityLoader = routeLoader$(async ({ cookie, query, status, headers, sharedMap, redirect, request }) => {
+	// What the login modal offers, in the page with the identity: it shows no button late and asks for nothing when opened.
+	const host = validatedRequestHost({ host: request?.headers.get('host') ?? undefined, 'x-forwarded-host': request?.headers.get('x-forwarded-host') ?? undefined });
+	const [ids, offered] = await Promise.all([socialSignInIdsForHost(host), signInConfigForHost(host)]);
+	const signIn = { ...offered, google: ids.google, apple: ids.apple };
 	const queryToken = query.get('preview_token') ?? undefined;
 	if (queryToken) {
 		vetoEdgeCache(headers, 'preview');
@@ -90,18 +96,18 @@ export const useStoreIdentityLoader = routeLoader$(async ({ cookie, query, statu
 	} catch (e) {
 		if (srErrorStatus(e) === 404) {
 			status(404);
-			return { identity: identityFromStaticTheme(), notPublished: true };
+			return { identity: identityFromStaticTheme(), notPublished: true, signIn };
 		}
 		// API unreachable (offline dev, demo wrapper not up yet, transient error)
 		// — fail OPEN to the static theme rather than showing "coming soon" for
 		// an outage that has nothing to do with publish state. V39 / N10: that
 		// degraded page is never edge-cached (the publish gate is unknown).
 		vetoEdgeCache(headers, 'identity-fallback');
-		return { identity: identityFromStaticTheme(), notPublished: false };
+		return { identity: identityFromStaticTheme(), notPublished: false, signIn };
 	}
 	// Before anything renders: a shop page would run its cart code. Set by onRequest, as a layout's loader is given the layout's own path.
 	if (!sells(identity) && sharedMap.get(SELLING_PAGE)) throw redirect(302, '/');
-	return { identity, notPublished: false };
+	return { identity, notPublished: false, signIn };
 }, {
 	// Qwik Router 2.0.0-rc: loaders are strict by default and see no search
 	// params unless allow-listed, so the preview token must be declared.
@@ -160,12 +166,15 @@ export const useMaintenanceLoader = routeLoader$(async ({ headers, status: setSt
 const LoginModalComponent = component$(() => {
 	const loginModalState = useLoginModalState();
 	const { closeLoginModal } = useLoginModalActions();
+	const identity = useStoreIdentityLoader();
 
 	return (
 		<LoginModal
 			isOpen={loginModalState.isOpen}
+			methods={identity.value.signIn}
 			onClose$={closeLoginModal}
 			onLoginSuccess$={loginModalState.onLoginSuccess}
+			stay={loginModalState.stay}
 		/>
 	);
 });

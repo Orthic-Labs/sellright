@@ -14,7 +14,7 @@ import {
 	unsafeRelReason,
 	walkFiles,
 } from './util.mjs';
-import { layerOf } from './layers.mjs';
+import { layerOf, matchesPattern } from './layers.mjs';
 
 export const SCRIPT_KEY_ALLOWLIST = ['build', 'prebuild', 'build.client', 'build.server'];
 export const scriptEntryId = (key) => `package.json#scripts.${key}`;
@@ -95,6 +95,37 @@ export function validateBrand(brand, problems = new Problems()) {
 		problems.add('bad-brand', 'buildScript must be a safe relative path', 'brand.json');
 	}
 	return problems;
+}
+
+const VENDORED_ROOT = 'src/brand/';
+
+/**
+ * Third-party files a layer ships as they are (worker or WebAssembly glue): brand.json `imports.vendored` globs under src/brand/ and
+ * `vendoredSha256`, path to sha256. The import and shape checks skip them; the pinned hash stands in for those checks.
+ * Returns the sorted verified paths.
+ */
+export function vendoredFiles(layer, problems = new Problems()) {
+	const globs = layer.brand?.imports?.vendored ?? [];
+	const hashes = layer.brand?.vendoredSha256 ?? {};
+	const bad = (code, message, file = 'brand.json') => problems.add(code, message, file);
+	if (!Array.isArray(globs) || globs.some((g) => typeof g !== 'string') || typeof hashes !== 'object' || Array.isArray(hashes)) {
+		bad('bad-brand', 'imports.vendored must be a list of globs and vendoredSha256 an object');
+		return [];
+	}
+	const ok = globs.filter((g) => {
+		const fine = !unsafeRelReason(g) && g.startsWith(VENDORED_ROOT) && g.split('/').every((s) => s === '**' || !s.includes('**'));
+		if (!fine) bad('vendored-outside', `imports.vendored ${JSON.stringify(g)} must be a glob under ${VENDORED_ROOT}`);
+		return fine;
+	});
+	const found = [...layer.overlay.keys()].filter((rel) => ok.some((g) => matchesPattern(g, rel))).sort();
+	for (const rel of found) {
+		if (!Object.hasOwn(hashes, rel)) bad('vendored-hash-missing', `${rel} is vendored and has no sha256 in vendoredSha256`, `overlay/${rel}`);
+		else if (hashes[rel] !== layer.overlay.get(rel).sha) bad('vendored-hash-wrong', `${rel} does not match its sha256 in vendoredSha256`, `overlay/${rel}`);
+	}
+	for (const rel of Object.keys(hashes)) {
+		if (!found.includes(rel)) bad('vendored-hash-unlisted', `vendoredSha256 names ${JSON.stringify(rel)}, which is no vendored overlay file`);
+	}
+	return found;
 }
 
 /**

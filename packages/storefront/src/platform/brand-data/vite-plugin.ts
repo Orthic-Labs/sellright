@@ -60,13 +60,13 @@ export function listRouteDirs(root: string): string[] {
 }
 
 /** Reads and validates the brand data of a package root. Throws BrandDataValidationError listing every problem. */
-export function loadBrandData(root: string, dataDir: string, slotsDir: string): BrandDataSources {
+export function loadBrandData(root: string, dataDir: string, slotsDir: string, noOutsideScripts = process.env.VITE_NO_OUTSIDE_SCRIPTS === '1'): BrandDataSources {
 	const problems: BrandDataProblem[] = [];
 	const head = readJsonFile(path.join(dataDir, 'head.json'), 'src/brand/head.json', problems);
 	const routes = readJsonFile(path.join(dataDir, 'routes.json'), 'src/brand/routes.json', problems);
 	if (head !== null && problems.length === 0) problems.push(...validateHeadData(head));
 	if (routes !== null && problems.every((p) => p.file !== 'src/brand/routes.json')) {
-		problems.push(...validateRoutesData(routes, { routeDirs: listRouteDirs(root), hasContentView: fs.existsSync(path.join(slotsDir, 'route.content.tsx')), hasShopView: fs.existsSync(path.join(slotsDir, 'route.shop.tsx')), hasProductView: fs.existsSync(path.join(slotsDir, 'route.product.tsx')), hasHomeView: fs.existsSync(path.join(slotsDir, 'route.home.tsx')) }));
+		problems.push(...validateRoutesData(routes, { routeDirs: listRouteDirs(root), noOutsideScripts, hasContentView: fs.existsSync(path.join(slotsDir, 'route.content.tsx')), hasShopView: fs.existsSync(path.join(slotsDir, 'route.shop.tsx')), hasProductView: fs.existsSync(path.join(slotsDir, 'route.product.tsx')), hasHomeView: fs.existsSync(path.join(slotsDir, 'route.home.tsx')) }));
 	}
 	if (routes !== null && problems.every((p) => p.file !== 'src/brand/routes.json')) for (const message of duplicateHeadTitles(routes)) console.warn(`[brand-data] src/brand/routes.json: ${message}`);
 	const hosts = readJsonFile(path.join(dataDir, 'hosts.json'), 'src/brand/hosts.json', problems);
@@ -112,16 +112,18 @@ export function brandDataPlugin(options: { dataDir?: string; slotsDir?: string }
 	let root = '';
 	let dataDir = '';
 	let slotsDir = '';
+	let strict: boolean | undefined;
 	return {
 		name: 'sellright-brand-data',
 		enforce: 'pre',
 		configResolved(config) {
 			root = config.root;
 			dataDir = path.resolve(root, options.dataDir ?? process.env.SELLRIGHT_BRAND_DATA_DIR ?? DEFAULT_BRAND_DATA_DIR);
+			strict = config.env?.VITE_NO_OUTSIDE_SCRIPTS === undefined ? undefined : config.env.VITE_NO_OUTSIDE_SCRIPTS === '1';
 			slotsDir = path.resolve(root, options.slotsDir ?? process.env.SELLRIGHT_BRAND_SLOTS_DIR ?? 'src/brand-slots');
 		},
 		buildStart() {
-			loadBrandData(root, dataDir, slotsDir);
+			loadBrandData(root, dataDir, slotsDir, strict);
 		},
 		resolveId(id) {
 			return id === BRAND_DATA_VIRTUAL_ID ? resolved : null;
@@ -129,7 +131,7 @@ export function brandDataPlugin(options: { dataDir?: string; slotsDir?: string }
 		load(id) {
 			if (id !== resolved) return null;
 			for (const f of BRAND_DATA_FILES) if (fs.existsSync(path.join(dataDir, f))) this.addWatchFile(path.join(dataDir, f));
-			return renderBrandDataModule(loadBrandData(root, dataDir, slotsDir), { srcDir: path.join(root, 'src') });
+			return renderBrandDataModule(loadBrandData(root, dataDir, slotsDir, strict), { srcDir: path.join(root, 'src') });
 		},
 	};
 }

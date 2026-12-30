@@ -16,10 +16,12 @@ export interface LoginModalState extends Live {
   /** #360: set by the first opener; the layout mounts the modal (and loads its chunk) only from then on. */
   everOpened: boolean;
   onLoginSuccess?: QRL<() => void>;
+  /** After signing in, this same address and not the store's after-sign-in one. */
+  stay?: boolean;
 }
 
 export interface LoginModalActions {
-  openLoginModal: QRL<(onSuccess?: QRL<() => void>) => void>;
+  openLoginModal: QRL<(onSuccess?: QRL<() => void>, stay?: boolean) => void>;
   closeLoginModal: QRL<() => void>;
 }
 
@@ -46,10 +48,11 @@ export const LoginModalProvider = component$(() => {
   const state = useStore<LoginModalState>(createInitialState());
 
   // Actions
-  const openLoginModal = $((onSuccess?: QRL<() => void>) => {
+  const openLoginModal = $((onSuccess?: QRL<() => void>, stay?: boolean) => {
     state.everOpened = true;
     state.isOpen = true;
     state.onLoginSuccess = onSuccess;
+    state.stay = stay;
   });
 
   const closeLoginModal = $(() => {

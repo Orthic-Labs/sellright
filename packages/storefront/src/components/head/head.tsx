@@ -7,6 +7,7 @@ import { useMaintenanceLoader, useStoreIdentityLoader } from '~/routes/layout';
 import { closedReason, CLOSED_TITLE } from '~/utils/closed-shop';
 import { dnsPrefetchOrigins, GATEWAYS_HEADER, parseGatewaysHeader } from '~/platform/dns-prefetch';
 import { theme } from '~/theme/theme.config';
+import { noOutsideScripts } from '~/utils/no-outside-scripts';
 import { brandHeadTags, DEFAULT_SOURCES, resolveHead } from '~/platform/head';
 import { STALE_BUILD_RECOVERY_SOURCE } from '~/platform/stale-build-recovery';
 
@@ -98,7 +99,6 @@ export const Head = component$<HeadProps>(({ nonce, country }) => {
 
 
 			{/* Privacy-friendly tracking prevention */}
-			<meta name="referrer" content="strict-origin-when-cross-origin" />
 			<meta httpEquiv="X-Frame-Options" content="SAMEORIGIN" />
 			<meta httpEquiv="X-Content-Type-Options" content="nosniff" />
 
@@ -147,8 +147,8 @@ export const Head = component$<HeadProps>(({ nonce, country }) => {
 			<link rel="manifest" href="/manifest.json" />
 			{/* The base imports no web font (the CSP allows font-src 'self' only): a brand self-hosts its fonts and preloads
 			    them through head.json fontPreloads. googleFontsPreconnect: true opts back into these hints. */}
-			{resolved.googleFontsPreconnect && <link rel="preconnect" href="https://fonts.googleapis.com" />}
-			{resolved.googleFontsPreconnect && <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />}
+			{resolved.googleFontsPreconnect && !noOutsideScripts() && <link rel="preconnect" href="https://fonts.googleapis.com" />}
+			{resolved.googleFontsPreconnect && !noOutsideScripts() && <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />}
 
 
 

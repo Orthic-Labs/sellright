@@ -9,9 +9,9 @@ import { describeAccountError, type AccountError } from '~/sellright/types/accou
 import type { LoginResult } from './account';
 
 /** Exchange a Google credential for a session. 409 = Google sign-in is not configured for this store, or an existing account owns the email and Google cannot vouch for it; 401 = Google token rejected. */
-export async function loginWithGoogle(credential: string): Promise<LoginResult> {
+export async function loginWithGoogle(credential: string, nonce?: string): Promise<LoginResult> {
 	try {
-		const { data } = await sellright().POST('/v1/shop/auth/google', { body: { credential } });
+		const { data } = await sellright().POST('/v1/shop/auth/google', { body: nonce ? { credential, nonce } : { credential } });
 		// 202: Google cannot vouch for this address, so the API mailed it a verification link instead of signing in. The
 		// reply is the same whether or not an account exists; say only that, never anything account-specific.
 		if (!data || !('customer' in data)) return { ok: false, code: 'unknown', message: 'Check your email: we sent a link to confirm this Google sign-in. Open it in this same browser; it expires in 30 minutes.' };

@@ -6,6 +6,8 @@
  * (local dev without a CDN, unknown or Tor visitors).
  */
 
+import { noOutsideScripts } from './no-outside-scripts';
+
 /** The CDN header carrying the visitor's ISO 3166-1 alpha-2 country. */
 export const COUNTRY_HEADER = 'cf-ipcountry';
 
@@ -21,7 +23,7 @@ export function parseCdnCountry(raw: string | null | undefined): string | null {
  * client fallback and the policy cannot disagree.
  */
 export function ipCountryFallbackEnabled(raw: string | null | undefined): boolean {
-	return !['0', 'false', 'off'].includes((raw ?? '').trim().toLowerCase());
+	return !noOutsideScripts() && !['0', 'false', 'off'].includes((raw ?? '').trim().toLowerCase());
 }
 
 /**

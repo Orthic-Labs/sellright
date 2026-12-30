@@ -32,7 +32,7 @@ import { BUILD_MODE, checkEnv, defaultLoadEnv, effectiveHash, finalEffectiveHash
 import { abandonEntry, allocateEntryId, ensureHistoryRoot, entryEffectivePin, historyDirFor, layerHashes, markBuilt, mismatchedHashes, readEntry, replaceLayerWithCopy, verifyEntryCopy, writeEntry } from './lib/history.mjs';
 import { buildInventory, checkAdoption, hasNonRuntimeContent } from './lib/inventory.mjs';
 import { acquireLock, assertNoJournal, beginJournal, recoverJournals } from './lib/journal.mjs';
-import { loadLayer, validateBrand, validateManifest } from './lib/layer.mjs';
+import { loadLayer, validateBrand, validateManifest, vendoredFiles } from './lib/layer.mjs';
 import { loadLayers, parseLayers } from './lib/layers.mjs';
 import {
 	ComposeError,
@@ -60,6 +60,7 @@ export const MANAGED = '.compose-managed.json';
 export const ADOPTION = '.compose-adoption.json';
 export const OVERLAY_LIST = '.compose-overlay-files.txt';
 export const DEPLOY_LIST = '.compose-deploy-files.txt';
+export const VENDORED_LIST = '.compose-vendored-files.txt';
 export const REPORT = 'compose-report.json';
 
 /** pnpm-workspace.yaml of the composed tree: one root plus the vendored client, base hardening settings kept. */
@@ -174,7 +175,7 @@ const SHAPE_KEYS = ['definitionCalls', 'networkGlobals', 'networkMethods', 'glob
  * Deploy files (brand.json deployFiles, already validated by validateManifest) are the one place an
  * overlay code file may sit in no layer; every storefront source file stays strictly classified.
  */
-async function runCheckers({ outputs, layersPath, layersText, deployFiles, checkersDir, problems }) {
+async function runCheckers({ outputs, layersPath, layersText, deployFiles, vendored, checkersDir, problems }) {
 	const dir = checkersDir ?? CHECKERS_DIR;
 	const result = { importCheck: { status: 'unavailable' }, shapeCheck: { status: 'unavailable' }, l2Check: { status: 'unavailable' } };
 	const unavailable = (key, code, file, note) => {
@@ -210,7 +211,7 @@ async function runCheckers({ outputs, layersPath, layersText, deployFiles, check
 		const files = [...outputs].filter(([, o]) => o.origin === 'overlay' || o.origin === 'eject').map(([k]) => k).sort();
 
 		try {
-			const res = imports.mod.checkOverlayImports({ root: tmp, layers, files, deployFiles });
+			const res = imports.mod.checkOverlayImports({ root: tmp, layers, files, deployFiles, vendoredFiles: vendored });
 			for (const f of res.findings ?? []) problems.add('import-check', `${f.rule}: ${f.message}`, f.file);
 			result.importCheck = { status: res.findings?.length ? 'failed' : 'passed', checked: res.checked ?? files.length };
 		} catch (e) {
@@ -224,7 +225,7 @@ async function runCheckers({ outputs, layersPath, layersText, deployFiles, check
 			return result;
 		}
 		try {
-			const res = shape.mod.checkOverlayShape({ root: tmp, layers, files, deployFiles });
+			const res = shape.mod.checkOverlayShape({ root: tmp, layers, files, deployFiles, vendoredFiles: vendored });
 			for (const f of res.findings ?? []) problems.add('shape-check', `${f.rule}: ${f.message}`, f.file);
 			result.shapeCheck = { status: res.findings?.length ? 'failed' : 'passed', checked: res.checked ?? files.length };
 		} catch (e) {
@@ -241,6 +242,21 @@ async function runCheckers({ outputs, layersPath, layersText, deployFiles, check
 		return result;
 	} finally {
 		removeTree(tmp);
+	}
+}
+
+/** routes.json content[].policy loosens a strict build; any other build has nothing to loosen and refuses it. */
+function checkPagePolicies(layer, problems) {
+	const file = layer.overlay.get('src/brand/routes.json');
+	if (!file || String(layer.brand.publicConfig?.VITE_NO_OUTSIDE_SCRIPTS) === '1') return;
+	let routes;
+	try {
+		routes = JSON.parse(readFileSync(file.abs, 'utf8'));
+	} catch {
+		return; // the build reports what is wrong with the file
+	}
+	if (Array.isArray(routes?.content) && routes.content.some((c) => c?.policy !== undefined)) {
+		problems.add('page-policy', 'content[].policy needs publicConfig VITE_NO_OUTSIDE_SCRIPTS=1', 'overlay/src/brand/routes.json');
 	}
 }
 
@@ -289,6 +305,7 @@ export async function plan(opts) {
 		validateManifest({ layer, layers, base, problems });
 		const drift = checkDrift({ layer, base, pin, problems });
 		const env = await checkEnv({ schema, brand, buildDir: outDir, loadEnv: opts.loadEnv, problems });
+		checkPagePolicies(layer, problems);
 		const workspaceYaml = base.readRoot('pnpm-workspace.yaml');
 		if (!workspaceYaml) problems.add('bad-base', 'base has no root pnpm-workspace.yaml', 'pnpm-workspace.yaml');
 		problems.throwIfAny();
@@ -314,6 +331,9 @@ export async function plan(opts) {
 		// The deploy files, for the checkers run inside the composed tree (scripts/check-imports.mjs DEPLOY_LIST): same rule as here.
 		const deployList = [...new Set(brand.deployFiles ?? [])].sort();
 		outputs.set(DEPLOY_LIST, { buf: Buffer.from(deployList.length ? `${deployList.join('\n')}\n` : ''), mode: 0o644, origin: 'generated' });
+		// Vendored files, hashes verified here; the in-tree checkers read the same list.
+		const vendored = vendoredFiles(layer, problems);
+		if (vendored.length) outputs.set(VENDORED_LIST, { buf: Buffer.from(`${vendored.join('\n')}\n`), mode: 0o644, origin: 'generated' });
 		for (const rel of outputs.keys()) {
 			const top = rel.split('/')[0];
 			if (rel !== '.env.production' && (isRuntimeName(top) || top.startsWith('.env'))) problems.add('protected-path', `${rel} is runtime state and may not be composed`, rel);
@@ -328,7 +348,7 @@ export async function plan(opts) {
 			problems,
 			externalExists: (x) => existsSync(x.startsWith('/') ? x : path.join(outDir, x)),
 		});
-		const { importCheck, shapeCheck, l2Check } = await runCheckers({ outputs, layersPath: opts.layersPath, layersText, deployFiles: brand.deployFiles ?? [], checkersDir: opts.checkersDir, problems });
+		const { importCheck, shapeCheck, l2Check } = await runCheckers({ outputs, layersPath: opts.layersPath, layersText, deployFiles: brand.deployFiles ?? [], vendored, checkersDir: opts.checkersDir, problems });
 
 		// ---- disk state and the adoption guard
 		// With a stage as --out, managed-file presence and the legacy test read the live tree (plan §4.3 step 3).

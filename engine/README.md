@@ -14,7 +14,9 @@ The commerce engine: API, scheduled jobs, schema migrations and operator command
    the race detector.
 5. **Closed sets are closed.** A switch over a state or kind has a default that fails.
 6. **Never log or return** a secret, a token, a full e-mail in an error, or a provider's raw response.
-7. Package layout: `internal/<domain>`. Comments say what the reader cannot see from the code: why, and what must not change.
+7. **A customer id is a random UUID, made by the database, never changed and never given again.** Services outside SellRight
+   key accounts by it, so a counter, a reused id or an id set by an import would open one person's account to another.
+8. Package layout: `internal/<domain>`. Comments say what the reader cannot see from the code: why, and what must not change.
 
 ## Running and testing
 

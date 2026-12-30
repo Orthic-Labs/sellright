@@ -2,6 +2,7 @@
 // ProductPageView.tsx. The rules below were cut out of product-styles.ts unchanged; the `.sr-sezzle-inline` class is
 // used by nothing else, so moving them cannot change any other element's cascade.
 import { component$, useStyles$ } from '@qwik.dev/core';
+import { noOutsideScripts } from '~/utils/no-outside-scripts';
 import type { SlotProps } from '~/components/slots/registry';
 
 // Each of the four payments, to the cent (Sezzle splits the total into four; the first absorbs any odd cent). "$4" for a
@@ -11,7 +12,7 @@ const sezzleInstallment = (priceCents: number): string => {
 	return cents % 100 === 0 ? String(cents / 100) : (cents / 100).toFixed(2);
 };
 
-const SEZZLE_ENABLED = !!(import.meta.env.VITE_SEZZLE_MERCHANT_UUID as string | undefined);
+const SEZZLE_ENABLED = !noOutsideScripts() && !!(import.meta.env.VITE_SEZZLE_MERCHANT_UUID as string | undefined);
 
 export default component$<SlotProps<'pdp.payment-widget'>>(({ priceCents }) => {
 	useStyles$(`.sr-sezzle-inline{font-size:13px;color:var(--light);margin-bottom:6px;line-height:1.6;}.sr-sezzle-inline strong{color:var(--mid);font-weight:500;}.sr-sezzle-inline a{text-decoration:none;}.sr-sezzle-inline a:hover{opacity:0.7;}`);

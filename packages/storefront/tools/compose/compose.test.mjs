@@ -1084,3 +1084,50 @@ test('CLI: dry run through compose.mjs with the real Vite loadEnv', { skip: !vit
 	const bad = spawnSync(process.execPath, [path.join(HERE, 'compose.mjs'), w.layer, '--dry-run'], { encoding: 'utf8' });
 	assert.equal(bad.status, 2);
 });
+
+// ---------------------------------------------------------------- vendored files
+
+test('vendored files skip the import and shape checks only with a matching sha256 and only under src/brand/', async (t) => {
+	const w = makeWorld();
+	t.after(w.cleanup);
+	const rel = 'src/brand/kit/vendor/glue.js';
+	// both checkers refuse this text in an ordinary overlay file
+	const text = "import fs from 'node:fs';\nexport const run = (h) => document.write(String(fs) + h);\n";
+	w.write(w.layerPath(`overlay/${rel}`), text);
+	w.write(w.layerPath('overlay/src/brand/kit/Use.ts'), "import { run } from './vendor/glue.js';\nexport const use = run;\n");
+	await failsWith(dryRun(w.opts()), 'import-check');
+
+	const vendor = (globs, hashes) => editBrand(w, (b) => { b.imports = { vendored: globs }; b.vendoredSha256 = hashes; });
+	const codes = async () => {
+		try {
+			await dryRun(w.opts());
+			return [];
+		} catch (e) {
+			return [...new Set(e.details.map((d) => d.code))].sort();
+		}
+	};
+	vendor(['src/brand/kit/vendor/**'], {});
+	assert.deepEqual(await codes(), ['vendored-hash-missing']);
+	vendor(['src/brand/kit/vendor/**'], { [rel]: '0'.repeat(64) });
+	assert.deepEqual(await codes(), ['vendored-hash-wrong']);
+	vendor(['src/brand/kit/vendor/**'], { [rel]: sha256(text), 'src/brand/kit/vendor/gone.js': sha256(text) });
+	assert.deepEqual(await codes(), ['vendored-hash-unlisted']);
+	vendor(['src/**'], { [rel]: sha256(text) });
+	assert.ok((await codes()).includes('vendored-outside'));
+
+	vendor(['src/brand/kit/vendor/**'], { [rel]: sha256(text) });
+	await apply(w.opts());
+	assert.equal(readFileSync(w.outPath('.compose-vendored-files.txt'), 'utf8'), `${rel}\n`);
+	// the checkers run inside the composed tree apply the same rule
+	for (const name of ['check-imports.mjs', 'check-code-shape.mjs']) {
+		const r = spawnSync(process.execPath, [path.join(HERE, '..', '..', 'scripts', name), '--root', w.out, '--layers', path.join(w.base, 'packages/storefront/layers.json')], { encoding: 'utf8' });
+		assert.equal(r.status, 0, r.stderr);
+	}
+});
+
+test('a content page policy composes only into a build with no outside script', async (t) => {
+	const w = makeWorld();
+	t.after(w.cleanup);
+	w.write(w.layerPath('overlay/src/brand/routes.json'), JSON.stringify({ version: 1, content: [{ path: '/connect/', pageKey: 'connect', policy: { loopbackForms: true } }] }));
+	await failsWith(dryRun(w.opts()), 'page-policy');
+});

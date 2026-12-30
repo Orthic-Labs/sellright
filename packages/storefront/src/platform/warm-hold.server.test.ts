@@ -25,7 +25,7 @@ describe('a tap whose code is on its way comes before pictures out of sight (#73
 		at('#gone', -500, false);
 		const own = document.addEventListener;
 		document.addEventListener = ((t: string, f: EventListener, o: AddEventListenerOptions) => { listening.push([t, f]); own.call(document, t, f, o); }) as typeof own;
-		new Function(warmScript({ cart: ['/build/c1.js', '/build/c2.js'], home: [], shop: [], product: [], checkout: [] }))();
+		new Function(warmScript({ login: [], cart: ['/build/c1.js', '/build/c2.js'], home: [], shop: [], product: [], checkout: [] }))();
 		document.addEventListener = own;
 	});
 	afterEach(() => {

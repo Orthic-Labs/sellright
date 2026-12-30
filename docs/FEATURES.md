@@ -16,7 +16,7 @@ SellRight is a commerce backend for operators who want ownership, multi-store co
 | Checkout | Built | Server-priced checkout with stock allocation, shipping, tax, coupons, gift-card tender. |
 | Payments layer | Built | Stripe, NMI and Sezzle gateways with per-store accounts and test/live mode; mode-bound webhook settlement, reconciliation, refunds and dispute records. |
 | Refunds and returns | Built | Gateway refunds with per-line restock, from the admin. |
-| Customer auth/account | Built | Register, login, Google, Apple, passkeys (offered after another sign-in), mailed sign-in links, sessions, profile, addresses, password reset, email verification. |
+| Customer auth/account | Built | Register, login, Google, Apple, passkeys (offered after another sign-in), mailed sign-in links, all of them also in the sign-in window at the checkout; optional sign-in of a store's own app through the browser; sessions, profile, addresses, password reset, email verification. |
 | Transactional email | Built | SMTP-backed event email flows. |
 | Promotions | Built | Coupons, automatic discounts, eligibility, usage constraints. |
 | Gift cards | Built | Gift-card creation, redemption, transaction ledger. |

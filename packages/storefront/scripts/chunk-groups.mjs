@@ -37,7 +37,7 @@ const AREAS = [
 	['shop', /^(routes\/(shop\/index|collections|search)|components\/(Filters|facet-filter-controls|filters-button|products)\b|platform\/shop\b|platform\/controllers\/shop)/],
 	['galleries', /^(routes\/galleries|components\/gallery)\//],
 	['blog', /^(routes\/blog|brand-slots\/route\.blog|platform\/blog\b)/],
-	['account', /^(routes\/(account|sign-in|orders|forgot-password|password-reset|verify|affiliate)|components\/(auth|account|loyalty|order-tracking)\/)/],
+	['account', /^(routes\/(account|sign-in|login|orders|forgot-password|password-reset|verify|affiliate)|components\/(auth|account|loyalty|order-tracking)\/)/],
 	// Legal, about and story pages (Damned brand/static-pages, Rotten brand/pages: ~64-81 KB of render code): their own bundle, not the shell bundle every page loads.
 	// The slot that shows them too: without an area it counted as shell, and the code of all these pages lay in one file with what the
 	// shop's tiles use (14 KB at the first tap in the shop, #732).

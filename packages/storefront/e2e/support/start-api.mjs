@@ -58,6 +58,8 @@ await startEngine({
     SMTP_FROM: 'shop@e2e.example.net',
     // Passwordless sign-in is OFF unless a deployment (or store.config.auth) opts in; the account specs exercise it.
     MAGIC_LINK_ENABLED: 'true',
+    // e2e/sign-in-panel-layout.spec.ts: a Google button to hold a place for.
+    ...(process.env.E2E_GOOGLE_CLIENT_ID ? { GOOGLE_CLIENT_ID: process.env.E2E_GOOGLE_CLIENT_ID } : {}),
     // The real catalog publisher needs all three; only when the run asked for a catalog directory.
     ...(CATALOG_DIR ? { CATALOG_DIR, STORE_SLUG, CATALOG_MANIFEST_JOBS_ENABLED: '1' } : {}),
   },

@@ -53,9 +53,9 @@ describe('Google sign-in switch', () => {
 	});
 
 	it('the sign-in page renders the button only when enabled, and a successful credential navigates to the account', () => {
-		const page = read('src/routes/sign-in/index.tsx');
-		expect(page).toMatch(/googleClientId\.value && \(\s*<>[\s\S]*?id="google-signin-button"/);
-		expect(page).toContain('if (!clientId || current !== \'signin\') return;');
+		const page = read('src/components/auth/SignInPanel.tsx');
+		expect(page).toMatch(/props\.methods\.google && \(\s*<>[\s\S]*?id=\{`\$\{pre\}google-signin-button`\}/);
+		expect(page).toContain('if (noOutsideScripts() || !clientId || current !== \'signin\') return;');
 		expect(page).toMatch(/loginWithGoogle\(credential\);\s*if \(result\.ok\) \{\s*await signedIn\(platform, \{ proof: result\.passkeyProof \}\)/);
 	});
 
@@ -210,7 +210,7 @@ describe('Google script loader', () => {
 	});
 
 	it('the sign-in page shows an unavailable message with a retry that re-runs the loader', () => {
-		const page = read('src/routes/sign-in/index.tsx');
+		const page = read('src/components/auth/SignInPanel.tsx');
 		expect(page).toContain('googleUnavailable.value = !(await renderGoogleButton(');
 		expect(page).toMatch(/googleUnavailable\.value && \([\s\S]*?Try again/);
 		expect(page).toContain('googleAttempt.value++');

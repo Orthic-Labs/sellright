@@ -1,6 +1,6 @@
 /** Same-site path a sign-in may return to (`?next=`): a single-slash absolute path only — never a scheme, `//host` or backslash form. */
 export function safeNextPath(raw: string | null | undefined): string | null {
-	if (!raw || raw.length > 512 || !raw.startsWith('/') || raw.startsWith('//') || [...raw].some((ch) => ch === '\\' || ch.charCodeAt(0) < 32)) return null;
+	if (!raw || raw.length > 2048 || !raw.startsWith('/') || raw.startsWith('//') || [...raw].some((ch) => ch === '\\' || ch.charCodeAt(0) < 32)) return null;
 	return raw;
 }
 
@@ -44,4 +44,13 @@ export async function goAfterSignIn(
 	const url = signInReturnPath() ? null : safeAfterSignInUrl(afterSignInUrl);
 	if (url) return leave(url);
 	await go(signInDestination());
+}
+
+/** What a store offers at sign-in, as the server read it for this host. */
+export interface SignInMethods {
+	google: string;
+	apple: string;
+	passkeys: boolean;
+	magicLink: boolean;
+	afterSignInUrl: string | null;
 }

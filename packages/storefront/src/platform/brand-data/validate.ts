@@ -24,6 +24,8 @@ export interface ValidateOptions {
 	hasProductView?: boolean;
 	/** True when src/brand-slots/route.home.tsx exists: `home.spotlight` is read only by that view. */
 	hasHomeView?: boolean;
+	/** VITE_NO_OUTSIDE_SCRIPTS=1: the only build a content page may carry a `policy` in. */
+	noOutsideScripts?: boolean;
 }
 
 /** Collisions an operational alias may not take: the checkout and analytics routes that exist, and the reserved built-ins. */
@@ -101,6 +103,7 @@ export function validateRoutesData(value: unknown, opts: ValidateOptions): Brand
 	if (problems.length > 0) return problems;
 	const routes = value as ContentRoutesInput;
 	for (const message of checkContentPaths(routes, opts.routeDirs)) problems.push({ file, message });
+	for (const c of routes.content ?? []) if (c.policy && !opts.noOutsideScripts) problems.push({ file, message: `content path ${c.path}: policy needs a build with VITE_NO_OUTSIDE_SCRIPTS=1` });
 	for (const message of pr2RouteProblems(value as Pr2Routes, opts)) problems.push({ file, message });
 	if ((value as { home?: { spotlight?: unknown } }).home?.spotlight && opts.hasHomeView === false) problems.push({ file, message: 'home.spotlight is declared but src/brand-slots/route.home.tsx does not exist; only the brand home view sells it' });
 	if ((routes.contentViewPaths?.length ?? 0) > 0 && !opts.hasContentView) problems.push({ file, message: 'contentViewPaths selects paths but src/brand-slots/route.content.tsx does not exist; selected paths need a view' });
