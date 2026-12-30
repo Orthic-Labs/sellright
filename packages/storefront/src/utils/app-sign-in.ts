@@ -42,14 +42,35 @@ export function readAppSignInAsk(search: string, host: string): AppSignInAsk | n
  * sign-in itself: a phone far away pays for every address it is sent on to. The browser takes the address over (SIGN_IN_ADDRESS_SCRIPT).
  */
 export function signInInstead(method: string | undefined, url: string, host: string, cookie: string | undefined, path = appSignInPath()): string | null {
-	const at = url.indexOf('?');
-	if (!path || method !== 'GET' || at < 0 || !/^\/sign-in\/app\/?$/.test(url.slice(0, at)) || !readAppSignInAsk(url.slice(at), host)) return null;
-	if (/(?:^|; ?)(?:__Host-)?sr_cust=[^;]/.test(cookie ?? '')) return null;
-	// The app's "Get started": the form for a new account comes first. Nothing else depends on it.
-	return `/sign-in/?${new URLSearchParams(url.slice(at)).get('new') === '1' ? 'view=signup&' : ''}next=${encodeURIComponent(`/sign-in/app/${url.slice(at)}`)}`;
+	const at = appPageQuery(method, url, path);
+	if (at < 0 || !readAppSignInAsk(url.slice(at), host) || hasSessionCookie(cookie)) return null;
+	return `/sign-in/?${isNewPerson(url, at) ? 'view=signup&' : ''}next=${encodeURIComponent(`/sign-in/app/${url.slice(at)}`)}`;
 }
+
+/**
+ * The same page without a word about who asked, for a cache in front of the site: `/sign-in/`, or the form for a new account. The browser
+ * has the query and puts the way back in itself (SIGN_IN_ADDRESS_SCRIPT); a way back that leads elsewhere is refused after the sign-in.
+ */
+export function sharedSignIn(method: string | undefined, url: string, cookie: string | undefined, path = appSignInPath()): string | null {
+	const at = appPageQuery(method, url, path);
+	return at < 0 || hasSessionCookie(cookie) ? null : `/sign-in/${/^\/sign-in\/app\/new/.test(url) ? '?view=signup' : ''}`;
+}
+
+/** `/sign-in/app/new` for somebody who is signed in is the app's page like any other. */
+export const appPageForCustomer = (method: string | undefined, url: string, cookie: string | undefined, path = appSignInPath()): string | null => {
+	const at = appPageQuery(method, url, path);
+	return at >= 0 && hasSessionCookie(cookie) && /^\/sign-in\/app\/new/.test(url) ? `/sign-in/app/${url.slice(at)}` : null;
+};
+
+const hasSessionCookie = (cookie: string | undefined): boolean => /(?:^|; ?)(?:__Host-)?sr_cust=[^;]/.test(cookie ?? '');
+const appPageQuery = (method: string | undefined, url: string, path: string | null): number => {
+	const at = url.indexOf('?');
+	return path && method === 'GET' && at > 0 && /^\/sign-in\/app(\/new)?\/?$/.test(url.slice(0, at)) ? at : -1;
+};
+/** The app's "Get started": the form for a new account comes first. Nothing else depends on it. */
+const isNewPerson = (url: string, at: number): boolean => /\/new\/?$/.test(url.slice(0, at)) || new URLSearchParams(url.slice(at)).get('new') === '1';
 /** First in the head of the sign-in page: answered at the app page's address, it becomes the address it is. `sr-from-app` on <html>: a brand leaves out what leads out of the app's sheet. */
-export const SIGN_IN_ADDRESS_SCRIPT = "/^(\\/sign-in\\/app|\\?(view=signup&)?next=(%2F|\\/)sign-in(%2F|\\/)app)/.test(location.pathname.indexOf('/sign-in/app')?location.search:location.pathname)&&document.documentElement.classList.add('sr-from-app');/^\\/sign-in\\/app\\/?$/.test(location.pathname)&&history.replaceState(history.state,'','/sign-in/?'+(new URLSearchParams(location.search).get('new')==='1'?'view=signup&':'')+'next='+encodeURIComponent('/sign-in/app/'+location.search))";
+export const SIGN_IN_ADDRESS_SCRIPT = "/^(\\/sign-in\\/app|\\?(view=signup&)?next=(%2F|\\/)sign-in(%2F|\\/)app)/.test(location.pathname.indexOf('/sign-in/app')?location.search:location.pathname)&&document.documentElement.classList.add('sr-from-app');/^\\/sign-in\\/app(\\/new)?\\/?$/.test(location.pathname)&&history.replaceState(history.state,'','/sign-in/?'+(/new\\/?$/.test(location.pathname)||new URLSearchParams(location.search).get('new')==='1'?'view=signup&':'')+'next='+encodeURIComponent('/sign-in/app/'+location.search))";
 
 export type AppSignInResult = { kind: 'go'; to: string } | { kind: 'bad-link' | 'signed-out' | 'unverified' | 'later' };
 

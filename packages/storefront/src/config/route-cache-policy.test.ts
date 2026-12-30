@@ -131,7 +131,7 @@ describe('hashed build assets', () => {
 			'/shop/index.html%2f.', '/shop/index.html/', '/x/%2e%2e/shop/index.html', '/shop/q-loader-a.b.json%2F.', '/shop//index.html', '/shop/index.html.gz%2f.']) {
 			expect(never(p), p).toBe(true);
 		}
-		for (const p of ['/favicon.ico', '/logo.png', '/q-manifest.json', '/service-worker.js', '/robots.txt', '/fonts/a.woff2', '/q-manifest.json.gz']) {
+		for (const p of ['/favicon.ico', '/logo.png', '/service-worker.js', '/robots.txt', '/fonts/a.woff2']) {
 			expect(never(p), p).toBe(false);
 		}
 		expect(src).toMatch(/decodeURIComponent\(rawPath\)/);

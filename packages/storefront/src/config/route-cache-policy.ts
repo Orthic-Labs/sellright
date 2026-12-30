@@ -256,6 +256,14 @@ export const isShellRender = (res: { locals?: Record<string, unknown> }): boolea
 /** Request headers that carry visitor identity, preview or per-visitor render input. */
 export const SHELL_STRIPPED_REQUEST_HEADERS = ['cookie', 'authorization', 'proxy-authorization', 'cf-ipcountry', 'x-preview-token', 'x-qwik-nonce'] as const;
 
+/** Take every identity and preview input from a request whose page is the same for everybody, and mark its response as a shell render. */
+export function markShellRender(req: Pick<ShellReq, 'headers'>, res: Pick<ShellRes, 'locals'>): void {
+	for (const h of SHELL_STRIPPED_REQUEST_HEADERS) delete req.headers[h];
+	res.locals[SHELL_LOCAL] = true;
+	// I-6 fact: anonymous only if nothing identity-bearing survived the strip.
+	res.locals[SHELL_ANON_LOCAL] = !identityHeadersPresent(req.headers);
+}
+
 /**
  * I-2, structural: with SHELL_CACHE=1, a `shell` request loses every identity/preview input before ANY later middleware (the CSP
  * nonce, the cookie/host AsyncLocalStorage contexts) or Qwik loader sees it. Must be registered before those. Off: inert.
@@ -263,7 +271,7 @@ export const SHELL_STRIPPED_REQUEST_HEADERS = ['cookie', 'authorization', 'proxy
 export function createShellRequestMiddleware(opts: { enabled: boolean; exclude?: readonly string[] }) {
 	const exclude = new Set((opts.exclude ?? []).map(strip));
 	return (req: ShellReq, res: ShellRes, next: () => void): void => {
-		if (!opts.enabled) return next();
+		if (!opts.enabled || isShellRender(res)) return next();
 		const q = req.originalUrl.indexOf('?');
 		const cookie = req.headers.cookie;
 		const cls = requestRouteClass({ method: req.method, pathname: req.path, search: q < 0 ? '' : req.originalUrl.slice(q + 1), cookie: Array.isArray(cookie) ? cookie.join('; ') : cookie });
@@ -275,10 +283,7 @@ export function createShellRequestMiddleware(opts: { enabled: boolean; exclude?:
 			res.setHeader(SHELL_DIAG_HEADER, 'bypass:excluded');
 			return next();
 		}
-		for (const h of SHELL_STRIPPED_REQUEST_HEADERS) delete req.headers[h];
-		res.locals[SHELL_LOCAL] = true;
-		// I-6 fact: anonymous only if nothing identity-bearing survived the strip.
-		res.locals[SHELL_ANON_LOCAL] = !identityHeadersPresent(req.headers);
+		markShellRender(req, res);
 		next();
 	};
 }

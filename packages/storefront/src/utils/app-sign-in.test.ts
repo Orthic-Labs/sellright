@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { appMayReturnTo, appSignInPath, askAppSignIn, readAppSignInAsk, SIGN_IN_ADDRESS_SCRIPT, signInInstead } from './app-sign-in';
+import { appMayReturnTo, appSignInPath, askAppSignIn, readAppSignInAsk, SIGN_IN_ADDRESS_SCRIPT, sharedSignIn, appPageForCustomer, signInInstead } from './app-sign-in';
 
 const PATH = '/api/account/v1/session/app';
 const ASK = { redirect_uri: 'http://127.0.0.1:52011/signed-in', code_challenge: 'c+/=x', state: 's 1&2' };
@@ -68,6 +68,15 @@ describe('signInInstead', () => {
 		new Function('location', 'history', 'document', SIGN_IN_ADDRESS_SCRIPT)({ pathname: '/sign-in/app', search: fresh.slice(fresh.indexOf('?')) }, { state: null, replaceState: (_: unknown, __: string, u: string) => replaced.push(u) }, { documentElement: { classList: { add: () => {} } } });
 		expect(replaced).toEqual([at]);
 		expect(signInInstead('GET', `${url}&new=2`, 'shop.test', undefined, PATH)).toMatch(/^\/sign-in\/\?next=/);
+	});
+	it('/sign-in/app/new is the same as new=1; the shared page says nothing about who asked', () => {
+		const q = url.slice(url.indexOf('?'));
+		expect(signInInstead('GET', `/sign-in/app/new${q}`, 'shop.test', undefined, PATH)).toBe(to.replace('?next', '?view=signup&next'));
+		expect(sharedSignIn('GET', url, 'other=1', PATH)).toBe('/sign-in/');
+		expect(sharedSignIn('GET', `/sign-in/app/new${q}`, undefined, PATH)).toBe('/sign-in/?view=signup');
+		expect(sharedSignIn('GET', url, '__Host-sr_cust=x', PATH)).toBeNull();
+		expect(appPageForCustomer('GET', `/sign-in/app/new${q}`, '__Host-sr_cust=x', PATH)).toBe(`/sign-in/app/${q}`);
+		expect(appPageForCustomer('GET', url, '__Host-sr_cust=x', PATH)).toBeNull();
 	});
 	it('with a session cookie, a link from elsewhere, another page or no service: nothing', () => {
 		expect(signInInstead('GET', url, 'shop.test', 'a=b; __Host-sr_cust=x', PATH)).toBeNull();
