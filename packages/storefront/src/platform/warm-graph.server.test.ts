@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { pagePreloads, NO_WEBAUTHN_SCRIPT, productData, signInGroup, STRIPE_JS, warmGroups, warmScript } from './warm-graph.server';
+import { appGroup, pagePreloads, NO_WEBAUTHN_SCRIPT, productData, signInGroup, STRIPE_JS, warmGroups, warmScript } from './warm-graph.server';
 
 const sym = (origin: string, ctxName = 'component$', ctxKind = 'function', displayName = 'x') => ({ origin, ctxName, ctxKind, displayName });
 const manifest = {
@@ -305,4 +305,14 @@ describe('the signin group', () => {
 		run({}, document);
 		expect(add).toHaveBeenCalledWith('sr-no-webauthn');
 	});
+});
+
+it('appGroup: every file of a brand\'s app with its imports, and the WebAssembly; nothing of the shop', () => {
+	const m = {
+		symbols: { a: sym('brand/vault/VaultApp.tsx'), b: sym('components/cart/Cart.tsx'), c: sym('brand/vault/flow/Unlock.tsx', 'onClick$') },
+		mapping: { a: 'q-app.js', b: 'q-cart.js', c: 'q-app.js' },
+		bundles: { 'q-app.js': { imports: ['q-core.js'] }, 'q-cart.js': {}, 'q-core.js': {}, 'q-loader.js': { origins: ['src/brand/vault/core.ts'], imports: ['q-core.js'] } },
+		assets: { 'build/x.wasm': { name: 'x.wasm' }, 'build/x.css': {} },
+	} as unknown as Parameters<typeof appGroup>[0];
+	expect(appGroup(m, 'src/brand/vault/')).toEqual({ scripts: ['/build/q-app.js', '/build/q-core.js', '/build/q-loader.js'], wasm: ['/build/x.wasm'] });
 });

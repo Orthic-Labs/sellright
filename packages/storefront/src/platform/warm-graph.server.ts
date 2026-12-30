@@ -109,6 +109,25 @@ export const NO_WEBAUTHN_SCRIPT = "window.PublicKeyCredential||document.document
 export const GOOGLE_RETURN_SCRIPT = `location.hash&&(window.${GOOGLE_FRAGMENT_GLOBAL}=location.hash,history.replaceState(history.state,'',location.pathname+location.search))`;
 export const isSignInPage = (path: string): boolean => SIGN_IN_PATH.test(path);
 
+/**
+ * A brand's own app on one of its pages (routes.json content[].preload names its folder): all of the app's files and its WebAssembly, for
+ * the page's head. Found one after another they cost a phone far away a round trip each.
+ */
+export function appGroup(m: Manifest & { assets?: Record<string, unknown> }, folder: string, base = '/build/'): { scripts: string[]; wasm: string[] } {
+	const own = folder.replace(/^src\//, '');
+	const files = Object.entries(m.symbols).filter(([, s]) => s.origin.startsWith(own)).map(([hash]) => m.mapping[hash]);
+	const loaded = Object.entries(m.bundles).filter(([, b]) => (b as { origins?: string[] }).origins?.some((o) => o.replace(/^src\//, '').startsWith(own))).map(([name]) => name);
+	return { scripts: closure(m, [...files, ...loaded], base), wasm: Object.keys(m.assets ?? {}).filter((f) => f.endsWith('.wasm')).map((f) => `/${f}`) };
+}
+export function loadAppGroup(distDir: string | null, folder: string | undefined): { scripts: string[]; wasm: string[] } {
+	if (!distDir || !folder) return { scripts: [], wasm: [] };
+	try {
+		return appGroup(JSON.parse(readFileSync(join(distDir, 'q-manifest.json'), 'utf8')) as Manifest, folder);
+	} catch {
+		return { scripts: [], wasm: [] };
+	}
+}
+
 /** The sign-in group of this build, from <distDir>/q-manifest.json, or none. */
 export function loadSignInGroup(distDir: string | null): string[] {
 	if (!distDir) return [];
