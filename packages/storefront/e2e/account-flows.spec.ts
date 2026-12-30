@@ -18,7 +18,7 @@ test('the header account icon opens the sign-in window, and Escape closes it', a
 	page.on('pageerror', (e) => errors.push(e.message));
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await page.goto('/');
-	const welcome = page.getByRole('heading', { name: 'Welcome', exact: true });
+	const welcome = page.getByRole('heading', { name: 'Sign in', exact: true });
 	await page.locator('[data-user-menu] svg').first().click();
 	await expect(welcome).toBeVisible({ timeout: 15_000 });
 	await page.keyboard.press('Escape');

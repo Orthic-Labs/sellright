@@ -19,7 +19,7 @@ vi.mock('@qwik.dev/router', async () => {
 });
 vi.mock('~/utils/social-sign-in.server', () => ({ socialSignInIdsForHost: async () => ({ google: '', apple: '' }) }));
 vi.mock('~/utils/trusted-request.server', () => ({ validatedRequestHost: () => 'shop.test' }));
-vi.mock('./SignInError', () => ({ SignInError: () => null }));
+vi.mock('~/components/auth/SignInError', () => ({ SignInError: () => null }));
 vi.mock('./seo', () => ({ head: {} }));
 
 const { default: SignIn } = await import('./index');

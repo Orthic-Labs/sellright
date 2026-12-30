@@ -36,6 +36,15 @@ export async function checkGlobalCss(outDir: string, root: string, emitted?: str
 	return errors;
 }
 
+/** VITE_NO_OUTSIDE_SCRIPTS=1 with a feature that is another host's script would build a page its own policy breaks. */
+export function outsideScriptConflicts(env: Record<string, string | undefined>): string[] {
+	if (env.VITE_NO_OUTSIDE_SCRIPTS !== '1') return [];
+	return [
+		...(env.VITE_TURNSTILE_SITE_KEY?.trim() ? ['VITE_TURNSTILE_SITE_KEY'] : []),
+		...(env.VITE_SHEERID_ENABLED === '1' ? ['VITE_SHEERID_ENABLED'] : []),
+	];
+}
+
 export function buildGuardsPlugin(options: { commerceFlow: string }): Plugin {
 	let root = '';
 	let outDir = '';
@@ -50,6 +59,8 @@ export function buildGuardsPlugin(options: { commerceFlow: string }): Plugin {
 			// resolve, not join: Qwik sets an absolute build.outDir (see precompress.ts).
 			outDir = resolve(c.root, c.build.outDir);
 			ssr = !!c.build.ssr;
+			const conflicts = outsideScriptConflicts({ ...c.env, ...process.env });
+			if (conflicts.length) throw new Error(`VITE_NO_OUTSIDE_SCRIPTS=1 cannot be built with ${conflicts.join(', ')}: unset it`);
 		},
 		buildStart() {
 			written = null;

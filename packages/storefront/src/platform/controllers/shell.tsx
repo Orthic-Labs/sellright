@@ -51,7 +51,7 @@ export const BrandHeaderMount = component$(() => {
 
 	// useCartToggle: opening the cart runs the live stock refresh (the locked stock rule), exactly as the base header does.
 	const onCartToggle$ = $(() => dispatch<ActionResult>(ctl, null, ACTION_RESULTS, async () => { await toggleCart(); return { ok: true }; }));
-	const onLogin$ = $(() => dispatch<ActionResult>(ctl, null, ACTION_RESULTS, () => { openLoginModal(); return { ok: true }; }));
+	const onLogin$ = $((stay?: boolean) => dispatch<ActionResult>(ctl, null, ACTION_RESULTS, () => { openLoginModal(undefined, stay); return { ok: true }; }));
 	const onLogout$ = $(() =>
 		dispatch<ActionResult>(ctl, null, ACTION_RESULTS, async () => {
 			const result = await logoutAccount();

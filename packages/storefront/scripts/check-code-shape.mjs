@@ -7,7 +7,7 @@
 //   import-forbidden    @sellright/storefront-client, ~/sellright/client
 //   inject-html         dangerouslySetInnerHTML, innerHTML, outerHTML, srcdoc (JSX attribute, member, property key)        (r7)
 //   inject-tag          <script>, <iframe>, <object>, <embed>, <base>, <frame>, <meta>, <link> as JSX tags                 (r7)
-//   inject-call         insertAdjacentHTML, createContextualFragment, write(ln), eval, Function, importScripts, parseFromString (r7)
+//   inject-call         insertAdjacentHTML, createContextualFragment, write(ln) but navigator.clipboard.write, eval, Function, importScripts, parseFromString (r7)
 //   inject-element      createElement(NS) outside the literal allow list, aliased or destructured; non-literal or on*/srcdoc
 //                       setAttribute; .src/.href writes on a non-allowed element; javascript: literals; string timers      (r8)
 //   qrl-introspection   getCaptured, getSymbol, getHash, resolve, $captureRef$, $capture$, $chunk$, $symbol$ members       (r9)
@@ -41,6 +41,7 @@ import {
   position,
   readOverlayList,
   resolveDeployFiles,
+  resolveVendoredFiles,
   resolveOverlayFiles,
   walk,
 } from './check-imports.mjs';
@@ -125,6 +126,17 @@ const isStringy = (e) => {
   const x = unwrap(e);
   return ts.isStringLiteralLike(x) || ts.isTemplateExpression(x) || (ts.isBinaryExpression(x) && x.operatorToken.kind === ts.SyntaxKind.PlusToken && (isStringy(x.left) || isStringy(x.right)));
 };
+
+/** `navigator.clipboard` itself: written out so, in a file that gives nothing of its own the name `navigator`. */
+function isBrowserClipboard(expr) {
+  if (!ts.isPropertyAccessExpression(expr) || expr.name.text !== 'clipboard' || !ts.isIdentifier(expr.expression) || expr.expression.text !== 'navigator') return false;
+  let own = false;
+  walk(expr.getSourceFile(), (n) => {
+    if (ts.isIdentifier(n) && n.text === 'navigator' && n.parent?.name === n && !ts.isPropertyAccessExpression(n.parent)) own = true;
+    if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsToken && /\bnavigator\b/.test(n.left.getText())) own = true;
+  });
+  return !own;
+}
 
 /** Local identifiers declared as `const x = <anything>.createElement('<allowed literal>')`. */
 function allowedElementBindings(rules, sf) {
@@ -288,7 +300,7 @@ function injectionFindings(rules, sf, add) {
       const nameNode = ts.isPropertyAccessExpression(node) ? node.name : node.argumentExpression;
       if (name !== null) {
         if (rules.injectionProps.has(name)) add(nameNode, 'inject-html', `${name}: HTML insertion is not allowed in brand code`);
-        if (rules.injectionCalls.has(name)) add(nameNode, 'inject-call', `${name} inserts or evaluates markup or code and is not allowed in brand code`);
+        if (rules.injectionCalls.has(name) && !(name === 'write' && isBrowserClipboard(node.expression))) add(nameNode, 'inject-call', `${name} inserts or evaluates markup or code and is not allowed in brand code`);
         if (rules.qrlIntrospection.has(name)) {
           const recv = unwrap(node.expression);
           if (!(name === 'resolve' && ts.isIdentifier(recv) && recv.text === 'Promise') && !isLocalMember(local, recv, name)) add(nameNode, 'qrl-introspection', `.${name}: reading a QRL's internals is not allowed`);
@@ -409,7 +421,8 @@ export function shapeFindings(layers, relFile, text) {
   return out;
 }
 
-export function checkOverlayShape({ root, layers, files, deployFiles = [] }) {
+export function checkOverlayShape({ root, layers, files, deployFiles = [], vendoredFiles = [] }) {
+  const vendored = new Set(vendoredFiles);
   const rootReal = fs.realpathSync(root);
   const findings = [];
   let checked = 0;
@@ -418,6 +431,7 @@ export function checkOverlayShape({ root, layers, files, deployFiles = [] }) {
     if (!isCodeFile(layers, rel)) continue;
     const abs = path.join(rootReal, rel);
     if (deployExemption(layers, rel, deployFiles)) { findings.push(...presenceFindings(rootReal, rel)); continue; }
+    if (vendored.has(rel)) { findings.push(...presenceFindings(rootReal, rel)); continue; }
     if (!fs.existsSync(abs)) { findings.push({ file: rel, line: 1, col: 1, rule: 'file-missing', message: `${rel} is listed but does not exist` }); continue; }
     checked++;
     findings.push(...shapeFindings(layers, rel, fs.readFileSync(abs, 'utf8')));
@@ -456,7 +470,7 @@ function main() {
     console.log('check-code-shape: no overlay files (base alone), nothing to check');
     return;
   }
-  const { findings, checked } = checkOverlayShape({ root, layers, files, deployFiles: resolveDeployFiles(opts, root) });
+  const { findings, checked } = checkOverlayShape({ root, layers, files, deployFiles: resolveDeployFiles(opts, root), vendoredFiles: resolveVendoredFiles(root) });
   for (const f of findings) console.error(formatFinding(f));
   if (findings.length > 0) {
     console.error(`check-code-shape: ${findings.length} finding(s) in ${files.length} overlay file(s)`);

@@ -418,12 +418,13 @@ export function importFindings(ctx, relFile, text) {
  * (imports.transitiveL1Allow); anything else in L1 (contexts, providers, services, controllers, ...) is an
  * import-l1-transitive finding that names the chain, so an L2 re-export cannot launder a forbidden module.
  */
-export function transitiveFindings(ctx, startRel, readFile) {
+export function transitiveFindings(ctx, startRel, readFile, vendored = new Set()) {
   const { layers, resolver } = ctx;
   const out = [];
   const seen = new Set([startRel]);
   const allowL1 = (rel) => (layers.imports.transitiveL1Allow ?? []).some((g) => matchGlob(g, rel));
   const visit = (rel, chain) => {
+    if (vendored.has(rel)) return;
     let text;
     try { text = readFile(rel); } catch { return; }
     if (text === null || text === undefined) return;
@@ -556,7 +557,17 @@ export function presenceFindings(rootReal, rel) {
   return [];
 }
 
-export function checkOverlayImports({ root, layers, files, deployFiles = [] }) {
+/** Compose writes the layer's vendored files (hash-verified there) here; the import and shape rules skip their content. */
+export const VENDORED_LIST = '.compose-vendored-files.txt';
+
+/** The vendored list of a composed tree: only src/brand/ paths count. None outside a composed tree. */
+export function resolveVendoredFiles(root) {
+  const list = path.join(root, VENDORED_LIST);
+  return fs.existsSync(list) ? readOverlayList(list).filter((f) => normalizeRel(f).startsWith('src/brand/')) : [];
+}
+
+export function checkOverlayImports({ root, layers, files, deployFiles = [], vendoredFiles = [] }) {
+  const vendored = new Set(vendoredFiles);
   const resolver = createResolver(root);
   const ctx = { layers, resolver };
   const readBase = (rel) => { const p = path.join(resolver.rootReal, rel); return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null; };
@@ -573,6 +584,7 @@ export function checkOverlayImports({ root, layers, files, deployFiles = [] }) {
       findings.push(...executableAssetFindings(rel, () => { try { return fs.readFileSync(abs, 'utf8'); } catch { return null; } }));
     }
     if (!isCodeFile(layers, rel)) continue;
+    if (vendored.has(rel)) { findings.push(...presenceFindings(resolver.rootReal, rel)); continue; }
     // Windows does not implement O_NOFOLLOW. Check path components before opening
     // and compare the open handle with the same regular file before reading.
     const pathFindings = presenceFindings(resolver.rootReal, rel);
@@ -600,7 +612,7 @@ export function checkOverlayImports({ root, layers, files, deployFiles = [] }) {
     }
     checked++;
     findings.push(...importFindings(ctx, rel, text));
-    findings.push(...transitiveFindings(ctx, rel, readBase));
+    findings.push(...transitiveFindings(ctx, rel, readBase, vendored));
   }
   return { findings, checked };
 }
@@ -678,7 +690,7 @@ function main() {
     console.log('check-imports: no overlay files (base alone), nothing to check');
     return;
   }
-  const { findings, checked } = checkOverlayImports({ root, layers, files, deployFiles: resolveDeployFiles(opts, root) });
+  const { findings, checked } = checkOverlayImports({ root, layers, files, deployFiles: resolveDeployFiles(opts, root), vendoredFiles: resolveVendoredFiles(root) });
   for (const f of findings) console.error(formatFinding(f));
   if (findings.length > 0) {
     console.error(`check-imports: ${findings.length} finding(s) in ${files.length} overlay file(s)`);

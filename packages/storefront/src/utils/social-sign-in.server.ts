@@ -13,6 +13,7 @@ import { appleSignInClientIdForHost } from '~/config/apple-signin';
 import { gatewaysFromShopConfig } from '~/platform/dns-prefetch';
 import { safeAfterSignInUrl } from '~/utils/sign-in-next';
 import { apiBase } from '~/utils/sellright';
+import { noOutsideScripts } from '~/utils/no-outside-scripts';
 
 export interface SocialSignInIds {
 	google: string;
@@ -103,7 +104,8 @@ export async function socialSignInIdsForHost(host: string, opts: ReadOptions = {
 	const facts = await storeConfigFacts(h, opts);
 	const ids = facts?.ids ?? NONE;
 	const env = fallback(h);
-	return { google: ids.google || env.google, apple: ids.apple || env.apple };
+	// Without outside script Apple stays off (its library is Apple's); Google is a redirect and needs only the id.
+	return { google: ids.google || env.google, apple: noOutsideScripts() ? '' : ids.apple || env.apple };
 }
 
 /** #425: the payment gateways this host's store enables (GET /v1/shop/config `gateways`), from the same cached read; [] on failure. */

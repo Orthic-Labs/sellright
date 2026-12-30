@@ -40,7 +40,7 @@
           },
           "head": {
             "$ref": "#/definitions/pageHead"
-          }
+          }, "policy": { "type": "object", "additionalProperties": false, "properties": { "loopbackForms": { "type": "boolean", "const": true }, "openerPolicy": { "type": "string", "enum": ["same-origin", "same-origin-allow-popups", "unsafe-none"] }, "referrerPolicy": { "type": "string", "enum": ["origin", "no-referrer"] } } }
         }
       }
     },

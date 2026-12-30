@@ -19,6 +19,8 @@ export interface DeclaredContent {
 	path: string;
 	pageKey: string;
 	head?: { title?: string; description?: string; noindex?: boolean };
+	/** Only with VITE_NO_OUTSIDE_SCRIPTS=1 (platform/page-policy.ts). */
+	policy?: { loopbackForms?: true; openerPolicy?: 'same-origin' | 'same-origin-allow-popups' | 'unsafe-none'; referrerPolicy?: 'origin' | 'no-referrer' };
 }
 
 export interface ContentRoutesInput {

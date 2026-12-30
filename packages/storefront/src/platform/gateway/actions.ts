@@ -39,7 +39,7 @@ export const ACTIONS = {
 	'filters.value': { args: [str], result: VOID },
 	'filters.search': { args: [str], result: VOID },
 	'shell.cart-toggle': { args: [], result: ACTION_RESULT, failure: ACTION_FAILED },
-	'shell.login': { args: [], result: ACTION_RESULT, failure: ACTION_FAILED },
+	'shell.login': { args: [opt(bool)], result: ACTION_RESULT, failure: ACTION_FAILED },
 	'shell.logout': { args: [], result: ACTION_RESULT, failure: ACTION_FAILED },
 	'shell.account': { args: [], result: ACTION_RESULT, failure: ACTION_FAILED },
 	'home.subscribe': { args: [str, str], result: FORM_RESULT, failure: FORM_FAILED },

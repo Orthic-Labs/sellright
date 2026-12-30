@@ -55,6 +55,10 @@ export default defineConfig((config) => {
   const outDirSuffix = process.env.SELLRIGHT_BUILD_SUFFIX ? `-${process.env.SELLRIGHT_BUILD_SUFFIX}` : '';
 
   return {
+    // VITE_NO_OUTSIDE_SCRIPTS: Stripe.js is another host's script, so its loader is a stub (src/utils/no-stripe.ts).
+    resolve: (process.env.VITE_NO_OUTSIDE_SCRIPTS || env.VITE_NO_OUTSIDE_SCRIPTS) === '1'
+      ? { alias: { '@stripe/stripe-js/pure': fileURLToPath(new URL('./src/utils/no-stripe.ts', import.meta.url)) } }
+      : {},
     logLevel: 'info', // Show build progress and info logs
     base: '/', // Ensure root-relative URLs
     // Vite 8 / Rolldown (ported from the Rotten Hand and Damned storefronts): the

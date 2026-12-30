@@ -103,7 +103,7 @@ describe('warm graph (#425 step 3)', () => {
 			document.head.innerHTML = '';
 			document.body.innerHTML = html;
 			history.replaceState(null, '', '/shop/');
-			new Function(warmScript({ cart: ['/build/c.js'], home: [], shop: ['/build/s.js'], product: [], checkout: [] }))();
+			new Function(warmScript({ login: [], cart: ['/build/c.js'], home: [], shop: ['/build/s.js'], product: [], checkout: [] }))();
 			await new Promise((r) => setTimeout(r, 300));
 			return [...document.querySelectorAll('link')].map((l) => l.getAttribute('href'));
 		};
@@ -122,7 +122,7 @@ describe('warm graph (#425 step 3)', () => {
 			history.replaceState(null, '', path);
 			const listening: [string, EventListener][] = [], own = window.addEventListener, add = own.bind(window) as (t: string, f: EventListener) => void;
 			window.addEventListener = ((t: string, f: EventListener) => { listening.push([t, f]); add(t, f); }) as typeof own;
-			new Function(warmScript({ cart: ['/build/c.js'], home: [], shop: [], product: [], checkout: [] }))();
+			new Function(warmScript({ login: [], cart: ['/build/c.js'], home: [], shop: [], product: [], checkout: [] }))();
 			window.addEventListener = own;
 			if (scroll) window.dispatchEvent(new Event('scroll'));
 			await new Promise((r) => setTimeout(r, 300));
@@ -143,7 +143,7 @@ describe('warm graph (#425 step 3)', () => {
 			history.replaceState(null, '', path);
 			const listening: [string, EventListener][] = [], own = window.addEventListener, add = own.bind(window) as (t: string, f: EventListener) => void;
 			window.addEventListener = ((t: string, f: EventListener) => { listening.push([t, f]); add(t, f); }) as typeof own;
-			new Function(warmScript({ cart: ['/build/c7.js'], home: [], shop: [], product: ['/build/p7.js'], checkout: [] }))();
+			new Function(warmScript({ login: [], cart: ['/build/c7.js'], home: [], shop: [], product: ['/build/p7.js'], checkout: [] }))();
 			window.addEventListener = own;
 			await new Promise((r) => setTimeout(r, 300));
 			window.dispatchEvent(new Event('scroll'));
@@ -164,7 +164,7 @@ describe('warm graph (#425 step 3)', () => {
 			document.head.innerHTML = '';
 			history.replaceState(null, '', path);
 			(window as unknown as Record<string, unknown>).__srEarly = { h: path, r: {}, sj };
-			new Function(warmScript({ cart: [], home: [], shop: [], product: [], checkout: ['/build/o1.js', '/build/o2.js'] }))();
+			new Function(warmScript({ login: [], cart: [], home: [], shop: [], product: [], checkout: ['/build/o1.js', '/build/o2.js'] }))();
 			await new Promise((r) => setTimeout(r, 300));
 			const own = [...document.querySelectorAll('link[rel="modulepreload"]')], stripe = () => document.querySelectorAll(`link[rel="preload"][href="${STRIPE_JS}"]`).length;
 			const seen = [stripe()];
@@ -189,7 +189,7 @@ describe('warm graph (#425 step 3)', () => {
 		document.body.innerHTML = '<a q:link href="/products/bead/?v=2">Bead</a>';
 		document.cookie = 'sr_cart=; path=/; max-age=0';
 		history.replaceState(null, '', '/shop/');
-		new Function(warmScript({ cart: ['/build/c2.js'], home: [], shop: [], product: ['/build/p2.js'], checkout: [] }))();
+		new Function(warmScript({ login: [], cart: ['/build/c2.js'], home: [], shop: [], product: ['/build/p2.js'], checkout: [] }))();
 		const links = () => [...document.querySelectorAll('link')].map((l) => l.getAttribute('href')).filter((h) => /2/.test(h!));
 		window.dispatchEvent(new Event('scroll'));
 		await new Promise((r) => setTimeout(r, 300));
@@ -215,7 +215,7 @@ describe('warm graph (#425 step 3)', () => {
 		document.body.innerHTML = '<a q:link href="/products/ring/?v=2">Ring</a>';
 		history.replaceState(null, '', '/shop/');
 		document.documentElement.setAttribute('q:manifest-hash', 'abc');
-		new Function(warmScript({ cart: [], home: [], shop: [], product: [], checkout: [] }, productData(m)))();
+		new Function(warmScript({ login: [], cart: [], home: [], shop: [], product: [], checkout: [] }, productData(m)))();
 		document.querySelector('a')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
 		expect([...new Set([...document.querySelectorAll('link[rel="preload"]')].map((l) => l.getAttribute('href')).filter((h) => h!.includes('/ring/')))])
 			.toEqual(['/products/ring/q-route.json?v=2', '/products/ring/q-loader-Loader1.abc.json?v=2', '/products/ring/q-loader-Loader2.abc.json?v=2']);
@@ -227,7 +227,7 @@ describe('warm graph (#425 step 3)', () => {
 		document.body.innerHTML = '<a href="/products/plain/">Plain</a>';
 		history.replaceState(null, '', '/shop/');
 		document.documentElement.setAttribute('q:manifest-hash', 'abc');
-		new Function(warmScript({ cart: [], home: [], shop: [], product: ['/build/plain.js'], checkout: [] }, ['Loader1']))();
+		new Function(warmScript({ login: [], cart: [], home: [], shop: [], product: ['/build/plain.js'], checkout: [] }, ['Loader1']))();
 		document.querySelector('a')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
 		expect([...document.querySelectorAll('link')].map((l) => l.getAttribute('href')).filter((h) => /plain/.test(h!))).toEqual(['/build/plain.js']);
 		document.documentElement.removeAttribute('q:manifest-hash');
@@ -241,7 +241,7 @@ describe('warm graph (#425 step 3)', () => {
 			document.addEventListener = ((t: string, f: EventListener) => { heard.push([t, f]); }) as typeof own;
 			vi.stubGlobal('navigator', { connection: { saveData } });
 			try {
-				new Function(warmScript({ cart: ['/build/c.js'], home: [], shop: [], product: [], checkout: ['/build/co1.js', '/build/co2.js'] }))();
+				new Function(warmScript({ login: [], cart: ['/build/c.js'], home: [], shop: [], product: [], checkout: ['/build/co1.js', '/build/co2.js'] }))();
 				const links = () => [...document.querySelectorAll('link')].map((l) => l.getAttribute('href'));
 				const before = links();
 				for (let i = 0; i < 2; i++) heard.filter(([t]) => t === 'sr-warm-checkout').forEach(([, f]) => f(new Event('sr-warm-checkout')));

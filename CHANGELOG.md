@@ -10,6 +10,21 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.38 - 2026-12-30
+
+- Changed: the sign-in window over a page (checkout, account menu) offers everything the sign-in page does: Google, Apple, passkey, mailed link, sign-up
+  and reset, and the passkey offer afterwards. `/login` is a second address of the sign-in page (#772).
+- Fixed: the sign-in form no longer moves while the security check and Google's button load (#774).
+- Added: `VITE_NO_OUTSIDE_SCRIPTS=1` builds a site whose pages load and frame nothing from another host, under a fixed strict content policy. Google
+  sign-in then goes to Google's page and back (register `<origin>/sign-in/google/`); Apple sign-in, card forms and Turnstile are off (#773).
+- Added: `/sign-in/app/` signs a store's own desktop or phone app in through the browser, after the customer's own press. Off unless
+  `VITE_APP_SIGN_IN_PATH` names the store's account service (#777).
+- Added: a brand layer may carry vendored files, each with a sha256 that compose verifies, and one content page may have its own opener, referrer and
+  form policy in a build without outside scripts (#775).
+- Changed: a page to return to after signing in may have an address of up to 2,048 characters (was 512) (#777).
+- Fixed: a page with a stricter referrer policy of its own, such as a private gallery, kept the general one, because the HTML repeated that one (#777).
+- Guard: customer ids are random and never reissued; a test fails when that changes (#776).
+
 ## 0.4.37 - 2026-12-30
 
 - Changed: the sign-in page has its Google and passkey buttons from the start, and its code comes in one go. Far from the server they appeared

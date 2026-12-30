@@ -26,6 +26,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EARLY_READS_GLOBAL } from './early-reads';
+import { GOOGLE_FRAGMENT_GLOBAL } from '~/providers/shop/account/google-redirect';
+import { noOutsideScripts } from '~/utils/no-outside-scripts';
 
 interface ManifestSymbol { origin: string; displayName: string; ctxName: string; ctxKind: string }
 interface Manifest { symbols: Record<string, ManifestSymbol>; mapping: Record<string, string>; bundles: Record<string, { imports?: string[] }> }
@@ -33,7 +35,7 @@ interface Manifest { symbols: Record<string, ManifestSymbol>; mapping: Record<st
 /** The address @stripe/stripe-js/pure loads (it exports no constant; the test compares them): another one would be fetched twice. */
 export const STRIPE_JS = 'https://js.stripe.com/endive/stripe.js';
 
-export type WarmGroup = 'cart' | 'home' | 'shop' | 'product' | 'checkout';
+export type WarmGroup = 'login' | 'cart' | 'home' | 'shop' | 'product' | 'checkout';
 
 // useVisibleTask$ counts as render code: the cart drawer's tasks (CartExpress, ExpressCheckout) run as it opens, and a cold
 // task file put four serial ~0.75 s fetches on the add-to-cart click (#427, measured live 2026-11-01).
@@ -43,6 +45,8 @@ const isRender = (s: ManifestSymbol) => s.ctxKind !== 'eventHandler' && RENDER_C
 const PRODUCT = /^(routes\/products\/|routes\/shop\/\[slug\]\/|brand-slots\/route\.product|platform\/controllers\/(product|stock-read|configurator|cart-preload)|components\/reviews\/|brand\/configurator\/)/;
 
 const GROUPS: Record<WarmGroup, (s: ManifestSymbol, brandHome: boolean) => boolean> = {
+	// The login modal (#427: nothing of it on an ordinary page until somebody reaches for a sign-in control).
+	login: (s) => /^(components\/auth\/|contexts\/LoginModalContext)/.test(s.origin) && (isRender(s) || s.ctxKind === 'eventHandler'),
 	// The cart toggle's own functions (platform/cart.ts useCartToggle, gateway bindAction) were two serial ~0.3 s fetches
 	// after the drawer code had warmed on the header cart hover (#427, live 2026-11-01).
 	// Everything the drawer renders, not only components/cart: shared ui and icons (image, quantity, trash, check), the
@@ -85,8 +89,8 @@ function closure(m: Manifest, files: readonly (string | undefined)[], base: stri
 }
 
 // The sign-in pages' own code (the `signin` group): their symbols, the step they may show and the shell around them.
-const SIGN_IN = /^(routes\/sign-in\/index\.tsx|routes\/account\/magic-link\/|components\/auth\/PasskeyOffer\.tsx)/;
-const SIGN_IN_PATH = /^\/(sign-in|account\/magic-link)\/?$/;
+const SIGN_IN = /^(routes\/sign-in\/(google\/)?index\.tsx|routes\/account\/magic-link\/|components\/auth\/(SignInPanel|SignInError|PasskeyOffer)\.tsx)/;
+const SIGN_IN_PATH = /^\/(sign-in|sign-in\/google|login|account\/magic-link)\/?$/;
 
 /** What /sign-in and /account/magic-link fetch to work. Not in the warm script: these go into those two pages' head. */
 export function signInGroup(m: Manifest, base = '/build/'): string[] {
@@ -101,6 +105,8 @@ export const pagePreloads = (path: string, signIn: readonly string[]): readonly 
 
 /** In the head of /sign-in: a browser without WebAuthn never shows the passkey button, so nothing moves. */
 export const NO_WEBAUTHN_SCRIPT = "window.PublicKeyCredential||document.documentElement.classList.add('sr-no-webauthn')";
+/** In the head of /sign-in/google/: the token leaves the address bar before anything else runs (google-redirect.ts). */
+export const GOOGLE_RETURN_SCRIPT = `location.hash&&(window.${GOOGLE_FRAGMENT_GLOBAL}=location.hash,history.replaceState(history.state,'',location.pathname+location.search))`;
 export const isSignInPage = (path: string): boolean => SIGN_IN_PATH.test(path);
 
 /** The sign-in group of this build, from <distDir>/q-manifest.json, or none. */
@@ -134,7 +140,8 @@ export function warmScript(groups: Record<WarmGroup, string[]>, data: string[] =
 	return `(()=>{var g=${JSON.stringify(groups)},q=${JSON.stringify(data)},d={},c=0,P;function w(k,low,then){if(d[k])return;d[k]=1;var a=g[k]||[],n=a.length,one=function(){if(!--n&&then)then();if(!--c)back()};c+=n;for(var i=0;i<a.length;i++){var l=document.createElement('link');l.rel='modulepreload';l.href=a[i];if(low)l.fetchPriority='low';l.onload=l.onerror=one;document.head.appendChild(l)}}` +
 		// #684: Stripe.js (330 KB, its own host) right after the checkout's own files, not after they have also run. Only with a bag and a Stripe
 		// shop (early-reads.ts sets `sj`), never beside our own files: two hosts share the phone's line without any order.
-		`function pay(){var s=window.${EARLY_READS_GLOBAL};if(s&&s.sj)s.sj.then(function(y){if(!y||location.pathname!=='/checkout/')return;var l=document.createElement('link');l.rel='preload';l.as='script';l.href='${STRIPE_JS}';document.head.appendChild(l)})}` +
+		// Without outside script there is no Stripe.js to ask for.
+		(noOutsideScripts() ? `function pay(){}` : `function pay(){var s=window.${EARLY_READS_GLOBAL};if(s&&s.sj)s.sj.then(function(y){if(!y||location.pathname!=='/checkout/')return;var l=document.createElement('link');l.rel='preload';l.as='script';l.href='${STRIPE_JS}';document.head.appendChild(l)})}`) +
 		`function sd(){return!!(navigator.connection&&navigator.connection.saveData)}` +
 		`function bag(){if(!sd()&&location.pathname.indexOf('/checkout')!==0)w('cart',1)}` +
 		`function after(){var f=function(){if(sd())return;var p=location.pathname;if(p==='/')w('home',1);else if(p.indexOf('/checkout')===0)w('checkout',1,pay);else if(p==='/shop/'){if(document.querySelector('button[data-live-sku]'))w('shop',1)}else if(/^\\/(products|shop)\\/[^/]+\\/?$/.test(p))w('product',1);if(/(^|; )sr_cart=/.test(document.cookie))bag()};'requestIdleCallback'in window?requestIdleCallback(f,{timeout:2000}):setTimeout(f,200)}` +
@@ -142,7 +149,7 @@ export function warmScript(groups: Record<WarmGroup, string[]>, data: string[] =
 		`addEventListener('scroll',function(){var f=function(){var p=location.pathname;if(sd()||document.querySelector('button[data-live-sku]')||/^\\/(products|shop)\\/[^/]+\\/?$/.test(p))return;if(/^\\/(shop|collections)\\//.test(p))w('product',1);bag()};'requestIdleCallback'in window?requestIdleCallback(f,{timeout:2000}):setTimeout(f,200)},{once:true,passive:true});` +
 		`function ask(h){if(d[h])return;d[h]=1;var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href=h;document.head.appendChild(l)}` +
 		`function route(u){if(u.pathname===location.pathname)return;var p=u.pathname.replace(/\\/?$/,'/'),c=document.querySelector('[q\\\\:manifest-hash]'),v=c&&c.getAttribute('q:manifest-hash');ask(p+'q-route.json'+u.search);if(v&&!sd())q.forEach(function(i){ask(p+'q-loader-'+i+'.'+v+'.json'+u.search)})}` +
-		`function intent(e){if((e.type==='pointerdown'||e.type==='touchstart')&&/^\\/(products|shop)\\/[^/]+\\/?$/.test(location.pathname)){w('product');w('cart')}if(e.type!=='pointerover'&&e.type!=='focusin'&&location.pathname==='/shop/'&&e.target.closest&&e.target.closest('button[data-live-sku]')){w('shop');w('cart')}var t=e.target,b=t&&t.closest?t.closest('button'):null;if(b&&/cart|bag/i.test((b.getAttribute('aria-label')||'')+' '+b.textContent))w('cart');var a=t&&t.closest?t.closest('a[href],[data-warm]'):null;if(!a)return;var k=a.getAttribute('data-warm');if(k){w(k);return}try{var u=new URL(a.href,location.href);if(u.origin!==location.origin)return;if(u.pathname.indexOf('/checkout')===0)w('checkout');else if(/^\\/(products|shop)\\/[^/]+\\/?$/.test(u.pathname)){w('product');if((e.type==='pointerdown'||e.type==='touchstart')&&a.hasAttribute('q:link'))route(u)}}catch(x){}}` +
+		`function intent(e){if((e.type==='pointerdown'||e.type==='touchstart')&&/^\\/(products|shop)\\/[^/]+\\/?$/.test(location.pathname)){w('product');w('cart')}if(e.type!=='pointerover'&&e.type!=='focusin'&&location.pathname==='/shop/'&&e.target.closest&&e.target.closest('button[data-live-sku]')){w('shop');w('cart')}var t=e.target,b=t&&t.closest?t.closest('button'):null;if(b&&/sign ?in|log ?in/i.test((b.getAttribute('aria-label')||'')+' '+b.textContent))w('login');if(b&&/cart|bag/i.test((b.getAttribute('aria-label')||'')+' '+b.textContent))w('cart');var a=t&&t.closest?t.closest('a[href],[data-warm]'):null;if(!a)return;var k=a.getAttribute('data-warm');if(k){w(k);return}try{var u=new URL(a.href,location.href);if(u.origin!==location.origin)return;if(u.pathname.indexOf('/checkout')===0)w('checkout');else if(/^\\/(products|shop)\\/[^/]+\\/?$/.test(u.pathname)){w('product');if((e.type==='pointerdown'||e.type==='touchstart')&&a.hasAttribute('q:link'))route(u)}}catch(x){}}` +
 		`document.addEventListener('sr-warm-checkout',function(){if(!sd())w('checkout',1)});` +
 		`['pointerover','focusin','pointerdown','touchstart'].forEach(function(t){document.addEventListener(t,intent,{capture:true,passive:true})});` +
 		// #730: a tap whose code is still on its way: pictures out of sight stop loading until it is there (3 s at most, or a scroll). On a slow

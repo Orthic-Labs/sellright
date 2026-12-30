@@ -56,12 +56,15 @@ export interface CspOptions {
 	analytics?: { script: string[]; connect: string[] };
 	/** Only the platform's fixed privacy embed origin; head.json embeds.youtube must opt in. */
 	youtubeEmbed?: boolean;
+	/** VITE_NO_OUTSIDE_SCRIPTS: the fixed policy below, whatever else is configured. */
+	noOutsideScripts?: boolean;
 }
 
 const CF_INSIGHTS_ORIGIN = 'https://static.cloudflareinsights.com';
 const withSources = (base: string, extra: string[] = []) => [base, ...extra].join(' ');
 
-export function buildCsp({ nonce, apiOrigin, turnstileSiteKey, ipCountryFallback, sheerIdEnabled, google, apple, analytics, youtubeEmbed }: CspOptions): string {
+export function buildCsp({ nonce, apiOrigin, turnstileSiteKey, ipCountryFallback, sheerIdEnabled, google, apple, analytics, youtubeEmbed, noOutsideScripts }: CspOptions): string {
+	if (noOutsideScripts) return ownScriptsCsp(nonce);
 	const turnstile = (turnstileSiteKey ?? '').trim() ? ` ${TURNSTILE_ORIGIN}` : '';
 	const ipLookup = ipCountryFallbackEnabled(ipCountryFallback) ? ` ${IP_LOOKUP_ORIGIN}` : '';
 	const sheerId = sheerIdEnabled === true ? ` ${SHEERID_ORIGIN}` : '';
@@ -90,6 +93,41 @@ export function buildCsp({ nonce, apiOrigin, turnstileSiteKey, ipCountryFallback
 	].join('; ');
 }
 
+
+/**
+ * A worker is bound by the policy on its own script's response, not by the page's, so a site with no outside script sends the
+ * policy with every built script (a worker need not have "worker" in its name). No nonce: these answers are cached.
+ */
+export function builtScriptPolicy(): (req: { path: string }, res: { setHeader(name: string, value: string): void }, next: () => void) => void {
+	const policy = ownScriptsCsp(undefined);
+	return (req, res, next) => {
+		if (/\.m?js$/i.test(req.path)) res.setHeader('Content-Security-Policy', policy);
+		next();
+	};
+}
+
+/**
+ * The policy of a site with no outside script. `wasm-unsafe-eval` compiles WebAssembly and nothing else; workers.dev is the one
+ * outside host the page may talk to. style-src keeps 'unsafe-inline': the pages carry style="" attributes and Qwik inserts
+ * its components' <style> elements without a nonce.
+ */
+function ownScriptsCsp(nonce: string | undefined): string {
+	return [
+		`default-src 'self'`,
+		`script-src 'self' 'sha256-${CHECKOUT_RULES_SHA256}' 'sha256-${SHOP_RULES_SHA256}'${nonce ? ` 'nonce-${nonce}'` : ''} 'wasm-unsafe-eval'`,
+		`style-src 'self' 'unsafe-inline'`,
+		`img-src 'self' data:`,
+		`font-src 'self'`,
+		`connect-src 'self' https://*.workers.dev`,
+		`frame-src 'none'`,
+		`object-src 'none'`,
+		`base-uri 'none'`,
+		`worker-src 'self'`,
+		`form-action 'self'`,
+		`frame-ancestors 'none'`,
+		`upgrade-insecure-requests`,
+	].join('; ');
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ADR-0001 item 4: CSP by hash for a shell render (no nonce). The express layer renders a shell request without a nonce, buffers

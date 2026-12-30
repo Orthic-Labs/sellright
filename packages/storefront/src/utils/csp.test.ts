@@ -151,8 +151,8 @@ describe('entry.express.tsx emits the built policy', () => {
 		expect(src).toContain('sheerIdEnabled: theme.sheerIdEnabled');
 	});
 
-	it('every Turnstile loader in the base (sign-in, login modal, shared widget) uses the allowed origin', () => {
-		for (const f of ['src/routes/sign-in/index.tsx', 'src/components/auth/LoginModal.tsx', 'src/utils/turnstile-widget.ts']) {
+	it('every Turnstile loader in the base (sign-in page and login modal, shared widget) uses the allowed origin', () => {
+		for (const f of ['src/components/auth/SignInPanel.tsx', 'src/utils/turnstile-widget.ts']) {
 			expect(readFileSync(join(process.cwd(), f), 'utf8')).toContain(`${TURNSTILE_ORIGIN}/turnstile/`);
 		}
 	});
@@ -290,5 +290,22 @@ describe('#425 inline speculation rules', () => {
 		}
 		const { withScriptHashes } = await import('./csp');
 		expect(directive(withScriptHashes(buildCsp({ nonce: undefined }), ["'sha256-PAGE'"]), 'script-src')).toContain(hash);
+	});
+});
+
+describe('built scripts of a site with no outside script', () => {
+	it('every script file carries the page policy without a nonce; other files carry none', async () => {
+		const { builtScriptPolicy } = await import('./csp');
+		const run = (path: string) => {
+			const set: Record<string, string> = {};
+			let passed = false;
+			builtScriptPolicy()({ path }, { setHeader: (n, v) => void (set[n] = v) }, () => void (passed = true));
+			expect(passed).toBe(true);
+			return set['Content-Security-Policy'];
+		};
+		const page = buildCsp({ nonce: undefined, noOutsideScripts: true });
+		for (const path of ['/hash.worker-abc.js', '/q-abc.js', '/worker.mjs']) expect(run(path)).toBe(page);
+		expect(page).toContain("connect-src 'self' https://*.workers.dev");
+		expect(run('/style.css')).toBeUndefined();
 	});
 });

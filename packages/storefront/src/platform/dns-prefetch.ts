@@ -5,6 +5,7 @@
 //     (Stripe) reports none of NMI/Sezzle and gets none of their hosts.
 //   - SheerID: the built theme flag (VITE_SHEERID_ENABLED, the same flag the CSP and the offer use).
 //   - Geo-IP: ipapi.co only while the browser country fallback is on (VITE_IP_COUNTRY_FALLBACK, utils/visitor-country.ts).
+import { noOutsideScripts } from '~/utils/no-outside-scripts';
 import { PROVIDER_PREFETCH_ORIGINS } from '~/platform/payments/labels';
 import { ipCountryFallbackEnabled } from '~/utils/visitor-country';
 import { IP_LOOKUP_ORIGIN, SHEERID_ORIGIN } from '~/utils/csp';
@@ -41,6 +42,7 @@ export interface DnsPrefetchInputs {
 /** The dns-prefetch origins for this brand, in the order the head emitted them. Pure. */
 export function dnsPrefetchOrigins({ gateways, sheerIdEnabled, ipCountryFallback }: DnsPrefetchInputs): string[] {
 	const out: string[] = [];
+	if (noOutsideScripts()) return out;
 	if (gateways.includes('nmi')) out.push(NMI_PREFETCH_ORIGIN);
 	if (sheerIdEnabled) out.push(SHEERID_ORIGIN);
 	if (gateways.includes('sezzle')) out.push(...PROVIDER_PREFETCH_ORIGINS);

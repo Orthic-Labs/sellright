@@ -83,7 +83,7 @@ for (const [width, height] of [[1280, 800], [393, 852]] as const) {
 		await expect(button).toBeDisabled(); // a press now would do nothing, and says so
 		await expect(payButton(page)).toBeEnabled({ timeout: 10_000 });
 		// The section slides open for half a second: a press aimed at the button before that can land beside it.
-		await page.locator('#checkout-payment-section > div').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+		await page.locator('#checkout-payment-section > div.grid').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
 		const order = page.waitForResponse((r) => r.url().endsWith('/v1/shop/checkout') && r.request().method() === 'POST');
 		await payButton(page).click();
 		expect((await order).status()).toBe(200);

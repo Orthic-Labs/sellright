@@ -66,7 +66,8 @@ export interface ShellViewProps {
 	selling: boolean;
 	/** useCartToggle: opening the cart always runs the live stock refresh. */
 	onCartToggle$: Action;
-	onLogin$: Action;
+	/** `stay`: after signing in, this same address even where the store names another. */
+	onLogin$: Action<[stay?: boolean]>;
 	onLogout$: Action;
 	onAccount$: Action;
 }
