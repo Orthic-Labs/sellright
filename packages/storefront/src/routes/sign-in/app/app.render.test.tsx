@@ -36,7 +36,7 @@ describe('/sign-in/app and /signed-in/app', () => {
 		const { document: bare } = await ssrRenderToDom(<back.default />, {});
 		await trigger(bare.body, '[q-e\\:qinit],[q-d\\:qinit]', 'qinit');
 		expect(bare.body.textContent).toContain('Go back to the Shop app');
-		expect(bare.querySelector('button')).toBeNull();
+		expect(bare.querySelector('button')).toBeFalsy();
 		vi.unstubAllGlobals();
 	});
 	it('the question being waited on: only this tab, an hour, and a way back of ours', async () => {

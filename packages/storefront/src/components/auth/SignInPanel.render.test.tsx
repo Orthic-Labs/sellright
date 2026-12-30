@@ -49,7 +49,7 @@ it('after signing up: the mail can be sent again, once', async () => {
 	await trigger(body, '[data-testid="signup-resend"]', 'click');
 	await vi.waitFor(() => expect(body.textContent).toContain('We sent it again'));
 	expect(api.resendVerification).toHaveBeenCalledWith('ada@example.com', '');
-	expect(body.querySelector('[data-testid="signup-resend"]')).toBeNull();
+	expect(body.querySelector('[data-testid="signup-resend"]')).toBeFalsy();
 });
 
 it('after confirming: one press signs in with what was typed; not confirmed yet is said', async () => {
