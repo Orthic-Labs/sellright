@@ -39,6 +39,8 @@ export default [
       'server',
       'dist-e2e',
       'server-e2e',
+      // Type declarations of a package a brand ships as published: no code runs from them, and they are not ours to restyle
+      'src/brand/**/vendor/**/*.d.ts',
       // Sample trees the checkers and tools read as data; several break the rules on purpose
       'scripts/fixtures/brand-lint/tree',
       'scripts/fixtures/layers/snippets',
