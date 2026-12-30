@@ -17,7 +17,9 @@
 // shared the line with it (~50 ms on a slow phone, #716).
 // That first touch warms the product page's own code too: a tap before window load came before its warm, and cost one more round trip (#617).
 // Checkout's code warms on intent: a link to /checkout or an element marked
-// data-warm="checkout" (the cart's Checkout button; #427: warming it on every page load cost ~100 script files). A product link
+// data-warm="checkout" (the cart's Checkout button; #427: warming it on every page load cost ~100 script files), and quietly once the wallet
+// buttons in an open bag are ready (#759): on a phone the tap on Checkout leaves the page, and a browser without speculation rules (Safari)
+// fetched ~100 KB only after it. A product link
 // warms the product page's code the same way (shop -> product ran ~6 serial ~0.3 s fetch waves live). Event handlers
 // still load on demand. Code only: no stock, price or session read is started here. Save-Data skips the after-load warm only:
 // intent is the shopper asking for that code now, so it warms either way. The checkout page warms its own closure after load.
@@ -107,6 +109,7 @@ export function warmScript(groups: Record<WarmGroup, string[]>, data: string[] =
 		`function ask(h){if(d[h])return;d[h]=1;var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href=h;document.head.appendChild(l)}` +
 		`function route(u){if(u.pathname===location.pathname)return;var p=u.pathname.replace(/\\/?$/,'/'),c=document.querySelector('[q\\\\:manifest-hash]'),v=c&&c.getAttribute('q:manifest-hash');ask(p+'q-route.json'+u.search);if(v&&!sd())q.forEach(function(i){ask(p+'q-loader-'+i+'.'+v+'.json'+u.search)})}` +
 		`function intent(e){if((e.type==='pointerdown'||e.type==='touchstart')&&/^\\/(products|shop)\\/[^/]+\\/?$/.test(location.pathname)){w('product');w('cart')}if(e.type!=='pointerover'&&e.type!=='focusin'&&location.pathname==='/shop/'&&e.target.closest&&e.target.closest('button[data-live-sku]')){w('shop');w('cart')}var t=e.target,b=t&&t.closest?t.closest('button'):null;if(b&&/cart|bag/i.test((b.getAttribute('aria-label')||'')+' '+b.textContent))w('cart');var a=t&&t.closest?t.closest('a[href],[data-warm]'):null;if(!a)return;var k=a.getAttribute('data-warm');if(k){w(k);return}try{var u=new URL(a.href,location.href);if(u.origin!==location.origin)return;if(u.pathname.indexOf('/checkout')===0)w('checkout');else if(/^\\/(products|shop)\\/[^/]+\\/?$/.test(u.pathname)){w('product');if((e.type==='pointerdown'||e.type==='touchstart')&&a.hasAttribute('q:link'))route(u)}}catch(x){}}` +
+		`document.addEventListener('sr-warm-checkout',function(){if(!sd())w('checkout',1)});` +
 		`['pointerover','focusin','pointerdown','touchstart'].forEach(function(t){document.addEventListener(t,intent,{capture:true,passive:true})});` +
 		// #730: a tap whose code is still on its way: pictures out of sight stop loading until it is there (3 s at most, or a scroll). On a slow
 		// phone the 15 pictures of a shop page took more of the line than the code. A stopped picture starts again from its own address.

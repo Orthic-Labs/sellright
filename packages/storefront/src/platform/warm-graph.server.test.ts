@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { productData, STRIPE_JS, warmGroups, warmScript } from './warm-graph.server';
 
@@ -231,6 +231,25 @@ describe('warm graph (#425 step 3)', () => {
 		document.querySelector('a')!.dispatchEvent(new Event('pointerdown', { bubbles: true }));
 		expect([...document.querySelectorAll('link')].map((l) => l.getAttribute('href')).filter((h) => /plain/.test(h!))).toEqual(['/build/plain.js']);
 		document.documentElement.removeAttribute('q:manifest-hash');
+	});
+
+	it('the checkout\'s code comes once the bag\'s wallet buttons are ready, once and quietly, not with Save-Data (#759)', () => {
+		const run = (saveData: boolean) => {
+			document.head.innerHTML = '';
+			const heard: Array<[string, EventListener]> = [];
+			const own = document.addEventListener;
+			document.addEventListener = ((t: string, f: EventListener) => { heard.push([t, f]); }) as typeof own;
+			vi.stubGlobal('navigator', { connection: { saveData } });
+			try {
+				new Function(warmScript({ cart: ['/build/c.js'], home: [], shop: [], product: [], checkout: ['/build/co1.js', '/build/co2.js'] }))();
+				const links = () => [...document.querySelectorAll('link')].map((l) => l.getAttribute('href'));
+				const before = links();
+				for (let i = 0; i < 2; i++) heard.filter(([t]) => t === 'sr-warm-checkout').forEach(([, f]) => f(new Event('sr-warm-checkout')));
+				return [before, links()];
+			} finally { document.addEventListener = own; vi.unstubAllGlobals(); }
+		};
+		expect(run(false)).toEqual([[], ['/build/co1.js', '/build/co2.js']]);
+		expect(run(true)).toEqual([[], []]);
 	});
 
 	it('emits a script that only warms after load (no work at parse) and respects Save-Data', () => {

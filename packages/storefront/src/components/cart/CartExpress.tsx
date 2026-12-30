@@ -70,6 +70,7 @@ export const CartExpress = component$<{ buttonHeight?: number }>((props) => {
 				onPlaceOrder$={onPlaceOrder$}
 				onError$={onError$}
 				testId="cart-express-buttons"
+				warmsCheckout
 			/>
 			{error.value && <p role="alert" class="text-[11px] text-[#8a6d4a] mt-1">{error.value}</p>}
 		</div>

@@ -110,13 +110,22 @@ test('from the bag, where wallet buttons were ready, the card form does not wait
 	const stub = await installStripeStub(page);
 	const made = async (type: string) => (await stub.calls()).filter((c) => c.fn === 'elements.create' && c.type === type).length;
 	await page.addInitScript(() => { Object.assign(window, { __STRIPE_WALLETS: { applePay: true } }); });
+	// A phone does not hover: the test's mouse lies where the bag's Checkout button appears, and hovering it fetches the checkout's code too.
+	await page.addInitScript(() => document.addEventListener('pointerover', (e) => { if ((e.target as Element).closest?.('[data-warm]')) e.stopImmediatePropagation(); }, true));
 	await addToCart(page, PRODUCT.mug.slug);
 	await expect.poll(() => page.evaluate(() => sessionStorage.getItem('sr-stripe-parts')), { timeout: 15_000 }).toMatch(/^\d+$/);
 	await expect.poll(async () => (await page.context().cookies()).some((c) => c.name === 'sr_cart')).toBe(true);
+	// The checkout's own code is on its way already, before any tap (#759).
+	const asked = () => page.evaluate(() => performance.getEntriesByType('resource').map((r) => new URL(r.name).pathname).filter((p) => p.startsWith('/build/') && p.endsWith('.js')));
+	await page.waitForTimeout(1500);
+	const inBag = new Set(await asked());
 	// At the checkout the buttons take long, and so does the form once it is made.
 	await page.addInitScript(() => { Object.assign(window, { __STRIPE_WALLETS_MS: 8000, __STRIPE_READY_MS: 2500 }); });
 	await page.goto('/checkout/');
 	await expect.poll(() => made('payment'), { timeout: 15_000 }).toBe(1); // nothing typed, nothing scrolled
+	const needed = await asked();
+	const late = needed.filter((p) => !inBag.has(p));
+	expect(late.length, `${needed.length} files at the checkout, not asked for in the bag: ${late.join(' ')}`).toBeLessThan(needed.length / 5);
 	const row = page.getByTestId('checkout-express');
 	await expect(row, 'the buttons are still loading, their place is kept').toHaveAttribute('data-express-reserved', 'true');
 	await page.waitForTimeout(1000);
