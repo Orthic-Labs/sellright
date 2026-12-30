@@ -20,7 +20,8 @@ must update the matching changelog in the same push.
 - Added: `VITE_NO_OUTSIDE_SCRIPTS=1` builds a site whose pages load and frame nothing from another host, under a fixed strict content policy. Google
   sign-in then goes to Google's page and back (register `<origin>/sign-in/google/`); Apple sign-in, card forms and Turnstile are off (#773).
 - Added: `/sign-in/app/` signs a store's own desktop or phone app in through the browser, after the customer's own press. Off unless
-  `VITE_APP_SIGN_IN_PATH` names the store's account service (#777).
+  `VITE_APP_SIGN_IN_PATH` names the store's account service (#777). The server decides
+  who is asked, so the page comes finished (#781).
 - Added: a brand layer may carry vendored files, each with a sha256 that compose verifies, and one content page may have its own opener, referrer and
   form policy in a build without outside scripts (#775).
 - Changed: a page to return to after signing in may have an address of up to 2,048 characters (was 512) (#777).

@@ -1,19 +1,44 @@
 import { $, component$, useSignal, useVisibleTask$ } from '@qwik.dev/core';
-import type { RequestHandler } from '@qwik.dev/router';
+import { routeLoader$, type RequestHandler } from '@qwik.dev/router';
+import { AUTH_TOKEN, HOST_AUTH_TOKEN } from '~/constants';
 import { logout } from '~/providers/shop/account/account';
+import { bootstrapCustomer } from '~/providers/shop/account/bootstrap.server';
 import { useStoreIdentityLoader } from '~/routes/layout';
 import { clearCustomerCacheAfterMutation, getMe } from '~/services/customer';
 import { appSignInPath, askAppSignIn, readAppSignInAsk } from '~/utils/app-sign-in';
 import { createSEOHead } from '~/utils/seo';
 import { signInHref } from '~/utils/sign-in-next';
+import { srErrorStatus } from '~/utils/sellright';
 import { notFoundMarkup } from '../../[...catchall]/index';
 
 export const head = createSEOHead({ title: 'Sign in to the app', description: 'Sign in to the app on this device.', noindex: true });
 
-export const onRequest: RequestHandler = ({ headers, status }) => {
+/** Who is signed in is asked here, before anything is sent: a page that first loads its code to find out keeps a phone waiting. */
+export const onRequest: RequestHandler = async ({ headers, status, cookie, url, redirect, sharedMap, method }) => {
 	headers.set('Referrer-Policy', 'no-referrer');
-	if (!appSignInPath()) status(404);
+	if (!appSignInPath()) return void status(404);
+	if (method !== 'GET' || url.pathname.endsWith('/q-data.json')) return;
+	if (!readAppSignInAsk(url.search)) return;
+	const toSignIn = () => redirect(302, signInHref(url.pathname + url.search).replace('/sign-in?', '/sign-in/?')); // its final address: no second redirect
+	if (!cookie.get(HOST_AUTH_TOKEN)?.value && !cookie.get(AUTH_TOKEN)?.value) throw toSignIn();
+	try {
+		await bootstrapCustomer(headers, sharedMap);
+	} catch (error) {
+		if (srErrorStatus(error) === 401) throw toSignIn();
+	}
 };
+
+/** The question as it can be asked at once. Null: the page finds out itself (the shop did not answer, or no new document). */
+export const useAppSignInCustomer = routeLoader$(async ({ headers, sharedMap, url }): Promise<{ step: Step; email: string } | null> => {
+	if (!appSignInPath()) return null;
+	if (!readAppSignInAsk(url.search)) return { step: 'bad-link', email: '' };
+	try {
+		const me = await bootstrapCustomer(headers, sharedMap);
+		return { step: me.emailVerified ? 'ask' : 'unverified', email: me.email };
+	} catch {
+		return null;
+	}
+});
 
 type Step = 'loading' | 'ask' | 'sending' | 'cancelled' | 'bad-link' | 'unverified' | 'later';
 
@@ -28,8 +53,9 @@ const SAYS: Partial<Record<Step, string>> = {
 /** Anybody can send somebody a link to this page: nothing is signed in without the press, and no choice is remembered. */
 export default component$(() => {
 	const { identity } = useStoreIdentityLoader().value;
-	const step = useSignal<Step>('loading');
-	const email = useSignal('');
+	const known = useAppSignInCustomer().value;
+	const step = useSignal<Step>(known?.step ?? 'loading');
+	const email = useSignal(known?.email ?? '');
 
 	const toSignIn = $(() => window.location.replace(signInHref(window.location.pathname + window.location.search)));
 
@@ -38,6 +64,7 @@ export default component$(() => {
 		// Reached from the sign-in page without a new document, it would keep that page's headers.
 		const loaded = performance.getEntriesByType('navigation')[0]?.name;
 		if (loaded && new URL(loaded).pathname.replace(/\/$/, '') !== window.location.pathname.replace(/\/$/, '')) return window.location.reload();
+		if (step.value !== 'loading') return;
 		if (!readAppSignInAsk(window.location.search)) return void (step.value = 'bad-link');
 		try {
 			const me = await getMe();

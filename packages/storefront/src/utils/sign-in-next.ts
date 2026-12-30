@@ -43,7 +43,10 @@ export async function goAfterSignIn(
 ): Promise<void> {
 	const url = signInReturnPath() ? null : safeAfterSignInUrl(afterSignInUrl);
 	if (url) return leave(url);
-	await go(signInDestination());
+	const to = signInDestination();
+	// The app's page comes ready from the server and with its own headers: a new document, not a step inside this one.
+	if (/^\/sign-in\/app(?:\/|\?|$)/.test(to)) return leave(to);
+	await go(to);
 }
 
 /** What a store offers at sign-in, as the server read it for this host. */
