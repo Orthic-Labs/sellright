@@ -10,6 +10,11 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.35 - 2026-12-30
+
+- Changed: once the wallet buttons in the bag are ready, the browser fetches the checkout's own code. In Safari, which did so only after the tap on
+  Checkout, the card form comes sooner on a slow line. Nothing is fetched on a page that is only looked at, nor with Save-Data (#759).
+
 ## 0.4.34 - 2026-12-29
 
 - Fixed: Stripe's form has a separate billing address with its last digit. A shopper who went on to the card at once found the ZIP there empty (#756).

@@ -63,6 +63,8 @@ export interface ExpressCheckoutProps {
 	/** What waited for the buttons may go on: they are shown, are known not to come, or load beside it without harm (stripe-parts.ts). Can be
 	 *  called more than once. */
 	onSettled$?: QRL<() => void>;
+	/** The bag's buttons: once they are ready the checkout's own code is fetched, for the tap that probably comes next (#759). */
+	warmsCheckout?: boolean;
 }
 
 /** The checkout express row's height while reserved (its 16px bottom margin is kept as when visible): the label (16.5px line +
@@ -171,6 +173,7 @@ export const ExpressCheckout = component$<ExpressCheckoutProps>((props) => {
 			ece.on('ready', (ev) => {
 				if (disposed) return;
 				markStripeParts();
+				if (props.warmsCheckout) document.dispatchEvent(new Event('sr-warm-checkout')); // heard by the warm script (warm-graph.server.ts)
 				walletAvailable.value = hasExpressMethod(ev.availablePaymentMethods);
 				methods.value = expressMethods(ev.availablePaymentMethods);
 				noWallet.value = !walletAvailable.value;
