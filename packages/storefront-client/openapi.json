@@ -7955,6 +7955,11 @@
                     "type": "string",
                     "minLength": 20,
                     "maxLength": 16384
+                  },
+                  "nonce": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 256
                   }
                 },
                 "required": [
@@ -8017,6 +8022,9 @@
                         "emailVerified",
                         "isMigrated"
                       ]
+                    },
+                    "passkeyProof": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -8165,6 +8173,9 @@
                         "emailVerified",
                         "isMigrated"
                       ]
+                    },
+                    "passkeyProof": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -8211,6 +8222,11 @@
                     "type": "string",
                     "minLength": 20,
                     "maxLength": 16384
+                  },
+                  "nonce": {
+                    "type": "string",
+                    "minLength": 16,
+                    "maxLength": 256
                   }
                 },
                 "required": [
@@ -8273,6 +8289,9 @@
                         "emailVerified",
                         "isMigrated"
                       ]
+                    },
+                    "passkeyProof": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -8494,6 +8513,9 @@
                         "emailVerified",
                         "isMigrated"
                       ]
+                    },
+                    "passkeyProof": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -8598,6 +8620,9 @@
                         "emailVerified",
                         "isMigrated"
                       ]
+                    },
+                    "passkeyProof": {
+                      "type": "string"
                     }
                   },
                   "required": [
@@ -10116,13 +10141,18 @@
                         "appleServicesId": {
                           "type": "string",
                           "nullable": true
+                        },
+                        "afterSignInUrl": {
+                          "type": "string",
+                          "nullable": true
                         }
                       },
                       "required": [
                         "magicLink",
                         "passkeys",
                         "googleClientId",
-                        "appleServicesId"
+                        "appleServicesId",
+                        "afterSignInUrl"
                       ]
                     },
                     "checkout": {
@@ -29225,6 +29255,11 @@
                     "maxItems": 50
                   },
                   "storefrontUrl": {
+                    "type": "string",
+                    "nullable": true,
+                    "maxLength": 2048
+                  },
+                  "afterSignInUrl": {
                     "type": "string",
                     "nullable": true,
                     "maxLength": 2048

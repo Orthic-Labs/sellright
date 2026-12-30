@@ -728,9 +728,7 @@ func google1(r *R) {
 		{"sub": "g4", "email": "z@gmail.com", "email_verified": "false"}, {"sub": "g4", "email": "z@gmail.com", "email_verified": false}, {"sub": "g4", "email": "z@gmail.com", "aud": "another"}, {"sub": "", "email": "z@gmail.com"}, {"sub": "g4"}, {"sub": "g5", "email": "x@gmail.com.evil.example"}} {
 		r.google(claims)
 	}
-	r.Post("/v1/shop/auth/google", M{"credential": googleAnswer(400, `{"error":"invalid_token"}`)})
-	r.Post("/v1/shop/auth/google", M{"credential": googleAnswer(200, `<html>not json</html>`)})
-	r.Post("/v1/shop/auth/google", M{"credential": googleAnswer(503, `{}`)})
+	r.Post("/v1/shop/auth/google", M{"credential": "not-a-token-at-all-0000"}) // key outages: federated_test.go
 	for i, c := range []M{{"googleClientId": "mine"}, {"googleClientId": ""}, {"googleClientId": nil}, {"googleClientId": 5}} {
 		slug := fmt.Sprint(r.Slug, "-", i)
 		r.shop(ID(1, r.N*10+1000+i), slug, c)

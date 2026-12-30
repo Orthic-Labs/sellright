@@ -65,3 +65,12 @@ describe('GET /api/session/ (ADR-0001 I-2: identity leaves the page HTML)', () =
 		await expect(resolveSessionCustomer(request({ sr_cust: 'x' }).req)).rejects.toBe(down);
 	});
 });
+
+describe('the __Host- session cookie (store setting auth.hostCookie)', () => {
+	it('counts as signed in, like the plain name, and needs no legacy hint', async () => {
+		api.boot.mockResolvedValue({ id: 'c1', firstName: 'Ada', lastName: 'L', email: 'ada@example.com' });
+		const { req, set } = request({ '__Host-sr_cust': 'opaque', authToken: 'legacy' });
+		expect((await resolveSessionCustomer(req)).customer?.id).toBe('c1');
+		expect(set).not.toHaveBeenCalled();
+	});
+});

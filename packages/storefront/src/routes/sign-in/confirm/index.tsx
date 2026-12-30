@@ -1,7 +1,11 @@
 import { $, component$, useSignal, useVisibleTask$ } from '@qwik.dev/core';
 import { XCircleIcon } from '~/platform/gateway';
 import { confirmFederatedSignIn } from '~/providers/shop/account/google-auth';
-import { signInDestination } from '~/utils/sign-in-next';
+import { useSignInConfig } from '~/utils/sign-in-config.loader';
+import { passkeyOfferDue, platformAuthenticator } from '~/providers/shop/account/passkey-offer';
+import { PasskeyOffer } from '~/components/auth/PasskeyOffer';
+import { goAfterSignIn } from '~/utils/sign-in-next';
+export { useSignInConfig };
 import { createSEOHead } from '~/utils/seo';
 
 export const head = createSEOHead({
@@ -21,6 +25,9 @@ const PRIMARY =
  * is the way back to sign-in.
  */
 export default component$(() => {
+	const signInConfig = useSignInConfig();
+	/** The sign-in's proof, while a passkey is on offer. */
+	const passkeyProof = useSignal('');
 	const token = useSignal('');
 	const error = useSignal('');
 	const busy = useSignal(false);
@@ -35,14 +42,20 @@ export default component$(() => {
 		}
 	});
 
+	const goOn = $(() =>
+		goAfterSignIn((to) => {
+			window.location.href = to;
+		}, signInConfig.value.afterSignInUrl));
+
 	const confirm = $(async () => {
 		if (busy.value || terminal.value || !token.value) return;
 		busy.value = true;
 		error.value = '';
+		const platform = platformAuthenticator();
 		const result = await confirmFederatedSignIn(token.value);
 		if (result.ok) {
-			// ?next= is honoured only as a same-site path (utils/sign-in-next.ts); anything else lands on /account.
-			window.location.href = signInDestination();
+			if (result.passkeyProof && (await passkeyOfferDue(signInConfig.value.passkeys, platform))) passkeyProof.value = result.passkeyProof;
+			else await goOn();
 			return;
 		}
 		error.value = result.message;
@@ -54,40 +67,45 @@ export default component$(() => {
 		<div class="min-h-screen bg-gray-50 flex items-start justify-center py-16 px-4 sm:px-6 lg:px-8">
 			<div class="w-full max-w-md">
 				<div class="bg-[#F9F7F4] rounded-2xl p-8 shadow-sm">
-					<div class="text-center mb-8">
-						<h1 class="text-2xl font-bold text-gray-900">Confirm your sign-in</h1>
-						<p class="mt-2 text-sm text-gray-600">Only continue if you just tried to sign in. If you did not, close this page: nothing happens unless you confirm.</p>
-					</div>
-					{error.value !== '' && (
-						<div class="rounded-md bg-red-50 p-4 mb-5" role="alert">
-							<div class="flex">
-								<div class="shrink-0">
-									<XCircleIcon />
-								</div>
-								<div class="ml-3">
-									<p class="text-sm text-red-700">{error.value}</p>
+					{passkeyProof.value && <PasskeyOffer proof={passkeyProof.value} onDone$={goOn} />}
+					{!passkeyProof.value && (
+						<>
+						<div class="text-center mb-8">
+							<h1 class="text-2xl font-bold text-gray-900">Confirm your sign-in</h1>
+							<p class="mt-2 text-sm text-gray-600">Only continue if you just tried to sign in. If you did not, close this page: nothing happens unless you confirm.</p>
+						</div>
+						{error.value !== '' && (
+							<div class="rounded-md bg-red-50 p-4 mb-5" role="alert">
+								<div class="flex">
+									<div class="shrink-0">
+										<XCircleIcon />
+									</div>
+									<div class="ml-3">
+										<p class="text-sm text-red-700">{error.value}</p>
+									</div>
 								</div>
 							</div>
-						</div>
-					)}
-					{terminal.value ? (
-						<a href="/sign-in/" id="back-to-sign-in" class={PRIMARY}>
-							Back to sign in
-						</a>
-					) : (
-						<button type="button" id="confirm-sign-in" class={PRIMARY} aria-busy={busy.value} aria-disabled={busy.value || !token.value} onClick$={confirm}>
-							{busy.value ? (
-								<>
-									<svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-										<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
-										<path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
-									</svg>
-									Signing you in…
-								</>
-							) : (
-								'Confirm sign-in'
-							)}
-						</button>
+						)}
+						{terminal.value ? (
+							<a href="/sign-in/" id="back-to-sign-in" class={PRIMARY}>
+								Back to sign in
+							</a>
+						) : (
+							<button type="button" id="confirm-sign-in" class={PRIMARY} aria-busy={busy.value} aria-disabled={busy.value || !token.value} onClick$={confirm}>
+								{busy.value ? (
+									<>
+										<svg class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+											<circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+											<path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+										</svg>
+										Signing you in…
+									</>
+								) : (
+									'Confirm sign-in'
+								)}
+							</button>
+						)}
+						</>
 					)}
 				</div>
 			</div>

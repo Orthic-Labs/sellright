@@ -1,13 +1,14 @@
 import { Slot, component$, useContext, useOnDocument, $ } from '@qwik.dev/core';
 import { AccountNav } from '~/components/account/AccountNav';
 import { RequestHandler } from '@qwik.dev/router';
-import { APP_STATE, CUSTOMER_NOT_DEFINED_ID, AUTH_TOKEN } from '~/constants';
+import { APP_STATE, CUSTOMER_NOT_DEFINED_ID, AUTH_TOKEN, HOST_AUTH_TOKEN } from '~/constants';
 import { getMe } from '~/services/customer';
 import { LocalAddressService } from '~/services/LocalAddressService';
 import { sanitizePhoneNumber } from '~/utils/validation';
 import { bootstrapCustomer } from '~/providers/shop/account/bootstrap.server';
 import { srErrorStatus } from '~/utils/sellright';
 import { theme } from '~/theme/theme.config';
+import { signInHref } from '~/utils/sign-in-next';
 
 /** /account/* pages that must work before a session exists (they use layout-public.tsx). */
 const PUBLIC_ACCOUNT_PATHS = new Set(['/account/magic-link']);
@@ -17,13 +18,15 @@ const PUBLIC_ACCOUNT_PATHS = new Set(['/account/magic-link']);
 export const onRequest: RequestHandler = async ({ cookie, redirect, url, headers, sharedMap }) => {
 	if (PUBLIC_ACCOUNT_PATHS.has(url.pathname.replace(/\/+$/, ''))) return;
 	if (theme.isDemo) throw redirect(302, '/sign-in');
-	if (cookie.get(AUTH_TOKEN)?.value) return;
-	if (!cookie.get('authToken')?.value && !cookie.get('__vendure_session')?.value) throw redirect(302, '/sign-in');
+	// A sign-in asked for by a page returns to it; the account home is where a sign-in goes anyway.
+	const signIn = /^\/account\/?$/.test(url.pathname) ? '/sign-in' : signInHref(url.pathname + url.search);
+	if (cookie.get(HOST_AUTH_TOKEN)?.value || cookie.get(AUTH_TOKEN)?.value) return;
+	if (!cookie.get('authToken')?.value && !cookie.get('__vendure_session')?.value) throw redirect(302, signIn);
 	try {
 		await bootstrapCustomer(headers, sharedMap);
 	} catch (error) {
 		if (srErrorStatus(error) !== 401) throw error;
-		throw redirect(302, '/sign-in');
+		throw redirect(302, signIn);
 	}
 };
 

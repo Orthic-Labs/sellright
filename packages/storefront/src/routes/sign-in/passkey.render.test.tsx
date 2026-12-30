@@ -11,8 +11,9 @@ vi.mock('@qwik.dev/router', async () => {
 	const { inlinedQrl } = await import('@qwik.dev/core');
 	// A real QRL (the page captures navigate inside $()), forwarding to the spy.
 	const nav = inlinedQrl((...a: unknown[]) => navigate(...a), 'test_navigate');
-	return { routeLoader$: () => () => ({ value: '' }), routeLoaderQrl: () => () => ({ value: '' }), useNavigate: () => nav, Link: () => null };
+	return { routeLoader$: () => () => ({ value: '' }), routeLoaderQrl: () => () => ({ value: '' }), useNavigate: () => nav, Link: () => null, useLocation: () => ({ url: new URL('https://shop.test/sign-in/') }) };
 });
+vi.mock('~/utils/sign-in-config.loader', () => ({ useSignInConfig: () => ({ value: { passkeys: true, magicLink: false, afterSignInUrl: null } }) }));
 vi.mock('~/utils/social-sign-in.server', () => ({ socialSignInIdsForHost: async () => ({ google: '', apple: '' }) }));
 vi.mock('~/utils/trusted-request.server', () => ({ validatedRequestHost: () => 'shop.test' }));
 vi.mock('./SignInError', () => ({ SignInError: () => null }));

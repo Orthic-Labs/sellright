@@ -30,6 +30,8 @@ import (
 const (
 	ceremonyLife       = 5 * time.Minute
 	manageMinutes      = 15
+	signInProofLife    = 5 * time.Minute
+	signInProofWait    = 2 * time.Second // the most a sign-in waits for its proof
 	maxPasskeys        = 10
 	maxResponseField   = 16 * 1024
 	quarter            = 15 * time.Minute
@@ -537,6 +539,43 @@ func (s *Service) PasskeyRequestLink(w http.ResponseWriter, r *http.Request) err
 	return httpx.WriteJSON(w, http.StatusAccepted, done{true})
 }
 
+// welcomeProven is welcome for a sign-in that has just shown who this is without a password (a provider or the mailbox).
+func (s *Service) welcomeProven(w http.ResponseWriter, r *http.Request, st *stores.Store, in *signedIn) error {
+	s.offerProof(w, r, st, in)
+	return s.welcome(w, r, st, in)
+}
+
+// offerProof gives an account without a passkey a one-time proof to add one: a passkey_manage token like the mailed one,
+// bound to the new session, this browser and the security epoch, and marked as made by a sign-in. It runs after the
+// sign-in's transaction, so that a failure costs the offer and nothing else.
+func (s *Service) offerProof(w http.ResponseWriter, r *http.Request, st *stores.Store, in *signedIn) {
+	if !s.cfg.Passkeys {
+		return
+	}
+	if _, err := s.relyingParty(st); err != nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), signInProofWait)
+	defer cancel()
+	raw, nonce := newToken(), newToken()
+	var made int64
+	if err := s.DB.WithStore(ctx, st.ID, func(ctx context.Context, tx *tenancy.Tx) (err error) {
+		made, err = tx.Exec(ctx, `INSERT INTO customer_token (store_id, customer_id, kind, token_hash, expires_at, payload)
+			SELECT c.store_id, c.id, 'passkey_manage', $3, $4, jsonb_build_object('sessionHash', $5::text, 'nonceHash', $6::text, 'epoch', c.security_epoch, 'signIn', true)
+			FROM customer c WHERE c.store_id = $1 AND c.id = $2 AND c.email_verified
+			AND NOT EXISTS (SELECT 1 FROM customer_passkey_credential p WHERE p.store_id = $1 AND p.customer_id = c.id)`,
+			st.ID, in.Customer.ID, hash(raw), now().Add(signInProofLife), hash(in.Token), hash(nonce))
+		return err
+	}); err != nil {
+		s.Log.Warn("passkey_proof_not_made", "storeId", st.ID, "err", err)
+		return
+	}
+	if made == 1 {
+		in.PasskeyProof = raw
+		s.Auth.Config().SetPasskeyNonce(w, r, nonce, signInProofLife.Seconds())
+	}
+}
+
 // mailboxOnly reports an account whose only proof is its mailbox.
 func mailboxOnly(ctx context.Context, tx *tenancy.Tx, owner *row) (bool, error) {
 	if owner.hash != nil && *owner.hash != "" {
@@ -546,7 +585,8 @@ func mailboxOnly(ctx context.Context, tx *tenancy.Tx, owner *row) (bool, error) 
 	return len(ids) == 0, err
 }
 
-// PasskeyConfirmLink is POST /v1/shop/auth/passkey/grant/confirm: same session, same browser.
+// PasskeyConfirmLink is POST /v1/shop/auth/passkey/grant/confirm: same session, same browser. It spends a mailed token, or
+// the proof a sign-in handed out. Neither counts once the account has a passkey; a mailed one not with a password either.
 func (s *Service) PasskeyConfirmLink(w http.ResponseWriter, r *http.Request) error {
 	c, err := s.managed(w, r, tokenBody)
 	if err != nil {
@@ -560,15 +600,17 @@ func (s *Service) PasskeyConfirmLink(w http.ResponseWriter, r *http.Request) err
 	}
 	var grant, nonce string
 	if err := c.locked(func(ctx context.Context, tx *tenancy.Tx, owner *row) error {
-		able, err := mailboxOnly(ctx, tx, owner)
+		ids, _, err := passkeys(ctx, tx, owner.ID)
 		if err != nil {
 			return err
 		}
-		if !able {
+		if len(ids) > 0 {
 			return errCeremony
 		}
+		password := owner.hash != nil && *owner.hash != ""
 		n, err := tx.Exec(ctx, `UPDATE customer_token SET used_at = $4 WHERE token_hash = $1 AND kind = 'passkey_manage' AND store_id = $2 AND customer_id = $3 AND used_at IS NULL AND expires_at > $4
-			AND payload ->> 'sessionHash' = $5 AND payload ->> 'nonceHash' = $6 AND (payload ->> 'epoch')::int = $7`, hash(c.in.Text("token")), c.st.ID, owner.ID, now(), c.sessionHash, hash(c.nonce), owner.epoch)
+			AND payload ->> 'sessionHash' = $5 AND payload ->> 'nonceHash' = $6 AND (payload ->> 'epoch')::int = $7
+			AND (NOT $8::boolean OR payload -> 'signIn' = 'true'::jsonb)`, hash(c.in.Text("token")), c.st.ID, owner.ID, now(), c.sessionHash, hash(c.nonce), owner.epoch, password)
 		if err != nil {
 			return err
 		}

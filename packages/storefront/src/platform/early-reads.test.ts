@@ -125,6 +125,11 @@ describe('the script in the browser', () => {
 		document.cookie = 'sr_cust_csrf=abc; Path=/';
 		expect(started(runScript('/blog/', damned))).toEqual(['/api/session/']);
 	});
+	it('a __Host- session marker counts the same', () => {
+		const get = vi.spyOn(document, 'cookie', 'get').mockReturnValue('__Host-sr_cust_csrf=abc');
+		expect(started(runScript('/blog/', damned))).toEqual(['/api/session/']);
+		get.mockRestore();
+	});
 	it('cart boot read with the stored country preference; checkout uses the entry query', () => {
 		document.cookie = 'sr_cart=tok%2F1; Path=/';
 		localStorage.setItem('sr_country_pref', JSON.stringify({ countryCode: 'DE', source: 'explicit' }));

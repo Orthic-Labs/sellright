@@ -14369,6 +14369,7 @@ export interface paths {
             requestBody?: {
                 content: {
                     "application/json": {
+                        afterSignInUrl?: string | null;
                         currency?: string;
                         /** @description What the editor loaded, by the names and in the form of the GET. The save is refused with 409 CHANGED_SINCE_OPENED when somebody else changed one of these values since. Leave it out to save without the check. */
                         expected?: {
@@ -20697,6 +20698,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         identityToken: string;
+                        nonce?: string;
                     };
                 };
             };
@@ -20718,6 +20720,7 @@ export interface paths {
                                 phone: string | null;
                                 title: string | null;
                             };
+                            passkeyProof?: string;
                             token: string;
                         };
                     };
@@ -20856,6 +20859,7 @@ export interface paths {
                                 phone: string | null;
                                 title: string | null;
                             };
+                            passkeyProof?: string;
                             token: string;
                         };
                     };
@@ -20971,6 +20975,7 @@ export interface paths {
                 content: {
                     "application/json": {
                         credential: string;
+                        nonce?: string;
                     };
                 };
             };
@@ -20992,6 +20997,7 @@ export interface paths {
                                 phone: string | null;
                                 title: string | null;
                             };
+                            passkeyProof?: string;
                             token: string;
                         };
                     };
@@ -21231,6 +21237,7 @@ export interface paths {
                                 phone: string | null;
                                 title: string | null;
                             };
+                            passkeyProof?: string;
                             token: string;
                         };
                     };
@@ -21296,6 +21303,7 @@ export interface paths {
                                 phone: string | null;
                                 title: string | null;
                             };
+                            passkeyProof?: string;
                             token: string;
                         };
                     };
@@ -25008,6 +25016,7 @@ export interface paths {
                     content: {
                         "application/json": {
                             auth: {
+                                afterSignInUrl: string | null;
                                 appleServicesId: string | null;
                                 googleClientId: string | null;
                                 magicLink: boolean;

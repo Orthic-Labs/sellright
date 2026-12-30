@@ -96,7 +96,8 @@ type Deps struct {
 type Service struct {
 	Deps
 	cfg     Config
-	apple   appleKeys
+	apple   keyCache
+	google  keyCache
 	linkKey []byte // nil: links are unavailable
 	hashing chan struct{}
 	// noAccount is the hash of a password nobody knows.
@@ -107,7 +108,7 @@ func New(cfg Config, d Deps) (*Service, error) {
 	if d.DB == nil || d.StoreFor == nil || d.Auth == nil || d.Gate == nil || d.Limiter == nil || d.ClientIP == nil || d.Locker == nil || d.Loyalty == nil || d.HTTP == nil || d.Log == nil {
 		return nil, errors.New("account: a dependency is missing")
 	}
-	s := &Service{Deps: d, cfg: cfg, hashing: make(chan struct{}, 4), noAccount: sync.OnceValue(func() string { return auth.HashPassword(newToken()) })}
+	s := &Service{Deps: d, cfg: cfg, hashing: make(chan struct{}, 4), google: keyCache{careful: true}, noAccount: sync.OnceValue(func() string { return auth.HashPassword(newToken()) })}
 	secret := []byte(cfg.LinkSecret)
 	if jsnum.Len(cfg.LinkSecret) < 32 {
 		if secret = nil; !cfg.Production { // links then die with the process
@@ -210,6 +211,8 @@ type customerOut struct {
 type signedIn struct {
 	Token    string      `json:"token"`
 	Customer customerOut `json:"customer"`
+	// PasskeyProof lets this sign-in add the account's first passkey. See offerProof.
+	PasskeyProof string `json:"passkeyProof,omitempty"`
 }
 
 // row is a customer as the sign-in transactions read it.
@@ -247,7 +250,7 @@ func (s *Service) signIn(ctx context.Context, tx *tenancy.Tx, st *stores.Store, 
 	if err != nil {
 		return nil, err
 	}
-	return &signedIn{token, c}, nil
+	return &signedIn{Token: token, Customer: c}, nil
 }
 
 func cookieSeconds(ttlMS float64) float64 { return math.Ceil(ttlMS / 1000) }

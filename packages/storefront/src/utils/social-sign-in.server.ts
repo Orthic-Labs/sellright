@@ -1,6 +1,7 @@
 // Per-store social sign-in ids for THIS request's host, from the store's own admin Settings (GET /v1/shop/config
 // `auth.googleClientId` / `auth.appleServicesId`). One answer drives both the CSP (entry.express.tsx) and the sign-in
-// buttons (routes/sign-in), so they can never disagree. Fail closed: an unreachable API or a store without ids gives
+// buttons (routes/sign-in), so they can never disagree. The same read gives `auth.passkeys`, `auth.magicLink` and
+// `auth.afterSignInUrl`, so that page is complete in the server's HTML and asks the browser for no config. Fail closed: an unreachable API or a store without ids gives
 // empty ids (no button, no origins). The build-time env path (config/google-signin.ts, config/apple-signin.ts) remains a
 // fallback for pinned single-store deployments that set it.
 //
@@ -10,6 +11,8 @@
 import { googleSignInClientIdForHost } from '~/config/google-signin';
 import { appleSignInClientIdForHost } from '~/config/apple-signin';
 import { gatewaysFromShopConfig } from '~/platform/dns-prefetch';
+import { safeAfterSignInUrl } from '~/utils/sign-in-next';
+import { apiBase } from '~/utils/sellright';
 
 export interface SocialSignInIds {
 	google: string;
@@ -22,7 +25,12 @@ export const FAIL_TTL_MS = 5_000;
 const TIMEOUT_MS = 1_500;
 const NONE: SocialSignInIds = { google: '', apple: '' };
 /** One host's public config facts: the sign-in ids and (#425) the enabled payment gateways (the head's dns-prefetch hints). */
-interface StoreConfigFacts { ids: SocialSignInIds; gateways: string[] }
+export interface SignInConfig {
+	passkeys: boolean;
+	magicLink: boolean;
+	afterSignInUrl: string | null;
+}
+interface StoreConfigFacts { ids: SocialSignInIds; gateways: string[]; signIn: SignInConfig }
 const cache = new Map<string, { at: number; ok: boolean } & StoreConfigFacts>();
 /** Misses in flight per key: concurrent requests for one host (a document and its assets) share one config read. */
 const inflight = new Map<string, Promise<StoreConfigFacts>>();
@@ -32,8 +40,7 @@ export const MAX_ENTRIES = 256;
 type ConfigFetcher = (headers: Record<string, string>) => Promise<unknown>;
 
 const defaultFetcher: ConfigFetcher = async (headers) => {
-	const base = (process.env.SELLRIGHT_API_URL || '').replace(/\/+$/, '');
-	if (!base) return null;
+	const base = apiBase(); // the API every other server read uses
 	const res = await fetch(`${base}/v1/shop/config`, { headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
 	return res.ok ? res.json() : null;
 };
@@ -71,11 +78,15 @@ async function storeConfigFacts(
 				const body = await fetcher(pin ? { 'x-store-slug': pin } : { 'x-forwarded-host': h });
 				// No body (unreachable API, non-2xx, no API url) is a failed read, not an empty config.
 				if (body === null || body === undefined) throw new Error('no config body');
-				read = { ids: idsFromShopConfig(body), gateways: gatewaysFromShopConfig(body) };
+				const auth = (body as { auth?: { passkeys?: unknown; magicLink?: unknown; afterSignInUrl?: unknown } }).auth;
+				const signIn = { passkeys: auth?.passkeys === true, magicLink: auth?.magicLink === true, afterSignInUrl: safeAfterSignInUrl(auth?.afterSignInUrl) };
+				read = { ids: idsFromShopConfig(body), gateways: gatewaysFromShopConfig(body), signIn };
 			} catch {
 				ok = false;
 				// Keep serving the last good value while the API is down; retry after FAIL_TTL_MS.
-				read = hit ? { ids: hit.ids, gateways: hit.gateways } : { ids: NONE, gateways: [] };
+				// Never the address: an old one must not move a shopper, so an unreadable config means the account home.
+				const signIn = { passkeys: hit?.signIn.passkeys ?? false, magicLink: hit?.signIn.magicLink ?? false, afterSignInUrl: null };
+				read = { ids: hit?.ids ?? NONE, gateways: hit?.gateways ?? [], signIn };
 			}
 			cache.delete(key);
 			cache.set(key, { at: now, ok, ...read });
@@ -98,6 +109,11 @@ export async function socialSignInIdsForHost(host: string, opts: ReadOptions = {
 /** #425: the payment gateways this host's store enables (GET /v1/shop/config `gateways`), from the same cached read; [] on failure. */
 export async function storeGatewaysForHost(host: string, opts: ReadOptions = {}): Promise<string[]> {
 	return (await storeConfigFacts((host || '').toLowerCase(), opts))?.gateways ?? [];
+}
+
+/** This host's sign-in methods and `auth.afterSignInUrl`, from the same cached read; all off when it cannot be read. */
+export async function signInConfigForHost(host: string, opts: ReadOptions = {}): Promise<SignInConfig> {
+	return (await storeConfigFacts((host || '').toLowerCase(), opts))?.signIn ?? { passkeys: false, magicLink: false, afterSignInUrl: null };
 }
 
 function fallback(host: string): SocialSignInIds {

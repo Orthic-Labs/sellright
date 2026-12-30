@@ -52,6 +52,12 @@ function SettingsSection({ section }: { section: SectionId }) {
     onSuccess: () => { setStore2(null); qc.invalidateQueries({ queryKey: sk }); },
     onError: (e) => toast.error('Could not save store profile', (e as Error).message),
   });
+  const [landing, setLanding] = useState<{ url: string; loaded: object } | null>(null);
+  const saveLanding = useMutation({
+    mutationFn: () => api.patch('/settings/store', over({ afterSignInUrl: landing!.url.trim() || null }, landing!.loaded)),
+    onSuccess: () => { setLanding(null); qc.invalidateQueries({ queryKey: sk }); toast.success('Sign-in destination saved'); },
+    onError: (e) => toast.error('Could not save the address', (e as Error).message),
+  });
   const [gid, setGid] = useState<string | null>(null);
   const saveGoogle = useMutation({ mutationFn: () => api.patch('/settings/google', { clientId: gid }), onSuccess: () => { setGid(null); qc.invalidateQueries({ queryKey: sk }); toast.success('Google sign-in saved'); }, onError: (e) => toast.error('Could not save the Google client ID', (e as Error).message) });
   const [aid, setAid] = useState<string | null>(null);
@@ -181,6 +187,25 @@ function SettingsSection({ section }: { section: SectionId }) {
                 <div className="flex items-center justify-between text-sm max-w-lg">
                   <span className="font-mono text-xs text-gray-600">{cfg.appleServicesId ? String(cfg.appleServicesId) : <span className="text-gray-400">Not configured</span>}</span>
                   {canManage && <button className="btn-ghost btn-sm" onClick={() => setAid(cfg.appleServicesId ?? '')}>{cfg.appleServicesId ? 'Change' : 'Set up'}</button>}
+                </div>
+              )}
+            </FormSection>
+          )}
+
+          {section === 'sign-in' && (
+            <FormSection title="After sign-in" description="Where customers go once they have signed in on the storefront."
+              actions={landing && <>
+                <button className="btn-ghost" onClick={() => setLanding(null)}>Cancel</button>
+                <button className="btn-primary" disabled={saveLanding.isPending} onClick={() => saveLanding.mutate()}>{saveLanding.isPending ? <Spinner /> : 'Save'}</button>
+              </>}>
+              {landing ? (
+                <Field label="After signing in, go to" htmlFor="s-after" hint="A full https:// address. A customer who came to sign in for a page of your shop still returns to that page. Leave empty for the account page.">
+                  <input id="s-after" className="input max-w-lg" type="url" inputMode="url" maxLength={2048} placeholder="https://example.com/welcome" value={landing.url} onChange={(e) => setLanding({ ...landing, url: e.target.value })} />
+                </Field>
+              ) : (
+                <div className="flex items-center justify-between gap-4 text-sm max-w-lg">
+                  <span className="break-all">{cfg.afterSignInUrl ? String(cfg.afterSignInUrl) : <span className="text-gray-400">The account page</span>}</span>
+                  {store?.role === 'owner' && <button className="btn-ghost btn-sm" onClick={() => setLanding({ url: cfg.afterSignInUrl ?? '', loaded: cfg })}>{cfg.afterSignInUrl ? 'Change' : 'Set up'}</button>}
                 </div>
               )}
             </FormSection>

@@ -56,6 +56,14 @@ func appleServicesID(config any) any {
 	return nil
 }
 
+// afterSignInURL is auth.afterSignInUrl: where a customer goes after signing in.
+func afterSignInURL(config any) any {
+	if s, ok := jsval.Text(adminreq.At(config, "auth", "afterSignInUrl")); ok && s != "" {
+		return s
+	}
+	return nil
+}
+
 // Store is GET /v1/admin/settings/store.
 func (s *Service) Store() adminreq.Handler {
 	return s.desk.Route(adminreq.Input{}, func(c *call) error {
@@ -72,15 +80,18 @@ func (s *Service) Store() adminreq.Handler {
 		return c.OK(obj{kv("name", d.name), kv("slug", d.slug), kv("currency", d.currency), kv("taxRate", d.taxRate), kv("taxInclusive", d.taxInclusive),
 			kv("shippingTaxable", d.shippingTaxable), kv("payments", or(adminreq.Value(cfg, "payments"), offlineMethods())), kv("stripeMode", string(stripe.ModeFromConfig(raw))),
 			kv("notifications", or(adminreq.Value(cfg, "notifications"), obj{})), kv("googleClientId", adminreq.Value(cfg, "googleClientId")),
-			kv("appleServicesId", appleServicesID(cfg)), kv("storefrontUrl", adminreq.TextOrNil(cfg, "storefrontUrl"))})
+			kv("appleServicesId", appleServicesID(cfg)), kv("storefrontUrl", adminreq.TextOrNil(cfg, "storefrontUrl")),
+			kv("afterSignInUrl", afterSignInURL(cfg))})
 	})
 }
 
-// EditStore is PATCH /v1/admin/settings/store: the store's columns, its hostnames and its public address.
+// EditStore is PATCH /v1/admin/settings/store: the store's columns, its hostnames, its public address and where a customer
+// goes after signing in.
 func (s *Service) EditStore() adminreq.Handler {
 	body := reqin.Shape(field("name", adminreq.Trimmed(1, 255)), field("currency", reqin.String(reqin.Max(16))), field("taxRate", reqin.Int(reqin.AtLeast(0), reqin.AtMost(10000))),
 		field("taxInclusive", reqin.Bool()), field("shippingTaxable", reqin.Bool()), field("hostnames", reqin.Array(adminreq.Trimmed(1, 253), reqin.Max(50))),
-		field("storefrontUrl", reqin.Nullable(reqin.String(reqin.Trim(), reqin.Max(2048))))).Partial()
+		field("storefrontUrl", reqin.Nullable(reqin.String(reqin.Trim(), reqin.Max(2048)))),
+		field("afterSignInUrl", reqin.Nullable(reqin.String(reqin.Trim(), reqin.Max(2048))))).Partial()
 	columns := []adminreq.Column{{Field: "name", Name: "name"}, {Field: "currency", Name: "currency"}, {Field: "taxRate", Name: "tax_rate"}, {Field: "taxInclusive", Name: "tax_inclusive"},
 		{Field: "shippingTaxable", Name: "shipping_taxable"}}
 	in := managing("", body)
@@ -101,11 +112,28 @@ func (s *Service) EditStore() adminreq.Handler {
 		}
 		// The address of the shop is where password-reset links point, and its hostnames decide whose shop a visitor sees. A
 		// leaked or misled agent token must not move them.
-		if c.Admin.Kind == auth.KindAgent && (c.Body.Has("storefrontUrl") || c.Body.Has("hostnames")) {
+		// The same for where signed-in customers are sent, which is for an owner alone.
+		if c.Admin.Kind == auth.KindAgent && (c.Body.Has("storefrontUrl") || c.Body.Has("hostnames") || c.Body.Has("afterSignInUrl")) {
 			if err := s.denyIdentity(c); err != nil {
 				return err
 			}
-			return coded(http.StatusForbidden, "AGENT_NOT_ALLOWED", "", "Agents cannot change the storefront URL or store hostnames; a human admin must.")
+			what := "the storefront URL or store hostnames"
+			if c.Body.Has("afterSignInUrl") {
+				what = "the storefront URL, store hostnames or the address after sign-in"
+			}
+			return coded(http.StatusForbidden, "AGENT_NOT_ALLOWED", "", "Agents cannot change "+what+"; a human admin must.")
+		}
+		landing := ""
+		if c.Body.Has("afterSignInUrl") {
+			if err := auth.RequireOwner(c.Store); err != nil {
+				return err
+			}
+			if sent := c.Body.Text("afterSignInUrl"); sent != "" {
+				var ok bool
+				if landing, ok = weburl.Landing(sent); !ok {
+					return refuse(http.StatusBadRequest, "afterSignInUrl must be an https URL without credentials or fragment")
+				}
+			}
 		}
 		address := ""
 		if sent := c.Body.Text("storefrontUrl"); sent != "" {
@@ -138,7 +166,7 @@ func (s *Service) EditStore() adminreq.Handler {
 				return err
 			}
 			if err := c.Unchanged(append(d.pick([]string{"name", "currency", "taxRate", "taxInclusive", "shippingTaxable"}),
-				kv("storefrontUrl", adminreq.TextOrNil(adminreq.Object(stored), "storefrontUrl")))); err != nil {
+				kv("storefrontUrl", adminreq.TextOrNil(adminreq.Object(stored), "storefrontUrl")), kv("afterSignInUrl", afterSignInURL(adminreq.Object(stored))))); err != nil {
 				return err
 			}
 			sets, args, err := adminreq.Changes(c.Body, columns, []any{tx.StoreID(), s.nowMS()})
@@ -180,6 +208,17 @@ func (s *Service) EditStore() adminreq.Handler {
 					return obj{kv("before", adminreq.Value(before, "storefrontUrl")), kv("after", adminreq.Value(after, "storefrontUrl"))}
 				})})
 			}
+			if c.Body.Has("afterSignInUrl") {
+				edits = append(edits, adminreq.Edit{Change: func(cfg obj) obj {
+					sign := adminreq.Drop(adminreq.Object(adminreq.Value(cfg, "auth")), "afterSignInUrl")
+					if landing != "" {
+						sign = adminreq.Set(sign, "afterSignInUrl", landing)
+					}
+					return adminreq.Set(cfg, "auth", sign)
+				}, Record: record(c, "settings_update_after_sign_in_url", func(before, after obj) obj {
+					return obj{kv("before", afterSignInURL(before)), kv("after", afterSignInURL(after))}
+				})})
+			}
 			for _, e := range edits {
 				_, _, more, err := adminreq.EditIn(ctx, tx, e)
 				if err != nil {
@@ -201,7 +240,7 @@ func (s *Service) EditStore() adminreq.Handler {
 
 func (s *Service) denyIdentity(c *call) error {
 	fields := []string{}
-	for _, name := range []string{"storefrontUrl", "hostnames"} {
+	for _, name := range []string{"storefrontUrl", "hostnames", "afterSignInUrl"} {
 		if c.Body.Has(name) {
 			fields = append(fields, name)
 		}

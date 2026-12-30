@@ -91,7 +91,7 @@ var (
 	previewPart    = regexp.MustCompile(`"token":"([^"]*)","previewUrl":(?:null|"[^"]*")`)
 )
 
-// asRecorded takes away what this engine tells beyond the TypeScript one: where a store's shop is, and when a key changed. Its
+// asRecorded takes away what this engine tells beyond the TypeScript one: where a store's shop is, where a customer goes after signing in, and when a key changed. Its
 // preview link leads to the store's own shop, not always to the installation's. safety_test.go and readiness_test.go check these.
 func asRecorded(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -99,6 +99,8 @@ func asRecorded(next http.Handler) http.Handler {
 		next.ServeHTTP(rec, r)
 		body := rec.Body.String()
 		switch r.URL.Path {
+		case "/v1/admin/settings/store":
+			body = strings.Replace(body, `,"afterSignInUrl":null`, "", 1)
 		case "/v1/admin/settings/identity":
 			body = storefrontPart.ReplaceAllString(body, "")
 		case "/v1/admin/payments/settings":

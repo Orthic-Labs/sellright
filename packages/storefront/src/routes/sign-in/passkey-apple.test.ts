@@ -6,13 +6,13 @@ const page = readFileSync(join(process.cwd(), 'src/routes/sign-in/index.tsx'), '
 
 describe('sign-in page: passkey button gating', () => {
 	it('reads auth.passkeys from the shop config and also requires a WebAuthn-capable browser', () => {
-		expect(page).toContain('auth?.passkeys === true && browserSupportsWebAuthn()');
-		expect(page).toContain('passkeysEnabled.value = false'); // fail closed when the config cannot be read
+		expect(page).toContain('signInConfig.value.passkeys && !passkeyUnsupported.value');
+		expect(page).toContain('passkeyUnsupported.value = !browserSupportsWebAuthn()');
 	});
 
 	it('renders the passkey button only when supported, and a success follows the password-login path', () => {
-		expect(page).toMatch(/passkeySupported\.value && \(\s*<button[^>]*data-testid="passkey-signin-button"/);
-		expect(page).toMatch(/loginWithPasskey\(\);\s*if \(result\.ok\) \{\s*navigate\(signInDestination\(\)\)/);
+		expect(page).toMatch(/signInConfig\.value\.passkeys && !passkeyUnsupported\.value && \(\s*<button[^>]*data-testid="passkey-signin-button"/);
+		expect(page).toMatch(/loginWithPasskey\(\);\s*if \(result\.ok\) \{\s*await goOn\(\)/);
 	});
 
 	it('never starts a background (conditional/autofill) ceremony; the button starts the one modal ceremony', () => {
@@ -32,7 +32,7 @@ describe('sign-in page: Apple button gating', () => {
 	it('signs in through the SDK then the API, and a cancelled popup shows nothing', () => {
 		expect(page).toContain('signInWithApple(appleClientId.value)');
 		expect(page).toContain("if (outcome.status === 'cancelled')");
-		expect(page).toMatch(/loginWithApple\(outcome\.identityToken\);\s*if \(result\.ok\) \{\s*navigate\(signInDestination\(\)\)/);
+		expect(page).toMatch(/loginWithApple\(outcome\.identityToken\);\s*if \(result\.ok\) \{\s*await signedIn\(platform, \{ proof: result\.passkeyProof \}\)/);
 	});
 
 	it('leaves the Google block untouched', () => {

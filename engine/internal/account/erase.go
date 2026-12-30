@@ -29,7 +29,7 @@ func (s *Service) Erase(w http.ResponseWriter, r *http.Request) error {
 	if err := s.withLockedOwner(r, st, erase); err != nil {
 		return err
 	}
-	auth.ClearCustomerCookies(w)
+	auth.ClearCustomerCookies(w, r)
 	return httpx.WriteJSON(w, http.StatusOK, struct {
 		Deleted bool `json:"deleted"`
 	}{true})

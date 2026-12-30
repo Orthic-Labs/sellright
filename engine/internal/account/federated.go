@@ -37,6 +37,7 @@ type identity struct {
 	firstName, lastName *string
 	domain              string // Google Workspace domain
 	relay               bool   // Apple says the address is a Hide My Email one
+	nonce               string // the token's own claim
 }
 
 type provider string
@@ -99,70 +100,75 @@ func (s *Service) fetch(ctx context.Context, u string) (status int, body []byte,
 	return res.StatusCode, body, err
 }
 
-// verifyGoogle asks Google about an ID token; nil is a refusal. Google checks the signature and expiry, we the audience.
-func (s *Service) verifyGoogle(ctx context.Context, credential string, clientID any) (*identity, error) {
-	status, body, err := s.fetch(ctx, "https://oauth2.googleapis.com/tokeninfo?id_token="+jsval.EncodeComponent(credential))
-	if err != nil || status >= 500 || status/100 == 2 && !json.Valid(body) { // Google's outage, not a bad token
-		return nil, fail(http.StatusBadGateway, "UPSTREAM_UNAVAILABLE", "Google sign-in is not answering — try again in a moment")
-	}
-	if status/100 != 2 {
-		return nil, nil
-	}
-	p := jsval.Parse(body)
-	text := func(k string) string { t, _ := jsval.Text(jsval.Get(p, k)); return t }
-	if text("sub") == "" || text("email") == "" || jsval.Get(p, "aud") != clientID {
-		return nil, nil
-	}
-	i := &identity{provider: google, subject: text("sub"), email: auth.NormalizeEmail(text("email")), verified: flag(jsval.Get(p, "email_verified"))}
-	i.domain = jsnum.Lower(jsnum.Trim(text("hd")))
-	for k, to := range map[string]**string{"given_name": &i.firstName, "family_name": &i.lastName} {
-		if t, ok := jsval.Text(jsval.Get(p, k)); ok {
-			*to = &t
-		}
-	}
-	return i, nil
-}
+const (
+	appleKeysURL  = "https://appleid.apple.com/auth/keys"
+	googleKeysURL = "https://www.googleapis.com/oauth2/v3/certs"
+	appleIssuer   = "https://appleid.apple.com"
+	unknownKeyGap = 5 * time.Minute  // between downloads made for a key id the cache does not have
+	failedKeyGap  = 10 * time.Second // between downloads after one that failed
+)
 
-func flag(v any) bool { return v == true || v == "true" }
-
-type appleKey struct {
+type signingKey struct {
 	Kid, Use, N, E string
 }
 
-// appleKeys caches Apple's signing keys, which rotate rarely, for an hour.
-type appleKeys struct {
-	mu   sync.Mutex
-	at   time.Time
-	keys []appleKey
+// keyCache holds one issuer's signing keys, which rotate rarely, for an hour. With careful set, a key id it does not have
+// downloads them again and a failed download is not retried at once; both are rationed, because anybody can make up a token.
+type keyCache struct {
+	mu      sync.Mutex
+	careful bool
+	at      time.Time // of keys
+	tried   time.Time // the last download, good or not
+	err     error     // of that download
+	keys    []signingKey
 }
 
-const appleIssuer = "https://appleid.apple.com"
-
-func (s *Service) appleKeys(ctx context.Context) ([]appleKey, error) {
-	c := &s.apple
+// key is the signing key of that id, nil when the issuer has none. An error means the keys could not be had.
+func (s *Service) key(ctx context.Context, c *keyCache, url, kid string) (*signingKey, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.keys != nil && time.Since(c.at) < time.Hour {
-		return c.keys, nil
+	find := func() *signingKey {
+		if at := slices.IndexFunc(c.keys, func(k signingKey) bool { return k.Kid == kid && k.Use == "sig" }); at >= 0 {
+			return &c.keys[at]
+		}
+		return nil
 	}
-	status, body, err := s.fetch(ctx, appleIssuer+"/auth/keys")
+	fresh := c.keys != nil && time.Since(c.at) < time.Hour
+	if fresh {
+		if k := find(); k != nil || !c.careful {
+			return k, nil
+		}
+	}
+	if c.careful {
+		gap := failedKeyGap
+		if fresh && c.err == nil {
+			gap = unknownKeyGap
+		}
+		if (fresh || c.err != nil) && time.Since(c.tried) < gap {
+			return nil, c.err
+		}
+	}
+	// One shopper who hangs up must not leave a failure behind for the next.
+	status, body, err := s.fetch(context.WithoutCancel(ctx), url)
+	var set struct{ Keys []signingKey }
+	if err == nil && (status/100 != 2 || json.Unmarshal(body, &set) != nil || set.Keys == nil) {
+		err = errors.New("signing keys unavailable")
+	}
+	c.tried, c.err = time.Now(), err
 	if err != nil {
 		return nil, err
 	}
-	var set struct{ Keys []appleKey }
-	if status/100 != 2 || json.Unmarshal(body, &set) != nil || set.Keys == nil {
-		return nil, errors.New("apple keys unavailable")
-	}
-	c.at, c.keys = time.Now(), set.Keys
-	return c.keys, nil
+	c.at, c.keys = c.tried, set.Keys
+	return find(), nil
 }
 
-// verifyApple checks an identity token against the store's audiences: algorithm, issuer, audience, expiry and signature.
-// nil is a refusal of whatever kind.
-func (s *Service) verifyApple(ctx context.Context, token string, audiences []string) *identity {
+// verifyJWT checks an RS256 token: algorithm, the claims ours accepts, subject, expiry and signature. nil claims are a
+// refusal of whatever kind; an error means the issuer's keys could not be had. ours runs first, so that a token made for
+// somebody else costs no download.
+func (s *Service) verifyJWT(ctx context.Context, token string, c *keyCache, url string, ours func(claims any) bool) (any, error) {
 	parts := strings.Split(token, ".")
 	if len(parts) != 3 {
-		return nil
+		return nil, nil
 	}
 	decode := func(part string) (any, bool) {
 		b, err := base64.RawURLEncoding.DecodeString(part)
@@ -171,32 +177,67 @@ func (s *Service) verifyApple(ctx context.Context, token string, audiences []str
 	header, ok1 := decode(parts[0])
 	claims, ok2 := decode(parts[1])
 	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
-	text := func(v any, k string) string { t, _ := jsval.Text(jsval.Get(v, k)); return t }
-	kid := text(header, "kid")
+	kid := claim(header, "kid")
 	exp, _ := jsval.Get(claims, "exp").(float64)
-	if !ok1 || !ok2 || err != nil || text(header, "alg") != "RS256" || kid == "" || text(claims, "iss") != appleIssuer || !slices.Contains(audiences, text(claims, "aud")) ||
-		text(claims, "sub") == "" || exp <= float64(time.Now().Unix()) {
-		return nil
+	if !ok1 || !ok2 || err != nil || claim(header, "alg") != "RS256" || kid == "" || !ours(claims) || claim(claims, "sub") == "" || exp <= float64(time.Now().Unix()) {
+		return nil, nil
 	}
-	keys, err := s.appleKeys(ctx)
-	if err != nil {
-		return nil
+	k, err := s.key(ctx, c, url, kid)
+	if err != nil || k == nil {
+		return nil, err
 	}
-	at := slices.IndexFunc(keys, func(k appleKey) bool { return k.Kid == kid && k.Use == "sig" })
-	if at < 0 {
-		return nil
-	}
-	n, err1 := base64.RawURLEncoding.DecodeString(keys[at].N)
-	e, err2 := base64.RawURLEncoding.DecodeString(keys[at].E)
+	n, err1 := base64.RawURLEncoding.DecodeString(k.N)
+	e, err2 := base64.RawURLEncoding.DecodeString(k.E)
 	exponent := new(big.Int).SetBytes(e)
 	if err1 != nil || err2 != nil || !exponent.IsInt64() || exponent.Int64() > 1<<31-1 {
-		return nil
+		return nil, nil
 	}
 	sum := sha256.Sum256([]byte(parts[0] + "." + parts[1]))
 	if rsa.VerifyPKCS1v15(&rsa.PublicKey{N: new(big.Int).SetBytes(n), E: int(exponent.Int64())}, crypto.SHA256, sum[:], sig) != nil {
+		return nil, nil
+	}
+	return claims, nil
+}
+
+// claim is a text member of a token's header or claims, "" when it is anything else.
+func claim(v any, k string) string {
+	t, _ := jsval.Text(jsval.Get(v, k))
+	return t
+}
+
+func flag(v any) bool { return v == true || v == "true" }
+
+// verifyGoogle checks an ID token made for the store's client id; nil is a refusal.
+func (s *Service) verifyGoogle(ctx context.Context, credential, clientID string) (*identity, error) {
+	p, err := s.verifyJWT(ctx, credential, &s.google, googleKeysURL, func(p any) bool {
+		iss := claim(p, "iss")
+		return (iss == "https://accounts.google.com" || iss == "accounts.google.com") && clientID != "" && claim(p, "aud") == clientID && claim(p, "email") != ""
+	})
+	if err != nil { // Google's outage, not a bad token
+		return nil, fail(http.StatusBadGateway, "UPSTREAM_UNAVAILABLE", "Google sign-in is not answering — try again in a moment")
+	}
+	if p == nil {
+		return nil, nil
+	}
+	i := &identity{provider: google, subject: claim(p, "sub"), email: auth.NormalizeEmail(claim(p, "email")), verified: flag(jsval.Get(p, "email_verified")), nonce: claim(p, "nonce")}
+	i.domain = jsnum.Lower(jsnum.Trim(claim(p, "hd")))
+	for k, to := range map[string]**string{"given_name": &i.firstName, "family_name": &i.lastName} {
+		if t, ok := jsval.Text(jsval.Get(p, k)); ok {
+			*to = &t
+		}
+	}
+	return i, nil
+}
+
+// verifyApple checks an identity token against the store's audiences. nil is a refusal of whatever kind.
+func (s *Service) verifyApple(ctx context.Context, token string, audiences []string) *identity {
+	p, err := s.verifyJWT(ctx, token, &s.apple, appleKeysURL, func(p any) bool {
+		return claim(p, "iss") == appleIssuer && slices.Contains(audiences, claim(p, "aud"))
+	})
+	if err != nil || p == nil {
 		return nil
 	}
-	return &identity{provider: apple, subject: text(claims, "sub"), email: text(claims, "email"), verified: flag(jsval.Get(claims, "email_verified")), relay: flag(jsval.Get(claims, "is_private_email"))}
+	return &identity{provider: apple, subject: claim(p, "sub"), email: claim(p, "email"), verified: flag(jsval.Get(p, "email_verified")), relay: flag(jsval.Get(p, "is_private_email")), nonce: claim(p, "nonce")}
 }
 
 // appleAudiences are the client ids a token may be made for, from configuration only. false in the store's config turns
@@ -360,7 +401,7 @@ func (s *Service) finish(w http.ResponseWriter, r *http.Request, st *stores.Stor
 	if o.refusal != nil {
 		return o.refusal
 	}
-	return s.welcome(w, r, st, o.in)
+	return s.welcomeProven(w, r, st, o.in)
 }
 
 // federated signs an identity in. One that names an address the provider does not run gets a confirmation mail instead, and
@@ -422,8 +463,19 @@ func (s *Service) federated(w http.ResponseWriter, r *http.Request, st *stores.S
 	}{true, nonce})
 }
 
-var googleBody = reqin.Shape(reqin.Field{Name: "credential", Type: reqin.String(reqin.Min(20), reqin.Max(16384))})
+var signInNonce = reqin.Field{Name: "nonce", Type: reqin.Optional(reqin.String(reqin.Min(16), reqin.Max(256)))}
+var googleBody = reqin.Shape(reqin.Field{Name: "credential", Type: reqin.String(reqin.Min(20), reqin.Max(16384))}, signInNonce)
+var appleSignInBody = reqin.Shape(reqin.Field{Name: "identityToken", Type: reqin.String(reqin.Min(20), reqin.Max(16384))}, signInNonce)
 var appleBody = reqin.Shape(reqin.Field{Name: "identityToken", Type: reqin.String(reqin.Min(20), reqin.Max(16384))})
+
+// nonceHolds reports whether a sign-in may go on: a nonce that was sent must be the token's, and a store with
+// auth.requireNonce accepts none without. The claim is compared as it stands, never hashed here.
+func nonceHolds(in *reqin.Object, i *identity, config json.RawMessage) bool {
+	if !in.Has("nonce") {
+		return storeAuth(config, "requireNonce") != true
+	}
+	return subtle.ConstantTimeCompare([]byte(in.Text("nonce")), []byte(i.nonce)) == 1
+}
 
 // Google is POST /v1/shop/auth/google.
 func (s *Service) Google(w http.ResponseWriter, r *http.Request) error {
@@ -449,14 +501,12 @@ func (s *Service) Google(w http.ResponseWriter, r *http.Request) error {
 	if !jsval.Truthy(clientID) {
 		return notConfigured
 	}
-	if _, ok := clientID.(string); !ok {
-		clientID = struct{}{} // equals no audience
-	}
-	i, err := s.verifyGoogle(r.Context(), in.Text("credential"), clientID)
+	audience, _ := clientID.(string) // a setting that is not text matches no token
+	i, err := s.verifyGoogle(r.Context(), in.Text("credential"), audience)
 	if err != nil {
 		return err
 	}
-	if i == nil || !i.verified {
+	if i == nil || !i.verified || !nonceHolds(in, i, config) {
 		return fail(http.StatusUnauthorized, "GOOGLE_TOKEN_INVALID", "invalid or unverified Google token")
 	}
 	return s.federated(w, r, st, i, notConfigured)
@@ -472,7 +522,7 @@ func errAppleToken() error {
 
 // Apple is POST /v1/shop/auth/apple.
 func (s *Service) Apple(w http.ResponseWriter, r *http.Request) error {
-	st, in, err := s.begin(r, appleBody)
+	st, in, err := s.begin(r, appleSignInBody)
 	if err != nil {
 		return reqin.Answer(w, err)
 	}
@@ -481,7 +531,7 @@ func (s *Service) Apple(w http.ResponseWriter, r *http.Request) error {
 		return errAppleOff()
 	}
 	i := s.verifyApple(r.Context(), in.Text("identityToken"), audiences)
-	if i == nil || i.email != "" && !i.verified {
+	if i == nil || i.email != "" && !i.verified || !nonceHolds(in, i, st.Config) {
 		return errAppleToken()
 	}
 	return s.federated(w, r, st, i, errAppleOff())

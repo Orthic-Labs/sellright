@@ -5,6 +5,8 @@ import { loadLoyaltyProgram } from '~/components/loyalty/loyalty-program';
 import { logout } from '~/providers/shop/account/account';
 import { LocalAddressService } from '~/services/LocalAddressService';
 import { clearStoredAddress } from '~/utils/addressStorage';
+import { useStoreIdentityLoader } from '~/routes/layout';
+import { sells } from '~/utils/selling';
 
 const navLinks: Array<{
 	title: string;
@@ -12,6 +14,8 @@ const navLinks: Array<{
 	icon: IconHandle;
 	showOnMobile: boolean;
 	requiresRewards?: boolean;
+	/** Not listed by a store that sells nothing (the page itself still works by URL). */
+	requiresSelling?: boolean;
 }> = [
 	{
 		title: 'Overview',
@@ -24,18 +28,21 @@ const navLinks: Array<{
 		href: '/account/orders',
 		icon: ShoppingBagIcon,
 		showOnMobile: true,
+		requiresSelling: true,
 	},
 	{
 		title: 'Addresses',
 		href: '/account/address-book',
 		icon: MapPinIcon,
 		showOnMobile: true,
+		requiresSelling: true,
 	},
 	{
 		title: 'Rewards',
 		href: '/account/rewards',
 		icon: GiftIcon,
 		showOnMobile: true,
+		requiresSelling: true,
 		/** Only listed while the store's points program is on. */
 		requiresRewards: true,
 	},
@@ -61,10 +68,12 @@ const navLinks: Array<{
 
 export const AccountNav = component$(() => {
 	const location = useLocation();
+	const selling = sells(useStoreIdentityLoader().value.identity);
 	// The Rewards link only exists while the store runs a points program (the
 	// page itself still works by URL for anyone holding points after it ends).
 	const rewardsOn = useSignal(false);
 	useVisibleTask$(async () => {
+		if (!selling) return;
 		rewardsOn.value = !!(await loadLoyaltyProgram());
 	});
 
@@ -85,7 +94,7 @@ export const AccountNav = component$(() => {
 		<div class="sticky top-20 sm:top-16 z-40 border-b border-gray-200 bg-white">
 			<div class="max-w-[1400px] mx-auto">
 				<nav class="flex items-center justify-between gap-3 sm:gap-6 lg:gap-8 overflow-x-auto scrollbar-hide px-2 sm:px-6 lg:px-8" style="-webkit-overflow-scrolling: touch;">
-					{navLinks.filter((link) => !link.requiresRewards || rewardsOn.value).map((link) => {
+					{navLinks.filter((link) => (selling || !link.requiresSelling) && (!link.requiresRewards || rewardsOn.value)).map((link) => {
 						const locationPathname = location.url.pathname;
 						const normalizedLocation = locationPathname.replace(/\/$/, '');
 						const normalizedHref = link.href.replace(/\/$/, '');
@@ -114,9 +123,9 @@ export const AccountNav = component$(() => {
 						onClick$={handleLogout}
 						class="flex flex-col sm:flex-row items-center gap-0.5 sm:gap-2 whitespace-nowrap border-b-2 border-transparent py-2 sm:py-4 px-2 sm:px-3 text-[10px] sm:text-sm font-medium text-gray-500 hover:border-gray-300 hover:text-gray-700 transition-colors"
 					>
-						<div class="h-5 w-5 sm:h-4 sm:w-4 flex-shrink-0 text-gray-400 [&_svg]:w-full [&_svg]:h-full" aria-hidden="true">
+						<span class="h-5 w-5 sm:h-4 sm:w-4 flex-shrink-0 text-gray-400 [&_svg]:w-full [&_svg]:h-full" aria-hidden="true">
 							<LogoutIcon />
-						</div>
+						</span>
 						<span class="text-center">Logout</span>
 					</button>
 				</nav>

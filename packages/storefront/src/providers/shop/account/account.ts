@@ -9,7 +9,8 @@
 import { sellright, SellRightError } from '~/sellright/client';
 import { describeAccountError, type AccountError, type AuthCustomer, type ProfileUpdateResult } from '~/sellright/types/account';
 
-export type LoginResult = { ok: true; customer: AuthCustomer } | ({ ok: false } & AccountError);
+/** `passkeyProof`: a sign-in without a password may carry a one-time proof to add the first passkey. Keep it in memory only. */
+export type LoginResult = { ok: true; customer: AuthCustomer; passkeyProof?: string } | ({ ok: false } & AccountError);
 
 /** R21-equivalent: `rememberMe` is forwarded to the API for real (the SellRight
  *  API session-lengths on it — default true = long-lived, false = 1-day). */
@@ -64,7 +65,7 @@ export async function requestMagicLink(email: string, turnstileToken?: string): 
 export async function consumeMagicLink(token: string): Promise<LoginResult> {
 	try {
 		const { data } = await sellright().POST('/v1/shop/auth/magic-link/consume', { body: { token } });
-		return { ok: true, customer: data!.customer };
+		return { ok: true, customer: data!.customer, passkeyProof: data!.passkeyProof };
 	} catch (e) {
 		return { ok: false, ...describeAccountError(e, { 409: 'invalid_token' }) };
 	}
@@ -75,7 +76,7 @@ export async function consumeMagicLink(token: string): Promise<LoginResult> {
 export async function consumeMagicLinkCode(email: string, code: string): Promise<LoginResult> {
 	try {
 		const { data } = await sellright().POST('/v1/shop/auth/magic-link/consume-code', { body: { email, code } });
-		return { ok: true, customer: data!.customer };
+		return { ok: true, customer: data!.customer, passkeyProof: data!.passkeyProof };
 	} catch (e) {
 		return { ok: false, ...describeAccountError(e, { 409: 'invalid_token' }) };
 	}

@@ -14,3 +14,34 @@ export const signInHref = (path: string): string => {
 	const next = safeNextPath(path);
 	return next ? `/sign-in?next=${encodeURIComponent(next)}` : '/sign-in';
 };
+
+/** A `?next=` naming a page of the shop itself; the account home is the default, so it does not count. */
+export function signInReturnPath(search: string = typeof window === 'undefined' ? '' : window.location.search): string | null {
+	const next = safeNextPath(new URLSearchParams(search).get('next'));
+	return next && !/^\/account\/?$/.test(next) ? next : null;
+}
+
+/** The store's fixed address for after a sign-in (`auth.afterSignInUrl`): https without credentials, else null. */
+export function safeAfterSignInUrl(raw: unknown): string | null {
+	if (typeof raw !== 'string') return null;
+	try {
+		const url = new URL(raw);
+		return url.protocol === 'https:' && !url.username && !url.password ? url.href : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * Leaves a successful sign-in. A `?next=` page of the shop wins; then the store's `auth.afterSignInUrl` (handed over by
+ * the server, never taken from the request), with a full page load; then the account home. Browser-only.
+ */
+export async function goAfterSignIn(
+	go: (path: string) => unknown,
+	afterSignInUrl: string | null | undefined,
+	leave: (url: string) => void = (url) => window.location.assign(url),
+): Promise<void> {
+	const url = signInReturnPath() ? null : safeAfterSignInUrl(afterSignInUrl);
+	if (url) return leave(url);
+	await go(signInDestination());
+}

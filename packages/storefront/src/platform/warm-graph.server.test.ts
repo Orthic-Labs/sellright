@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { productData, STRIPE_JS, warmGroups, warmScript } from './warm-graph.server';
+import { pagePreloads, NO_WEBAUTHN_SCRIPT, productData, signInGroup, STRIPE_JS, warmGroups, warmScript } from './warm-graph.server';
 
 const sym = (origin: string, ctxName = 'component$', ctxKind = 'function', displayName = 'x') => ({ origin, ctxName, ctxKind, displayName });
 const manifest = {
@@ -271,5 +271,38 @@ describe('warm graph (#425 step 3)', () => {
 		expect(s).toContain("function intent(e){if((e.type");
 		expect(s).toContain("else if(p.indexOf('/checkout')===0)w('checkout',1,pay)");
 		expect(() => new Function(s)).not.toThrow();
+	});
+});
+
+describe('the signin group', () => {
+	const sym = (origin: string, ctxName = 'component$', ctxKind = 'function') => ({ origin, displayName: origin, ctxName, ctxKind });
+	const manifest = {
+		symbols: {
+			a: sym('routes/sign-in/index.tsx'), b: sym('routes/sign-in/index.tsx', 'onClick$', 'eventHandler'), c: sym('routes/account/magic-link/index@public.tsx'),
+			d: sym('components/auth/PasskeyOffer.tsx'), e: sym('routes/layout.tsx'), f: sym('routes/layout.tsx', 'onClick$', 'eventHandler'), g: sym('routes/index.tsx'), h: sym('routes/sign-in/confirm/index.tsx'),
+		},
+		mapping: { a: 'a.js', b: 'b.js', c: 'c.js', d: 'd.js', e: 'e.js', f: 'f.js', g: 'g.js', h: 'h.js' },
+		bundles: { 'a.js': { imports: ['shared.js'] }, 'shared.js': { imports: ['core.js'] }, 'core.js': {}, 'g.js': { imports: ['home.js'] } },
+	};
+	const files = ['a.js', 'b.js', 'c.js', 'core.js', 'd.js', 'e.js', 'shared.js'].map((f) => `/build/${f}`);
+
+	it('is exactly the sign-in code, its imports and the shell around it', () => {
+		expect(signInGroup(manifest)).toEqual(files);
+	});
+
+	it('goes into the head of the two sign-in pages and no other, and not into the warm script', () => {
+		for (const path of ['/sign-in', '/sign-in/', '/account/magic-link/']) expect(pagePreloads(path, files), path).toEqual(files);
+		for (const path of ['/', '/account', '/account/', '/sign-in/confirm/', '/shop/', '/products/x/', '/sign-inx']) expect(pagePreloads(path, files), path).toEqual([]);
+		expect(Object.keys(warmGroups(manifest))).not.toContain('signin');
+	});
+
+	it('hides the passkey button before paint only where WebAuthn is missing', () => {
+		const add = vi.fn();
+		const run = new Function('window', 'document', NO_WEBAUTHN_SCRIPT);
+		const document = { documentElement: { classList: { add } } };
+		run({ PublicKeyCredential: class {} }, document);
+		expect(add).not.toHaveBeenCalled();
+		run({}, document);
+		expect(add).toHaveBeenCalledWith('sr-no-webauthn');
 	});
 });

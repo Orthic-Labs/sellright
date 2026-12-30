@@ -60,6 +60,16 @@ describe('sr() CSRF cookie', () => {
 		expect(headers['x-csrf-token']).toBe('cust-token');
 	});
 
+	it.each([
+		['sr_cust_csrf=plain; __Host-sr_cust_csrf=host', 'host'],
+		['__Host-sr_cust_csrf=host', 'host'],
+		['sr_cust_csrf=plain; \u00a0__Host-sr_cust_csrf=planted', 'plain'],
+	])('reads %j as %s: the __Host- name first, padded names never', (cookie, token) => {
+		const get = vi.spyOn(document, 'cookie', 'get').mockReturnValue(cookie);
+		expect(readCsrfCookie()).toBe(token);
+		get.mockRestore();
+	});
+
 	it('omits x-csrf-token when no CSRF cookie exists (anonymous guest)', async () => {
 		await srContact({ name: 'A', email: 'a@example.test', subject: 's', message: 'm' });
 		expect(headers['x-csrf-token']).toBeUndefined();

@@ -72,19 +72,53 @@ const GROUPS: Record<WarmGroup, (s: ManifestSymbol, brandHome: boolean) => boole
 		isRender(s),
 };
 
+/** Every file in `files` and its static imports, sorted. */
+function closure(m: Manifest, files: readonly (string | undefined)[], base: string): string[] {
+	const seen = new Set<string>();
+	const add = (name: string | undefined) => {
+		if (!name || seen.has(name)) return;
+		seen.add(name);
+		for (const dep of m.bundles[name]?.imports ?? []) add(dep);
+	};
+	files.forEach(add);
+	return [...seen].sort().map((n) => base + n);
+}
+
+// The sign-in pages' own code (the `signin` group): their symbols, the step they may show and the shell around them.
+const SIGN_IN = /^(routes\/sign-in\/index\.tsx|routes\/account\/magic-link\/|components\/auth\/PasskeyOffer\.tsx)/;
+const SIGN_IN_PATH = /^\/(sign-in|account\/magic-link)\/?$/;
+
+/** What /sign-in and /account/magic-link fetch to work. Not in the warm script: these go into those two pages' head. */
+export function signInGroup(m: Manifest, base = '/build/'): string[] {
+	const files = Object.entries(m.symbols)
+		.filter(([, s]) => SIGN_IN.test(s.origin) || (s.origin === 'routes/layout.tsx' && isRender(s)))
+		.map(([hash]) => m.mapping[hash]);
+	return closure(m, files, base);
+}
+
+/** The files to modulepreload in this page's head: the sign-in group on its two pages, nothing anywhere else. */
+export const pagePreloads = (path: string, signIn: readonly string[]): readonly string[] => (isSignInPage(path) ? signIn : []);
+
+/** In the head of /sign-in: a browser without WebAuthn never shows the passkey button, so nothing moves. */
+export const NO_WEBAUTHN_SCRIPT = "window.PublicKeyCredential||document.documentElement.classList.add('sr-no-webauthn')";
+export const isSignInPage = (path: string): boolean => SIGN_IN_PATH.test(path);
+
+/** The sign-in group of this build, from <distDir>/q-manifest.json, or none. */
+export function loadSignInGroup(distDir: string | null): string[] {
+	if (!distDir) return [];
+	try {
+		return signInGroup(JSON.parse(readFileSync(join(distDir, 'q-manifest.json'), 'utf8')) as Manifest);
+	} catch {
+		return [];
+	}
+}
+
 /** Per group, the hashed /build/ files of the matching symbols plus their static imports. */
 export function warmGroups(m: Manifest, base = '/build/'): Record<WarmGroup, string[]> {
 	const out = {} as Record<WarmGroup, string[]>;
 	const brandHome = Object.values(m.symbols).some((s) => s.origin.startsWith('brand-slots/route.home'));
 	for (const g of Object.keys(GROUPS) as WarmGroup[]) {
-		const seen = new Set<string>();
-		const add = (name: string | undefined) => {
-			if (!name || seen.has(name)) return;
-			seen.add(name);
-			for (const dep of m.bundles[name]?.imports ?? []) add(dep);
-		};
-		for (const [hash, sym] of Object.entries(m.symbols)) if (GROUPS[g](sym, brandHome)) add(m.mapping[hash]);
-		out[g] = [...seen].sort().map((n) => base + n);
+		out[g] = closure(m, Object.entries(m.symbols).filter(([, sym]) => GROUPS[g](sym, brandHome)).map(([hash]) => m.mapping[hash]), base);
 	}
 	return out;
 }

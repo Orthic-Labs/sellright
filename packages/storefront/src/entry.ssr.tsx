@@ -18,7 +18,7 @@ import { identityFromStaticTheme } from './theme/theme.config';
 import { ipCountry } from './platform/head-analytics';
 import { headOrderWriter } from './platform/head-order';
 import { clientDistDir, GLOBAL_SHEET_SCRIPT, inlineStylesheetInjections, readBuiltCss } from './platform/inline-stylesheet.server';
-import { loadWarmScript } from './platform/warm-graph.server';
+import { isSignInPage, loadSignInGroup, loadWarmScript, NO_WEBAUTHN_SCRIPT, pagePreloads } from './platform/warm-graph.server';
 import { earlyReadsStream } from './platform/early-reads.server';
 import { deferredLoaderInjections } from './platform/deferred-loader.server';
 
@@ -27,6 +27,7 @@ const distDir = import.meta.env.PROD ? clientDistDir(import.meta.url) : null;
 const readCss = readBuiltCss(distDir);
 // #425 step 3: the targeted warm graph that replaces Qwik's preloader (platform/warm-graph.server.ts), built once per process.
 const warm = loadWarmScript(distDir);
+const signIn = loadSignInGroup(distDir);
 const inlined = new WeakMap<object, typeof manifest>();
 function withInlineStylesheet(m: typeof manifest): typeof manifest {
 	if (!m?.injections) return m;
@@ -71,7 +72,13 @@ export default function (opts: ExtendedRenderOptions) {
 	// #425: Qwik's loader starts after the first frame (platform/deferred-loader.server.ts); the framework's own loader tag is off below.
 	const loaderSrc = base?.qwikLoader ? `/build/${base.qwikLoader}` : null;
 	const script = (code: string) => ({ tag: 'script', location: 'head' as const, attributes: { ...(nonce ? { nonce } : {}), dangerouslySetInnerHTML: code } });
+	// The sign-in pages ask for their code with the HTML, and for Qwik's loader with it (it still starts after load).
+	const path = errorPage ? '' : new URL(opts.serverData?.url ?? '/', 'http://x').pathname;
+	const own = pagePreloads(path, signIn);
+	const preload = (href: string) => ({ tag: 'link', location: 'head' as const, attributes: { rel: 'modulepreload', href } });
 	const extra = [
+		...(own.length ? [...own, ...(loaderSrc ? [loaderSrc] : [])].map(preload) : []),
+		...(isSignInPage(path) ? [script(NO_WEBAUTHN_SCRIPT)] : []),
 		...(base?.injections?.some((i) => i.tag === 'style' && i.attributes && 'data-sr-global' in i.attributes) ? [script(GLOBAL_SHEET_SCRIPT)] : []),
 		...(loaderSrc ? deferredLoaderInjections(loaderSrc, nonce) : []),
 		...(warm ? [script(warm)] : []),

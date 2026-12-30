@@ -111,7 +111,7 @@ for (const [cls, path] of ROWS) {
 		if (res.setCookie) problems.push('set-cookie on a cacheable response');
 		const scriptSrc = res.csp.split(/;\s*/).find((d) => d.startsWith('script-src ')) ?? '';
 		if (/nonce-|unsafe-inline/.test(scriptSrc)) problems.push('script-src has a nonce or unsafe-inline');
-		const signed = await get(path, { cookie: 'sr_cust=conformance; sr_cart=conformance; countryCode=DE', authorization: 'Bearer conformance' });
+		const signed = await get(path, { cookie: '__Host-sr_cust=conformance; sr_cust=conformance; sr_cart=conformance; countryCode=DE', authorization: 'Bearer conformance' });
 		if (signed.hash !== res.hash) problems.push(`signed-in body differs (${signed.hash} vs ${res.hash})`);
 		// ADR-0001 Early Hints: the Link preload header is cached with the shell, so identical for every visitor and fixed URLs only.
 		if (signed.link !== res.link) problems.push(`Link header differs for a signed-in visitor (${signed.link || '(none)'} vs ${res.link || '(none)'})`);

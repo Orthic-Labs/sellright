@@ -124,6 +124,8 @@ func sha(s string) string {
 
 // What the description cannot say. Everything else is made from it.
 var bodies = map[string]string{
+	// The first field, afterSignInUrl, is for owners alone; the route is for managers too.
+	"PATCH /v1/admin/settings/store":           `{"currency":"xxx"}`,
 	"POST /v1/admin/orders/:code/edit/preview": `{"ops":[{"op":"remove_line","lineId":"` + nobodysID + `"}]}`,
 	"POST /v1/admin/orders/:code/edit/commit":  `{"ops":[{"op":"remove_line","lineId":"` + nobodysID + `"}],"expectedGrandTotal":1,"idempotencyKey":"nobody-1"}`,
 	"PUT /v1/admin/orders/:code/address":       `{"kind":"shipping","address":{"line1":"1 Nowhere St","city":"Reno","province":"NV","postalCode":"89501","country":"US"}}`,
