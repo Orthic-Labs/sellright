@@ -41,7 +41,7 @@ export const useAppSignInCustomer = routeLoader$(async ({ headers, sharedMap, ur
 	}
 });
 
-type Step = 'loading' | 'ask' | 'sending' | 'set-up' | 'bad-link' | 'unverified' | 'later';
+type Step = 'loading' | 'ask' | 'sending' | 'bad-link' | 'unverified' | 'later';
 
 const SAYS: Partial<Record<Step, string>> = {
 	loading: 'One moment…',
@@ -77,9 +77,16 @@ export default component$(() => {
 		} catch {
 			return void (step.value = 'later');
 		}
-		if (await needsSetUp(path)) return void (step.value = 'set-up');
+		if (await needsSetUp(path)) {
+			// Straight on to making it, where the person left it; the set-up leads back to the app.
+			keepAppSignIn(window.location.search);
+			return window.location.assign(appSetUpPath() ?? '/');
+		}
 		const result = await askAppSignIn(path, ask);
-		if (result.kind === 'go') window.location.replace(result.to);
+		if (result.kind === 'go') {
+			keepAppSignIn(window.location.search);
+			window.location.replace(result.to);
+		}
 		else if (result.kind === 'signed-out') await toSignIn();
 		else step.value = result.kind;
 	});
@@ -118,20 +125,16 @@ export default component$(() => {
 		<div class="bg-[var(--color-parchment)] flex items-start justify-center py-16 px-4 sm:px-6 lg:px-8">
 			<div class="w-full max-w-md rounded-2xl p-8 text-center space-y-5" data-testid="app-sign-in" data-step={step.value}>
 				<h1 class="text-2xl font-heading text-[var(--color-ink)]">
-					{asking ? <>Continue as <span class="break-all">{email.value}</span></> : step.value === 'set-up' ? `Make your ${identity.storeName} first` : `${identity.storeName} app`}
+					{asking ? <>Continue as <span class="break-all">{email.value}</span></> : `${identity.storeName} app`}
 				</h1>
-				{step.value === 'set-up' && <p class="text-base text-[var(--color-ink-soft)]">There is nothing under this account yet. It takes a few steps, then you go back to the app.</p>}
-				{!asking && step.value !== 'set-up' && <p role="status" class="text-base text-[var(--color-ink-soft)]">{SAYS[step.value]}</p>}
+				{!asking && <p role="status" class="text-base text-[var(--color-ink-soft)]">{SAYS[step.value]}</p>}
 				{asking && known?.computer && <p class="text-sm text-[var(--color-ink-soft)]">Only go on if you started this in the {identity.storeName} app on this computer.</p>}
 				{(asking || again) && (
 					<button type="button" class={button} disabled={step.value === 'sending'} onClick$={press} data-testid="app-sign-in-go">
 						{step.value === 'sending' ? 'One moment…' : again ? 'Try again' : 'Continue'}
 					</button>
 				)}
-				{step.value === 'set-up' && (
-					<button type="button" class={button} data-testid="app-sign-in-set-up" onClick$={() => { keepAppSignIn(window.location.search); window.location.assign(appSetUpPath() ?? '/'); }}>Start</button>
-				)}
-				{(step.value === 'ask' || step.value === 'set-up') && <button type="button" class="min-h-[44px] text-sm underline cursor-pointer text-[var(--color-accent)]" onClick$={other} data-testid="app-sign-in-other">Use another account</button>}
+				{step.value === 'ask' && <button type="button" class="min-h-[44px] text-sm underline cursor-pointer text-[var(--color-accent)]" onClick$={other} data-testid="app-sign-in-other">Use another account</button>}
 			</div>
 		</div>
 	);

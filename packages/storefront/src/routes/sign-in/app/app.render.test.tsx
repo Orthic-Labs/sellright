@@ -1,4 +1,4 @@
-import { ssrRenderToDom } from '@qwik.dev/core/testing';
+import { ssrRenderToDom, trigger } from '@qwik.dev/core/testing';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 vi.hoisted(() => { vi.stubEnv('VITE_NO_OUTSIDE_SCRIPTS', '1'); vi.stubEnv('VITE_APP_SIGN_IN_PATH', '/api/account/v1/session/app'); });
@@ -31,8 +31,22 @@ describe('/sign-in/app and /signed-in/app', () => {
 		me.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 503 }));
 		expect((await headersOf(page.onRequest, ASK, { '__Host-sr_cust': 'x' })).sent).toEqual([]);
 	});
-	it('the way back to the app says one thing', async () => {
-		expect((await ssrRenderToDom(<back.default />, {})).document.body.textContent).toContain('Go back to the app');
+	it('not handed over: a press brings a new answer to the same question; without one there is no button', async () => {
+		vi.stubGlobal('sessionStorage', { getItem: () => null, setItem: vi.fn(), removeItem: vi.fn() });
+		const { document: bare } = await ssrRenderToDom(<back.default />, {});
+		await trigger(bare.body, '[q-e\\:qinit],[q-d\\:qinit]', 'qinit');
+		expect(bare.body.textContent).toContain('Go back to the Shop app');
+		expect(bare.querySelector('button')).toBeFalsy();
+		vi.unstubAllGlobals();
+	});
+	it('the question being waited on: only this tab, an hour, and a way back of ours', async () => {
+		const { askedByApp } = await import('~/utils/app-sign-in');
+		const kept = (value: unknown) => vi.stubGlobal('sessionStorage', { getItem: () => JSON.stringify(value) });
+		vi.stubGlobal('window', { location: { host: 'shop.test' } });
+		kept({ search: ASK, at: Date.now() }); expect(askedByApp()).toBe(ASK);
+		kept({ search: ASK, at: Date.now() - 3_600_001 }); expect(askedByApp()).toBeNull();
+		kept({ search: ASK.replace('127.0.0.1', '10.0.0.1'), at: Date.now() }); expect(askedByApp()).toBeNull();
+		vi.unstubAllGlobals();
 	});
 	it('send no referrer, and do not exist in a shop that has not set the service', async () => {
 		for (const r of [page.onRequest, back.onRequest]) expect(await headersOf(r)).toEqual({ referrer: 'no-referrer', status: [], sent: [] });

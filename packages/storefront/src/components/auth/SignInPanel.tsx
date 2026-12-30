@@ -14,6 +14,9 @@ import { SignInError } from './SignInError';
 import { noOutsideScripts } from '~/utils/no-outside-scripts';
 import { signInReturnPath, type SignInMethods } from '~/utils/sign-in-next';
 
+/** VITE_ACCOUNT_PASSWORD_NOTE: for a store whose customers have a second password elsewhere, what this one is for. */
+const PASSWORD_NOTE = import.meta.env.VITE_ACCOUNT_PASSWORD_NOTE || '';
+const PASSWORD_LABEL = PASSWORD_NOTE ? 'Account password' : 'Password';
 const TURNSTILE_SITE_KEY = import.meta.env.VITE_TURNSTILE_SITE_KEY || '';
 export type SignInView = 'signin' | 'signup' | 'success' | 'reset-sent' | 'magic-sent' | 'verify-needed' | 'setup';
 
@@ -288,6 +291,7 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 		}
 		await resetChallenge();
 		if (result.code === 'not_verified') {
+			if (view.value === 'success' || view.value === 'verify-needed') error.value = 'Your address is not confirmed yet. Open the link in the email first.';
 			view.value = 'verify-needed';
 		} else if (result.code === 'invalid_credentials' && (await needsPassword())) {
 			view.value = 'setup';
@@ -321,12 +325,16 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 		loading.value = false;
 	});
 
+	/** What a link under the form needs first: said, with the cursor in the field. */
+	const askEmail = $((message: string) => {
+		error.value = message;
+		root.value?.querySelector<HTMLInputElement>('input[type="email"]')?.focus();
+	});
 	const handleForgotPassword = $(async () => {
 		if (loading.value) return;
 		error.value = '';
-		// An empty or malformed email prompts for it instead of doing nothing (the button is only visually greyed).
-		if (!email.value.trim()) { error.value = 'Enter your email address above, then choose Reset it.'; return; }
-		if (!EMAIL_RE.test(email.value.trim())) { error.value = 'Please enter a valid email address.'; return; }
+		if (!email.value.trim()) return void (await askEmail('Enter your email address above, then choose Reset it.'));
+		if (!EMAIL_RE.test(email.value.trim())) return void (await askEmail('Please enter a valid email address.'));
 		if (TURNSTILE_SITE_KEY && !turnstileToken.value) { error.value = TOKEN_MISSING_HINT; return; }
 		loading.value = true;
 		if (await needsPassword()) {
@@ -346,8 +354,10 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 	});
 
 	const handleMagicLink = $(async () => {
-		if (!(EMAIL_RE.test(email.value.trim()) && (!TURNSTILE_SITE_KEY || turnstileToken.value.length > 0)) || loading.value) return;
+		if (loading.value) return;
 		error.value = '';
+		if (!EMAIL_RE.test(email.value.trim())) return void (await askEmail(email.value.trim() ? 'Please enter a valid email address.' : 'Enter your email address, then choose the link again.'));
+		if (TURNSTILE_SITE_KEY && !turnstileToken.value) return void (error.value = TOKEN_MISSING_HINT);
 		loading.value = true;
 		// Enumeration-safe on the API side (identical 200 for an unknown address) — so is the screen that follows.
 		const result = await requestMagicLink(email.value.trim(), turnstileToken.value);
@@ -393,7 +403,7 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 		resendSent.value = true;
 	});
 
-	const showWidget = view.value === 'signin' || view.value === 'signup' || view.value === 'verify-needed' || view.value === 'setup';
+	const showWidget = view.value === 'signin' || view.value === 'signup' || view.value === 'success' || view.value === 'verify-needed' || view.value === 'setup';
 	const hint = (fieldsReady: boolean) => {
 		if (widgetError.value) return TOKEN_FAILED_HINT;
 		if (fieldsReady && !tokenOk) return TOKEN_MISSING_HINT;
@@ -432,7 +442,7 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 								/>
 							</div>
 							<div>
-								<label class="block text-sm font-medium text-[var(--color-ink-soft)]">Password</label>
+								<label class="block text-sm font-medium text-[var(--color-ink-soft)]">{PASSWORD_LABEL}</label>
 								<input
 									type="password"
 									autoComplete="current-password"
@@ -491,8 +501,9 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 								<input type="email" autoComplete="email" value={email.value} onInput$={(_, el) => (email.value = el.value)} class={INPUT} placeholder="you@example.com" />
 							</div>
 							<div>
-								<label class="block text-sm font-medium text-[var(--color-ink-soft)]">Password</label>
+								<label class="block text-sm font-medium text-[var(--color-ink-soft)]">{PASSWORD_LABEL}</label>
 								<input type="password" autoComplete="new-password" value={password.value} onInput$={(_, el) => (password.value = el.value)} class={INPUT} />
+								{PASSWORD_NOTE && <p class="mt-1.5 text-sm text-[var(--color-ink-soft)]" data-testid="password-note">{PASSWORD_NOTE}</p>}
 							</div>
 							<div>
 								<label class="block text-sm font-medium text-[var(--color-ink-soft)]">Confirm password</label>
@@ -591,8 +602,7 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 									type="button"
 									onClick$={handleForgotPassword}
 									disabled={loading.value}
-									aria-disabled={(emailReady && tokenOk) ? 'false' : 'true'}
-									class="link-ready text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] underline cursor-pointer"
+									class="text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] underline cursor-pointer"
 								>
 									Forgot your password? Reset it
 								</button>
@@ -606,9 +616,8 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 										type="button"
 										onClick$={handleMagicLink}
 										disabled={loading.value}
-										aria-disabled={(emailReady && tokenOk) ? 'false' : 'true'}
 										data-testid="magic-link-request"
-										class="link-ready text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] underline cursor-pointer"
+										class="text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] underline cursor-pointer"
 									>
 										Email me a sign-in link
 									</button>
@@ -671,11 +680,23 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 						</div>
 						<h2 class="font-heading text-lg font-medium text-[var(--color-ink)] mb-2">Check your email</h2>
 						<p class="text-sm text-[var(--color-ink-soft)] mb-6">
-							We sent a verification link to <span class="font-medium">{email.value}</span>. Click the link to activate your account.
+							We sent a verification link to <span class="font-medium">{email.value}</span>. Open the link in it, then come back here.
 						</p>
-						<button onClick$={() => goToView('signin')} class="text-sm text-[var(--color-accent)] hover:text-[var(--color-ink)] underline cursor-pointer">
-							Back to sign in
+						<button key={`confirmed-${loading.value}`} type="button" onClick$={handleSignIn} disabled={loading.value} aria-disabled={signinReady && tokenOk ? 'false' : 'true'} data-testid="email-confirmed" class={`${PRIMARY} mb-3`}>
+							{loading.value ? 'Signing in...' : 'I confirmed it, sign me in'}
 						</button>
+						<p class="mb-3 text-sm text-[var(--color-ink-soft)]" role="status">{resendSent.value ? 'We sent it again. Look in the spam folder too.' : 'Nothing there after a minute?'}</p>
+						{!resendSent.value && hint(emailReady) && <p class="text-xs text-[var(--color-ink-soft)] mb-3">{hint(emailReady)}</p>}
+						<div class="mb-4 flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm">
+							{!resendSent.value && (
+								<button type="button" data-testid="signup-resend" onClick$={handleResendVerification} disabled={resendLoading.value} class="min-h-[44px] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] underline cursor-pointer">
+									{resendLoading.value ? 'Sending...' : 'Send it again'}
+								</button>
+							)}
+							<button type="button" data-testid="signup-other-email" onClick$={() => goToView('signup')} class="min-h-[44px] text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] underline cursor-pointer">
+								Use another address
+							</button>
+						</div>
 					</div>
 				)}
 
@@ -696,6 +717,9 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 							{resendLoading.value ? 'Sending...' : resendSent.value ? 'Verification email sent' : 'Resend verification email'}
 						</button>
 						{!resendSent.value && hint(emailReady) && <p class="text-xs text-[var(--color-ink-soft)] mb-3">{hint(emailReady)}</p>}
+						<button key={`confirmed-${loading.value}`} type="button" onClick$={handleSignIn} disabled={loading.value} aria-disabled={signinReady && tokenOk ? 'false' : 'true'} data-testid="email-confirmed" class={`${PROVIDER_BUTTON} mb-3`}>
+							{loading.value ? 'Signing in...' : 'I confirmed it, sign me in'}
+						</button>
 						<button onClick$={() => goToView('signin')} class="text-sm text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] underline cursor-pointer">
 							Back to sign in
 						</button>

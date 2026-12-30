@@ -5,6 +5,8 @@ import { createSEOHead } from '~/utils/seo';
 import { theme } from '~/theme/theme.config';
 import { mountTurnstile, resetTurnstile, TURNSTILE_SITE_KEY } from '~/utils/turnstile-widget';
 
+const PASSWORD_NOTE = import.meta.env.VITE_ACCOUNT_PASSWORD_NOTE || '';
+
 export default component$(() => {
 	const email = useSignal('');
 	const error = useSignal('');
@@ -40,13 +42,14 @@ export default component$(() => {
 	return (
 		<div data-testid="forgot-password" class="flex flex-col justify-center py-12 sm:px-6 lg:px-8 bg-[var(--color-page)]">
 			<div class="sm:mx-auto sm:w-full sm:max-w-md">
-				<h2 class="font-heading mt-6 text-center text-lg sm:text-xl font-semibold text-[var(--color-ink)] whitespace-nowrap">Forgot password</h2>
+				<h2 class="font-heading mt-6 text-center text-lg sm:text-xl font-semibold text-[var(--color-ink)] whitespace-nowrap">{PASSWORD_NOTE ? 'Reset your account password' : 'Reset your password'}</h2>
+				{PASSWORD_NOTE && <p class="mt-3 px-4 text-center text-sm text-[var(--color-ink-soft)]">{PASSWORD_NOTE}</p>}
 			</div>
 			<div class="mt-8 sm:mx-auto sm:w-full sm:max-w-md">
 				<div class="bg-[var(--color-parchment)] py-8 px-4 shadow-sm sm:rounded-lg sm:px-10">
 					{success.value && (
 						<div class="mt-6 mb-6 bg-yellow-50 border border-yellow-400 text-yellow-800 rounded-sm p-4 text-center text-sm">
-							<p>Password reset email sent to {email.value}</p>
+							<p>If there is an account for {email.value}, a link to choose a new password is on its way.</p>
 						</div>
 					)}
 					<div class="mt-8 space-y-6">
