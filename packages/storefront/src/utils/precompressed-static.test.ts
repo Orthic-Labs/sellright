@@ -29,6 +29,7 @@ beforeAll(async () => {
 	dir = mkdtempSync(join(tmpdir(), 'pcs-'));
 	const build = join(dir, 'build');
 	mkdirSync(join(build, 'sub'), { recursive: true });
+	writeFileSync(join(build, 'core.wasm'), Buffer.concat([Buffer.from('\0asm'), Buffer.alloc(8000, 7)]));
 	writeFileSync(join(build, 'a.js'), JS);
 	writeFileSync(join(build, 'sub', 'b.css'), 'a{color:red}'.repeat(300));
 	writeFileSync(join(build, 'index.html'), '<p>'.repeat(500));
@@ -48,6 +49,12 @@ beforeAll(async () => {
 afterAll(() => { server.close(); rmSync(dir, { recursive: true, force: true }); });
 
 describe('precompressedStatic', () => {
+	it('a WebAssembly file goes out packed, with its own type: the browser compiles it while it arrives', async () => {
+		const r = await get('/build/core.wasm', 'br');
+		expect(r.headers['content-type']).toBe('application/wasm');
+		expect(r.headers['content-encoding']).toBe('br');
+		expect(brotliDecompressSync(r.body)).toHaveLength(8004);
+	});
 	it('prefers br, original content type, vary, immutable cache', async () => {
 		const r = await get('/build/a.js', 'gzip, deflate, br');
 		expect(r.status).toBe(200);
