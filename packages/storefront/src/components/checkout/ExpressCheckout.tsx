@@ -3,7 +3,6 @@ import { component$, useSignal, useVisibleTask$, type QRL } from '@qwik.dev/core
 import type { StripeElements } from '@stripe/stripe-js';
 import { loadStripe } from '@stripe/stripe-js/pure';
 import { stripeDisposer } from './stripe-dispose';
-import { hasStripeParts, markStripeParts } from './stripe-parts';
 import { getExpressQuote } from '~/providers/shop/checkout/checkout';
 import { afterInteraction, afterLoadIdleOrInteraction } from '~/utils/load-trigger';
 import {
@@ -60,8 +59,7 @@ export interface ExpressCheckoutProps {
 	/** Checkout (CLS): while the row may still appear, hold its height (hidden) so the buttons arriving after load + idle push
 	 *  nothing below them. Released (collapsed) once the gateway reports no express method, fails to load, or no quote exists. */
 	reserve?: boolean;
-	/** What waited for the buttons may go on: they are shown, are known not to come, or load beside it without harm (stripe-parts.ts). Can be
-	 *  called more than once. */
+	/** What waited for the buttons may go on: they are shown, or are known not to come. Can be called more than once. */
 	onSettled$?: QRL<() => void>;
 	/** The bag's buttons: once they are ready the checkout's own code is fetched, for the tap that probably comes next (#759). */
 	warmsCheckout?: boolean;
@@ -172,7 +170,6 @@ export const ExpressCheckout = component$<ExpressCheckoutProps>((props) => {
 
 			ece.on('ready', (ev) => {
 				if (disposed) return;
-				markStripeParts();
 				if (props.warmsCheckout) document.dispatchEvent(new Event('sr-warm-checkout')); // heard by the warm script (warm-graph.server.ts)
 				walletAvailable.value = hasExpressMethod(ev.availablePaymentMethods);
 				methods.value = expressMethods(ev.availablePaymentMethods);
@@ -249,7 +246,6 @@ export const ExpressCheckout = component$<ExpressCheckoutProps>((props) => {
 				}
 			});
 			ece.mount(host);
-			if (hasStripeParts()) void props.onSettled$?.();
 			elementsRef.value = elements as unknown;
 		} catch (e) {
 			console.warn('[Checkout] express checkout failed to load:', e);
