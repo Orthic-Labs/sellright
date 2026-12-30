@@ -84,6 +84,7 @@ export default function (opts: ExtendedRenderOptions) {
 	const extra = [
 		...(startsApp ? [...app.scripts, ...(loaderSrc ? [loaderSrc] : [])].map(preload) : []),
 		...(startsApp ? app.wasm.map((href) => ({ tag: 'link', location: 'head' as const, attributes: { rel: 'preload', as: 'fetch', type: 'application/wasm', crossorigin: 'anonymous', href } })) : []),
+		...(startsApp && app.start ? [{ tag: 'script', location: 'head' as const, attributes: { type: 'module', src: app.start, ...(nonce ? { nonce } : {}) } }] : []),
 		...(own.length ? [...own, ...(loaderSrc ? [loaderSrc] : [])].map(preload) : []),
 		...(/^\/sign-in\/google\/?$/.test(path) ? [script(GOOGLE_RETURN_SCRIPT)] : []),
 		...(isSignInPage(path) ? [script(NO_WEBAUTHN_SCRIPT)] : []),

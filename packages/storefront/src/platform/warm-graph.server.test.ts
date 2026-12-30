@@ -315,6 +315,8 @@ it('appGroup: every file of a brand\'s app with its imports, and the WebAssembly
 		assets: { 'build/x.wasm': { name: 'x.wasm' }, 'assets/x.wasm': { name: 'x.wasm' }, 'build/x.css': {} },
 	} as unknown as Parameters<typeof appGroup>[0];
 	expect(appGroup(m, 'src/brand/vault/')).toEqual({ scripts: ['/build/q-app.js', '/build/q-core.js', '/build/q-loader.js', '/build/q-mount.js'], wasm: ['/build/x.wasm'] });
+	m.bundles['q-loader.js'] = { origins: ['src/brand/vault/core.ts', 'src/brand/vault/start.ts'], imports: ['q-core.js'] } as never;
+	expect(appGroup(m, 'src/brand/vault/').start).toBe('/build/q-loader.js');
 });
 
 it('appWarmScript: after load, every file of the app once, and nothing with Save-Data', () => {

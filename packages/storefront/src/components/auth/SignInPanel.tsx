@@ -270,8 +270,7 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 	const signinReady = emailReady && password.value.trim().length > 0;
 	const signupReady =
 		emailReady &&
-		firstName.value.trim().length > 0 &&
-		lastName.value.trim().length > 0 &&
+		(!!PASSWORD_NOTE || (firstName.value.trim().length > 0 && lastName.value.trim().length > 0)) &&
 		password.value.length >= 8 &&
 		password.value === confirmPassword.value;
 
@@ -307,7 +306,7 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 	});
 
 	const handleSignUp = $(async () => {
-		if (!(EMAIL_RE.test(email.value.trim()) && firstName.value.trim().length > 0 && lastName.value.trim().length > 0 && password.value.length >= 8 && password.value === confirmPassword.value && (!TURNSTILE_SITE_KEY || turnstileToken.value.length > 0)) || loading.value) return;
+		if (!(EMAIL_RE.test(email.value.trim()) && (!!PASSWORD_NOTE || (firstName.value.trim().length > 0 && lastName.value.trim().length > 0)) && password.value.length >= 8 && password.value === confirmPassword.value && (!TURNSTILE_SITE_KEY || turnstileToken.value.length > 0)) || loading.value) return;
 		error.value = '';
 		loading.value = true;
 		const result = await registerCustomerFromSignup({
@@ -316,6 +315,7 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 			confirmPassword: confirmPassword.value,
 			firstName: firstName.value,
 			lastName: lastName.value,
+			nameless: !!PASSWORD_NOTE,
 			turnstileToken: turnstileToken.value,
 		});
 		await resetChallenge();
@@ -461,7 +461,7 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 									onChange$={(_, el) => (rememberMe.value = el.checked)}
 									class="h-4 w-4 text-[var(--color-accent)] focus:ring-[var(--color-accent)] border-[var(--color-card-border)] rounded-sm"
 								/>
-								Remember me
+								{PASSWORD_NOTE ? 'Keep me signed in to my account' : 'Remember me'}
 							</label>
 						</div>
 					</div>
@@ -486,7 +486,8 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 							</div>
 						)}
 						<div class="space-y-5">
-							<div class="grid grid-cols-2 gap-4">
+							{/* Without the names where nothing is delivered: fewer fields before the first press. */}
+							{!PASSWORD_NOTE && <div class="grid grid-cols-2 gap-4">
 								<div>
 									<label class="block text-sm font-medium text-[var(--color-ink-soft)]">First name</label>
 									<input type="text" autoComplete="given-name" autoFocus value={firstName.value} onInput$={(_, el) => (firstName.value = el.value)} class={INPUT} />
@@ -495,10 +496,10 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 									<label class="block text-sm font-medium text-[var(--color-ink-soft)]">Last name</label>
 									<input type="text" autoComplete="family-name" value={lastName.value} onInput$={(_, el) => (lastName.value = el.value)} class={INPUT} />
 								</div>
-							</div>
+							</div>}
 							<div>
 								<label class="block text-sm font-medium text-[var(--color-ink-soft)]">Email address</label>
-								<input type="email" autoComplete="email" value={email.value} onInput$={(_, el) => (email.value = el.value)} class={INPUT} placeholder="you@example.com" />
+								<input type="email" autoComplete="email" autoFocus={!!PASSWORD_NOTE} value={email.value} onInput$={(_, el) => (email.value = el.value)} class={INPUT} placeholder="you@example.com" />
 							</div>
 							<div>
 								<label class="block text-sm font-medium text-[var(--color-ink-soft)]">{PASSWORD_LABEL}</label>
@@ -506,7 +507,7 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 								{PASSWORD_NOTE && <p class="mt-1.5 text-sm text-[var(--color-ink-soft)]" data-testid="password-note">{PASSWORD_NOTE}</p>}
 							</div>
 							<div>
-								<label class="block text-sm font-medium text-[var(--color-ink-soft)]">Confirm password</label>
+								<label class="block text-sm font-medium text-[var(--color-ink-soft)]">Confirm {PASSWORD_LABEL.toLowerCase()}</label>
 								<input
 									type="password"
 									autoComplete="new-password"
@@ -604,7 +605,7 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 									disabled={loading.value}
 									class="text-[var(--color-ink-soft)] hover:text-[var(--color-ink)] underline cursor-pointer"
 								>
-									Forgot your password? Reset it
+									Forgot your {PASSWORD_LABEL.toLowerCase()}? Reset it
 								</button>
 							</p>
 							{/* #401: the links wait for the security check; say so instead of a silent aria-disabled. */}

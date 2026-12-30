@@ -16,14 +16,16 @@ export async function registerCustomerFromSignup(input: {
 	confirmPassword: string;
 	firstName: string;
 	lastName: string;
+	/** A store that asks for no names. */
+	nameless?: boolean;
 	errorMessage?: string;
 	turnstileToken?: string;
 }): Promise<SignupResult> {
 	const firstName = input.firstName.trim();
 	const lastName = input.lastName.trim();
 
-	if (!firstName) return { error: 'First name is required.' };
-	if (!lastName) return { error: 'Last name is required.' };
+	if (!input.nameless && !firstName) return { error: 'First name is required.' };
+	if (!input.nameless && !lastName) return { error: 'Last name is required.' };
 	if (!input.password || input.password.length < MIN_PASSWORD_LENGTH) {
 		return { error: 'Password must be at least 8 characters.' };
 	}
@@ -35,8 +37,7 @@ export async function registerCustomerFromSignup(input: {
 		const result = await register({
 			email: input.email.trim(),
 			password: input.password,
-			firstName,
-			lastName,
+			...(input.nameless ? {} : { firstName, lastName }),
 			turnstileToken: input.turnstileToken,
 		});
 

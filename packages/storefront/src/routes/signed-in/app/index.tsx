@@ -38,7 +38,7 @@ export default component$(() => {
 					</button>
 				)}
 				<p class="text-base text-[var(--color-ink-soft)]" role="status">
-					{failed.value ? 'That did not work. ' : asked.value ? `If ${storeName} does not open, go back` : 'Go back'} to the {storeName} app and sign in there once more. You will not have to type anything again.
+					{failed.value ? 'That did not work. ' : asked.value ? `If ${storeName} does not open, go back` : 'Go back'} to the {storeName} app and sign in there once more. You stay signed in here.
 				</p>
 			</div>
 		</div>
