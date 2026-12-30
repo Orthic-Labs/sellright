@@ -12,6 +12,7 @@ import { PaymentVerificationError } from '~/components/checkout/PaymentVerificat
 import { PaymentNotCompleted } from '~/components/checkout/PaymentNotCompleted';
 import { PaymentProcessing } from '~/components/checkout/PaymentProcessing';
 import { APP_STATE } from '~/constants';
+import { endTypedAddress } from '~/utils/saved-address';
 import { displayOrderCode } from '~/utils/order-code';
 import { orderLineLabel } from '~/utils/line-label';
 import { paymentText } from '~/utils/payment-text';
@@ -49,6 +50,7 @@ const ConfirmationPage = component$(() => {
 	});
 
 	useVisibleTask$(async ({ cleanup }) => {
+		endTypedAddress(appState);
 		// Abort in-flight reads and stop polling when the page unmounts —
 		// otherwise a shopper who navigates away leaves a loop re-reading the
 		// order (and writing state into a dead component) for up to ~12s (see CONFIRMATION_POLL_DELAYS_MS).

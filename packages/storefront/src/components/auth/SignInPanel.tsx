@@ -499,7 +499,7 @@ export const SignInPanel = component$<SignInPanelProps>((props) => {
 				)}
 
 				{/* The widget's height is held from the server's HTML, so that nothing under it moves when it arrives. */}
-				<div id={`${pre}turnstile-container`} class={showWidget && TURNSTILE_SITE_KEY ? 'flex justify-center mt-5 min-h-[65px]' : 'hidden'}></div>
+				<div id={`${pre}turnstile-container`} class={showWidget && TURNSTILE_SITE_KEY ? 'flex justify-center mt-5 min-h-[65px] leading-[0]' : 'hidden'}></div>
 
 				{showWidget && error.value && (
 					<div class="mt-5">

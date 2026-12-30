@@ -9,6 +9,7 @@ import { AddressTextInput } from './AddressTextInput';
 import { postcodeLabel, postcodeRequired, regionRequired } from '~/utils/address-rules';
 import { loadGuestShippingAddress, saveGuestShippingAddress } from './address-guest-storage';
 import { guestRestorePatch } from './guest-restore';
+import { noteTypedAddress } from '~/utils/saved-address';
 import {
  ValidationErrors,
  isShippingAddressFieldsValid,
@@ -26,9 +27,11 @@ type IProps = {
 	formApi?: Signal<{ getFormData$?: QRL<() => ShippingAddress> }>;
 	isReviewMode?: boolean;
 	onUserInteraction$?: QRL<() => void>;
+	/** The checkout's form: what is typed here stays when the shopper signs in (utils/saved-address.ts). */
+	checkout?: boolean;
 };
 
-export default component$<IProps>(({ shippingAddress, formApi, isReviewMode, onUserInteraction$ }) => {
+export default component$<IProps>(({ shippingAddress, formApi, isReviewMode, onUserInteraction$, checkout }) => {
 	const appState = useContext(APP_STATE);
 	const validationErrors = useSignal<ValidationErrors>({});
 	const touchedFields = useSignal<Set<string>>(new Set());
@@ -254,6 +257,7 @@ export default component$<IProps>(({ shippingAddress, formApi, isReviewMode, onU
 		} else {
 			(localFormData.value as any)[fieldName] = value;
 			userEdited[fieldName] = true;
+			if (checkout) noteTypedAddress(localFormData.value);
 		}
 
 		if (typeof value === 'string' && touchedFields.value.has(fieldName)) {
@@ -296,6 +300,7 @@ export default component$<IProps>(({ shippingAddress, formApi, isReviewMode, onU
 		}
 		Object.assign(autofilled, patch);
 		localFormData.value = { ...localFormData.value, ...patch };
+		if (checkout) noteTypedAddress(localFormData.value);
 		scheduleSync$();
 	});
 
@@ -322,6 +327,7 @@ export default component$<IProps>(({ shippingAddress, formApi, isReviewMode, onU
 			validateField$('province', '', country);
 		}
 		localFormData.value = { ...localFormData.value, ...patch };
+		if (checkout) noteTypedAddress(localFormData.value);
 		scheduleSync$();
 	});
 
