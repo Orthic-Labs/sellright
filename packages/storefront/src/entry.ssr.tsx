@@ -20,7 +20,7 @@ import { headOrderWriter } from './platform/head-order';
 import { clientDistDir, GLOBAL_SHEET_SCRIPT, inlineStylesheetInjections, readBuiltCss } from './platform/inline-stylesheet.server';
 import { DECLARED_CONTENT } from './platform/brand-data';
 import { appSignInPath, SIGN_IN_ADDRESS_SCRIPT } from './utils/app-sign-in';
-import { GOOGLE_RETURN_SCRIPT, isSignInPage, loadAppGroup, loadSignInGroup, loadWarmScript, NO_WEBAUTHN_SCRIPT, pagePreloads } from './platform/warm-graph.server';
+import { appWarmScript, GOOGLE_RETURN_SCRIPT, isSignInPage, loadAppGroup, loadSignInGroup, loadWarmScript, NO_WEBAUTHN_SCRIPT, pagePreloads } from './platform/warm-graph.server';
 import { earlyReadsStream } from './platform/early-reads.server';
 import { deferredLoaderInjections } from './platform/deferred-loader.server';
 
@@ -87,6 +87,7 @@ export default function (opts: ExtendedRenderOptions) {
 		...(own.length ? [...own, ...(loaderSrc ? [loaderSrc] : [])].map(preload) : []),
 		...(/^\/sign-in\/google\/?$/.test(path) ? [script(GOOGLE_RETURN_SCRIPT)] : []),
 		...(isSignInPage(path) ? [script(NO_WEBAUTHN_SCRIPT)] : []),
+		...(isSignInPage(path) && app.scripts.length ? [script(appWarmScript(app))] : []),
 		...(isSignInPage(path) && appSignInPath() ? [script(SIGN_IN_ADDRESS_SCRIPT)] : []),
 		...(base?.injections?.some((i) => i.tag === 'style' && i.attributes && 'data-sr-global' in i.attributes) ? [script(GLOBAL_SHEET_SCRIPT)] : []),
 		...(loaderSrc ? deferredLoaderInjections(loaderSrc, nonce) : []),

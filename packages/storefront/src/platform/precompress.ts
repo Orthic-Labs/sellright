@@ -8,7 +8,7 @@ import type { Plugin } from 'vite';
 // mtime cache keyed by file path, so the second instance (brotli) saw every file as "already compressed" by the first
 // (gzip) and wrote no .br at all. One pass here writes both siblings, brotli at quality 11 via the `params` form node
 // requires (a bare `level` is ignored by zlib.brotliCompress).
-export const PRECOMPRESS_FILTER = /\.(js|mjs|json|css|svg)$/i;
+export const PRECOMPRESS_FILTER = /\.(js|mjs|json|css|svg|wasm)$/i;
 export const PRECOMPRESS_THRESHOLD = 1024;
 
 export const GZIP_OPTIONS = { level: 9 } as const;

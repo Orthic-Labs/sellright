@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { appGroup, pagePreloads, NO_WEBAUTHN_SCRIPT, productData, signInGroup, STRIPE_JS, warmGroups, warmScript } from './warm-graph.server';
+import { appGroup, appWarmScript, pagePreloads, NO_WEBAUTHN_SCRIPT, productData, signInGroup, STRIPE_JS, warmGroups, warmScript } from './warm-graph.server';
 
 const sym = (origin: string, ctxName = 'component$', ctxKind = 'function', displayName = 'x') => ({ origin, ctxName, ctxKind, displayName });
 const manifest = {
@@ -309,10 +309,20 @@ describe('the signin group', () => {
 
 it('appGroup: every file of a brand\'s app with its imports, and the WebAssembly; nothing of the shop', () => {
 	const m = {
-		symbols: { a: sym('brand/vault/VaultApp.tsx'), b: sym('components/cart/Cart.tsx'), c: sym('brand/vault/flow/Unlock.tsx', 'onClick$') },
-		mapping: { a: 'q-app.js', b: 'q-cart.js', c: 'q-app.js' },
+		symbols: { a: sym('brand/vault/VaultApp.tsx'), b: sym('components/cart/Cart.tsx'), c: sym('brand/vault/flow/Unlock.tsx', 'onClick$'), d: sym('platform/controllers/content.tsx', 'useComputed$', 'function', 'content.tsx_BrandContentMount_component_data_useComputed'), e: sym('platform/controllers/content.tsx', 'component$', 'function', 'content.tsx_BrandBlogMount_component') },
+		mapping: { a: 'q-app.js', b: 'q-cart.js', c: 'q-app.js', d: 'q-mount.js', e: 'q-blog.js' },
 		bundles: { 'q-app.js': { imports: ['q-core.js'] }, 'q-cart.js': {}, 'q-core.js': {}, 'q-loader.js': { origins: ['src/brand/vault/core.ts'], imports: ['q-core.js'] } },
 		assets: { 'build/x.wasm': { name: 'x.wasm' }, 'assets/x.wasm': { name: 'x.wasm' }, 'build/x.css': {} },
 	} as unknown as Parameters<typeof appGroup>[0];
-	expect(appGroup(m, 'src/brand/vault/')).toEqual({ scripts: ['/build/q-app.js', '/build/q-core.js', '/build/q-loader.js'], wasm: ['/build/x.wasm'] });
+	expect(appGroup(m, 'src/brand/vault/')).toEqual({ scripts: ['/build/q-app.js', '/build/q-core.js', '/build/q-loader.js', '/build/q-mount.js'], wasm: ['/build/x.wasm'] });
+});
+
+it('appWarmScript: after load, every file of the app once, and nothing with Save-Data', () => {
+	const run = (saveData: boolean) => {
+		const asked: string[] = [];
+		new Function('addEventListener', 'setTimeout', 'navigator', 'fetch', appWarmScript({ scripts: ['/build/a.js'], wasm: ['/build/x.wasm'] }))((_: string, f: () => void) => f(), (f: () => void) => f(), { connection: { saveData } }, (u: string) => { asked.push(u); return Promise.resolve(); });
+		return asked;
+	};
+	expect(run(false)).toEqual(['/build/a.js', '/build/x.wasm']);
+	expect(run(true)).toEqual([]);
 });
