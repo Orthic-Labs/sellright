@@ -119,6 +119,12 @@ export function appGroup(m: Manifest & { assets?: Record<string, unknown> }, fol
 	const loaded = Object.entries(m.bundles).filter(([, b]) => (b as { origins?: string[] }).origins?.some((o) => o.replace(/^src\//, '').startsWith(own))).map(([name]) => name);
 	return { scripts: closure(m, [...files, ...loaded], base), wasm: Object.keys(m.assets ?? {}).filter((f) => f.startsWith('build/') && f.endsWith('.wasm')).map((f) => `/${f}`) };
 }
+/**
+ * On the sign-in pages: the app the person is about to open, once this page has loaded and the line is free. Every file by its final
+ * address into the browser's own cache; nothing of it runs here. Save-Data asks for nothing.
+ */
+export const appWarmScript = (app: { scripts: string[]; wasm: string[] }): string =>
+	`addEventListener('load',function(){setTimeout(function(){if(navigator.connection&&navigator.connection.saveData)return;${JSON.stringify([...app.scripts, ...app.wasm])}.forEach(function(u){fetch(u,{priority:'low'}).catch(function(){})})},300)},{once:true})`;
 export function loadAppGroup(distDir: string | null, folder: string | undefined): { scripts: string[]; wasm: string[] } {
 	if (!distDir || !folder) return { scripts: [], wasm: [] };
 	try {
