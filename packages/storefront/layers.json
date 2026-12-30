@@ -25,7 +25,8 @@
     "dir": "src/platform/",
     "public": {
       "~/platform/views": "*",
-      "~/platform/head": ["BrandHeadSpec", "StaticSchema"]
+      "~/platform/head": ["BrandHeadSpec", "StaticSchema"],
+      "~/platform/build-wasm": ["compileBuildWasm"]
     },
     "reexports": {
       "Link": "@qwik.dev/router",
