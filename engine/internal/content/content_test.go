@@ -57,9 +57,12 @@ func TestMatchesTypeScriptResponses(t *testing.T) {
 				left := time.Until(day)
 				return err == nil && left > 363*24*time.Hour && left <= 365*24*time.Hour && bytes.Equal(validUntil.ReplaceAll(got, nil), validUntil.ReplaceAll([]byte(s.Body), nil))
 			}
-			// The TypeScript engine handed out whatever was stored as a social account; the shop links to web addresses only.
-			if strings.HasPrefix(s.Path, "/v1/shop/identity") && strings.Contains(s.Body, `"social":{"instagram":"i",`) {
-				return string(got) == strings.Replace(s.Body, `"instagram":"i",`, "", 1)
+			// The TypeScript engine handed out whatever was stored as a social account; the shop links to web addresses only. And it said
+			// https://localhost for a store whose own address is only in storefrontUrl.
+			if strings.HasPrefix(s.Path, "/v1/shop/identity") {
+				want := strings.Replace(s.Body, `"social":{"instagram":"i",`, `"social":{`, 1)
+				own := strings.Replace(want, `"siteOrigin":"https://localhost"`, `"siteOrigin":"https://front.example"`, 1)
+				return string(got) == want || string(got) == own
 			}
 			// The TypeScript engine offered Sezzle to shops that it then turns every order of away (sezzle.Serves).
 			if strings.HasPrefix(s.Path, "/v1/shop/config") {

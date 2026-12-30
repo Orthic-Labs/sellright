@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/Orthic-Labs/sellright/engine/internal/catalog/jsval"
 	"github.com/Orthic-Labs/sellright/engine/internal/gateway"
@@ -276,6 +278,13 @@ func identityFor(st *Store) identity {
 	if Portfolio(st.Config) {
 		tagline = "Galleries and pictures."
 	}
+	// Unset, the address is the store's own one, which its mails link to.
+	siteOrigin := "https://" + trimmed("domain", "localhost")
+	if own, ok := jsval.Trimmed(jsval.Get(jsval.Parse(st.Config), "storefrontUrl")); ok && jsval.Get(id, "domain") == nil && webAddress.MatchString(own) {
+		if u, err := url.Parse(own); err == nil && u.Host != "" {
+			siteOrigin = strings.ToLower(u.Scheme) + "://" + u.Host
+		}
+	}
 	out := identity{StoreName: name, LegalName: trimmed("legalName", name), Tagline: trimmed("tagline", tagline),
 		SupportEmail: trimmed("supportEmail", "support@example.com"), LogoText: trimmed("logoText", name), LogoImageURL: nonEmpty(trimmed("logoImageUrl", "")),
 		OGImageURL: trimmed("ogImageUrl", "/og-image.jpg"), Social: social{account("instagram"), account("facebook"), account("twitter"), account("tiktok"), account("youtube")},
@@ -283,7 +292,7 @@ func identityFor(st *Store) identity {
 			exact("#f4f4f5", "colors", "surface"), exact("#18181b", "colors", "text"), exact("#71717a", "colors", "textMuted"), exact("#e4e4e7", "colors", "border")},
 		Fonts: fonts{exact("Inter, system-ui, sans-serif", "fonts", "display"), exact("Inter, system-ui, sans-serif", "fonts", "body"),
 			exact("ui-monospace, SFMono-Regular, monospace", "fonts", "mono")},
-		Currency: st.Currency, Locale: trimmed("locale", "en"), SiteOrigin: trimmed("siteOrigin", "https://"+trimmed("domain", "localhost")), Published: Published(st.Config),
+		Currency: st.Currency, Locale: trimmed("locale", "en"), SiteOrigin: trimmed("siteOrigin", siteOrigin), Published: Published(st.Config),
 		Policies: policies{line("shipping", "Flat-Rate", "Shipping"), line("returns", "1 Week", "Defect Returns"), line("payment", "Secure", "Checkout")}}
 	if out.Currency == "" {
 		out.Currency = "USD"
