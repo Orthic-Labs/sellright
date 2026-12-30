@@ -12,16 +12,16 @@ const layers = loadLayers();
 const surface = (text, reexports = layers.platformApi.reexports) =>
   surfaceFindings({ relFile: 'src/platform/views.ts', text, reexports, isPlatformSpecifier: (s) => s.startsWith('~/platform/') || s.startsWith('./') }).map((f) => f.message);
 
-test('the real public modules (~/platform/views, ~/platform/head) are clean', () => {
+test('the real public modules (~/platform/views, ~/platform/head, ~/platform/build-wasm) are clean', () => {
   const r = checkPublicSurface({ root: PACKAGE_ROOT, layers });
   assert.deepEqual(r.findings, []);
-  assert.equal(r.checked, 2);
+  assert.equal(r.checked, 3);
 });
 
 test('CLI passes on the real tree', () => {
   const r = spawnSync(process.execPath, [SCRIPT], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /2 public module\(s\) clean/);
+  assert.match(r.stdout, /3 public module\(s\) clean/);
 });
 
 test('positives: the PR1 exports are allowed (Link, OptimizedImage, RichContent, TurnstileMount, formatMoney, types)', () => {
