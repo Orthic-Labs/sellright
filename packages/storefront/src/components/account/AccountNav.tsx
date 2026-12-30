@@ -1,6 +1,6 @@
 import { $, component$, useSignal, useVisibleTask$ } from '@qwik.dev/core';
 import { Link, useLocation } from '@qwik.dev/router';
-import { ShoppingBagIcon, MapPinIcon, LockClosedIcon, HomeIcon, GiftIcon, HeartIcon, LogoutIcon, type IconHandle } from '~/platform/gateway';
+import { ShoppingBagIcon, MapPinIcon, LockClosedIcon, HomeIcon, GiftIcon, HeartIcon, LogoutIcon, ShieldCheckIcon, type IconHandle } from '~/platform/gateway';
 import { loadLoyaltyProgram } from '~/components/loyalty/loyalty-program';
 import { logout } from '~/providers/shop/account/account';
 import { LocalAddressService } from '~/services/LocalAddressService';
@@ -55,7 +55,7 @@ const navLinks: Array<{
 	{
 		title: 'Passkeys',
 		href: '/account/passkeys',
-		icon: LockClosedIcon,
+		icon: ShieldCheckIcon,
 		showOnMobile: true,
 	},
 	{
@@ -91,7 +91,7 @@ export const AccountNav = component$(() => {
 	});
 
 	return (
-		<div class="sticky top-20 sm:top-16 z-40 border-b border-gray-200 bg-white">
+		<div class="sticky top-20 sm:top-16 z-40 border-b border-gray-200 bg-white" data-testid="account-nav">
 			<div class="max-w-[1400px] mx-auto">
 				<nav class="flex items-center justify-between gap-3 sm:gap-6 lg:gap-8 overflow-x-auto scrollbar-hide px-2 sm:px-6 lg:px-8" style="-webkit-overflow-scrolling: touch;">
 					{navLinks.filter((link) => (selling || !link.requiresSelling) && (!link.requiresRewards || rewardsOn.value)).map((link) => {
@@ -110,7 +110,7 @@ export const AccountNav = component$(() => {
 									isActive
 										? 'border-[var(--color-accent)] text-[var(--color-accent)]'
 										: 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
-								} ${!link.showOnMobile ? 'hidden sm:flex' : ''}`}
+								} ${!link.showOnMobile && selling ? 'hidden sm:flex' : ''}`}
 							>
 								<div class={`h-5 w-5 sm:h-4 sm:w-4 flex-shrink-0 [&_svg]:w-full [&_svg]:h-full ${isActive ? 'text-[var(--color-accent)]' : 'text-gray-400'}`} aria-hidden="true">
 									<link.icon />
@@ -126,7 +126,7 @@ export const AccountNav = component$(() => {
 						<span class="h-5 w-5 sm:h-4 sm:w-4 flex-shrink-0 text-gray-400 [&_svg]:w-full [&_svg]:h-full" aria-hidden="true">
 							<LogoutIcon />
 						</span>
-						<span class="text-center">Logout</span>
+						<span class="text-center">Sign out</span>
 					</button>
 				</nav>
 			</div>

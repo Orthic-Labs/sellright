@@ -95,7 +95,7 @@ export default component$(() => {
 	}));
 
 	return (
-		<div class="min-h-screen bg-[var(--color-parchment)]">
+		<div class="min-h-screen bg-[var(--color-parchment)]" data-testid="account-pages">
 			<AccountNav />
 			<div class="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 w-full py-6 sm:py-8 lg:py-12">
 				<Slot />
