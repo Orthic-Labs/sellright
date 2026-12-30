@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -280,7 +281,9 @@ func identityFor(st *Store) identity {
 	// Unset, the address is the store's own one, which its mails link to.
 	siteOrigin := "https://" + trimmed("domain", "localhost")
 	if own, ok := jsval.Trimmed(jsval.Get(jsval.Parse(st.Config), "storefrontUrl")); ok && jsval.Get(id, "domain") == nil && webAddress.MatchString(own) {
-		siteOrigin = strings.TrimRight(own, "/")
+		if u, err := url.Parse(own); err == nil && u.Host != "" {
+			siteOrigin = strings.ToLower(u.Scheme) + "://" + u.Host
+		}
 	}
 	out := identity{StoreName: name, LegalName: trimmed("legalName", name), Tagline: trimmed("tagline", tagline),
 		SupportEmail: trimmed("supportEmail", "support@example.com"), LogoText: trimmed("logoText", name), LogoImageURL: nonEmpty(trimmed("logoImageUrl", "")),
