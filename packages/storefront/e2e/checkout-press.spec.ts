@@ -82,6 +82,8 @@ for (const [width, height] of [[1280, 800], [393, 852]] as const) {
 		const button = page.locator('#checkout-payment-section .checkout-cta, .checkout-cta').filter({ hasText: /loading payment form|place order/i }).last();
 		await expect(button).toBeDisabled(); // a press now would do nothing, and says so
 		await expect(payButton(page)).toBeEnabled({ timeout: 10_000 });
+		// The section slides open for half a second: a press aimed at the button before that can land beside it.
+		await page.locator('#checkout-payment-section > div').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
 		const order = page.waitForResponse((r) => r.url().endsWith('/v1/shop/checkout') && r.request().method() === 'POST');
 		await payButton(page).click();
 		expect((await order).status()).toBe(200);
@@ -94,7 +96,6 @@ test('the card form does not take the line from the wallet buttons: it starts af
 	const stub = await installStripeStub(page);
 	await page.addInitScript(() => { Object.assign(window, { __STRIPE_WALLETS: { applePay: true }, __STRIPE_WALLETS_MS: 3000 }); });
 	const made = async (type: string) => (await stub.calls()).filter((c) => c.fn === 'elements.create' && c.type === type).length;
-	await page.addInitScript(() => sessionStorage.removeItem('sr-stripe-parts')); // a first visit: no wallet buttons were ready in the bag
 	await addToCart(page, PRODUCT.mug.slug);
 	await page.goto('/checkout/');
 	await expect.poll(() => made('expressCheckout'), { timeout: 15_000 }).toBe(1);
@@ -104,7 +105,7 @@ test('the card form does not take the line from the wallet buttons: it starts af
 	await expect.poll(() => made('payment')).toBe(1); // nothing typed, nothing scrolled
 });
 
-test('from the bag, where wallet buttons were ready, the card form does not wait for them, and the pay-later line comes after it (#749)', async ({ apiProxyPage: page }) => {
+test('from the bag the checkout\'s code is here, and the wallet buttons and the pay-later line come before the card form (#761)', async ({ apiProxyPage: page }) => {
 	test.skip(!STRIPE_ENABLED, 'needs E2E_STRIPE=1 (Stripe seeded as the checkout card method): did not run, missing coverage');
 	await page.setViewportSize({ width: 393, height: 852 });
 	const stub = await installStripeStub(page);
@@ -113,29 +114,46 @@ test('from the bag, where wallet buttons were ready, the card form does not wait
 	// A phone does not hover: the test's mouse lies where the bag's Checkout button appears, and hovering it fetches the checkout's code too.
 	await page.addInitScript(() => document.addEventListener('pointerover', (e) => { if ((e.target as Element).closest?.('[data-warm]')) e.stopImmediatePropagation(); }, true));
 	await addToCart(page, PRODUCT.mug.slug);
-	await expect.poll(() => page.evaluate(() => sessionStorage.getItem('sr-stripe-parts')), { timeout: 15_000 }).toMatch(/^\d+$/);
+	await expect(page.getByTestId('cart-express-buttons')).toHaveAttribute('data-express-methods', /applePay/, { timeout: 15_000 });
 	await expect.poll(async () => (await page.context().cookies()).some((c) => c.name === 'sr_cart')).toBe(true);
 	// The checkout's own code is on its way already, before any tap (#759).
 	const asked = () => page.evaluate(() => performance.getEntriesByType('resource').map((r) => new URL(r.name).pathname).filter((p) => p.startsWith('/build/') && p.endsWith('.js')));
 	await page.waitForTimeout(1500);
 	const inBag = new Set(await asked());
-	// At the checkout the buttons take long, and so does the form once it is made.
-	await page.addInitScript(() => { Object.assign(window, { __STRIPE_WALLETS_MS: 8000, __STRIPE_READY_MS: 2500 }); });
+	await page.addInitScript(() => { Object.assign(window, { __STRIPE_WALLETS_MS: 4000 }); });
 	await page.goto('/checkout/');
-	await expect.poll(() => made('payment'), { timeout: 15_000 }).toBe(1); // nothing typed, nothing scrolled
-	const needed = await asked();
-	const late = needed.filter((p) => !inBag.has(p));
-	expect(late.length, `${needed.length} files at the checkout, not asked for in the bag: ${late.join(' ')}`).toBeLessThan(needed.length / 5);
 	const row = page.getByTestId('checkout-express');
+	await expect.poll(() => made('paymentMethodMessaging'), { timeout: 15_000 }).toBe(1);
+	await expect.poll(() => made('expressCheckout'), { timeout: 15_000 }).toBe(1);
+	await page.waitForTimeout(1500);
 	await expect(row, 'the buttons are still loading, their place is kept').toHaveAttribute('data-express-reserved', 'true');
-	await page.waitForTimeout(1000);
-	expect(await made('paymentMethodMessaging'), 'the form is not ready yet').toBe(0);
-	await expect.poll(() => made('paymentMethodMessaging')).toBe(1);
+	expect(await made('payment'), 'the card form, still locked, leaves the line to them').toBe(0);
 	const top = () => page.locator('#checkout-payment-section').evaluate((el) => Math.round(el.getBoundingClientRect().top + window.scrollY));
 	const before = await top();
 	await expect(row).toHaveAttribute('data-express-methods', /applePay/, { timeout: 15_000 });
 	expect(Math.abs(await top() - before), 'the buttons come into their place').toBeLessThan(3);
-	expect(await made('payment')).toBe(1);
+	await expect.poll(() => made('payment')).toBe(1); // nothing typed, nothing scrolled
+	const needed = await asked();
+	const late = needed.filter((p) => !inBag.has(p));
+	expect(late.length, `${needed.length} files at the checkout, not asked for in the bag: ${late.join(' ')}`).toBeLessThan(needed.length / 5);
+});
+
+test('once the details are filled in the card form comes, also while the wallet buttons are still loading (#761)', async ({ apiProxyPage: page }) => {
+	test.skip(!STRIPE_ENABLED, 'needs E2E_STRIPE=1 (Stripe seeded as the checkout card method): did not run, missing coverage');
+	await page.setViewportSize({ width: 393, height: 852 });
+	const stub = await installStripeStub(page);
+	await page.addInitScript(() => { Object.assign(window, { __STRIPE_WALLETS: { applePay: true }, __STRIPE_WALLETS_MS: 60_000 }); });
+	const made = async (type: string) => (await stub.calls()).filter((c) => c.fn === 'elements.create' && c.type === type).length;
+	await addToCart(page, PRODUCT.mug.slug);
+	await expect.poll(async () => (await page.context().cookies()).some((c) => c.name === 'sr_cart')).toBe(true);
+	await page.goto('/checkout/');
+	await expect.poll(() => made('expressCheckout'), { timeout: 15_000 }).toBe(1);
+	await page.waitForTimeout(1000);
+	expect(await made('payment'), 'nothing filled in yet').toBe(0);
+	await fillAddress(page);
+	await complete(page);
+	await expect.poll(() => made('payment'), { timeout: 5_000 }).toBe(1);
+	await expect(page.getByTestId('checkout-express'), 'the buttons are still loading').not.toHaveAttribute('data-express-methods', /applePay/);
 });
 
 test('the pay-later line that first appears during a press does not move what is pressed (#687)', async ({ apiProxyPage: page }) => {

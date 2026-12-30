@@ -10,6 +10,11 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.36 - 2026-12-30
+
+- Changed: for a shopper who comes from the bag the wallet buttons and the pay-later line come before the card form again. That form is locked until
+  email and address are filled in, and loading it first made late what is seen at once. With the details filled in it still starts at once (#761).
+
 ## 0.4.35 - 2026-12-30
 
 - Changed: once the wallet buttons in the bag are ready, the browser fetches the checkout's own code. In Safari, which did so only after the tap on

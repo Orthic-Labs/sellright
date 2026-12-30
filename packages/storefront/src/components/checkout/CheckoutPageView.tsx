@@ -166,7 +166,7 @@ export const CheckoutPageView = component$<CheckoutPageViewProps>((props) => {
                   onError$={props.onExpressError$}
                   onSettled$={$(() => { walletsSettled.value = true; })}
                 />
-                <CheckoutPaymentMessaging options={props.paymentMessaging.value} reserve after={cardFormReady} />
+                <CheckoutPaymentMessaging options={props.paymentMessaging.value} reserve />
               </div>
             </CheckoutPaymentPanel>
           </div>

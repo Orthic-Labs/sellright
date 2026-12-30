@@ -1,13 +1,10 @@
 import { whenActivated } from '~/utils/prerender';
-import { component$, useSignal, useVisibleTask$, type Signal } from '@qwik.dev/core';
+import { component$, useSignal, useVisibleTask$ } from '@qwik.dev/core';
 // S5: `pure` defers Stripe.js until loadStripe() runs (only when messaging options exist); the package root injects it
 // on import, which loaded it on every checkout/PDP even with no Stripe gateway configured.
 import { loadStripe } from '@stripe/stripe-js/pure';
 import type { StripePaymentMethodMessagingElement } from '@stripe/stripe-js';
-import { hasStripeParts } from './stripe-parts';
 import { expectsMessaging, MESSAGING_HEIGHT, type PaymentMessagingOptions } from './payment-messaging';
-
-const LATEST_START_MS = 5000;
 
 /**
  * Pay-over-time messaging at the top of checkout: the card gateway's Payment Method Messaging Element. It names only the
@@ -16,7 +13,7 @@ const LATEST_START_MS = 5000;
  * `options` is null (see payment-messaging.ts). Informational only: a load failure (Stripe.js or the element never
  * becoming ready) keeps it hidden and never blocks checkout. Also mounted on product pages (platform/widgets/PayLaterMessaging).
  */
-export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOptions | null; testId?: string; marginBottom?: string; /** Keep the line's place free until it is there, so that nothing below it moves (#687). */ reserve?: boolean; /** With Stripe's files here (stripe-parts.ts) only the phone's work counts, and what this says is ready goes first. */ after?: Signal<boolean> }>((props) => {
+export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOptions | null; testId?: string; marginBottom?: string; /** Keep the line's place free until it is there, so that nothing below it moves (#687). */ reserve?: boolean }>((props) => {
 	const hostRef = useSignal<HTMLElement>();
 	const ready = useSignal(false);
 	const elementRef = useSignal<unknown>(null);
@@ -26,16 +23,8 @@ export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOp
 	// that must not make it again: the line would go away and come back, and move the form under the shopper's finger (#682). Nor may the
 	// country: a new element loads its frames again.
 	const mounted = useSignal<PaymentMessagingOptions | null>(null);
-	const mayStart = useSignal(!props.after);
-	useVisibleTask$(({ track, cleanup }) => {
-		if (mayStart.value) return;
-		if (track(() => props.after?.value) || !hasStripeParts()) { mayStart.value = true; return; }
-		const late = setTimeout(() => { mayStart.value = true; }, LATEST_START_MS); // another payment method, or a form that does not load
-		cleanup(() => clearTimeout(late));
-	}, { strategy: 'document-ready' });
 	useVisibleTask$(({ track }) => {
 		const o = track(() => props.options);
-		if (!track(() => mayStart.value)) return;
 		if (o && mounted.value?.publishableKey !== o.publishableKey) mounted.value = { ...o };
 	}, { strategy: 'document-ready' });
 
