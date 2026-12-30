@@ -110,7 +110,8 @@ export const GOOGLE_RETURN_SCRIPT = `location.hash&&(window.${GOOGLE_FRAGMENT_GL
 export const isSignInPage = (path: string): boolean => SIGN_IN_PATH.test(path);
 
 /** `start`: the file with the folder's own start.ts, which the page runs as soon as it is there, not only once the page around it is awake. */
-export interface AppFiles { scripts: string[]; wasm: string[]; start?: string }
+/** `workers`: a worker's own file is asked for only once the app runs, one more round trip before it can answer. */
+export interface AppFiles { scripts: string[]; wasm: string[]; workers: string[]; start?: string }
 /**
  * A brand's own app on one of its pages (routes.json content[].preload names its folder): all of the app's files and its WebAssembly, for
  * the page's head. Found one after another they cost a phone far away a round trip each.
@@ -120,20 +121,20 @@ export function appGroup(m: Manifest & { assets?: Record<string, unknown> }, fol
 	const files = Object.entries(m.symbols).filter(([, s]) => s.origin.startsWith(own) || (s.origin === 'platform/controllers/content.tsx' && /Brand(Content|Home)Mount/.test(s.displayName))).map(([hash]) => m.mapping[hash]); // and the mount every such page goes through
 	const loaded = Object.entries(m.bundles).filter(([, b]) => (b as { origins?: string[] }).origins?.some((o) => o.replace(/^src\//, '').startsWith(own))).map(([name]) => name);
 	const start = Object.entries(m.bundles).find(([, b]) => (b as { origins?: string[] }).origins?.includes(`src/${own}start.ts`))?.[0];
-	return { scripts: closure(m, [...files, ...loaded], base), ...(start && { start: base + start }), wasm: Object.keys(m.assets ?? {}).filter((f) => f.startsWith('build/') && f.endsWith('.wasm')).map((f) => `/${f}`) };
+	return { scripts: closure(m, [...files, ...loaded], base), ...(start && { start: base + start }), wasm: Object.keys(m.assets ?? {}).filter((f) => f.startsWith('build/') && f.endsWith('.wasm')).map((f) => `/${f}`), workers: Object.keys(m.assets ?? {}).filter((f) => /^assets\/[\w.-]*worker-[\w-]+\.js$/.test(f)).map((f) => `/${f}`) };
 }
 /**
  * On the sign-in pages: the app the person is about to open, once this page has loaded and the line is free. Every file by its final
  * address into the browser's own cache; nothing of it runs here. Save-Data asks for nothing.
  */
-export const appWarmScript = (app: { scripts: string[]; wasm: string[] }): string =>
-	`addEventListener('load',function(){setTimeout(function(){if(navigator.connection&&navigator.connection.saveData)return;${JSON.stringify([...app.scripts, ...app.wasm])}.forEach(function(u){fetch(u,{priority:'low'}).catch(function(){})})},300)},{once:true})`;
+export const appWarmScript = (app: AppFiles): string =>
+	`addEventListener('load',function(){setTimeout(function(){if(navigator.connection&&navigator.connection.saveData)return;${JSON.stringify([...app.scripts, ...app.workers, ...app.wasm])}.forEach(function(u){fetch(u,{priority:'low'}).catch(function(){})})},300)},{once:true})`;
 export function loadAppGroup(distDir: string | null, folder: string | undefined): AppFiles {
-	if (!distDir || !folder) return { scripts: [], wasm: [] };
+	if (!distDir || !folder) return { scripts: [], wasm: [], workers: [] };
 	try {
 		return appGroup(JSON.parse(readFileSync(join(distDir, 'q-manifest.json'), 'utf8')) as Manifest, folder);
 	} catch {
-		return { scripts: [], wasm: [] };
+		return { scripts: [], wasm: [], workers: [] };
 	}
 }
 

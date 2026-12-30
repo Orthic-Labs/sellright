@@ -312,9 +312,9 @@ it('appGroup: every file of a brand\'s app with its imports, and the WebAssembly
 		symbols: { a: sym('brand/vault/VaultApp.tsx'), b: sym('components/cart/Cart.tsx'), c: sym('brand/vault/flow/Unlock.tsx', 'onClick$'), d: sym('platform/controllers/content.tsx', 'useComputed$', 'function', 'content.tsx_BrandContentMount_component_data_useComputed'), e: sym('platform/controllers/content.tsx', 'component$', 'function', 'content.tsx_BrandBlogMount_component') },
 		mapping: { a: 'q-app.js', b: 'q-cart.js', c: 'q-app.js', d: 'q-mount.js', e: 'q-blog.js' },
 		bundles: { 'q-app.js': { imports: ['q-core.js'] }, 'q-cart.js': {}, 'q-core.js': {}, 'q-loader.js': { origins: ['src/brand/vault/core.ts'], imports: ['q-core.js'] } },
-		assets: { 'build/x.wasm': { name: 'x.wasm' }, 'assets/x.wasm': { name: 'x.wasm' }, 'build/x.css': {} },
+		assets: { 'build/x.wasm': { name: 'x.wasm' }, 'assets/x.wasm': { name: 'x.wasm' }, 'assets/vault.worker-Bd1.js': { name: 'w' }, 'assets/logo-Bd1.js': { name: 'l' }, 'build/x.css': {} },
 	} as unknown as Parameters<typeof appGroup>[0];
-	expect(appGroup(m, 'src/brand/vault/')).toEqual({ scripts: ['/build/q-app.js', '/build/q-core.js', '/build/q-loader.js', '/build/q-mount.js'], wasm: ['/build/x.wasm'] });
+	expect(appGroup(m, 'src/brand/vault/')).toEqual({ scripts: ['/build/q-app.js', '/build/q-core.js', '/build/q-loader.js', '/build/q-mount.js'], wasm: ['/build/x.wasm'], workers: ['/assets/vault.worker-Bd1.js'] });
 	m.bundles['q-loader.js'] = { origins: ['src/brand/vault/core.ts', 'src/brand/vault/start.ts'], imports: ['q-core.js'] } as never;
 	expect(appGroup(m, 'src/brand/vault/').start).toBe('/build/q-loader.js');
 });
@@ -322,9 +322,9 @@ it('appGroup: every file of a brand\'s app with its imports, and the WebAssembly
 it('appWarmScript: after load, every file of the app once, and nothing with Save-Data', () => {
 	const run = (saveData: boolean) => {
 		const asked: string[] = [];
-		new Function('addEventListener', 'setTimeout', 'navigator', 'fetch', appWarmScript({ scripts: ['/build/a.js'], wasm: ['/build/x.wasm'] }))((_: string, f: () => void) => f(), (f: () => void) => f(), { connection: { saveData } }, (u: string) => { asked.push(u); return Promise.resolve(); });
+		new Function('addEventListener', 'setTimeout', 'navigator', 'fetch', appWarmScript({ scripts: ['/build/a.js'], workers: ['/assets/w.worker-1.js'], wasm: ['/build/x.wasm'] }))((_: string, f: () => void) => f(), (f: () => void) => f(), { connection: { saveData } }, (u: string) => { asked.push(u); return Promise.resolve(); });
 		return asked;
 	};
-	expect(run(false)).toEqual(['/build/a.js', '/build/x.wasm']);
+	expect(run(false)).toEqual(['/build/a.js', '/assets/w.worker-1.js', '/build/x.wasm']);
 	expect(run(true)).toEqual([]);
 });

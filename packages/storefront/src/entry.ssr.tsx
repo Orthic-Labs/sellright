@@ -83,6 +83,7 @@ export default function (opts: ExtendedRenderOptions) {
 	const startsApp = app.scripts.length > 0 && (APP_PAGES.includes(path.replace(/\/$/, '')) || (path === '/' && /(?:^|; ?)(?:__Host-)?sr_cust=[^;]/.test(opts.serverData?.requestHeaders?.cookie ?? '')));
 	const extra = [
 		...(startsApp ? [...app.scripts, ...(loaderSrc ? [loaderSrc] : [])].map(preload) : []),
+		...(startsApp ? app.workers.map((href) => ({ tag: 'link', location: 'head' as const, attributes: { rel: 'preload', as: 'fetch', crossorigin: 'anonymous', href } })) : []),
 		...(startsApp ? app.wasm.map((href) => ({ tag: 'link', location: 'head' as const, attributes: { rel: 'preload', as: 'fetch', type: 'application/wasm', crossorigin: 'anonymous', href } })) : []),
 		...(startsApp && app.start ? [{ tag: 'script', location: 'head' as const, attributes: { type: 'module', src: app.start, ...(nonce ? { nonce } : {}) } }] : []),
 		...(own.length ? [...own, ...(loaderSrc ? [loaderSrc] : [])].map(preload) : []),
