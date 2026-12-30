@@ -45,12 +45,67 @@ export function signInInstead(method: string | undefined, url: string, host: str
 	const at = url.indexOf('?');
 	if (!path || method !== 'GET' || at < 0 || !/^\/sign-in\/app\/?$/.test(url.slice(0, at)) || !readAppSignInAsk(url.slice(at), host)) return null;
 	if (/(?:^|; ?)(?:__Host-)?sr_cust=[^;]/.test(cookie ?? '')) return null;
-	return `/sign-in/?next=${encodeURIComponent(`/sign-in/app/${url.slice(at)}`)}`;
+	// The app's "Get started": the form for a new account comes first. Nothing else depends on it.
+	return `/sign-in/?${new URLSearchParams(url.slice(at)).get('new') === '1' ? 'view=signup&' : ''}next=${encodeURIComponent(`/sign-in/app/${url.slice(at)}`)}`;
 }
-/** First in the head of the sign-in page: answered at the app page's address, it becomes the address it is. */
-export const SIGN_IN_ADDRESS_SCRIPT = "/^\\/sign-in\\/app\\/?$/.test(location.pathname)&&history.replaceState(history.state,'','/sign-in/?next='+encodeURIComponent('/sign-in/app/'+location.search))";
+/** First in the head of the sign-in page: answered at the app page's address, it becomes the address it is. `sr-from-app` on <html>: a brand leaves out what leads out of the app's sheet. */
+export const SIGN_IN_ADDRESS_SCRIPT = "/^(\\/sign-in\\/app|\\?(view=signup&)?next=(%2F|\\/)sign-in(%2F|\\/)app)/.test(location.pathname.indexOf('/sign-in/app')?location.search:location.pathname)&&document.documentElement.classList.add('sr-from-app');/^\\/sign-in\\/app\\/?$/.test(location.pathname)&&history.replaceState(history.state,'','/sign-in/?'+(new URLSearchParams(location.search).get('new')==='1'?'view=signup&':'')+'next='+encodeURIComponent('/sign-in/app/'+location.search))";
 
 export type AppSignInResult = { kind: 'go'; to: string } | { kind: 'bad-link' | 'signed-out' | 'unverified' | 'later' };
+
+/** VITE_APP_SIGN_IN_SETUP: the page where a customer first makes what the app opens (`/start/`), or null. */
+export const appSetUpPath = (raw: unknown = import.meta.env.VITE_APP_SIGN_IN_SETUP): string | null => (typeof raw === 'string' && /^\/[a-z0-9-]+\/$/.test(raw) ? raw : null);
+
+const MARK = 'sr-app-sign-in';
+/**
+ * The app's address kept through the set-up, in this tab only, for an hour. `ready` is the set-up's word that it is done: the app's page then
+ * goes on without asking, once, within two minutes. Never by anything in an address, which anybody can write.
+ */
+export function keepAppSignIn(search: string): void {
+	sessionStorage.setItem(MARK, JSON.stringify({ search, at: Date.now() }));
+}
+export function takeReadyAppSignIn(search: string): boolean {
+	const kept = readMark();
+	if (!kept || kept.search !== search || !kept.ready) return false;
+	sessionStorage.removeItem(MARK);
+	return Date.now() - kept.ready < 120_000;
+}
+function readMark(): { search: string; at: number; ready?: number } | null {
+	try {
+		const kept = JSON.parse(sessionStorage.getItem(MARK) ?? 'null') as { search: string; at: number; ready?: number } | null;
+		return kept && Date.now() - kept.at < 3_600_000 ? kept : null;
+	} catch {
+		return null;
+	}
+}
+
+/** Does this customer still have to make what the app opens? Only a plain yes counts: when in doubt the app itself says it. */
+export async function needsSetUp(path: string, send: typeof fetch = fetch): Promise<boolean> {
+	if (!appSetUpPath()) return false;
+	try {
+		const res = await send(path.replace(/\/[^/]+$/, ''), { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}', credentials: 'same-origin', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8_000) });
+		return res.status === 200 && !((await res.json()) as { sync_worker_url?: unknown }).sync_worker_url;
+	} catch {
+		return false;
+	}
+}
+
+/** Signed in a moment ago in this very page, on the way to the app: no question, on to the app. False: its page has something to say. */
+export async function goOnToApp(to: string, replace: (url: string) => void = (url) => window.location.replace(url)): Promise<boolean> {
+	const path = appSignInPath();
+	const search = to.slice(to.indexOf('?'));
+	const ask = path && readAppSignInAsk(search, window.location.host);
+	if (!path || !ask) return false;
+	if (await needsSetUp(path)) {
+		// Straight on to making it; the set-up leads back to the app.
+		keepAppSignIn(search);
+		replace(appSetUpPath()!);
+		return true;
+	}
+	const result = await askAppSignIn(path, ask);
+	if (result.kind === 'go') replace(result.to);
+	return result.kind === 'go';
+}
 
 export async function askAppSignIn(path: string, ask: AppSignInAsk, send: typeof fetch = fetch): Promise<AppSignInResult> {
 	try {

@@ -57,8 +57,17 @@ describe('signInInstead', () => {
 	it('signed out: the sign-in, leading back; the script in the page gives the browser the same address', () => {
 		expect(signInInstead('GET', url, 'shop.test', undefined, PATH)).toBe(to);
 		const replaced: string[] = [];
-		new Function('location', 'history', SIGN_IN_ADDRESS_SCRIPT)({ pathname: '/sign-in/app', search: url.slice(url.indexOf('?')) }, { state: null, replaceState: (_: unknown, __: string, u: string) => replaced.push(u) });
+		new Function('location', 'history', 'document', SIGN_IN_ADDRESS_SCRIPT)({ pathname: '/sign-in/app', search: url.slice(url.indexOf('?')) }, { state: null, replaceState: (_: unknown, __: string, u: string) => replaced.push(u) }, { documentElement: { classList: { add: () => {} } } });
 		expect(replaced).toEqual([to]);
+	});
+	it('new=1, and only that, puts the form for a new account first, in both', () => {
+		const fresh = `${url}&new=1`;
+		const at = signInInstead('GET', fresh, 'shop.test', undefined, PATH);
+		expect(at).toMatch(/^\/sign-in\/\?view=signup&next=/);
+		const replaced: string[] = [];
+		new Function('location', 'history', 'document', SIGN_IN_ADDRESS_SCRIPT)({ pathname: '/sign-in/app', search: fresh.slice(fresh.indexOf('?')) }, { state: null, replaceState: (_: unknown, __: string, u: string) => replaced.push(u) }, { documentElement: { classList: { add: () => {} } } });
+		expect(replaced).toEqual([at]);
+		expect(signInInstead('GET', `${url}&new=2`, 'shop.test', undefined, PATH)).toMatch(/^\/sign-in\/\?next=/);
 	});
 	it('with a session cookie, a link from elsewhere, another page or no service: nothing', () => {
 		expect(signInInstead('GET', url, 'shop.test', 'a=b; __Host-sr_cust=x', PATH)).toBeNull();
