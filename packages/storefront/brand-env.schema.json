@@ -177,6 +177,9 @@
     "VITE_APP_SIGN_IN_PATH": {
       "description": "Path on the site's own host (under /api/) of the account service that signs the store's app in, e.g. /api/account/v1/session/app. Set = /sign-in/app/ and /signed-in/app/ exist. Needs VITE_NO_OUTSIDE_SCRIPTS=1"
     },
+    "VITE_ACCOUNT_PASSWORD_NOTE": {
+      "description": "For a store whose customers have a second password elsewhere (an app's own): what the account password is for, shown under it at sign-up and on the reset page."
+    },
     "VITE_APP_SIGN_IN_SETUP": {
       "description": "With VITE_APP_SIGN_IN_PATH: the page where a customer first makes what the app opens, e.g. /start/. A customer the account service knows nothing of (no sync_worker_url) is sent there and then back to the app"
     },

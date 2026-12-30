@@ -87,6 +87,11 @@ const MARK = 'sr-app-sign-in';
 export function keepAppSignIn(search: string): void {
 	sessionStorage.setItem(MARK, JSON.stringify({ search, at: Date.now() }));
 }
+/** The question the app may still be waiting on, in this tab: for the page a browser lands on when it did not hand the address over. */
+export const askedByApp = (): string | null => {
+	const search = readMark()?.search;
+	return search && readAppSignInAsk(search, window.location.host) ? search : null;
+};
 export function takeReadyAppSignIn(search: string): boolean {
 	const kept = readMark();
 	if (!kept || kept.search !== search || !kept.ready) return false;
@@ -126,7 +131,10 @@ export async function goOnToApp(to: string, replace: (url: string) => void = (ur
 		return true;
 	}
 	const result = await askAppSignIn(path, ask);
-	if (result.kind === 'go') replace(result.to);
+	if (result.kind === 'go') {
+		keepAppSignIn(search);
+		replace(result.to);
+	}
 	return result.kind === 'go';
 }
 

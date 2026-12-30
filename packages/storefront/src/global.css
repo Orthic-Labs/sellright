@@ -782,10 +782,3 @@ only screen and (device-width: 414px) and (device-height: 896px) and (-webkit-de
   transform: none !important;
   cursor: not-allowed !important;
 }
-.link-ready[aria-disabled="true"],
-.link-ready[aria-disabled="true"]:hover {
-  color: #A8A29E !important;
-  text-decoration-color: #A8A29E !important;
-  opacity: 1 !important;
-  cursor: not-allowed !important;
-}

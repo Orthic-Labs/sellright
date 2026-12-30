@@ -35,7 +35,7 @@ export default component$(() => {
 			loading.value = false;
 			setTimeout(() => {
 				window.location.href = '/sign-in';
-			}, 2000);
+			}, 4000);
 			return;
 		}
 
@@ -63,7 +63,7 @@ export default component$(() => {
 								</svg>
 							</div>
 							<h3 class="text-lg font-medium text-gray-900 mb-2">Email verified successfully!</h3>
-							<p class="text-sm text-gray-600">Redirecting you to sign in...</p>
+							<p class="text-sm text-gray-600">Signed up in another window or in an app? Go back there. Here you go on to sign in.</p>
 						</div>
 					)}
 
