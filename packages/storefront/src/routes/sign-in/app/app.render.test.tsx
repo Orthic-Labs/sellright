@@ -19,7 +19,7 @@ const headersOf = async (onRequest: unknown, search = '', cookies: Record<string
 };
 
 describe('/sign-in/app and /signed-in/app', () => {
-	const ASK = '?redirect_uri=http%3A%2F%2F127.0.0.1%3A5%2Fsigned-in&code_challenge=c&state=s';
+	const ASK = '?redirect_uri=http%3A%2F%2F127.0.0.1%3A52011%2Fsigned-in&code_challenge=c&state=s';
 	it('signed out: the server goes to the sign-in at once, and it leads back here', async () => {
 		const { sent } = await headersOf(page.onRequest, ASK);
 		expect(sent).toEqual([`/sign-in/?next=${encodeURIComponent('/sign-in/app/' + ASK)}`]);

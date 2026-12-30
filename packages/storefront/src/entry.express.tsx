@@ -27,6 +27,7 @@ import { appleClientId, appleIdentityCsp, appleSignInHosts, appleSignInRefusedFo
 import { googleClientId, googleIdentityCsp, googleSignInHosts, googleSignInRefusedForMissingPin } from"./config/google-signin";
 import { socialSignInIdsForHost, storeGatewaysForHost } from "./utils/social-sign-in.server";
 import { GATEWAYS_HEADER } from "./platform/dns-prefetch";
+import { signInInstead } from "./utils/app-sign-in";
 import { createCanonicalUrlMiddleware, parseCanonicalSections } from"./utils/canonical-url";
 import { buildCsp, builtScriptPolicy } from"./utils/csp";
 import { noOutsideScripts } from "./utils/no-outside-scripts";
@@ -112,7 +113,7 @@ app.use((req, res, next) => shellRenderContext.run(isShellRender(res), next));
 // Documents and route data are never served from disk.
 // The check runs on the DECODED path (the static handler decodes before it reads the file, so `index%2ehtml` would
 // otherwise slip through) and covers precompressed copies. An undecodable path is not a static file either.
-const NEVER_STATIC = /\.html?(\.(gz|br))?$|(^|\/)q-(data|loader)[^/]*\.json(\.(gz|br))?$/i;
+const NEVER_STATIC = /\.html?(\.(gz|br))?$|(^|\/)q-(data|loader|manifest)[^/]*\.json(\.(gz|br))?$/i; // q-manifest.json: every route and source path of the build; only the server reads it
 export const neverServedFromDisk = (rawPath: string): boolean => {
   let decoded: string;
   try { decoded = decodeURIComponent(rawPath); } catch { return true; }
@@ -334,6 +335,13 @@ app.use(createCanonicalUrlMiddleware(parseCanonicalSections(process.env.STOREFRO
 // ADR-0001 I-3: a shell render sees the bare path (its query is tracking-only; Qwik would serialise it into the page). No-op
 // unless SHELL_CACHE=1 marked this request a shell render.
 app.use(shellRenderUrl);
+
+// Signed out at the app's sign-in page: answered with the sign-in itself, not with a way there (utils/app-sign-in.ts).
+app.use((req, _res, next) => {
+  const to = signInInstead(req.method, req.originalUrl, validatedRequestHost(req.headers) ?? '', req.headers.cookie);
+  if (to) req.originalUrl = req.url = to;
+  next();
+});
 
 // #332: per-IP limit on server-function POSTs (429), and an unknown/unloadable QRL (Q6) is a 404 with one sampled warn line.
 app.use(createServerFunctionRateLimit({ limit: Number(process.env.SELLRIGHT_SERVER_FN_PER_MINUTE) || 60 }));

@@ -18,7 +18,7 @@ export const onRequest: RequestHandler = async ({ headers, status, cookie, url, 
 	headers.set('Referrer-Policy', 'no-referrer');
 	if (!appSignInPath()) return void status(404);
 	if (method !== 'GET' || url.pathname.endsWith('/q-data.json')) return;
-	if (!readAppSignInAsk(url.search)) return;
+	if (!readAppSignInAsk(url.search, url.host)) return;
 	const toSignIn = () => redirect(302, signInHref(url.pathname + url.search).replace('/sign-in?', '/sign-in/?')); // its final address: no second redirect
 	if (!cookie.get(HOST_AUTH_TOKEN)?.value && !cookie.get(AUTH_TOKEN)?.value) throw toSignIn();
 	try {
@@ -31,7 +31,7 @@ export const onRequest: RequestHandler = async ({ headers, status, cookie, url, 
 /** The question as it can be asked at once. Null: the page finds out itself (the shop did not answer, or no new document). */
 export const useAppSignInCustomer = routeLoader$(async ({ headers, sharedMap, url }): Promise<{ step: Step; email: string } | null> => {
 	if (!appSignInPath()) return null;
-	if (!readAppSignInAsk(url.search)) return { step: 'bad-link', email: '' };
+	if (!readAppSignInAsk(url.search, url.host)) return { step: 'bad-link', email: '' };
 	try {
 		const me = await bootstrapCustomer(headers, sharedMap);
 		return { step: me.emailVerified ? 'ask' : 'unverified', email: me.email };
@@ -65,7 +65,7 @@ export default component$(() => {
 		const loaded = performance.getEntriesByType('navigation')[0]?.name;
 		if (loaded && new URL(loaded).pathname.replace(/\/$/, '') !== window.location.pathname.replace(/\/$/, '')) return window.location.reload();
 		if (step.value !== 'loading') return;
-		if (!readAppSignInAsk(window.location.search)) return void (step.value = 'bad-link');
+		if (!readAppSignInAsk(window.location.search, window.location.host)) return void (step.value = 'bad-link');
 		try {
 			const me = await getMe();
 			if (!me) return await toSignIn();
@@ -78,7 +78,7 @@ export default component$(() => {
 
 	const press = $(async () => {
 		const path = appSignInPath();
-		const ask = readAppSignInAsk(window.location.search);
+		const ask = readAppSignInAsk(window.location.search, window.location.host);
 		if (step.value === 'sending' || !path) return;
 		if (!ask) return void (step.value = 'bad-link');
 		step.value = 'sending';
