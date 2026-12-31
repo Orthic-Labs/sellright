@@ -10,6 +10,8 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.42 - 2026-12-31
+
 - Changed: the wallet buttons in the bag come about a second sooner. The bag asks for them as soon as the server has it instead of after a fixed 1.2 s,
   the element is made with the quoted amount, and a click on an add button marked `data-warm="cart"` (or `data-live-sku`) asks for Stripe's script (#811).
 
