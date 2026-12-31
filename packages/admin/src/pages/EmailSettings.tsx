@@ -40,6 +40,13 @@ export default function EmailSettingsPage() {
     onError: (e) => toast.error('Send failed', (e as Error).message),
   });
 
+  // The server keeps a saved password only for the login it was typed for (keepLogin).
+  const was = data?.config;
+  const host = (v?: string) => (v ?? '').trim().toLowerCase().replace(/\.$/, '');
+  const sameLogin = !!was && host(was.host) === host(form.host) && was.port === form.port && was.secure === form.secure && (was.user ?? '') === (form.user ?? '');
+  const again = !!data?.credentialConfigured && !sameLogin && !!form.user;
+  const kept = !!data?.credentialConfigured && sameLogin;
+
   if (isLoading) return <Loading />;
   if (error) return <ErrorState title="Couldn't load email settings" message={(error as Error).message} onRetry={() => qc.invalidateQueries({ queryKey: key })} />;
   if (!data) return null;
@@ -63,8 +70,8 @@ export default function EmailSettingsPage() {
             <Field label="Host"><input className="input" value={form.host} onChange={(e) => setForm({ ...form, host: e.target.value })} /></Field>
             <Field label="Port"><input className="input" inputMode="numeric" value={form.port} onChange={(e) => setForm({ ...form, port: Number(e.target.value) || 0 })} /></Field>
             <Field label="Username"><input className="input" value={form.user ?? ''} onChange={(e) => setForm({ ...form, user: e.target.value })} /></Field>
-            <Field label="Password" hint={data.credentialConfigured ? 'A password is already saved — leave blank to keep it.' : undefined}>
-              <input className="input" type="password" placeholder={data.credentialConfigured ? '••••••••' : ''} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
+            <Field label="Password" hint={again ? 'Enter the password again: the saved one belongs to the previous server or username.' : kept ? 'A password is already saved — leave blank to keep it.' : undefined}>
+              <input className="input" type="password" required={again} placeholder={kept ? '••••••••' : ''} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
             </Field>
             <Field label="From address"><input className="input" type="email" value={form.from ?? ''} onChange={(e) => setForm({ ...form, from: e.target.value })} /></Field>
             <Field label="Use TLS (secure)">
@@ -72,7 +79,7 @@ export default function EmailSettingsPage() {
             </Field>
           </div>
           <div className="mt-3">
-            <button className="btn-primary" onClick={() => save.mutate()} disabled={save.isPending}>{save.isPending ? <Spinner /> : 'Save'}</button>
+            <button className="btn-primary" onClick={() => save.mutate()} disabled={save.isPending || (again && !form.password)}>{save.isPending ? <Spinner /> : 'Save'}</button>
           </div>
         </FormSection>
       )}

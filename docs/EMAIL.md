@@ -18,6 +18,8 @@ STOREFRONT_URL=https://store.example.com
 
 A set `SMTP_HOST` serves every store. Without it, a store can use its own SMTP account from the admin's email settings. `SMTP_ENABLED=false` stops all sending. With no relay at all, a send fails with `smtp_not_configured`.
 
+A relay with a user name must offer encryption: TLS from the first byte, or STARTTLS. Otherwise neither the login nor the mail is sent. Only a relay on the same machine (`localhost` or a loopback address) may do without. The password saved in the admin stays with its server, port, TLS setting and user name; when one of them changes, it has to be entered again.
+
 ## Vendure Gmail Aliases
 
 The Gmail names used by older Vendure stores also work:

@@ -37,10 +37,16 @@ const (
 type relay struct {
 	host     string
 	port     int
-	implicit bool // TLS from the first byte; otherwise STARTTLS when the relay offers it
+	implicit bool // TLS from the first byte; otherwise STARTTLS, which a relay with a login must offer
 	user     string
 	pass     secrets.Secret
 	pinned   netip.Addr // when valid, the only address to connect to; the certificate is still checked for host
+}
+
+// onThisMachine reports a relay that no network lies in front of. Only the deployment can name one: a store's own is always pinned.
+func (r relay) onThisMachine() bool {
+	ip, err := netip.ParseAddr(r.host)
+	return !r.pinned.IsValid() && (r.host == "localhost" || err == nil && ip.Unmap().IsLoopback())
 }
 
 // wire is how relays are reached. Tests replace the parts.
@@ -62,6 +68,9 @@ type session struct {
 }
 
 var errClosed = errors.New("Connection closed unexpectedly")
+
+// errInTheClear is a relay with a login that offers no encryption.
+var errInTheClear = errors.New("The mail server offers no encryption, so the login was not sent")
 
 func (w wire) send(ctx context.Context, r relay, m *composed) error {
 	ctx, cancel := context.WithTimeoutCause(ctx, w.deadline, fmt.Errorf("smtp_deadline_exceeded after %dms", w.deadline.Milliseconds()))
@@ -126,6 +135,9 @@ func (w wire) exchange(ctx context.Context, r relay, m *composed) error {
 		}
 	}
 	s.setup = time.Time{}
+	if r.user != "" && !s.secure && !r.onThisMachine() {
+		return errInTheClear // whoever sits between could have removed the offer
+	}
 	if r.user != "" && s.allowsAuth {
 		if err := s.login(r.user, r.pass); err != nil {
 			return err
