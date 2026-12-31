@@ -5,7 +5,7 @@ import { stripeDisposer } from './stripe-dispose';
 import { PaymentFormLoading } from './PaymentFormToCome';
 // S5: the `pure` entry injects Stripe.js only when loadStripe() is called; the package root injects it as soon as this
 // module is imported (it was loaded on every checkout, including stores with no Stripe gateway).
-import { loadStripe } from '@stripe/stripe-js/pure';
+import { stripeOnce } from './stripe-once';
 import type { Stripe, StripeElements, StripePaymentElement as StripePaymentElementHandle, StripePaymentElementOptions } from '@stripe/stripe-js';
 import type { PayableOrder } from './payable-order';
 
@@ -90,7 +90,7 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 		try {
 			await whenActivated(); // #425: no Stripe.js in a prerendered checkout until it is shown
 			if (disposed.value) return;
-			const stripe: Stripe | null = await loadStripe(props.publishableKey);
+			const stripe: Stripe | null = await stripeOnce(props.publishableKey);
 			if (disposed.value) return;
 			if (!stripe) {
 				await reportInitError('Stripe failed to load.');

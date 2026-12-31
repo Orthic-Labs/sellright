@@ -93,7 +93,7 @@ export const AccountNav = component$(() => {
 	return (
 		<div class="sticky top-20 sm:top-16 z-40 border-b border-gray-200 bg-white" data-testid="account-nav">
 			<div class="max-w-[1400px] mx-auto">
-				<nav class="flex items-center justify-between gap-3 sm:gap-6 lg:gap-8 overflow-x-auto scrollbar-hide px-2 sm:px-6 lg:px-8" style="-webkit-overflow-scrolling: touch;">
+				<nav class="flex items-center justify-between sm:gap-6 lg:gap-8 overflow-x-auto scrollbar-hide px-1 sm:px-6 lg:px-8" style="-webkit-overflow-scrolling: touch;">
 					{navLinks.filter((link) => (selling || !link.requiresSelling) && (!link.requiresRewards || rewardsOn.value)).map((link) => {
 						const locationPathname = location.url.pathname;
 						const normalizedLocation = locationPathname.replace(/\/$/, '');
@@ -106,7 +106,7 @@ export const AccountNav = component$(() => {
 							<Link
 								key={link.href}
 								href={link.href}
-								class={`flex flex-col sm:flex-row items-center gap-0.5 sm:gap-2 whitespace-nowrap border-b-2 py-2 sm:py-4 px-2 sm:px-3 text-[10px] sm:text-sm font-medium transition-colors ${
+								class={`flex flex-1 sm:flex-none flex-col sm:flex-row items-center gap-0.5 sm:gap-2 whitespace-nowrap border-b-2 py-2 sm:py-4 px-0.5 sm:px-3 text-[10px] sm:text-sm font-medium transition-colors ${
 									isActive
 										? 'border-[var(--color-accent)] text-[var(--color-accent)]'
 										: 'border-transparent text-gray-500 hover:border-gray-300 hover:text-gray-700'
@@ -121,7 +121,7 @@ export const AccountNav = component$(() => {
 					})}
 					<button
 						onClick$={handleLogout}
-						class="flex flex-col sm:flex-row items-center gap-0.5 sm:gap-2 whitespace-nowrap border-b-2 border-transparent py-2 sm:py-4 px-2 sm:px-3 text-[10px] sm:text-sm font-medium text-gray-500 hover:border-gray-300 hover:text-gray-700 transition-colors"
+						class="flex flex-1 sm:flex-none flex-col sm:flex-row items-center gap-0.5 sm:gap-2 whitespace-nowrap border-b-2 border-transparent py-2 sm:py-4 px-0.5 sm:px-3 text-[10px] sm:text-sm font-medium text-gray-500 hover:border-gray-300 hover:text-gray-700 transition-colors"
 					>
 						<span class="h-5 w-5 sm:h-4 sm:w-4 flex-shrink-0 text-gray-400 [&_svg]:w-full [&_svg]:h-full" aria-hidden="true">
 							<LogoutIcon />

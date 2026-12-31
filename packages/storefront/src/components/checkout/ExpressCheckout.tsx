@@ -1,7 +1,7 @@
 import { whenActivated } from '~/utils/prerender';
 import { component$, useSignal, useVisibleTask$, type QRL } from '@qwik.dev/core';
 import type { StripeElements } from '@stripe/stripe-js';
-import { loadStripe } from '@stripe/stripe-js/pure';
+import { stripeOnce } from './stripe-once';
 import { stripeDisposer } from './stripe-dispose';
 import { getExpressQuote } from '~/providers/shop/checkout/checkout';
 import { afterInteraction, afterLoadIdleOrInteraction } from '~/utils/load-trigger';
@@ -159,7 +159,7 @@ export const ExpressCheckout = component$<ExpressCheckoutProps>((props) => {
 			if (disposed) return;
 			await whenActivated(); // #425: no Stripe.js in a prerendered checkout until it is shown
 			if (disposed) return;
-			const stripe = await loadStripe(key);
+			const stripe = await stripeOnce(key);
 			if (disposed || !stripe) return;
 			// Deferred intent: the amount here is display only; the intent is minted server-side for the order's amount due.
 			const elements = stripe.elements({ mode: 'payment', amount: baseQuote.value?.grandTotal || 100, currency: options.currency });
