@@ -7,6 +7,7 @@ import { EligibleShippingMethods } from '~/types';
 import { formatPrice } from '~/utils';
 import { isBrowser } from '@qwik.dev/core/build';
 import { useCart, retireSettledCart, reopenCart, awaitCartWrites } from '~/contexts/CartContext';
+import { isCartSaved } from '~/contexts/cart-saved';
 import { armedCheckoutKey, syncCheckoutPrerender } from '~/utils/prerender';
 import { CartService } from '~/services/CartService';
 import { cartBannerFor, type ConvertedLookupState } from './cart-banners';
@@ -113,13 +114,21 @@ export default component$(() => {
 	}, { strategy: 'document-idle' });
 
 	// #425: the express wallets are not part of the drawer's first render. CartExpress and ExpressCheckout are their own bundle (checkout
-	// provider, Stripe.js): mounted a moment after the drawer is open, in a slot with the same box (the wrapper's margin), so the Checkout
+	// provider, Stripe.js): mounted once the drawer is open and the server has the bag, in a slot with the same box (the wrapper's margin), so the Checkout
 	// control is usable as soon as Cart and CartContents are loaded and nothing moves when the wallets arrive.
 	const showExpress = useSignal(false);
 	useVisibleTask$(({ track, cleanup }) => {
 		const open = track(() => appState.showCart);
+		// Not before the server has the bag: the wallets show its quote. A fixed 1.2 s stood here, most of it for nothing (#811); it is now the
+		// longest wait, for a bag whose add is still on its way.
+		const saved = track(() => isCartSaved(cartState));
 		if (!open) {
 			showExpress.value = false;
+			return;
+		}
+		if (showExpress.value) return; // a later change of the bag never takes the row away
+		if (saved) {
+			showExpress.value = true;
 			return;
 		}
 		const timer = setTimeout(() => { showExpress.value = true; }, 1200);

@@ -12,6 +12,7 @@ import {
 	isChargeableQuote,
 	runExpressConfirm,
 	toWalletQuote,
+	untilKnown,
 	type ExpressGateway,
 	type ExpressOrderForm,
 	type ExpressOrderResult,
@@ -163,6 +164,9 @@ export const ExpressCheckout = component$<ExpressCheckoutProps>((props) => {
 			if (disposed) return;
 			const stripe = await stripeFor(key, !!props.shareStripe);
 			if (disposed || !stripe) return;
+			// With a bag and a destination a quote is on its way: the element is made with its amount. Without them (a product page's button) there is none.
+			await untilKnown(() => disposed || !props.cartToken || !props.country || !!baseQuote.value || noQuote.value);
+			if (disposed) return;
 			// Deferred intent: the amount here is display only; the intent is minted server-side for the order's amount due.
 			const elements = stripe.elements({ mode: 'payment', amount: baseQuote.value?.grandTotal || 100, currency: options.currency });
 			// Checkout prices tax (and shipping) by the destination, so the wallet always supplies one — as the form does.

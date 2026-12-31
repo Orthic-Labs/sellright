@@ -10,6 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Changed: the wallet buttons in the bag come about a second sooner. The bag asks for them as soon as the server has it instead of after a fixed 1.2 s,
+  the element is made with the quoted amount, and a click on an add button marked `data-warm="cart"` (or `data-live-sku`) asks for Stripe's script (#811).
+
 ## 0.4.41 - 2026-12-31
 
 - Fixed: at the checkout of a guest the wallet buttons, the pay-later line and the card form have a Stripe object each again. Sharing one (0.4.40) made

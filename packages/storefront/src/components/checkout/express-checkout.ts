@@ -231,3 +231,11 @@ export async function runExpressConfirm(deps: ExpressConfirmDeps, event: WalletC
 	if (confirmError) return { ok: false, reason: 'fail', message: confirmError };
 	return { ok: true };
 }
+
+/** How long the wallet element waits for its first quote. */
+export const FIRST_QUOTE_WAIT_MS = 1500;
+/** Resolves once `known` says so, or after `ms`. An element made before its amount is known asks the gateway for its session again when the
+ *  amount comes, and the buttons wait for the second answer (#811). */
+export async function untilKnown(known: () => boolean, ms = FIRST_QUOTE_WAIT_MS): Promise<void> {
+	for (const until = performance.now() + ms; !known() && performance.now() < until;) await new Promise((r) => setTimeout(r, 15));
+}
