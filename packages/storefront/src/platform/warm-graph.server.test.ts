@@ -178,10 +178,10 @@ describe('warm graph (#425 step 3)', () => {
 	});
 
 	it('the tap that adds to the bag asks for Stripe.js, once, and only in a Stripe shop', async () => {
-		const run = async (config: unknown, target: string, type = 'pointerdown') => {
+		const run = async (config: unknown, target: string, type = 'click') => {
 			document.head.innerHTML = '';
 			const root = document.createElement('main'); // outside the page, or the scripts of other tests, still listening on it, would answer too
-			root.innerHTML = '<button data-live-sku="A-S">S</button><p>text</p>';
+			root.innerHTML = '<button data-live-sku="A-S">S</button><button id="known" data-warm="cart"><i>M</i></button><button id="other">?</button><p>text</p>';
 			const own = vi.spyOn(document, 'addEventListener').mockImplementation(((t: string, f: EventListener) => root.addEventListener(t, f, { capture: true })) as never);
 			history.replaceState(null, '', '/shop/');
 			const asked = vi.fn(async () => ({ json: async () => { if (config instanceof Error) throw config; return config; } }));
@@ -198,7 +198,9 @@ describe('warm graph (#425 step 3)', () => {
 		expect(await run({ stripeConfigured: false, stripePublishableKey: null }, 'button')).toEqual([1, 0]);
 		expect(await run(new Error('offline'), 'button')).toEqual([1, 0]);
 		expect(await run(stripe, 'p')).toEqual([0, 0]);
-		expect(await run(stripe, 'button', 'pointerover')).toEqual([0, 0]); // looking is not adding
+		expect(await run(stripe, '#known i')).toEqual([1, 1]); // the stock is known, the mark stays
+		expect(await run(stripe, '#other')).toEqual([0, 0]);
+		for (const type of ['pointerover', 'pointerdown', 'touchstart']) expect(await run(stripe, '#known', type)).toEqual([0, 0]); // looking or scrolling is not adding
 	});
 
 	it('the early Stripe.js address is the one the page loads, or it would come down twice (#684)', () => {
