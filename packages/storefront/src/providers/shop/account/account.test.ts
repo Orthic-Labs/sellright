@@ -40,8 +40,8 @@ describe('providers/shop/account/account — native SellRight client', () => {
 		expect(body.turnstileToken).toBe('tok');
 	});
 
-	it('login surfaces the not_verified case via SellRightError.code, not a discriminated union', async () => {
-		vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(403, { error: { code: 'not_verified', message: 'email not verified' } })));
+	it('login surfaces an unconfirmed address, as the engine answers it (signin.go), as not_verified', async () => {
+		vi.stubGlobal('fetch', vi.fn(async () => jsonResponse(403, { code: 'not_verified', error: { code: 'EMAIL_NOT_VERIFIED', message: 'please verify your email before signing in', requestId: 'r1' } })));
 
 		const { login } = await import('./account');
 		const result = await login('a@b.com', 'wrongish');
