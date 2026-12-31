@@ -10,9 +10,18 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.39 - 2026-12-31
+
 - Security: a mail login is only sent over an encrypted connection. A relay with a user name that offers neither TLS nor STARTTLS gets no login and no
   mail, unless it runs on the same machine. A password saved in the email settings has to be entered again when the server, port, TLS setting or user
-  name changes. The Listmonk password, and any other login of an outgoing request, only goes to an `https` address.
+  name changes. The Listmonk password, and any other login of an outgoing request, only goes to an `https` address (#795, #797).
+- Fixed: the sign-in pages have no dead ends. "Email me a sign-in link" and "Reset it" say what they need when no address is typed; after signing up the
+  mail can be sent again, or another address used (#784).
+- Fixed: a store whose identity names no address uses its storefront URL in its pages (#786).
+- Changed: "Sign out" instead of "Logout", an own icon for passkeys, and clearer words where a store's app signs in (#790).
+- Added: `~/platform/build-wasm` compiles a brand's WebAssembly once for the page and its workers, and `start.ts` beside a preloaded app runs as soon as
+  it is there. `VITE_ACCOUNT_PASSWORD_NOTE` says what the account password is for; with it, sign-up asks for no names (#788).
+- Changed: WebAssembly files are compressed at build time like the scripts (#781).
 
 ## 0.4.38 - 2026-12-30
 
