@@ -3,15 +3,21 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({ calls: [] as string[], next: [] as (() => Promise<unknown>)[] }));
 vi.mock('@stripe/stripe-js/pure', () => ({ loadStripe: (key: string) => { h.calls.push(key); return (h.next.shift() ?? (async () => ({ key })))(); } }));
 
-describe('stripeOnce', () => {
-	let stripeOnce: typeof import('./stripe-once').stripeOnce;
-	beforeEach(async () => { h.calls = []; h.next = []; vi.resetModules(); ({ stripeOnce } = await import('./stripe-once')); });
+describe('stripeFor', () => {
+	let stripeOnce: (key: string) => Promise<unknown>, stripeFor: typeof import('./stripe-once').stripeFor;
+	beforeEach(async () => { h.calls = []; h.next = []; vi.resetModules(); ({ stripeFor } = await import('./stripe-once')); stripeOnce = (key) => stripeFor(key, true); });
 
 	it('gives every part of the page the same object, also while the first is still loading', async () => {
 		const [a, b] = await Promise.all([stripeOnce('pk_1'), stripeOnce('pk_1')]);
 		expect(a).toBe(b);
 		expect(await stripeOnce('pk_1')).toBe(a);
 		expect(h.calls).toEqual(['pk_1']);
+	});
+	it('gives a part its own object when it does not share, beside a shared one', async () => {
+		const shared = await stripeOnce('pk_1');
+		const own = [await stripeFor('pk_1', false), await stripeFor('pk_1', false)];
+		expect(new Set([shared, ...own]).size).toBe(3);
+		expect(await stripeOnce('pk_1')).toBe(shared);
 	});
 	it('keeps two accounts apart', async () => {
 		expect(await stripeOnce('pk_1')).not.toBe(await stripeOnce('pk_2'));

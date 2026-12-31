@@ -1,7 +1,7 @@
 import { whenActivated } from '~/utils/prerender';
 import { component$, useSignal, useVisibleTask$, type QRL } from '@qwik.dev/core';
 import type { StripeElements } from '@stripe/stripe-js';
-import { stripeOnce } from './stripe-once';
+import { stripeFor } from './stripe-once';
 import { stripeDisposer } from './stripe-dispose';
 import { getExpressQuote } from '~/providers/shop/checkout/checkout';
 import { afterInteraction, afterLoadIdleOrInteraction } from '~/utils/load-trigger';
@@ -63,6 +63,8 @@ export interface ExpressCheckoutProps {
 	onSettled$?: QRL<() => void>;
 	/** The bag's buttons: once they are ready the checkout's own code is fetched, for the tap that probably comes next (#759). */
 	warmsCheckout?: boolean;
+	/** All of Stripe's parts load at once here (the shopper's details are complete): they share one Stripe object (stripe-once.ts). Read when Stripe loads. */
+	shareStripe?: boolean;
 }
 
 /** The checkout express row's height while reserved (its 16px bottom margin is kept as when visible): the label (16.5px line +
@@ -159,7 +161,7 @@ export const ExpressCheckout = component$<ExpressCheckoutProps>((props) => {
 			if (disposed) return;
 			await whenActivated(); // #425: no Stripe.js in a prerendered checkout until it is shown
 			if (disposed) return;
-			const stripe = await stripeOnce(key);
+			const stripe = await stripeFor(key, !!props.shareStripe);
 			if (disposed || !stripe) return;
 			// Deferred intent: the amount here is display only; the intent is minted server-side for the order's amount due.
 			const elements = stripe.elements({ mode: 'payment', amount: baseQuote.value?.grandTotal || 100, currency: options.currency });

@@ -234,6 +234,7 @@ export const CheckoutPaymentPanel = component$<CheckoutPaymentPanelProps>((props
 									mountGen={props.paymentInit.gen}
 													onInitError$={props.onPaymentInitError$}
 													publishableKey={props.stripePublishableKey.value}
+													shareStripe={props.checkoutValidation.isCustomerValid && props.checkoutValidation.isShippingAddressValid}
 													clientSecret={props.srState.clientSecret}
 													amount={props.chargeTotalCents.value}
 													currency={props.currency}

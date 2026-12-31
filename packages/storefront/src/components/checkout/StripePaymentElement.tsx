@@ -5,7 +5,7 @@ import { stripeDisposer } from './stripe-dispose';
 import { PaymentFormLoading } from './PaymentFormToCome';
 // S5: the `pure` entry injects Stripe.js only when loadStripe() is called; the package root injects it as soon as this
 // module is imported (it was loaded on every checkout, including stores with no Stripe gateway).
-import { stripeOnce } from './stripe-once';
+import { stripeFor } from './stripe-once';
 import type { Stripe, StripeElements, StripePaymentElement as StripePaymentElementHandle, StripePaymentElementOptions } from '@stripe/stripe-js';
 import type { PayableOrder } from './payable-order';
 
@@ -49,6 +49,8 @@ export interface StripePaymentElementProps {
 	onReadyChange$?: QRL<(ready: boolean) => void>;
 	/** #400: billing country/ZIP defaults (see billingDefaultValues); applied at mount and whenever they change. */
 	billingDefaults?: StripePaymentElementOptions['defaultValues'];
+	/** All of Stripe's parts load at once here (the shopper's details are complete): they share one Stripe object (stripe-once.ts). Read when Stripe loads. */
+	shareStripe?: boolean;
 }
 
 export const StripePaymentElement = component$<StripePaymentElementProps>((props) => {
@@ -90,7 +92,7 @@ export const StripePaymentElement = component$<StripePaymentElementProps>((props
 		try {
 			await whenActivated(); // #425: no Stripe.js in a prerendered checkout until it is shown
 			if (disposed.value) return;
-			const stripe: Stripe | null = await stripeOnce(props.publishableKey);
+			const stripe: Stripe | null = await stripeFor(props.publishableKey, !!props.shareStripe);
 			if (disposed.value) return;
 			if (!stripe) {
 				await reportInitError('Stripe failed to load.');

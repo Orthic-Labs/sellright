@@ -10,6 +10,14 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.41 - 2026-12-31
+
+- Changed: on a shop page whose tiles add to the bag, a Stripe shop asks for Stripe's script with the tap on add. The bag's wallet buttons are there
+  sooner (#811).
+- Fixed: at the checkout of a guest the wallet buttons, the pay-later line and the card form have a Stripe object each again. Sharing one (0.4.40) made
+  them later in Safari's engine; it stays for a shopper whose details are complete when the checkout opens (#803).
+- Changed: pages that may be stored at the edge leave the store packed with brotli, a few KB smaller (#809).
+
 ## 0.4.40 - 2026-12-31
 
 - Changed: the wallet buttons, the pay-later line and the card form share one Stripe object instead of loading one each. At the checkout of a shopper with
