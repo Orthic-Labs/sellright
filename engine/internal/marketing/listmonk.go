@@ -81,6 +81,9 @@ func (s *Service) send(ctx context.Context, l *listServer, method, path string, 
 	}
 	var res *outbound.Response
 	if err := outbound.WithDeadline(ctx, listCall, func(ctx context.Context) (err error) { res, err = s.Outbound.Do(ctx, r); return err }); err != nil {
+		if errors.Is(err, outbound.ErrInTheClear) {
+			return nil, coded(http.StatusBadRequest, "VALIDATION_ERROR", "url", "The Listmonk address must start with https://, or its password would travel unencrypted")
+		}
 		s.Log.Warn("listmonk request failed", "path", path, "err", err)
 		return nil, refuse(http.StatusConflict, "listmonk could not be reached")
 	}

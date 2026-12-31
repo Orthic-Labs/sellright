@@ -27,6 +27,7 @@ var (
 	ErrSelfDNS      = errors.New("Outbound URL must not resolve to this host")
 	ErrUnresolved   = errors.New("Outbound URL host could not be resolved")
 	ErrRedirect     = errors.New("Outbound redirects are not allowed")
+	ErrInTheClear   = errors.New("Outbound credentials need an https address")
 	ErrTooLarge     = errors.New("Outbound response exceeds 8388608 byte limit")
 	ErrLimit        = errors.New("Outbound response is larger than expected")
 	ErrBodyless     = errors.New("Outbound response must not contain a body")
@@ -44,6 +45,7 @@ type Options struct {
 	TestLookup     func(ctx context.Context, host string) ([]netip.Addr, error)
 	TestInterfaces func() ([]net.Addr, error)
 	TestDial       func(ctx context.Context, network, address string) (net.Conn, error)
+	TestPlain      bool // the stand-ins speak no TLS: credentials may go to http addresses
 }
 
 type Client struct {
@@ -51,13 +53,14 @@ type Client struct {
 	lookup     func(ctx context.Context, host string) ([]netip.Addr, error)
 	interfaces func() ([]net.Addr, error)
 	dial       func(ctx context.Context, network, address string) (net.Conn, error)
+	plain      bool
 }
 
 func New(o Options) (*Client, error) {
-	if (o.TestLookup != nil || o.TestInterfaces != nil || o.TestDial != nil) && o.Env != "test" {
+	if (o.TestLookup != nil || o.TestInterfaces != nil || o.TestDial != nil || o.TestPlain) && o.Env != "test" {
 		return nil, errTestOverride
 	}
-	c := &Client{inventory: map[netip.Addr]bool{}, lookup: lookup, interfaces: net.InterfaceAddrs,
+	c := &Client{inventory: map[netip.Addr]bool{}, lookup: lookup, interfaces: net.InterfaceAddrs, plain: o.TestPlain,
 		dial: (&net.Dialer{Timeout: 30 * time.Second}).DialContext}
 	if strings.TrimSpace(o.SelfIPs) != "" {
 		for s := range strings.SplitSeq(o.SelfIPs, ",") {
@@ -249,11 +252,15 @@ type Response struct {
 }
 
 // Do validates the URL, sends the request to the validated address and buffers the response. The deadline comes from
-// ctx. A redirect is an error, after its destination has been checked too, so the error names a private one.
+// ctx. A redirect is an error, after its destination has been checked too, so the error names a private one. A request with an
+// Authorization header only goes to an https address.
 func (c *Client) Do(ctx context.Context, r Request) (*Response, error) {
 	t, ip, err := c.check(ctx, r.URL)
 	if err != nil {
 		return nil, err
+	}
+	if !t.https && !c.plain && r.Header.Get("Authorization") != "" {
+		return nil, ErrInTheClear
 	}
 	res, err := c.send(ctx, t, ip, r)
 	if ctx.Err() != nil {

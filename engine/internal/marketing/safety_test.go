@@ -3,7 +3,9 @@ package marketing
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -120,6 +122,31 @@ func TestListServerTrouble(t *testing.T) {
 	x.want(409, "could not be reached", "GET", "/v1/admin/marketing/lists", "")
 	if answer := x.want(200, `"configured":true`, "GET", "/v1/admin/marketing/config", ""); strings.Contains(answer, "hidden") {
 		t.Error("the password was shown")
+	}
+}
+
+// The password of the list server goes nowhere without encryption: not when it is saved, not later.
+func TestTheListServerNeedsHTTPS(t *testing.T) {
+	x := newShop(t, "marketing-https", `{"listmonk":{"url":"http://lists.example.com","apiUser":"api","apiToken":"synthetic-hidden","listId":7}}`)
+	dialed := 0
+	out, err := outbound.New(outbound.Options{Env: "test", TestLookup: replay.Lookup, TestDial: func(context.Context, string, string) (net.Conn, error) {
+		dialed++
+		return nil, errors.New("not here")
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.s.Outbound = out
+	x.want(400, "must start with https://", "PATCH", "/v1/admin/marketing/config", `{"url":"http://lists.example.com","apiUser":"api","apiToken":"new","listId":7}`)
+	x.want(400, "must start with https://", "GET", "/v1/admin/marketing/lists", "")
+	x.texts("insert into subscriber (store_id, email, status, kind) values ($store, 'new@example.com', 'confirmed', 'newsletter') returning id::text")
+	if _, _, failures, err := (&delivery.Subscribers{DB: testdb.Open(t, "2"), Send: out, Log: slog.New(slog.DiscardHandler), Key: masterKey(t)}).Pass(t.Context()); err != nil || failures == 0 || dialed != 0 {
+		t.Errorf("the worker: %d failures, %v, %d connections", failures, err, dialed)
+	}
+	x.texts("delete from subscriber where store_id = $store returning id::text")
+	x.want(409, "could not be reached", "PATCH", "/v1/admin/marketing/config", `{"url":"https://lists.example.com","apiUser":"api","apiToken":"new","listId":7}`)
+	if dialed != 1 {
+		t.Errorf("%d connections to the https address", dialed)
 	}
 }
 
