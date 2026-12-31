@@ -23,6 +23,7 @@ import { keepBuild } from "./platform/keep-build.server";
 import { createErrorPathLog } from "./utils/error-path-log";
 import { createServerFunctionGuard, createServerFunctionRateLimit } from "./utils/qrl-guard";
 import { readFileSync } from 'node:fs';
+import { brotliCompressSync, constants as zlib } from 'node:zlib';
 import { appleClientId, appleIdentityCsp, appleSignInHosts, appleSignInRefusedForMissingPin } from "./config/apple-signin";
 import { googleClientId, googleIdentityCsp, googleSignInHosts, googleSignInRefusedForMissingPin } from"./config/google-signin";
 import { socialSignInIdsForHost, storeGatewaysForHost } from "./utils/social-sign-in.server";
@@ -327,6 +328,8 @@ app.use(createShellCacheMiddleware({
   ttlSeconds: shellTtlSeconds(),
   sha256Base64: (text) => createHash('sha256').update(text, 'utf8').digest('base64'),
   lean: leanCss, // #427: only the styles the page can use
+  // Level 6: 3 to 4 ms for a page. 11 is smaller still but takes up to 0.45 s, which the visitor of a page the edge does not hold would wait for.
+  pack: (html) => brotliCompressSync(html, { params: { [zlib.BROTLI_PARAM_QUALITY]: 6, [zlib.BROTLI_PARAM_MODE]: zlib.BROTLI_MODE_TEXT, [zlib.BROTLI_PARAM_SIZE_HINT]: html.length } }),
 }));
 
 // URL canonicalisation for public sections (STOREFRONT_CANONICAL_SECTIONS, default OFF). It sits after the snapshot guard

@@ -304,13 +304,23 @@ export function shellRenderUrl(req: { url: string; originalUrl: string }, res: {
 	next();
 }
 
+/** Whether an Accept-Encoding header takes brotli (`br;q=0` refuses it). */
+const acceptsBrotli = (header: string | string[] | undefined): boolean =>
+	String(header ?? '').split(',').some((part) => { const [name, ...params] = part.split(';').map((x) => x.trim().toLowerCase()); return name === 'br' && !params.some((p) => /^q=0(\.0*)?$/.test(p)); });
+
+function addVary(res: ShellRes, name: string): void {
+	const have = String(res.getHeader('vary') ?? '');
+	if (!have.split(',').some((x) => ['*', name.toLowerCase()].includes(x.trim().toLowerCase()))) res.setHeader('Vary', have ? `${have}, ${name}` : name);
+}
+
 /**
  * I-6 + hash CSP at response end. Only for a response createShellRequestMiddleware marked: the full body is buffered (a shell
  * render has no nonce, so the CSP cannot be sent before the body is known), the sha256 of every executable inline script is added
  * to script-src, and Cache-Control becomes the shell header only when shellResponseVerdict passes. Register after the express
  * no-store default and before the router. `lean` rewrites a page that will be stored (platform/lean-css.server.ts), before hashing.
+ * `pack` makes the brotli copy of a page that will be stored, for a client that takes it.
  */
-export function createShellCacheMiddleware(opts: { enabled: boolean; ttlSeconds: number; sha256Base64: (text: string) => string; lean?: (html: string) => string }) {
+export function createShellCacheMiddleware(opts: { enabled: boolean; ttlSeconds: number; sha256Base64: (text: string) => string; lean?: (html: string) => string; pack?: (html: Buffer) => Buffer }) {
 	return (req: ShellReq, res: ShellRes, next: () => void): void => {
 		if (!opts.enabled || !isShellRender(res)) return next();
 		const chunks: Buffer[] = [];
@@ -327,7 +337,7 @@ export function createShellCacheMiddleware(opts: { enabled: boolean; ttlSeconds:
 			if (typeof chunk === 'function') { cb = chunk; chunk = undefined; }
 			else if (typeof enc === 'function') { cb = enc; enc = undefined; }
 			if (chunk !== undefined && chunk !== null) chunks.push(toBuffer(chunk, enc));
-			let body = Buffer.concat(chunks.splice(0));
+			let body: Buffer = Buffer.concat(chunks.splice(0));
 			const facts: ShellResponseFacts = {
 				routeClass: 'shell', anonymous: res.locals[SHELL_ANON_LOCAL] === true && !identityHeadersPresent(req.headers), enabled: opts.enabled, status: res.statusCode,
 				contentType: res.getHeader('content-type') as string | undefined, setCookie: res.getHeader('set-cookie'), veto: res.getHeader(EDGE_VETO_HEADER),
@@ -349,6 +359,13 @@ export function createShellCacheMiddleware(opts: { enabled: boolean; ttlSeconds:
 				const ok = verdict.ok && hashed;
 				res.setHeader('Cache-Control', ok ? shellCacheControl(opts.ttlSeconds) : NO_STORE_CACHE_CONTROL);
 				res.setHeader(SHELL_DIAG_HEADER, ok ? 'cacheable' : `bypass:${verdict.ok ? 'csp' : verdict.reason}`);
+				if (ok && opts.pack && !res.getHeader('content-encoding') && acceptsBrotli(req.headers['accept-encoding'])) {
+					try {
+						body = opts.pack(body);
+						res.setHeader('Content-Encoding', 'br');
+					} catch { /* unpacked, as rendered */ }
+				}
+				if (ok && opts.pack) addVary(res, 'Accept-Encoding');
 				res.setHeader('Content-Length', body.length);
 			}
 			return end(body, cb);
