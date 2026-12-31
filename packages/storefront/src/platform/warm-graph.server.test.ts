@@ -177,6 +177,32 @@ describe('warm graph (#425 step 3)', () => {
 		expect(await run('/checkout/', undefined)).toEqual([0, 0, 0]); // no bag
 	});
 
+	it('the tap that adds to the bag asks for Stripe.js, once, and only in a Stripe shop', async () => {
+		const run = async (config: unknown, target: string, type = 'click') => {
+			document.head.innerHTML = '';
+			const root = document.createElement('main'); // outside the page, or the scripts of other tests, still listening on it, would answer too
+			root.innerHTML = '<button data-live-sku="A-S">S</button><button id="known" data-warm="cart"><i>M</i></button><button id="other">?</button><p>text</p>';
+			const own = vi.spyOn(document, 'addEventListener').mockImplementation(((t: string, f: EventListener) => root.addEventListener(t, f, { capture: true })) as never);
+			history.replaceState(null, '', '/shop/');
+			const asked = vi.fn(async () => ({ json: async () => { if (config instanceof Error) throw config; return config; } }));
+			vi.stubGlobal('fetch', asked);
+			new Function(warmScript({ login: [], cart: [], home: [], shop: [], product: [], checkout: [] }))();
+			own.mockRestore();
+			for (let i = 0; i < 2; i++) root.querySelector(target)?.dispatchEvent(new Event(type, { bubbles: true }));
+			await new Promise((r) => setTimeout(r, 10));
+			vi.unstubAllGlobals();
+			return [asked.mock.calls.length, document.querySelectorAll(`link[rel="preload"][href="${STRIPE_JS}"]`).length];
+		};
+		const stripe = { stripeConfigured: true, stripePublishableKey: 'pk_test' };
+		expect(await run(stripe, 'button')).toEqual([1, 1]);
+		expect(await run({ stripeConfigured: false, stripePublishableKey: null }, 'button')).toEqual([1, 0]);
+		expect(await run(new Error('offline'), 'button')).toEqual([1, 0]);
+		expect(await run(stripe, 'p')).toEqual([0, 0]);
+		expect(await run(stripe, '#known i')).toEqual([1, 1]); // the stock is known, the mark stays
+		expect(await run(stripe, '#other')).toEqual([0, 0]);
+		for (const type of ['pointerover', 'pointerdown', 'touchstart']) expect(await run(stripe, '#known', type)).toEqual([0, 0]); // looking or scrolling is not adding
+	});
+
 	it('the early Stripe.js address is the one the page loads, or it would come down twice (#684)', () => {
 		const loader = readFileSync('node_modules/@stripe/stripe-js/dist/pure.mjs', 'utf8');
 		const train = /RELEASE_TRAIN = '([a-z]+)'/.exec(loader)?.[1];

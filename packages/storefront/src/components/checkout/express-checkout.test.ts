@@ -16,6 +16,7 @@ import {
 	walletOrderForm,
 	type ExpressConfirmDeps,
 	type WalletConfirm,
+	untilKnown,
 } from './express-checkout';
 
 const HASH = 'a'.repeat(64);
@@ -198,5 +199,18 @@ describe('buyNowItems', () => {
 	it('is exactly one unit of a selected variant, nothing without one', () => {
 		expect(buyNowItems('TEE-M-BLK')).toEqual([{ sku: 'TEE-M-BLK', quantity: 1 }]);
 		for (const none of [null, undefined, '', '  ']) expect(buyNowItems(none)).toBeNull();
+	});
+});
+
+describe('untilKnown (#811)', () => {
+	it('goes on at once when the quote is there, soon after it comes, and without it after the limit', async () => {
+		const time = async (known: () => boolean, ms: number) => { const t = performance.now(); await untilKnown(known, ms); return performance.now() - t; };
+		expect(await time(() => true, 1000)).toBeLessThan(10);
+		let quote = false;
+		setTimeout(() => { quote = true; }, 40);
+		const came = await time(() => quote, 1000);
+		expect(came).toBeGreaterThanOrEqual(35);
+		expect(came).toBeLessThan(400);
+		expect(await time(() => false, 60)).toBeGreaterThanOrEqual(55);
 	});
 });
