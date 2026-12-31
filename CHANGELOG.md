@@ -10,6 +10,12 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.40 - 2026-12-31
+
+- Changed: the wallet buttons, the pay-later line and the card form share one Stripe object instead of loading one each. At the checkout of a shopper with
+  a saved address they are there a little sooner (#803).
+- Fixed: on phones the account bar shows every entry; "Sign out" was cut off at the edge (#804).
+
 ## 0.4.39 - 2026-12-31
 
 - Security: a mail login is only sent over an encrypted connection. A relay with a user name that offers neither TLS nor STARTTLS gets no login and no
