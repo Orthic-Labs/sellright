@@ -7,6 +7,12 @@ describe('describeAccountError', () => {
 		expect(result).toEqual({ code: 'not_verified', message: 'Please verify your email before signing in.' });
 	});
 
+	it('knows the name the engine gives an unconfirmed address, and no other 403, as not_verified', () => {
+		expect(describeAccountError({ status: 403, code: 'EMAIL_NOT_VERIFIED', message: '' }).code).toBe('not_verified');
+		expect(describeAccountError({ status: 403, code: 'BOT_CHECK_FAILED', message: '' }).code).toBe('bot_check_failed');
+		expect(describeAccountError({ status: 403, code: 'CSRF_INVALID', message: '' }).code).toBe('bot_check_failed');
+	});
+
 	it('maps 429 to rate_limited regardless of caller-supplied statusCodes', () => {
 		const result = describeAccountError({ status: 429, message: 'HTTP 429' }, { 429: 'invalid_credentials' });
 		expect(result.code).toBe('rate_limited');

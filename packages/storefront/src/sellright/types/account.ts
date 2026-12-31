@@ -132,7 +132,8 @@ export function describeAccountError(
 	const err = e as Partial<AccountErrorLike> | null | undefined;
 	const status = typeof err?.status === 'number' ? err.status : undefined;
 
-	if (err?.code === 'not_verified') {
+	// The engine names it EMAIL_NOT_VERIFIED in the envelope, which is what err.code carries; the old name is only a sibling of it.
+	if (err?.code === 'EMAIL_NOT_VERIFIED' || err?.code === 'not_verified') {
 		return { code: 'not_verified', message: DEFAULT_MESSAGE.not_verified };
 	}
 	if (status === 429) {
