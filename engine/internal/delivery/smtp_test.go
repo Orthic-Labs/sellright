@@ -206,6 +206,46 @@ func TestTLS(t *testing.T) {
 	}
 }
 
+// The login and the links in the mails are for the relay alone. A relay that offers no encryption, or a network that hides the offer,
+// gets neither. Only a relay on this machine may do without.
+func TestNoLoginWithoutTLS(t *testing.T) {
+	for _, c := range []struct {
+		name, host, user string
+		lines            string
+		mails            int
+	}{
+		{"a login", "mail.example.com", "u", "EHLO", 0},
+		{"no login", "mail.example.com", "", "EHLO|MAIL|RCPT|DATA", 1},
+		{"on this machine", "localhost", "u", "EHLO|AUTH|MAIL|RCPT|DATA", 1},
+		{"on this machine, by address", "127.0.0.1", "u", "EHLO|AUTH|MAIL|RCPT|DATA", 1},
+		{"a name that only looks like it", "localhost.example.com", "u", "EHLO", 0},
+	} {
+		box := startRelay(t, &testRelay{})
+		m, err := NewMailer(MailConfig{Host: c.host, Port: 587, User: c.user, Pass: "p", From: "x@example.com", Env: "test"}, nil, secrets.Key{}, quiet, box.hooks(nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = m.Send(t.Context(), "", plainMail)
+		if lines, mails, _ := box.got(); lines != c.lines || mails != c.mails || (err == nil) != (c.mails == 1) || err != nil && !errors.Is(err, errInTheClear) {
+			t.Errorf("%s: %v, %q, %d mails", c.name, err, lines, mails)
+		}
+	}
+	// The settings page's test goes the same way, and says why.
+	box := startRelay(t, &testRelay{})
+	hooks := box.hooks(nil)
+	hooks.Lookup = func(context.Context, string) ([]netip.Addr, error) {
+		return []netip.Addr{netip.MustParseAddr("93.184.216.34")}, nil
+	}
+	m, err := NewMailer(MailConfig{Env: "test"}, nil, secrets.Key{}, quiet, hooks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = m.Test(t.Context(), "relay.example.com", 587, false, "u@example.com", "p", "a@example.com")
+	if lines, _, _ := box.got(); lines != "EHLO" || err == nil || !strings.Contains(err.Error(), "encryption") {
+		t.Errorf("the settings page's test: %v, %q", err, lines)
+	}
+}
+
 func TestSlowRelays(t *testing.T) {
 	for name, c := range map[string]struct {
 		before func(net.Conn) bool
@@ -261,8 +301,9 @@ func TestStoreRelayStaysOutside(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	box := startRelay(t, &testRelay{})
-	hooks := box.hooks(nil)
+	cert, roots := certificate(t, "mail.shop.example")
+	box := startRelay(t, &testRelay{starttls: "220 go", cert: cert})
+	hooks := box.hooks(roots)
 	answer := []netip.Addr{netip.MustParseAddr("93.184.216.34")}
 	var asked []string
 	hooks.Lookup = func(_ context.Context, host string) ([]netip.Addr, error) {

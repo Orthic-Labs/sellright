@@ -1,6 +1,7 @@
 package adminsettings
 
 import (
+	"bytes"
 	"context"
 	"io"
 	"log/slog"
@@ -116,6 +117,34 @@ func asRecorded(next http.Handler) http.Handler {
 	})
 }
 
+// lettingMailPasswordsMove hides the saved mail password from a change of the relay that does not bring it. The TypeScript engine let
+// the old one follow to any server; this one asks for it again (TestMailPasswordStaysWithItsServer).
+func lettingMailPasswordsMove(t *testing.T, rows replay.Owner, next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPut || r.URL.Path != "/v1/admin/email/settings" {
+			next.ServeHTTP(w, r)
+			return
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+		}
+		r.Body = io.NopCloser(bytes.NewReader(body))
+		var aside []string
+		if !bytes.Contains(body, []byte(`"credential"`)) {
+			if aside, err = rows.Texts("delete from store_secret s where provider = 'smtp' returning to_jsonb(s)::text"); err != nil {
+				t.Error(err)
+			}
+		}
+		next.ServeHTTP(w, r)
+		for _, row := range aside {
+			if err := rows.Exec("insert into store_secret select * from jsonb_populate_record(null::store_secret, '" + strings.ReplaceAll(row, "'", "''") + "')"); err != nil {
+				t.Error(err)
+			}
+		}
+	})
+}
+
 const publishPath = "/v1/admin/settings/publish"
 
 var strict = regexp.MustCompile(`"(?:payments|email)",?`)
@@ -144,7 +173,7 @@ func TestMatchesTypeScript(t *testing.T) {
 	replay.Reduce(t, "adminsettings.jsonl.gz", "ENGINE_ADMINSETTINGS_CORPUS", withoutStrict)
 	replay.Run(t, "adminsettings.jsonl.gz", "ENGINE_ADMINSETTINGS_CORPUS", rows, func(w *replay.World) (http.Handler, func()) {
 		_, h, wait := open(t, db, w)
-		return asRecorded(h), wait
+		return asRecorded(lettingMailPasswordsMove(t, rows, h)), wait
 	})
 }
 
@@ -157,6 +186,6 @@ func TestMatchesTypeScriptOnAManagedServer(t *testing.T) {
 	replay.Reduce(t, "adminsettings-managed.jsonl.gz", "ENGINE_ADMINSETTINGS_MANAGED_CORPUS", withoutStrict)
 	replay.Run(t, "adminsettings-managed.jsonl.gz", "ENGINE_ADMINSETTINGS_MANAGED_CORPUS", rows, func(w *replay.World) (http.Handler, func()) {
 		_, h, wait := open(t, db, w)
-		return asRecorded(h), wait
+		return asRecorded(lettingMailPasswordsMove(t, rows, h)), wait
 	})
 }

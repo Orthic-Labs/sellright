@@ -330,6 +330,7 @@ func failureKind(err error) error {
 	s := err.Error()
 	for _, k := range [][2]string{
 		{"Invalid login", "The SMTP server rejected the username or password"}, {"Missing credentials", "The SMTP server rejected the username or password"},
+		{errInTheClear.Error(), "The SMTP server offers no encryption on this port, so the password was not sent"},
 		{"Error initiating TLS", "Could not establish a secure (TLS) connection to the SMTP server"}, {"Error upgrading", "Could not establish a secure (TLS) connection to the SMTP server"},
 		{"Mail command", "The SMTP server refused the sender or recipient address"}, {"Can't send mail", "The SMTP server refused the sender or recipient address"},
 		{"Data command", "The SMTP server refused the sender or recipient address"}, {"Message failed", "The SMTP server refused the message"},

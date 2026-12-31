@@ -129,6 +129,7 @@ func (s *Service) SetEmailSettings() adminreq.Handler {
 				saved.Add(name, c.Body.Text(name))
 			}
 		}
+		var was *reqin.Object
 		if _, err := s.configs.Edit(c.Context(), c.Store.StoreID, adminreq.Edit{
 			Before: func(ctx context.Context, tx *tenancy.Tx) error {
 				now, err := asMember(ctx, tx, c)
@@ -138,6 +139,7 @@ func (s *Service) SetEmailSettings() adminreq.Handler {
 				return auth.RequireOwner(now)
 			},
 			Change: func(cfg obj) obj {
+				was = savedRelay(cfg)
 				return adminreq.Set(cfg, "email", adminreq.Set(adminreq.Object(adminreq.Value(cfg, "email")), "smtp", saved))
 			},
 			Record: func(ctx context.Context, tx *tenancy.Tx, _, _ obj) error { // the readiness check compares its time with that of the test email, so both are this program's
@@ -146,7 +148,7 @@ func (s *Service) SetEmailSettings() adminreq.Handler {
 			},
 			After: func(ctx context.Context, tx *tenancy.Tx) error {
 				if credential == "" {
-					return nil
+					return s.keepLogin(ctx, tx, c, was, r)
 				}
 				if err := s.seal(ctx, tx, c, secrets.SMTP, relayMode, relayField, credential, nil); err != nil {
 					return err
@@ -159,6 +161,27 @@ func (s *Service) SetEmailSettings() adminreq.Handler {
 		s.Mail.Forget(c.Store.StoreID)
 		return c.OK(done())
 	})
+}
+
+// keepLogin lets the saved password stay only with the server and the user name it was typed for. Nobody can read it, so nobody may
+// have it sent somewhere else either: another login needs it again, and a relay without a login has no use for it.
+func (s *Service) keepLogin(ctx context.Context, tx *tenancy.Tx, c *call, was *reqin.Object, r relay) error {
+	host := func(v string) string { return strings.TrimSuffix(jsnum.Lower(jsnum.Trim(v)), ".") }
+	user := c.Body.Text("user")
+	if was != nil && host(was.Text("host")) == host(r.host) && was.Int("port") == r.port && was.Flag("secure") == r.secure && was.Text("user") == user {
+		return nil
+	}
+	saved, err := adminreq.Exists(ctx, tx, "select 1 from store_secret where store_id = $1 and provider = $2 and mode = $3 and field = $4", tx.StoreID(), string(secrets.SMTP), relayMode, relayField)
+	if err != nil || !saved {
+		return err
+	}
+	if user != "" {
+		return coded(http.StatusBadRequest, "VALIDATION_ERROR", "credential", "Enter the password again: the saved one belongs to the previous mail server or username")
+	}
+	if _, err := tx.Exec(ctx, "delete from store_secret where store_id = $1 and provider = $2 and mode = $3 and field = $4", tx.StoreID(), string(secrets.SMTP), relayMode, relayField); err != nil {
+		return err
+	}
+	return c.Audit(ctx, tx, "store_secret", string(secrets.SMTP)+":"+relayMode+":"+relayField, "secret_delete", obj{kv("provider", string(secrets.SMTP)), kv("mode", relayMode), kv("field", relayField)})
 }
 
 // TestEmail is POST /v1/admin/email/settings/test-send. The answer names a kind of failure, never what the other side said.

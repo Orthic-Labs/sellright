@@ -334,15 +334,15 @@ func TestMailSettingsAndTheirTestUseOneClock(t *testing.T) {
 		x := newShop(t, "ready-mail-clock-"+name, "{}")
 		now := time.Now().Add(skew)
 		x.s.now = func() time.Time { return now }
-		save := func(host string) { // without the credential, which has a time of its own
-			x.want(200, "", "PUT", "/v1/admin/email/settings", `{"preset":"custom","host":"`+host+`","user":"u"}`)
+		save := func(from string) { // without the credential, which has a time of its own
+			x.want(200, "", "PUT", "/v1/admin/email/settings", `{"preset":"custom","host":"smtp.example.com","user":"u","from":"`+from+`"}`)
 		}
 		x.want(200, "", "PUT", "/v1/admin/email/settings", `{"preset":"custom","host":"smtp.example.com","user":"u","credential":"synthetic"}`)
 		now = now.Add(time.Second)
 		x.want(200, `"delivered":true`, "POST", "/v1/admin/email/settings/test-send", `{"to":"owner@example.com"}`)
 		x.is("email", "required", "verified", true)
 		now = now.Add(time.Second)
-		save("smtp2.example.com")
+		save("shop@example.com")
 		x.is("email", "required", "configured", false)
 	}
 }

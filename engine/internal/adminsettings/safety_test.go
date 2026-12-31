@@ -257,3 +257,34 @@ func TestStorefrontURL(t *testing.T) {
 		}
 	}
 }
+
+// The saved mail password cannot be read, so it must not be sent to another server, or under another name, either.
+func TestMailPasswordStaysWithItsServer(t *testing.T) {
+	x := newShop(t, "mail-password", "{}")
+	const path = "/v1/admin/email/settings"
+	state := func() string {
+		return x.texts("select (config->'email')::text || coalesce((select ciphertext from store_secret where store_id = $store and provider = 'smtp'), ' none') from store where id = $store")[0]
+	}
+	x.want(200, "", "PUT", path, `{"preset":"custom","host":"smtp.example.com","port":587,"secure":false,"user":"u"}`) // nothing is saved yet that could go anywhere
+	x.want(200, "", "PUT", path, `{"preset":"custom","host":"smtp.example.com","port":587,"secure":false,"user":"u","credential":"synthetic"}`)
+	x.want(200, "", "PUT", path, `{"preset":"custom","host":"SMTP.example.com.","port":587,"secure":false,"user":"u","from":"shop@example.com"}`) // the same server and name
+	before := state()
+	for _, other := range []string{
+		`"host":"smtp2.example.com","port":587,"secure":false,"user":"u"`,
+		`"host":"smtp.example.com","port":2525,"secure":false,"user":"u"`,
+		`"host":"smtp.example.com","port":587,"secure":true,"user":"u"`,
+		`"host":"smtp.example.com","port":587,"secure":false,"user":"v"`,
+		`"host":"smtp2.example.com","port":587,"secure":false,"user":"u","credential":""`,
+	} {
+		x.want(400, "Enter the password again", "PUT", path, `{"preset":"custom",`+other+`}`)
+		if state() != before {
+			t.Fatalf("a refused change was saved: %s", other)
+		}
+	}
+	x.want(200, "", "PUT", path, `{"preset":"custom","host":"smtp2.example.com","port":587,"secure":false,"user":"u","credential":"synthetic2"}`)
+	// Without a user name the password is of no use, and it must not wait for one.
+	x.want(200, "", "PUT", path, `{"preset":"custom","host":"smtp3.example.com","port":587,"secure":false}`)
+	x.want(200, `"credentialConfigured":false`, "GET", path, "")
+	x.want(200, "", "PUT", path, `{"preset":"custom","host":"smtp3.example.com","port":587,"secure":false,"user":"u"}`)
+	x.want(200, `"credentialConfigured":false`, "GET", path, "")
+}

@@ -10,6 +10,10 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Security: a mail login is only sent over an encrypted connection. A relay with a user name that offers neither TLS nor STARTTLS gets no login and no
+  mail, unless it runs on the same machine. A password saved in the email settings has to be entered again when the server, port, TLS setting or user
+  name changes.
+
 ## 0.4.38 - 2026-12-30
 
 - Fixed: signing in at the checkout no longer replaces a typed address or name with the saved one. A half-typed address stays as it is and is never
