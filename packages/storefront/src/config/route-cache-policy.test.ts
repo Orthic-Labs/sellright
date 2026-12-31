@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { brotliCompressSync } from 'node:zlib';
 import { CHECKOUT_RULES_TEXT, SHOP_RULES_TEXT } from "~/utils/prerender";
 import {
 	CACHE_POLICY_VERSION,
@@ -316,7 +317,7 @@ describe('ADR-0001 express layer (fake renderer, real HTTP)', async () => {
 	type Render = { status?: number; veto?: string; setCookie?: boolean };
 	/** Mirrors entry.express.tsx order: request strip -> CSP/nonce -> no-store default -> response-end check -> renderer. */
 	const { shellRenderContext } = await import('../platform/shell-render-context.server');
-	const serve = async (enabled: boolean, render: Render, run: (get: (path: string, headers?: Record<string, string>) => Promise<{ r: Response; text: string }>) => Promise<void>, exclude: string[] = [], reinjectIdentity = false, lean?: (html: string) => string) => {
+	const serve = async (enabled: boolean, render: Render, run: (get: (path: string, headers?: Record<string, string>) => Promise<{ r: Response; text: string }>) => Promise<void>, exclude: string[] = [], reinjectIdentity = false, lean?: (html: string) => string, pack?: (html: Buffer) => Buffer) => {
 		const app = express();
 		app.use(m.createShellRequestMiddleware({ enabled, exclude }) as never);
 		// Simulates a broken strip: an identity header reaches the render on a marked shell request.
@@ -329,7 +330,7 @@ describe('ADR-0001 express layer (fake renderer, real HTTP)', async () => {
 			next();
 		});
 		app.use((_req, res, next) => { res.setHeader('Cache-Control', m.NO_STORE_CACHE_CONTROL); next(); });
-		app.use(m.createShellCacheMiddleware({ enabled, ttlSeconds: 300, sha256Base64: sha, lean }) as never);
+		app.use(m.createShellCacheMiddleware({ enabled, ttlSeconds: 300, sha256Base64: sha, lean, pack }) as never);
 		app.use(m.shellRenderUrl as never);
 		// Fake Qwik: output depends on every per-visitor input a real loader could read, and serialises the URL like the router.
 		app.use((req, res) => {
@@ -359,6 +360,27 @@ describe('ADR-0001 express layer (fake renderer, real HTTP)', async () => {
 
 	const SHELL = ['/', '/shop/', '/checkout/', '/products/some-knife/', '/collections/new/', '/blog/', '/blog/a-post/', '/about/', '/contact/', '/privacy/', '/terms/', '/returns/', '/press/'];
 	const SIGNED_IN = { cookie: 'sr_cust=abc; sr_cust_csrf=x; countryCode=DE; sr_preview_tokenx=1; authToken=t', authorization: 'Bearer secret', 'cf-ipcountry': 'DE', 'x-qwik-nonce': 'attacker' };
+
+	it('a stored page goes out packed to a client that takes brotli, and only then', async () => {
+		let packed = 0;
+		const pack = (h: Buffer) => { packed++; return brotliCompressSync(h); };
+		await serve(true, {}, async (get) => {
+			const plain = await get('/shop/', { 'accept-encoding': 'gzip' });
+			expect([plain.r.headers.get('content-encoding'), packed]).toEqual([null, 0]);
+			expect(plain.r.headers.get('vary')).toContain('Accept-Encoding');
+			const { r, text } = await get('/shop/', { 'accept-encoding': 'gzip, br' });
+			expect([r.headers.get('content-encoding'), packed]).toEqual(['br', 1]);
+			expect(text).toBe(plain.text);
+			expect(r.headers.get('content-length')).toBe(String(brotliCompressSync(Buffer.from(text)).length));
+			expect(r.headers.get('content-security-policy')).toBe(plain.r.headers.get('content-security-policy'));
+			expect((await get('/shop/', { 'accept-encoding': 'br;q=0, gzip' })).r.headers.get('content-encoding')).toBeNull();
+		}, [], false, undefined, pack);
+		await serve(true, { veto: 'maintenance' }, async (get) => { expect((await get('/shop/', { 'accept-encoding': 'br' })).r.headers.get('content-encoding')).toBeNull(); }, [], false, undefined, pack);
+		await serve(true, {}, async (get) => {
+			const { r, text } = await get('/shop/', { 'accept-encoding': 'br' });
+			expect([r.headers.get('content-encoding'), text.startsWith('<html')]).toEqual([null, true]);
+		}, [], false, undefined, () => { throw new Error('no memory'); });
+	});
 
 	it('a stored page is rewritten by `lean` before its scripts are hashed; a page that is not stored, or a failing rewrite, stays as rendered', async () => {
 		const lean = (h: string) => h.replace('(()=>{})()', '(()=>{let ü})()');
