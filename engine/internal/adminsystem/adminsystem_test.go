@@ -160,7 +160,7 @@ func openWorld(t *testing.T, db *tenancy.DB, w *replay.World, hub bool) *world {
 	must(err)
 	key, err := secrets.ParseKey(masterKey)
 	must(err)
-	out, err := outbound.New(outbound.Options{Env: "test", TestLookup: replay.Lookup, TestDial: w.Dial})
+	out, err := outbound.New(outbound.Options{Env: "test", TestLookup: replay.Lookup, TestDial: w.Dial, TestPlain: true})
 	must(err)
 	edge, err := cache.New(context.Background(), db, cache.Config{StorefrontURL: env["STOREFRONT_URL"], Token: "synthetic", Zone: "synthetic"}, quiet, cache.Options{TestEndpoint: w.Edge.URL + "/client/v4", TestBackoff: time.Millisecond})
 	must(err)

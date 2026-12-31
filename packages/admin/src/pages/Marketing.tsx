@@ -7,7 +7,7 @@ import { Loading, PageHeader, Spinner, Badge, FormSection, Field, InlineAlert, E
 
 interface ListmonkList { id: number; name: string; subscribers: number; type: string; }
 
-const isUrl = (v: string) => /^https?:\/\/.+/.test(v.trim());
+const isUrl = (v: string) => /^https:\/\/.+/i.test(v.trim());
 
 export default function Marketing() {
   const { store } = useAuth();
@@ -51,7 +51,7 @@ export default function Marketing() {
           <FormSection title="Connect Listmonk"
             actions={<button className="btn-primary" form="lm-connect" disabled={connect.isPending || !isUrl(form.url) || !form.apiUser || !form.apiToken || !validListId}>{connect.isPending ? <><Spinner /> Connecting…</> : <><Mail size={15} /> Connect & verify</>}</button>}>
             <form id="lm-connect" className="stack-y-4" onSubmit={(e) => { e.preventDefault(); setTouched(true); if (isUrl(form.url) && form.apiUser && form.apiToken && validListId) connect.mutate(); }}>
-              <Field label="Listmonk URL" htmlFor="lm-url" error={urlError} hint="The base URL of your Listmonk install.">
+              <Field label="Listmonk URL" htmlFor="lm-url" error={urlError} hint="The https:// address of your Listmonk install.">
                 <input id="lm-url" className={`input ${urlError ? 'input-invalid' : ''}`} value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} onBlur={() => setTouched(true)} placeholder="https://listmonk.example.com" />
               </Field>
               <div className="grid grid-cols-2 gap-3">

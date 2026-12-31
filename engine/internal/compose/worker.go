@@ -52,7 +52,7 @@ func (b *build) hooks() (delivery.Hooks, outbound.Options) {
 	dial := func(ctx context.Context, network, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, network, to)
 	}
-	o.TestLookup, o.TestDial = lookup, dial
+	o.TestLookup, o.TestDial, o.TestPlain = lookup, dial, true
 	return delivery.Hooks{Lookup: lookup, Dial: dial}, o
 }
 
