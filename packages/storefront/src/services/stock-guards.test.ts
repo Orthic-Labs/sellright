@@ -221,7 +221,7 @@ describe('pre-submit live stock read (locked layer 4)', () => {
 			expect(reporter, rel).toMatch(/if \(disposed\.value\) return;/);
 			expect(code.replace(reporter, ''), rel).not.toMatch(/props\.onInitError\$/);
 			// A load that resolves after unmount stops before creating/configuring anything.
-			expect(code, rel).toMatch(/await (stripeOnce|loadCollectJs)\([^\n]*\n\s*if \(disposed\.value\) return;/);
+			expect(code, rel).toMatch(/await (stripeFor|loadCollectJs)\([^\n]*\n\s*if \(disposed\.value\) return;/);
 		}
 		const nmi = read('components/payment/NMI.tsx');
 		// #372: processing is only raised once the order exists, so only a raised flag is lowered.

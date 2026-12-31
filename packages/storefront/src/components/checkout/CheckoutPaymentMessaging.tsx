@@ -2,7 +2,7 @@ import { whenActivated } from '~/utils/prerender';
 import { component$, useSignal, useVisibleTask$ } from '@qwik.dev/core';
 // S5: `pure` defers Stripe.js until loadStripe() runs (only when messaging options exist); the package root injects it
 // on import, which loaded it on every checkout/PDP even with no Stripe gateway configured.
-import { stripeOnce } from './stripe-once';
+import { stripeFor } from './stripe-once';
 import type { StripePaymentMethodMessagingElement } from '@stripe/stripe-js';
 import { expectsMessaging, MESSAGING_HEIGHT, type PaymentMessagingOptions } from './payment-messaging';
 
@@ -13,7 +13,7 @@ import { expectsMessaging, MESSAGING_HEIGHT, type PaymentMessagingOptions } from
  * `options` is null (see payment-messaging.ts). Informational only: a load failure (Stripe.js or the element never
  * becoming ready) keeps it hidden and never blocks checkout. Also mounted on product pages (platform/widgets/PayLaterMessaging).
  */
-export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOptions | null; testId?: string; marginBottom?: string; /** Keep the line's place free until it is there, so that nothing below it moves (#687). */ reserve?: boolean }>((props) => {
+export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOptions | null; testId?: string; marginBottom?: string; /** Keep the line's place free until it is there, so that nothing below it moves (#687). */ reserve?: boolean; /** As in ExpressCheckout. */ shareStripe?: boolean }>((props) => {
 	const hostRef = useSignal<HTMLElement>();
 	const ready = useSignal(false);
 	const elementRef = useSignal<unknown>(null);
@@ -48,7 +48,7 @@ export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOp
 		try {
 			await whenActivated(); // #425: no Stripe.js in a prerendered checkout until it is shown
 			if (disposed) return;
-			const stripe = await stripeOnce(account.publishableKey);
+			const stripe = await stripeFor(account.publishableKey, !!props.shareStripe);
 			if (disposed) return;
 			if (!stripe) { none.value = true; return; }
 			element = stripe.elements().create('paymentMethodMessaging', { amount: account.amount, currency: account.currency, countryCode: account.countryCode });

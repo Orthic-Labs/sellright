@@ -156,6 +156,7 @@ export const CheckoutPageView = component$<CheckoutPageViewProps>((props) => {
                   gateway={props.expressCheckout.value}
                   cartToken={props.expressCheckout.value?.cartToken ?? null}
                   continueHint
+                  shareStripe={props.checkoutValidation.isCustomerValid && props.checkoutValidation.isShippingAddressValid}
                   label="Express checkout"
                   country={props.expressCountry}
                   couponCodes={[...(props.localCart.cart.couponCodes ?? [])]}
@@ -166,7 +167,7 @@ export const CheckoutPageView = component$<CheckoutPageViewProps>((props) => {
                   onError$={props.onExpressError$}
                   onSettled$={$(() => { walletsSettled.value = true; })}
                 />
-                <CheckoutPaymentMessaging options={props.paymentMessaging.value} reserve />
+                <CheckoutPaymentMessaging options={props.paymentMessaging.value} reserve shareStripe={props.checkoutValidation.isCustomerValid && props.checkoutValidation.isShippingAddressValid} />
               </div>
             </CheckoutPaymentPanel>
           </div>

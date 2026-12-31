@@ -4,11 +4,13 @@ import { loadStripe } from '@stripe/stripe-js/pure';
 const made = new Map<string, Promise<Stripe | null>>();
 
 /**
- * The page's one Stripe object for an account. `loadStripe` makes a new one on every call, and each brings frames of its own: with one for the
- * wallet buttons, one for the pay-later line and one for the card form, a slow phone waits for all of that three times (#758). A failed load
- * is forgotten, so that the next part, or the next try, asks again.
+ * The Stripe object for a part of the page (wallet buttons, pay-later line, card form). `loadStripe` makes a new one on every call, each with
+ * frames of its own. `share`: take the page's one object for this account. That is sooner when all parts load at once, at the checkout of a
+ * shopper whose details are complete (#803), and later for a guest from the bag, whose card form waits for the wallet buttons: there every part
+ * keeps its own. A failed load is forgotten, so that the next part, or the next try, asks again.
  */
-export function stripeOnce(publishableKey: string): Promise<Stripe | null> {
+export function stripeFor(publishableKey: string, share: boolean): Promise<Stripe | null> {
+	if (!share) return loadStripe(publishableKey);
 	const known = made.get(publishableKey);
 	if (known) return known;
 	const asked: Promise<Stripe | null> = loadStripe(publishableKey).then(
