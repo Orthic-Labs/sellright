@@ -26,7 +26,12 @@ describe('paymentMessagingOptions', () => {
 		expect(paymentMessagingOptions({ ...BASE, countryCode: 'in' })).toBeNull();
 		expect(paymentMessagingOptions({ ...BASE, countryCode: '' })).toBeNull();
 		expect(paymentMessagingOptions({ ...BASE, countryCode: null })).toBeNull();
-		expect(paymentMessagingOptions({ ...BASE, countryCode: 'gb' })?.countryCode).toBe('GB');
+		expect(paymentMessagingOptions({ ...BASE, countryCode: 'us' })?.countryCode).toBe('US');
+	});
+	it('#836: a currency with one home country only there; a shared one in every country the element serves', () => {
+		expect(paymentMessagingOptions({ ...BASE, countryCode: 'GB' })).toBeNull();
+		expect(paymentMessagingOptions({ ...BASE, currency: 'GBP', countryCode: 'GB' })?.countryCode).toBe('GB');
+		expect(paymentMessagingOptions({ ...BASE, currency: 'EUR', countryCode: 'DE' })?.countryCode).toBe('DE');
 	});
 });
 
@@ -42,18 +47,18 @@ describe('expectsMessaging (#687)', () => {
 describe('firstPlaces: what the page keeps free above the form before it knows everything (#828)', () => {
 	const first = (over: Partial<Parameters<typeof firstPlaces>[0]> = {}) => firstPlaces({ loading: true, stripe: true, wallets: false, currency: 'USD', ...over });
 	it('a Stripe shop keeps both places from its first paint, a shop without Stripe none', () => {
-		expect(first()).toEqual({ wallets: true, line: true });
-		expect(first({ stripe: false })).toEqual({ wallets: false, line: false });
+		expect(first()).toEqual({ wallets: true, line: 'US' });
+		expect(first({ stripe: false })).toEqual({ wallets: false, line: null });
 	});
 	it('no line where pay-later methods have no home country', () => {
-		for (const currency of ['EUR', 'INR', '', null]) expect(first({ currency }).line).toBe(false);
-		expect(first({ currency: 'gbp' }).line).toBe(true);
+		for (const currency of ['EUR', 'INR', '', null]) expect(first({ currency }).line).toBeNull();
+		expect(first({ currency: 'gbp' }).line).toBe('GB');
 	});
 	it('not known: as before, the wallets only', () => {
-		expect(first({ stripe: null })).toEqual({ wallets: true, line: false });
+		expect(first({ stripe: null })).toEqual({ wallets: true, line: null });
 	});
 	it('once the page has loaded, what is really there decides', () => {
-		expect(first({ loading: false })).toEqual({ wallets: false, line: false });
-		expect(first({ loading: false, wallets: true })).toEqual({ wallets: true, line: false });
+		expect(first({ loading: false })).toEqual({ wallets: false, line: null });
+		expect(first({ loading: false, wallets: true })).toEqual({ wallets: true, line: null });
 	});
 });

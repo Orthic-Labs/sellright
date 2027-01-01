@@ -245,6 +245,8 @@ const SCRIPT_BODY =
 	"if(it&&it.token===t&&it.version!==2&&(typeof it.couponCode==='string'||it.couponCode===null))ok=0;" +
 	"var cp=JSON.parse(L.getItem('sr_country_pref')||'null');if(cp&&/^[A-Z]{2}$/.test(cp.countryCode))co=cp.countryCode;}catch(e){ok=0;}" +
 	"if(ok){var b='/v1/shop/cart/'+encodeURIComponent(t);if(P.k){var cc=c.match(/(?:^|;\\s*)countryCode=([^;]*)/);" +
+	// #836: the shopper's country before the first paint, for the places the checkout keeps free (checkout-styles.ts)
+	"if(cc&&/^[A-Z]{2}$/.test(cc[1]))d.documentElement.setAttribute('data-sr-cc',cc[1]);" +
 	// #684: whether this shop's card gateway is Stripe, for the warm script (warm-graph.server.ts), which then fetches Stripe.js early. The clone is
 	// taken before the page's own reader gets the response.
 	"var g=S.r['" + SHOP_CONFIG_URL + "'];if(g)S.sj=g.then(function(r){return r.ok?r.clone().json():{};}).then(function(j){return!!(j.stripeConfigured&&j.stripePublishableKey);},function(){return false;});" +

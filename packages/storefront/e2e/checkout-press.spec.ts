@@ -186,7 +186,7 @@ test('the pay-later line that first appears during a press does not move what is
 	await expect(button).toHaveAttribute('aria-expanded', 'true', { timeout: 3000 });
 });
 
-test('changing the country keeps the one pay-later line and tells it the country (#687)', async ({ apiProxyPage: page }) => {
+test('another country hides the pay-later line, and back home it is the same one (#687, #836)', async ({ apiProxyPage: page }) => {
 	test.skip(!STRIPE_ENABLED, 'needs E2E_STRIPE=1 (Stripe seeded as the checkout card method): did not run, missing coverage');
 	const stub = await installStripeStub(page);
 	const errors: string[] = [];
@@ -195,9 +195,14 @@ test('changing the country keeps the one pay-later line and tells it the country
 	await fillAddress(page);
 	const line = page.getByTestId('checkout-payment-messaging');
 	await expect(line).toHaveCSS('visibility', 'visible', { timeout: 15_000 });
-	await page.locator('#countryCode').selectOption('CA');
-	await expect.poll(async () => (await stub.calls()).some((c) => c.fn === 'element.update' && c.type === 'paymentMethodMessaging'
-		&& (c.options as { countryCode?: string }).countryCode === 'CA')).toBe(true);
+	const told = async () => (await stub.calls()).filter((c) => c.fn === 'element.update' && c.type === 'paymentMethodMessaging').map((c) => (c.options as { countryCode?: string }).countryCode);
+	await page.locator('#countryCode').selectOption('CA'); // a shop in US dollars: Stripe has nothing to offer there
+	await expect(line).toBeHidden();
+	const before = (await told()).length;
+	await page.locator('#countryCode').selectOption('US');
+	await expect(line).toHaveCSS('visibility', 'visible');
+	await expect.poll(async () => (await told()).length).toBeGreaterThan(before);
+	expect([...new Set(await told())], 'never asked for another country').toEqual(['US']);
 	expect((await stub.calls()).filter((c) => c.fn === 'elements.create' && c.type === 'paymentMethodMessaging')).toHaveLength(1);
 	expect(errors).toEqual([]);
 });
@@ -232,8 +237,8 @@ test('the pay-later line comes into its place and moves nothing (#687)', async (
 	expect(await height()).toBe(48);
 	await page.waitForTimeout(2500);
 	expect(await height(), 'and it stays').toBe(48);
-	await page.locator('#countryCode').selectOption('CA'); // dollars of another country: no line to wait for
-	await expect.poll(height).toBe(40);
+	await page.locator('#countryCode').selectOption('CA'); // dollars of another country: no line there, and no place for one (#836)
+	await expect.poll(height).toBe(0);
 });
 
 test('phone: frames that are still small above the screen do not move the form (#711)', async ({ apiProxyPage: page }) => {

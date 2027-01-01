@@ -360,6 +360,18 @@ describe('ADR-0001 Link preload header of the /shop/ and /checkout/ shells', () 
 		expect(started(m)).toContain(CHECKOUT_SUMMARY_URL);
 		expect(started(m).some((u) => String(u).startsWith('/v1/shop/cart/'))).toBe(false);
 	});
+	it("#836: with a cart, the page carries the shopper's country before its first paint; not known, it carries none", () => {
+		const html = document.documentElement;
+		html.removeAttribute('data-sr-cc');
+		document.cookie = 'sr_cart=tok; Path=/';
+		runScript('/checkout/', damned);
+		expect(html.hasAttribute('data-sr-cc')).toBe(false);
+		document.cookie = 'countryCode=DE; Path=/';
+		runScript('/checkout/', damned);
+		expect(html.getAttribute('data-sr-cc')).toBe('DE');
+		for (const n of ['sr_cart', 'countryCode']) document.cookie = `${n}=; Path=/; Max-Age=0`;
+		html.removeAttribute('data-sr-cc');
+	});
 	it('rollback: the checkout plan of a non-shell render starts no summary read', () => {
 		expect(started(runScript('/checkout/', { ...damned, shell: false }))).toEqual([SHOP_CONFIG_URL]);
 	});

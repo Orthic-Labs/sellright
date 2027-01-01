@@ -17,6 +17,8 @@ interface CheckoutOrderSummaryProps {
    *  ADR-0001 shell marker (#412) is no cart: the summary keeps its reserved skeleton until the entry read lands. */
   serverCart: ReadonlySignal<ServerCartValue>;
   entryReadDone: Signal<boolean>;
+  /** The store's points program is on, as the server knew it when it made the page: the line "Earn n points" has its place (#836). */
+  pointsStore?: boolean;
   promoExpanded: Signal<boolean>;
   shippingCents: Signal<number | null>;
   /** The loyalty offer projection (platform/controllers/loyalty.ts): null for a guest, a program that is off, or until the account is read. */
@@ -66,7 +68,7 @@ const ShellSummaryLines = component$(() => (
 ));
 
 const SHELL_TOTAL_ROWS = ['Subtotal', 'Shipping', 'Total'];
-const ShellSummaryTotals = component$(() => (
+const ShellSummaryTotals = component$<{ points?: boolean }>((props) => (
   <dl class="border-t mt-2 border-[rgba(var(--color-accent-rgb),0.25)] pt-4 pb-2 flex flex-col gap-3" data-testid="checkout-shell-totals" data-sr-skel="">
     {SHELL_TOTAL_ROWS.map((label) => (
       <div key={label} class="flex items-center justify-between text-[12px] text-[rgba(253,250,246,0.4)]">
@@ -74,6 +76,7 @@ const ShellSummaryTotals = component$(() => (
         <dd class="animate-pulse" style="display:inline-block;height:10px;width:48px;border-radius:4px;background:rgba(253,250,246,0.08);" />
       </div>
     ))}
+    {props.points && <p class="text-[12px]" aria-hidden="true">&nbsp;</p>}
   </dl>
 ));
 
@@ -179,7 +182,7 @@ export const CheckoutOrderSummary = component$<CheckoutOrderSummaryProps>((props
           {source === 'skeleton' && shell ? (
             <>
               {paintHosts && <div data-sr-host="totals" />}
-              <ShellSummaryTotals />
+              <ShellSummaryTotals points={props.pointsStore} />
             </>
           ) : source === 'skeleton' ? (
             <div class="animate-pulse space-y-3" style="padding-top:4px;min-height:146px;">

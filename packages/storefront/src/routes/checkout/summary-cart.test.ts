@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import type { ServerCart } from '~/sellright/types/cart';
-import { checkoutSummarySource, hasMixedPreOrder, readCheckoutServerCart, readCheckoutSummaryCart, serverCartShipCountry, showsEmptyCart, stripeStore, toDisplayCart } from './summary-cart';
+import { checkoutSummarySource, hasMixedPreOrder, readCheckoutServerCart, readCheckoutSummaryCart, serverCartShipCountry, showsEmptyCart, storeFacts, toDisplayCart } from './summary-cart';
 
 const route = readFileSync(fileURLToPath(new URL('./index.tsx', import.meta.url)), 'utf8');
 
@@ -204,16 +204,21 @@ describe('readCheckoutSummaryCart: one function for the document loader and /api
   });
 });
 
-describe('stripeStore (#828): the card gateway, for the places the page keeps free', () => {
-	const answer = (data: Parameters<typeof stripeStore>[0] extends () => Promise<{ data?: infer D }> ? D : never) => stripeStore(async () => ({ data }));
+describe('storeFacts (#828, #836): what the page keeps places free for', () => {
+	const answer = (data: Parameters<typeof storeFacts>[0] extends () => Promise<{ data?: infer D }> ? D : never) => storeFacts(async () => ({ data }));
 	it('says whether the store takes cards with Stripe', async () => {
-		expect(await answer({ stripeConfigured: true, stripePublishableKey: 'pk' })).toBe(true);
-		expect(await answer({ stripeConfigured: false, stripePublishableKey: null })).toBe(false);
-		expect(await answer({ stripeConfigured: true, stripePublishableKey: null })).toBe(false);
+		expect(await answer({ stripeConfigured: true, stripePublishableKey: 'pk' })).toEqual({ stripe: true, points: false });
+		expect(await answer({ stripeConfigured: false, stripePublishableKey: null })).toEqual({ stripe: false, points: false });
+		expect(await answer({ stripeConfigured: true, stripePublishableKey: null })).toEqual({ stripe: false, points: false });
+	});
+	it('says whether the points program is on', async () => {
+		expect((await answer({ loyalty: { enabled: true } } as never)).points).toBe(true);
+		expect((await answer({ loyalty: { enabled: false } } as never)).points).toBe(false);
+		expect((await answer({ loyalty: null } as never)).points).toBe(false);
 	});
 	it('does not know after a failed, an empty or a late answer', async () => {
-		expect(await stripeStore(() => Promise.reject(new Error('down')))).toBeNull();
-		expect(await answer(null)).toBeNull();
-		expect(await stripeStore(() => new Promise(() => {}), 20)).toBeNull();
+		expect(await storeFacts(() => Promise.reject(new Error('down')))).toEqual({ stripe: null, points: false });
+		expect(await answer(null)).toEqual({ stripe: null, points: false });
+		expect(await storeFacts(() => new Promise(() => {}), 20)).toEqual({ stripe: null, points: false });
 	});
 });

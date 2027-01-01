@@ -13,7 +13,7 @@ import { expectsMessaging, MESSAGING_HEIGHT, type PaymentMessagingOptions } from
  * `options` is null (see payment-messaging.ts). Informational only: a load failure (Stripe.js or the element never
  * becoming ready) keeps it hidden and never blocks checkout. Also mounted on product pages (platform/widgets/PayLaterMessaging).
  */
-export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOptions | null; testId?: string; marginBottom?: string; /** Keep the line's place free until it is there, so that nothing below it moves (#687). */ reserve?: boolean; /** `options` are not known yet, but a line is to be expected (firstPlaces, #828). */ likely?: boolean; /** As in ExpressCheckout. */ shareStripe?: boolean }>((props) => {
+export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOptions | null; testId?: string; marginBottom?: string; /** Keep the line's place free until it is there, so that nothing below it moves (#687). */ reserve?: boolean; /** `options` are not known yet, but a line is to be expected for shoppers in this country (firstPlaces, #828). */ likely?: string | null; /** As in ExpressCheckout. */ shareStripe?: boolean }>((props) => {
 	const hostRef = useSignal<HTMLElement>();
 	const ready = useSignal(false);
 	const elementRef = useSignal<unknown>(null);
@@ -93,7 +93,7 @@ export const CheckoutPaymentMessaging = component$<{ options: PaymentMessagingOp
 	const shown = !!props.options && ready.value;
 	const kept = !!props.reserve && !none.value && (props.options ? expectsMessaging(props.options) : !!props.likely);
 	return (
-		<div class="checkout-payment-messaging" data-testid={props.testId ?? 'checkout-payment-messaging'} style={{ display: shown || kept ? 'block' : 'none', visibility: shown ? 'visible' : 'hidden', minHeight: kept ? MESSAGING_HEIGHT : '0', marginBottom: props.marginBottom ?? '16px' }}>
+		<div class="checkout-payment-messaging" data-wait-for={kept && !props.options ? props.likely : undefined} data-testid={props.testId ?? 'checkout-payment-messaging'} style={{ display: shown || kept ? 'block' : 'none', visibility: shown ? 'visible' : 'hidden', minHeight: kept ? MESSAGING_HEIGHT : '0', marginBottom: props.marginBottom ?? '16px' }}>
 			<div ref={hostRef} />
 		</div>
 	);

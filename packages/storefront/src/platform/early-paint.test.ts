@@ -201,6 +201,12 @@ describe('DP-5 checkout summary paint: before hydration, into shadow-DOM hosts',
 		expect(lines.querySelector('source[type="image/avif"]')!.getAttribute('srcset')).toBe('/assets/a/oni.jpg?preset=thumb&format=avif&q=75&r=3 160w, /assets/a/oni.jpg?preset=card&format=avif&q=75&r=3 320w');
 		expect([...host('totals').shadowRoot!.querySelectorAll('.t')].map((r) => r.textContent)).toEqual(['Subtotal$90', 'Shipping$5', 'Total$95']);
 	});
+	it('#836: the points line, as the loaded summary shows it; none while the cart earns nothing', async () => {
+		await startCheckout(() => Promise.resolve(sum(cart({ pointsToEarn: 1115 } as never))));
+		expect(host('totals').shadowRoot!.querySelector('.pt')!.textContent).toBe('Earn 1,115 points with this order (signed-in customers)');
+		await startCheckout(() => Promise.resolve(sum(cart())));
+		expect(host('totals').shadowRoot!.querySelector('.pt')).toBeNull();
+	});
 	it('#446: a backorder line paints its ship label (fallback without one) and the order sentence once; no backorder paints neither', async () => {
 		await startCheckout(() => Promise.resolve(sum(cart({ lines: [line({ backorder: true, shipLabel: 'Ships in 3 weeks' }), line({ sku: 'S2', backorder: true, shipLabel: null }), line({ sku: 'S3' })] }))));
 		const lines = host('lines').shadowRoot!;

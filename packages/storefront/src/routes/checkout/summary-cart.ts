@@ -177,14 +177,19 @@ export function showsEmptyCart(input: { isCartEmpty: boolean; pageLoading: boole
   return input.isCartEmpty && (!input.pageLoading || !!input.noCartCookie);
 }
 
-/** Is the store's card gateway Stripe; null when the answer fails or is not there in time. */
-export async function stripeStore(read: () => Promise<{ data?: { stripeConfigured?: boolean; stripePublishableKey?: string | null } | null }>, timeoutMs = 500): Promise<boolean | null> {
+/** What the page's first paint keeps places free for. `stripe`: the store's card gateway is Stripe; null: not known. `points`: its points program is on. */
+export interface StoreFacts { stripe: boolean | null; points: boolean }
+type PublicConfig = { stripeConfigured?: boolean; stripePublishableKey?: string | null; loyalty?: { enabled?: boolean } | null };
+
+/** These settings of the store; not known when the answer fails or is not there in time. */
+export async function storeFacts(read: () => Promise<{ data?: PublicConfig | null }>, timeoutMs = 500): Promise<StoreFacts> {
+  const unknown: StoreFacts = { stripe: null, points: false };
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); });
+  const late = new Promise<StoreFacts>((resolve) => { timer = setTimeout(() => resolve(unknown), timeoutMs); });
   try {
-    return await Promise.race([read().then(({ data }) => (data ? !!data.stripeConfigured && !!data.stripePublishableKey : null)), late]);
+    return await Promise.race([read().then(({ data }) => (data ? { stripe: !!data.stripeConfigured && !!data.stripePublishableKey, points: !!data.loyalty?.enabled } : unknown)), late]);
   } catch {
-    return null;
+    return unknown;
   } finally {
     clearTimeout(timer);
   }
