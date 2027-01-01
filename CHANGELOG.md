@@ -10,6 +10,8 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.43 - 2027-01-01
+
 - Changed: a product tile is a plain link. The product's picture is there about 1.3 s sooner on a slow phone (#820).
 
 ## 0.4.42 - 2026-12-31
