@@ -109,7 +109,7 @@ describe('/checkout/ shell (#412)', () => {
 		expect(line.getAttribute('class')).toContain('py-5 grid grid-cols-[88px_minmax(0,1fr)_auto] gap-4 w-full');
 		expect(line.firstElementChild!.getAttribute('class')).toContain('w-[88px] h-[112px]');
 		const totals = left.querySelector('[data-testid="checkout-shell-totals"]')!;
-		expect(totals.getAttribute('class')).toBe('border-t mt-2 border-[rgba(var(--color-accent-rgb),0.25)] pt-4 pb-2 space-y-3');
+		expect(totals.getAttribute('class')).toBe('border-t mt-2 border-[rgba(var(--color-accent-rgb),0.25)] pt-4 pb-2 flex flex-col gap-3');
 		expect([...totals.innerHTML.matchAll(/<dt[^>]*>([^<]*)<\/dt>/g)].map((m) => m[1])).toEqual(['Subtotal', 'Shipping', 'Total']);
 		expect(document.querySelector(`.checkout-form ${FORM_FIELD}`)).toBeTruthy(); // the contact form, not its skeleton
 		const page = document.documentElement.outerHTML; // markup and serialized state

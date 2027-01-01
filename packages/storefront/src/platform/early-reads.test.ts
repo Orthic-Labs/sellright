@@ -384,6 +384,21 @@ describe("#425 edge reads: a read the edge Worker started is taken from its JSON
 			b.remove();
 		} finally { m0.remove(); }
 	});
+	it("a page out of an early copy takes none of the values in it: every read is made when it is shown (#832)", async () => {
+		const m0 = meta(CHECKOUT_SUMMARY_URL), b = block(CHECKOUT_SUMMARY_URL, JSON.stringify({ cart: { grandTotal: 1 } }), true);
+		const from = (deliveryType: string) => vi.spyOn(performance, "getEntriesByType").mockImplementation(((type: string) => (type === "navigation" ? [{ deliveryType }] : [])) as never);
+		try {
+			let spy = from("navigational-prefetch");
+			const m = runScript("/checkout/", damned, () => Promise.resolve(json({ cart: { grandTotal: 2 } })));
+			expect(started(m)).toContain(CHECKOUT_SUMMARY_URL);
+			document.dispatchEvent(new Event("DOMContentLoaded"));
+			expect(await (await store()!.r[CHECKOUT_SUMMARY_URL]!).json()).toEqual({ cart: { grandTotal: 2 } });
+			spy.mockRestore();
+			spy = from(""); // an ordinary page: the values of this very request
+			expect(started(runScript("/checkout/", damned))).toEqual([SHOP_CONFIG_URL]);
+			spy.mockRestore();
+		} finally { vi.restoreAllMocks(); m0.remove(); b.remove(); }
+	});
 	it("a block the parser has not filled yet (or only in part) is left until it is whole", async () => {
 		const m0 = meta(CHECKOUT_SUMMARY_URL);
 		try {
