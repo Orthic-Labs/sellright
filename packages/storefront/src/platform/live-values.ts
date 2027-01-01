@@ -5,7 +5,7 @@
 // LOCKED stock rules: nothing here caches, debounces or stores a value. A read lives in the current view's store only, a newer view's
 // read always wins (generation), and a failed read is out of stock (fail closed). A redacted item carries the fail-closed constant
 // (`inStock: false`), never a stock value, and the views show it as "not known yet" (no Sold Out, no In stock) until the read lands.
-import { $, useOnDocument, useStore, useTask$, type QRL, type ReadonlySignal } from '@qwik.dev/core';
+import { $, useOnDocument, useOnWindow, useStore, useTask$, type QRL, type ReadonlySignal } from '@qwik.dev/core';
 import { isBrowser } from '@qwik.dev/core/build';
 import type { CatalogPricingVariant } from '~/sellright/types/catalog';
 
@@ -150,6 +150,25 @@ export function useLiveReadStart<T>(state: LiveReadState<T>, read: QRL<() => Pro
 		if (isBrowser) start();
 	});
 	useOnDocument('qinit', $(() => { void start(); }));
+	// #834: the browser's Back can show this very page again, as it was left: the view's read is made anew. What is shown stays until the answer
+	// lands (the scroll position and a selection hold); a failed read is out of stock, as on a load.
+	useOnWindow('pageshow', $((event: Event) => {
+		if (!(event as PageTransitionEvent).persisted) return;
+		const key = viewKey.value;
+		if (key === null) return;
+		if (state.key !== key) { void start(); return; }
+		const gen = ++state.gen;
+		void (async () => {
+			let outcome: { ok: true; value: T } | { ok: false } = { ok: false };
+			try {
+				const value = await read();
+				if (value !== null && value !== undefined) outcome = { ok: true, value };
+			} catch (error) {
+				console.error('[live-values] read failed', error);
+			}
+			settleLiveRead(state, gen, key, outcome);
+		})();
+	}));
 }
 
 // ---------------------------------------------------------------------------------------------------- pure: PDP variant prices

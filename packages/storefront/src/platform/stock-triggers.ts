@@ -2,7 +2,8 @@
 // reads platform/settings.ts, see settings.wiring.test.ts). It decides WHEN the live reads the locked stock rules prescribe start; it
 // never caches a result, never skips a read because of an earlier one, and never changes what missing stock means (out of stock).
 //   pdp.stockRefreshTrigger  qidle (default) | qinit (Damned, approved 2026-09-26): the document event of the PDP's automatic read.
-//   pdp.bfcacheRefresh       false (default) | true (Damned, O3): a page restored from the back/forward cache reads live stock again.
+//   pdp.bfcacheRefresh       false (default) | true (Damned, O3): a PDP restored from the back/forward cache reads live stock again. A page
+//                            with shop tiles always does.
 //   shop.stockOnLoad         manifest (default) | live (Rotten, O1): the shop listing makes one live, uncached, fail-closed read per
 //                            view on load, as the in-stock toggle does; the toggle stays a live read too.
 import { $, useOnDocument, useOnWindow, useSignal, useTask$, type QRL } from '@qwik.dev/core';
@@ -25,10 +26,11 @@ export function usePdpStockTrigger(load: QRL<(early?: boolean) => unknown>): voi
 	useStockTrigger('pdp', load);
 }
 
-/** PDP: with pdp.bfcacheRefresh, a persisted `pageshow` (back/forward cache restore) starts one new live read. Off: no listener at all. */
+/** A page the browser's Back brings out of its back/forward cache (a persisted `pageshow`) starts one new live read: a page with shop tiles always
+ *  (#834: it showed the stock of the moment it was left), a PDP with pdp.bfcacheRefresh. Else no listener at all. */
 export function useBfcacheStockRefresh(refresh: QRL<() => unknown>, page: 'pdp' | 'shop' = 'pdp'): void {
 	// Build constants and a per-call-site constant: the hook list is the same on every render.
-	if (!PDP_BFCACHE_REFRESH || page !== 'pdp') return;
+	if (page === 'pdp' && !PDP_BFCACHE_REFRESH) return;
 	useOnWindow('pageshow', $((event: Event) => { if ((event as PageTransitionEvent).persisted) refresh(); }));
 }
 

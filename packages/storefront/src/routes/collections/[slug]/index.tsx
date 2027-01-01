@@ -12,6 +12,7 @@ import { Link, routeLoader$, server$, useLocation } from '@qwik.dev/router';
 import { noStore, shellRender } from '~/platform/shell-render';
 import { cardState, redactListItem, useLiveRead, valuesBySlug, withCardValues, type CardValues } from '~/platform/live-values';
 import { ProductCard } from '~/platform/gateway';
+import { useBfcacheStockRefresh } from '~/platform/stock-triggers';
 import { fetchCollectionDetail } from '~/sellright/catalog';
 import { createSEOHead } from '~/utils/seo';
 import { generateBreadcrumbSchema } from '~/services/seo-schemas';
@@ -52,6 +53,8 @@ export default component$(() => {
     $(() => (collection.value ? readCollectionValues(collection.value.slug, collection.value.page) : Promise.resolve(null))),
     liveKey,
   );
+  // #834: values that came with the HTML are as old as the page the browser's Back shows again: load it anew.
+  useBfcacheStockRefresh($(() => { if (liveKey.value === null) window.location.reload(); }), 'shop');
 
   if (!collection.value) {
     return (
