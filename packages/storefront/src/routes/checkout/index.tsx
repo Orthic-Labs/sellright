@@ -14,7 +14,7 @@ import { useCart, startCheckoutEntryBoot, isBootDeferredToCheckoutEntry, refresh
 import { CartService, TOKEN_COOKIE } from '~/services/CartService';
 import { sellright } from '~/sellright/client';
 import { COUNTRY_COOKIE_OPTIONS } from './summary-cart';
-import { CHECKOUT_SHELL, isCheckoutShell, readCheckoutSummaryCart, serverCartShipCountry, stripeStore, type CheckoutSummaryResponse, type ServerCartValue } from './summary-cart';
+import { CHECKOUT_SHELL, isCheckoutShell, readCheckoutSummaryCart, serverCartShipCountry, storeFacts, type CheckoutSummaryResponse, type ServerCartValue, type StoreFacts } from './summary-cart';
 import { CHECKOUT_SUMMARY_URL, earlyJsonOr } from '~/platform/early-reads';
 import { earlyHintsOnRequest } from '~/platform/early-reads.server';
 import { shellRender } from '~/platform/shell-render';
@@ -97,9 +97,9 @@ export const useCheckoutNoCartCookie = routeLoader$(({ cookie, sharedMap }) => {
   return !cookie.get(TOKEN_COOKIE)?.value;
 }, { serializationStrategy: 'always' });
 
-/** Whether the store's card gateway is Stripe, so that the page keeps the right places free from its first paint (#828). A store setting, the same
- *  for every visitor, and a changed one clears the cached pages. Null when it cannot be read in time: then as before. */
-export const useCheckoutStripeStore = routeLoader$((): Promise<boolean | null> => stripeStore(() => sellright().GET('/v1/shop/config')), { serializationStrategy: 'always' });
+/** The store's settings that decide which places the page keeps free from its first paint (#828, #836): the same for every visitor, and a changed
+ *  one clears the cached pages. Not known when they cannot be read in time: then as before. */
+export const useCheckoutStoreFacts = routeLoader$((): Promise<StoreFacts> => storeFacts(() => sellright().GET('/v1/shop/config')), { serializationStrategy: 'always' });
 
 /** The checkout views whose entry has started (the shell's document-ready start and the visible task never both run it). A WeakSet
  *  keyed by the view's own store: it holds no cart data and nothing outlives the view. */
@@ -151,7 +151,7 @@ const CheckoutContent = component$(() => {
   const serverCart = useCheckoutServerCart();
   const quotedCountry = useCheckoutQuotedCountry();
   const noCartCookie = useCheckoutNoCartCookie();
-  const stripeStoreKnown = useCheckoutStripeStore();
+  const facts = useCheckoutStoreFacts();
   // L11: the LOCKED checkout-entry live read has landed (the summary then shows the client cart, not the server read).
   const entryReadDone = useSignal(false);
   const hasMixedPreOrder = useHasMixedPreOrder();
@@ -1055,7 +1055,7 @@ const CheckoutContent = component$(() => {
       onStartNewCart$={onStartNewCart$}
       pageLoading={pageLoading}
       noCartCookie={noCartCookie.value}
-      stripeStore={stripeStoreKnown.value}
+      storeFacts={facts.value}
       serverCart={serverCart}
       entryReadDone={entryReadDone}
       paymentInit={paymentInit}

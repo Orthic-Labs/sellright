@@ -21,7 +21,8 @@ export const LoyaltyEarnHint = component$<{ eligibleCents: number; dark?: boolea
 			program.value = await loadLoyaltyProgram();
 		});
 		const points = typeof serverPoints === 'number' ? serverPoints : estimatePointsEarned(eligibleCents, program.value);
-		if (!program.value || points <= 0) return null;
+		// The API sends its figure only while the program is on, so that one needs no second read (#836); an estimate without a program is 0.
+		if (points <= 0) return null;
 		return (
 			<p
 				class={dark ? 'text-[12px] text-[rgba(253,250,246,0.5)]' : 'text-sm text-gray-600'}

@@ -15,7 +15,7 @@ import { CheckoutResumePanel } from './CheckoutResumePanel';
 import type { PaymentInitState } from './PaymentInitRetry';
 import type { PayableOrder } from './payable-order';
 import type { ShopConfig } from '~/sellright/types/checkout';
-import { showsEmptyCart, type ServerCartValue } from '~/routes/checkout/summary-cart';
+import { showsEmptyCart, type ServerCartValue, type StoreFacts } from '~/routes/checkout/summary-cart';
 import type { CheckoutPhase, PaymentMethod, ResumeView } from '~/hooks/useCheckout';
 import type { LoyaltyViewData } from '~/platform/controllers/loyalty';
 import type { ActionResult } from '~/platform/views';
@@ -55,7 +55,7 @@ interface CheckoutPageViewProps {
   onStartNewCart$: QRL<() => void>;
   pageLoading: Signal<boolean>;
   /** The store's card gateway is Stripe, as the server knew it when it made the page (useCheckoutStripeStore); null: not known. */
-  stripeStore: boolean | null;
+  storeFacts: StoreFacts;
   /** The document request carried no cart cookie (useCheckoutNoCartCookie): the empty view paints from SSR; the entry read still decides. */
   noCartCookie?: boolean;
   /** L11: the route loader's display-only server read of the cart (null = none), or the ADR-0001 shell marker; see routes/checkout/summary-cart.ts. */
@@ -94,7 +94,7 @@ interface CheckoutPageViewProps {
 export const CheckoutPageView = component$<CheckoutPageViewProps>((props) => {
   const identity = useStoreIdentityLoader();
   const lead = useSignal<HTMLElement>();
-  const places = firstPlaces({ loading: props.pageLoading.value, stripe: props.stripeStore, wallets: !!props.expressCheckout.value, currency: identity.value.identity.currency });
+  const places = firstPlaces({ loading: props.pageLoading.value, stripe: props.storeFacts.stripe, wallets: !!props.expressCheckout.value, currency: identity.value.identity.currency });
   const walletsSettled = useSignal(false);
   const cardFormReady = useSignal(false);
   useVisibleTask$(({ track, cleanup }) => {
@@ -146,6 +146,7 @@ export const CheckoutPageView = component$<CheckoutPageViewProps>((props) => {
               localCart={props.localCart}
               pageLoading={props.pageLoading}
               serverCart={props.serverCart}
+              pointsStore={props.storeFacts.points}
               entryReadDone={props.entryReadDone}
               promoExpanded={props.promoExpanded}
               loyalty={props.loyalty}

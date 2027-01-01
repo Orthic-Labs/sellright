@@ -55,6 +55,8 @@ const PAINT_CSS =
 	"dl{border-top:1px solid rgba(var(--color-accent-rgb),.25);margin-top:.5rem;padding-top:1rem;padding-bottom:.5rem}dl>div+div{margin-top:.75rem}" +
 	".t{display:flex;align-items:center;justify-content:space-between;font-size:12px;color:rgba(253,250,246,.4)}.t dd{font-weight:500;color:rgba(253,250,246,.6)}" +
 	// #446: a backorder line's ship label and the order-level sentence (CartContents' same notices)
+	// the points line (LoyaltyEarnHint, dark)
+	"dl>.pt{margin-top:.75rem;font-size:12px;color:rgba(253,250,246,.5)}.pt b{font-weight:500;font-variant-numeric:tabular-nums}.pt i{font-style:normal;color:rgba(253,250,246,.35)}" +
 	".bo{font-size:13px;font-weight:600;line-height:1.375;margin-top:.25rem;color:rgb(253,250,246)}" +
 	".n{font-size:13px;font-weight:500;line-height:1.375;padding-top:.75rem;border-top:1px solid rgba(var(--color-accent-rgb),.25);color:rgb(253,250,246)}";
 
@@ -95,6 +97,7 @@ const CHECKOUT_BODY =
 	"var ship=c.quoteHash?c.shippingTotal:null,tot=c.quoteHash?c.grandTotal:sub-dis+(ship||0);" +
 	"var t='<div class=\"t\"><dt>Subtotal</dt><dd>'+money(sub,cur)+'</dd></div>'+(dis>0?'<div class=\"t\"><dt>Discount</dt><dd>-'+money(dis,cur)+'</dd></div>':'')+" +
 	"'<div class=\"t\"><dt>Shipping</dt><dd>'+(ship===null?'Calculated at next step':ship===0?'Free':money(ship,cur))+'</dd></div><div class=\"t\"><dt>Total</dt><dd>'+money(tot,cur)+'</dd></div>';" +
+	"var pt=Math.round(c.pointsToEarn||0);if(pt>0)t+='<p class=\"pt\">Earn <b>'+pt.toLocaleString('en-US')+(pt===1?' point':' points')+'</b> with this order<i> (signed-in customers)</i></p>';" +
 	"if(put('lines','<ul>'+r+'</ul>'+(bo?'<p class=\"n\">'+esc(NOTE)+'</p>':''))&&put('totals','<dl>'+t+'</dl>')){put('total',c.grandTotal>0?cents(c.grandTotal):'');st=2;if(mo)mo.disconnect();}}" +
 	"function go(){if(st<2&&cart)real();}" +
 	"p.then(function(r){return r.ok?r.json():null;}).then(function(j){j=j&&j.cart;if(mirrorable(j)){cart=j;go();}},function(){});" +
