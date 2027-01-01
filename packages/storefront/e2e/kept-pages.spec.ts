@@ -47,7 +47,8 @@ test.beforeAll(async ({}, info) => {
 	await new Promise<void>((done) => front.listen(0, '127.0.0.1', done));
 	origin = `http://127.0.0.1:${(front.address() as AddressInfo).port}`;
 	const launch = info.project.use.launchOptions ?? {};
-	browser = await chromium.launch({ ...launch, args: [...(launch.args ?? []), '--enable-features=BackForwardCache'], ignoreDefaultArgs: ['--disable-back-forward-cache'] });
+	// The full browser: Playwright's default, the headless shell, keeps no page for Back.
+	browser = await chromium.launch({ ...(launch.executablePath ? {} : { channel: 'chromium' }), ...launch, args: [...(launch.args ?? []), '--enable-features=BackForwardCache'], ignoreDefaultArgs: ['--disable-back-forward-cache'] });
 });
 test.afterAll(async () => { await browser?.close(); front?.close(); store?.stop(); });
 
