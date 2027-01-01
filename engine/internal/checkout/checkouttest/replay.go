@@ -402,6 +402,17 @@ func normalize(all map[string][]any, start time.Time) map[string][]string {
 	return out
 }
 
+// sortMail puts a mail's lines in one order. The recordings were made in December: a line that is a date sorts as it did then, in every month.
+func sortMail(lines []string) {
+	key := func(l string) string {
+		if l != "" && longDate.FindString(l) == l {
+			return "December"
+		}
+		return l
+	}
+	slices.SortStableFunc(lines, func(a, b string) int { return strings.Compare(key(a), key(b)) })
+}
+
 // prepare drops what identifies nothing and what neither engine fixes.
 func prepare(table string, m map[string]any) {
 	for _, k := range []string{"claim_token", "token_hash"} {
@@ -431,7 +442,7 @@ func prepare(table string, m map[string]any) {
 	p["html"] = row.ReplaceAllStringFunc(html, func(string) string { next := items[0]; items = items[1:]; return next })
 	text, _ := p["text"].(string)
 	lines := strings.Split(text, "\n")
-	slices.Sort(lines)
+	sortMail(lines)
 	p["text"] = strings.Join(lines, "\n")
 }
 
