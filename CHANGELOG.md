@@ -10,6 +10,8 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.45 - 2027-01-01
+
 - Fixed: the checkout's form stays where it is drawn first. The page knows from the server whether the store takes cards with Stripe and keeps the right
   places free for the wallet buttons and the pay-later line; the email field jumped by 76 to 123 px while the page built up (#828).
 
