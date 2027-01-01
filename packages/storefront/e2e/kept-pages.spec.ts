@@ -17,6 +17,7 @@ skipExternal();
 
 let store: CachedStore, front: Server, origin = '', browser: Browser;
 
+// eslint-disable-next-line no-empty-pattern
 test.beforeAll(async ({}, info) => {
 	store = await startCachedStore();
 	front = createServer(async (req, res) => {
