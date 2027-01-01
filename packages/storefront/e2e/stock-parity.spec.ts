@@ -420,6 +420,19 @@ test('12. visibilitychange and focus trigger no stock request (PDP and shop)', a
 	}
 });
 
+// ── 12b. the browser's Back shows a kept page again (#834) ─────────────────────────────────────────────────────
+test('12b. a shop page restored by the browser (persisted pageshow) shows the stock of now, not of when it was left', async ({ apiProxyPage: page, api }) => {
+	const p = await createStockProduct(api, 'restored', 5);
+	await page.goto(brand.shopPath);
+	await expect(shopCard(page, p.slug).first()).toBeVisible();
+	await page.waitForLoadState('networkidle');
+	await setOnHand(api, p.sku, 0); // sold out while the shopper looks at a product
+	await page.waitForTimeout(1_000);
+	await expect(shopCard(page, p.slug).first(), 'the kept page still shows the product as in stock').toBeVisible();
+	await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+	await expect(shopCard(page, p.slug), 'in stock only: a sold-out product leaves the list').toHaveCount(0);
+});
+
 // ── 13. PDP trigger (base) ────────────────────────────────────────────────────────────────────────────────────────
 test('13. base PDP: the live stock request is issued by the browser on its own (idle trigger), never by a user action', async ({ apiProxyPage: page, api }) => {
 	const p = await createStockProduct(api, 'trigger', 5);

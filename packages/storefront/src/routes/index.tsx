@@ -6,6 +6,7 @@ import type { JsonLdSchema } from '~/types/seo.types';
 import { useOrganizationJsonLd, usePreorderProduct, useFeatureProduct, useFeaturedProducts, useHomeCollections, buildHomeHead, readHomeValues } from '~/platform/home';
 import { earlyJsonOr, liveReadUrl } from '~/platform/early-reads';
 import { cardState, useLiveRead } from '~/platform/live-values';
+import { useBfcacheStockRefresh } from '~/platform/stock-triggers';
 import { APP_STATE } from '~/constants';
 import type { CartLineEnrichment } from '~/sellright/types/cart';
 import { useCart, addToCart } from '~/contexts/CartContext';
@@ -52,6 +53,8 @@ const ShopHomePage = component$(() => {
   );
   // #415: this document's early GET of the same values (once), else the server$ read.
   const live = useLiveRead($(() => earlyJsonOr(liveReadUrl('home-values'), () => readHomeValues())), valuesKey);
+  // #834: values that came with the HTML are as old as the page the browser's Back shows again: load it anew.
+  useBfcacheStockRefresh($(() => { if (valuesKey.value === null && featuredLoader.value.items.length > 0) window.location.reload(); }), 'shop');
   const pending = valuesKey.value !== null;
   const ready = pending && live.status === 'ready' && !!live.value;
   const preorderProduct = { value: ready ? live.value!.preorder : preorderLoader.value };

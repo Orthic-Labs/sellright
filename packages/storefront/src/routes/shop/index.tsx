@@ -2,7 +2,7 @@ import { $, component$, useComputed$, useSignal, useStore, useTask$ } from '@qwi
 import { useLocation } from '@qwik.dev/router';
 import { ProductCard, ShopFilters as Filters, hasView, platformAction } from '~/platform/gateway';
 import { BrandShopMount } from '~/platform/controllers/shop';
-import { useShopListingOnLoad } from '~/platform/stock-triggers';
+import { useBfcacheStockRefresh, useShopListingOnLoad } from '~/platform/stock-triggers';
 import { liveListingAvailability, readLiveListing as fetchLiveListing } from '~/platform/listing-availability';
 import { searchProducts } from '~/providers/shop/products/products';
 import type { CatalogListItem } from '~/sellright/types/catalog';
@@ -168,6 +168,8 @@ const BaseShopPage = component$(() => {
 
  // shop.stockOnLoad = live: one live listing read per view on load (platform/stock-triggers.ts). Default manifest: none.
  useShopListingOnLoad(readLiveListing);
+ // #834: the browser's Back can show this very page again. Its catalog is read anew by useLiveRead; what a listing read put over it, here.
+ useBfcacheStockRefresh($(() => { if (liveStockOverride.value || !catalog.value.deferred) void readLiveListing(false); }), 'shop');
 
  // Toggling the stock filter refreshes availability from SellRight.
  const onInStockChange = $(async (inStock: boolean) => {

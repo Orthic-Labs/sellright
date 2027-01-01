@@ -14,6 +14,7 @@ must update the matching changelog in the same push.
 
 - Fixed: a page shown from an early copy (a browser fetched it before the tap) reads stock and prices when it is shown. The shop page took the values
   the edge had put into the copy, up to minutes old (#832).
+- Fixed: a page with shop tiles reads stock again when the browser's Back shows it as it was left (#834).
 - Fixed: the checkout's order summary no longer grows by 12 px when it is filled.
 
 ## 0.4.45 - 2027-01-01

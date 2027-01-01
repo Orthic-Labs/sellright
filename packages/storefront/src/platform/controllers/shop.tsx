@@ -12,7 +12,7 @@ import { searchProducts } from '~/providers/shop/products/products';
 import type { ActionResult, PublicIdentity, ShopListingItem, ShopViewData } from '~/platform/views';
 import { ACTION_RESULTS, dispatch, type ActionCtl } from './callbacks';
 import { useConfigurator, type ConfiguratorLoaderValue } from './configurator';
-import { useShopListingOnLoad } from '~/platform/stock-triggers';
+import { useBfcacheStockRefresh, useShopListingOnLoad } from '~/platform/stock-triggers';
 import { liveListingAvailability, readLiveListing } from '~/platform/listing-availability';
 import { projectIdentity, seal } from './project';
 
@@ -67,6 +67,8 @@ export const BrandShopMount = component$(() => {
 
 	// shop.stockOnLoad = live (Rotten, owner decision O1): one live listing read per view on load, as the toggle does.
 	useShopListingOnLoad(readListing);
+	// #834: a page the browser's Back shows again reads its listing anew (the configurator and the catalog have their own).
+	useBfcacheStockRefresh($(() => { if (override.value || liveKey.value === null) void readListing(false); }), 'shop');
 
 	const onInStockChange$ = $((inStock: boolean) =>
 		dispatch<ActionResult>(listCtl, 'listing', ACTION_RESULTS, async () => {

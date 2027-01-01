@@ -2,6 +2,7 @@ import { $, component$, useStore, useTask$ } from '@qwik.dev/core';
 import { routeLoader$, useLocation, routeAction$, zod$, z } from '@qwik.dev/router';
 import { SearchFilters as Filters, FiltersButton, ProductCard, platformAction } from '~/platform/gateway';
 import { searchProducts } from '~/providers/shop/products/products';
+import { useBfcacheStockRefresh } from '~/platform/stock-triggers';
 import type { CatalogListResponse } from '~/sellright/types/catalog';
 import { FacetWithValues } from '~/types';
 import { createSEOHead } from '~/utils/seo';
@@ -48,6 +49,8 @@ export default component$(() => {
 	const { url } = useLocation();
 	const searchLoader = useSearchLoader();
 	const searchAction = useSearchAction();
+	// #834: values that came with the HTML are as old as the page the browser's Back shows again: load it anew.
+	useBfcacheStockRefresh($(() => window.location.reload()), 'shop');
 
 	const term = url.searchParams.get('q') || '';
 
