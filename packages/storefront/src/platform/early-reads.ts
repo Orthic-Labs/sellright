@@ -221,7 +221,10 @@ const SCRIPT_BODY =
 	// #425 edge reads: a read the edge Worker started at request arrival (named by its <meta name=sr-edge>) is not fetched here; its
 	// promise resolves from the JSON block the Worker appends (<script type=application/json data-sr-edge=url data-ok=1|0>), or
 	// falls back to the normal fetch on a failed edge read, races it from EDGE_HEDGE_MS, takes it after EDGE_WAIT_MS. Same promise, same consumers.
-	"var E=d.querySelector('meta[name=sr-edge]'),EK=E?' '+E.getAttribute('content')+' ':'';S.e={};" +
+	// A page out of an early copy (a speculation rule fetched it, maybe minutes ago) holds the values of that moment: none of them is used, every read
+	// is made now (#832). The stock rule: nothing older than the page's own showing.
+	"var N=null;try{N=w.performance.getEntriesByType('navigation')[0];}catch(e){}" +
+	"var E=N&&N.deliveryType==='navigational-prefetch'?null:d.querySelector('meta[name=sr-edge]'),EK=E?' '+E.getAttribute('content')+' ':'';S.e={};" +
 	"var f=function(u,l){if(EK.indexOf(' '+u+' ')<0)return F(u,l);var res,dn=0,p=new Promise(function(r){res=r;});S.r[u]=p;" +
 	"var q,fb=function(){if(!q){q=F(u,l)||w.fetch(u,{credentials:'include',cache:'no-store'});S.r[u]=p;}return q;},fin=function(v){if(!dn){dn=1;res(v);}};" +
 	"S.e[u]=function(t,ok){fin(ok?new Response(t,{status:200,headers:{'content-type':'application/json'}}):fb());};" +

@@ -67,7 +67,7 @@ const ShellSummaryLines = component$(() => (
 
 const SHELL_TOTAL_ROWS = ['Subtotal', 'Shipping', 'Total'];
 const ShellSummaryTotals = component$(() => (
-  <dl class="border-t mt-2 border-[rgba(var(--color-accent-rgb),0.25)] pt-4 pb-2 space-y-3" data-testid="checkout-shell-totals" data-sr-skel="">
+  <dl class="border-t mt-2 border-[rgba(var(--color-accent-rgb),0.25)] pt-4 pb-2 flex flex-col gap-3" data-testid="checkout-shell-totals" data-sr-skel="">
     {SHELL_TOTAL_ROWS.map((label) => (
       <div key={label} class="flex items-center justify-between text-[12px] text-[rgba(253,250,246,0.4)]">
         <dt>{label}</dt>

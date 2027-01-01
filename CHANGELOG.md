@@ -10,6 +10,12 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.46 - 2027-01-01
+
+- Fixed: a page shown from an early copy (a browser fetched it before the tap) reads stock and prices when it is shown. The shop page took the values
+  the edge had put into the copy, up to minutes old (#832).
+- Fixed: the checkout's order summary no longer grows by 12 px when it is filled.
+
 ## 0.4.45 - 2027-01-01
 
 - Fixed: the checkout's form stays where it is drawn first. The page knows from the server whether the store takes cards with Stripe and keeps the right

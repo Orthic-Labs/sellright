@@ -93,7 +93,7 @@ export default component$<{
 	// ── Dark sidebar row layout (checkout left panel) ──
 	if (isDarkRows) {
 		return (
-			<dl class="border-t mt-2 border-[rgba(var(--color-accent-rgb),0.25)] pt-4 pb-2 space-y-3">
+			<dl class="border-t mt-2 border-[rgba(var(--color-accent-rgb),0.25)] pt-4 pb-2 flex flex-col gap-3">
 				<div class="flex items-center justify-between text-[12px] text-[rgba(253,250,246,0.4)]">
 					<dt>Subtotal</dt>
 					<dd class="font-medium text-[rgba(253,250,246,0.6)]">{formatPrice(subtotal.value, currencyCode)}</dd>
