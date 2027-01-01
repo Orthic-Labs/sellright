@@ -10,6 +10,8 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Changed: a product tile is a plain link. The product's picture is there about 1.3 s sooner on a slow phone (#820).
+
 ## 0.4.42 - 2026-12-31
 
 - Changed: the wallet buttons in the bag come about a second sooner. The bag asks for them as soon as the server has it instead of after a fixed 1.2 s,

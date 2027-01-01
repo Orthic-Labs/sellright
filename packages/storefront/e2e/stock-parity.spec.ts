@@ -59,15 +59,15 @@ const sameDocument = (page: Page) => page.evaluate(() => (window as unknown as {
 async function spaToShop(page: Page) {
 	await page.locator('a[href^="/shop"]').first().click();
 	await page.waitForURL(/\/shop\/?$/);
+	// The address changes before the page does: only the shop's own control says it is there, or a quick Back never left the product.
+	await expect(page.locator('main input[type="checkbox"]').first()).toBeAttached();
 	await page.waitForLoadState('networkidle');
 }
-/** SPA navigation to a product via its shop card; unchecks "in stock only" first when the card is hidden by it. */
-async function spaToProductFromShop(page: Page, slug: string) {
-	const card = page.locator(`a[href*="${slug}"]`).first();
-	if (!(await card.isVisible().catch(() => false))) await page.locator('input[type="checkbox"]').first().uncheck({ force: true });
-	await expect(card).toBeVisible();
-	await card.click();
-	await page.waitForURL(new RegExp(`/products/${slug}/?$`));
+/** Back to the product inside the document: the shop's tiles load a page (#820), the router still answers the browser's Back. */
+async function spaBackToProduct(page: Page, slug: string) {
+	await page.goBack();
+	await expect.poll(() => new URL(page.url()).pathname).toMatch(new RegExp(`/products/${slug}/?$`));
+	await expect(page.locator('main h1')).toBeVisible();
 }
 
 // ── 1. same-document revisit with a change in between ─────────────────────────────────────────────────────────────
@@ -83,7 +83,7 @@ test.describe('1. PDP revisit with stock changed in between', () => {
 			await spaToShop(page);
 			await setOnHand(api, p.sku, onHand);
 			const mark = apiLog.mark();
-			await spaToProductFromShop(page, p.slug);
+			await spaBackToProduct(page, p.slug);
 			await page.waitForLoadState('networkidle');
 			expect(await sameDocument(page), 'must still be the first document (no reload happened)').toBe('doc-1');
 			await expect.poll(async () => (await stockCalls(mark)).length, { message: `revisit with onHand=${onHand} must issue its own live stock call` }).toBeGreaterThanOrEqual(1);
@@ -602,7 +602,7 @@ test.describe('15b. client navigation data requests', () => {
 		expectPrivateNoStore('x', ['Private, No-Store, max-age=0']);
 	});
 
-	test('15b-1 every q-loader request the browser really makes (shop, then a PDP, no reload) is private no-store', async ({ apiProxyPage: page, api }) => {
+	test('15b-1 every q-loader request the browser really makes (a PDP, the shop, back to the PDP, no reload) is private no-store', async ({ apiProxyPage: page, api }) => {
 		const p = await createStockProduct(api, 'loaderhdr', 5);
 		await waitForPublishedProduct(p.slug, true);
 		// Capture BEFORE the first navigation and keep it attached to the end of the test: the header's shop Link prefetches
@@ -641,11 +641,11 @@ test.describe('15b. client navigation data requests', () => {
 				)
 			);
 		});
-		await page.goto('/');
+		await page.goto(brand.pdpPath(p.slug));
 		await page.waitForLoadState('networkidle');
 		await markDocument(page, 'doc-loader');
 		await spaToShop(page);
-		await spaToProductFromShop(page, p.slug);
+		await spaBackToProduct(page, p.slug);
 		expect(await sameDocument(page), 'must be client-side navigation, not a reload').toBe('doc-loader');
 		// Qwik updates history before loading the destination: the URL change and networkidle prove nothing about the PDP loader.
 		await expect.poll(() => seen.shop.length, { message: 'shop loader response must be observed' }).toBeGreaterThanOrEqual(1);

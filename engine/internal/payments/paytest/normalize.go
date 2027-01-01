@@ -117,8 +117,19 @@ func sortItems(m map[string]any) {
 	})
 	text, _ := m["text"].(string)
 	lines := strings.Split(text, "\n")
-	slices.Sort(lines)
+	sortMail(lines)
 	m["text"] = strings.Join(lines, "\n")
+}
+
+// sortMail puts a mail's lines in one order. The recordings were made in December: a line that is a date sorts as it did then, in every month.
+func sortMail(lines []string) {
+	key := func(l string) string {
+		if l != "" && longDate.FindString(l) == l {
+			return "December"
+		}
+		return l
+	}
+	slices.SortStableFunc(lines, func(a, b string) int { return strings.Compare(key(a), key(b)) })
 }
 
 func (n *normalize) text(v any) string { return n.plainText(encode(v)) }
