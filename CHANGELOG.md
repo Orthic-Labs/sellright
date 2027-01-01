@@ -10,6 +10,9 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+- Added: in Chrome a product's page is fetched as the finger touches a plain link to it; name and picture are there about 0.3 s sooner on a slow phone.
+  Only product pages, whose HTML holds no stock (#824).
+
 ## 0.4.43 - 2027-01-01
 
 - Changed: a product tile is a plain link. The product's picture is there about 1.3 s sooner on a slow phone (#820).

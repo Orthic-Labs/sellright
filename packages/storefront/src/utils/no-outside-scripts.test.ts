@@ -12,7 +12,7 @@ import { loadStripe } from './no-stripe';
 import { clearSocialSignInCache, socialSignInIdsForHost } from './social-sign-in.server';
 import { ipCountryFallbackEnabled } from './visitor-country';
 
-const RULES = "'sha256-MnazFGrTDvWjs8L+6BgP0Xl4pYOqeN6SJdkY/YDPjJE=' 'sha256-8OUd2R1JlBz5uEAHMkMTKzN66yLw2ozWzOGPVsUH1CE='";
+const RULES = "'sha256-MnazFGrTDvWjs8L+6BgP0Xl4pYOqeN6SJdkY/YDPjJE=' 'sha256-8OUd2R1JlBz5uEAHMkMTKzN66yLw2ozWzOGPVsUH1CE=' 'sha256-ApBMEydHPRPbuZnDG2EHso4B/a6mja0Z5DXjRf7ugEQ='";
 /** Every option a configured shop can hand over: none of them may widen the policy of a site with no outside script. */
 const everything = {
 	nonce: 'n',

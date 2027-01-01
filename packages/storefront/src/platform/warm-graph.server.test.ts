@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
+import { PRODUCT_RULES_TEXT } from '~/utils/prerender';
 import { appGroup, appWarmScript, pagePreloads, NO_WEBAUTHN_SCRIPT, productData, signInGroup, STRIPE_JS, warmGroups, warmScript } from './warm-graph.server';
 
 const sym = (origin: string, ctxName = 'component$', ctxKind = 'function', displayName = 'x') => ({ origin, ctxName, ctxKind, displayName });
@@ -201,6 +202,20 @@ describe('warm graph (#425 step 3)', () => {
 		expect(await run(stripe, '#known i')).toEqual([1, 1]); // the stock is known, the mark stays
 		expect(await run(stripe, '#other')).toEqual([0, 0]);
 		for (const type of ['pointerover', 'pointerdown', 'touchstart']) expect(await run(stripe, '#known', type)).toEqual([0, 0]); // looking or scrolling is not adding
+	});
+
+	it('puts the rule that fetches a product on touch into the page, once, and only where the browser knows such rules (#824)', async () => {
+		const run = async (known: boolean) => {
+			document.head.innerHTML = '';
+			const had = Object.getOwnPropertyDescriptor(HTMLScriptElement, 'supports');
+			Object.defineProperty(HTMLScriptElement, 'supports', { configurable: true, value: (type: string) => known && type === 'speculationrules' });
+			new Function(warmScript({ login: [], cart: [], home: [], shop: [], product: [], checkout: [] }))();
+			await new Promise((r) => setTimeout(r, 5));
+			if (had) Object.defineProperty(HTMLScriptElement, 'supports', had); else delete (HTMLScriptElement as { supports?: unknown }).supports;
+			return [...document.head.querySelectorAll('script[type="speculationrules"]')].map((e) => e.textContent);
+		};
+		expect(await run(true)).toEqual([PRODUCT_RULES_TEXT]);
+		expect(await run(false)).toEqual([]);
 	});
 
 	it('the early Stripe.js address is the one the page loads, or it would come down twice (#684)', () => {
