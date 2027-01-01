@@ -22,6 +22,16 @@ const HOME: Partial<Record<MessagingCurrency, MessagingCountry>> = { AUD: 'AU', 
  *  it arrives; elsewhere Stripe answers with an empty one. */
 export const expectsMessaging = (o: Pick<PaymentMessagingOptions, 'currency' | 'countryCode'> | null | undefined): boolean => !!o && HOME[o.currency] === o.countryCode;
 
+/** What the page keeps free above the form while it does not know everything yet, so that the form stays where it is drawn first (#828). `stripe` is
+ *  the store's card gateway as the server knew it when it made the page; null: not known, both as before. The line's place is for shoppers in the
+ *  currency's own country, which the page does not know yet either: it is right for most, and for the others it goes when their country is there. */
+export function firstPlaces(o: { loading: boolean; stripe: boolean | null; wallets: boolean; currency: string | null | undefined }): { wallets: boolean; line: boolean } {
+	return {
+		wallets: o.wallets || (o.loading && o.stripe !== false),
+		line: o.loading && o.stripe === true && !!HOME[(o.currency ?? '').toUpperCase() as MessagingCurrency],
+	};
+}
+
 export interface PaymentMessagingInputs {
 	gatewayConfigured: boolean | null | undefined;
 	publishableKey: string | null | undefined;

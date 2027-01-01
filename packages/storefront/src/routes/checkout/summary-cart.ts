@@ -176,3 +176,16 @@ export function displayServerCart(value: ServerCartValue | undefined): Cart | nu
 export function showsEmptyCart(input: { isCartEmpty: boolean; pageLoading: boolean; noCartCookie?: boolean }): boolean {
   return input.isCartEmpty && (!input.pageLoading || !!input.noCartCookie);
 }
+
+/** Is the store's card gateway Stripe; null when the answer fails or is not there in time. */
+export async function stripeStore(read: () => Promise<{ data?: { stripeConfigured?: boolean; stripePublishableKey?: string | null } | null }>, timeoutMs = 500): Promise<boolean | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), timeoutMs); });
+  try {
+    return await Promise.race([read().then(({ data }) => (data ? !!data.stripeConfigured && !!data.stripePublishableKey : null)), late]);
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}

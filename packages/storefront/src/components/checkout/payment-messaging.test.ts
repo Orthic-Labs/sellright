@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { paymentMessagingOptions, expectsMessaging } from './payment-messaging';
+import { paymentMessagingOptions, expectsMessaging, firstPlaces } from './payment-messaging';
 
 const BASE = { gatewayConfigured: true, publishableKey: 'pk_test_x', amountCents: 7500, currency: 'usd', countryCode: 'US' };
 
@@ -36,5 +36,24 @@ describe('expectsMessaging (#687)', () => {
 		expect(expectsMessaging({ currency: 'USD', countryCode: 'GB' })).toBe(false);
 		expect(expectsMessaging({ currency: 'CHF', countryCode: 'CH' })).toBe(false);
 		expect(expectsMessaging(null)).toBe(false);
+	});
+});
+
+describe('firstPlaces: what the page keeps free above the form before it knows everything (#828)', () => {
+	const first = (over: Partial<Parameters<typeof firstPlaces>[0]> = {}) => firstPlaces({ loading: true, stripe: true, wallets: false, currency: 'USD', ...over });
+	it('a Stripe shop keeps both places from its first paint, a shop without Stripe none', () => {
+		expect(first()).toEqual({ wallets: true, line: true });
+		expect(first({ stripe: false })).toEqual({ wallets: false, line: false });
+	});
+	it('no line where pay-later methods have no home country', () => {
+		for (const currency of ['EUR', 'INR', '', null]) expect(first({ currency }).line).toBe(false);
+		expect(first({ currency: 'gbp' }).line).toBe(true);
+	});
+	it('not known: as before, the wallets only', () => {
+		expect(first({ stripe: null })).toEqual({ wallets: true, line: false });
+	});
+	it('once the page has loaded, what is really there decides', () => {
+		expect(first({ loading: false })).toEqual({ wallets: false, line: false });
+		expect(first({ loading: false, wallets: true })).toEqual({ wallets: true, line: false });
 	});
 });

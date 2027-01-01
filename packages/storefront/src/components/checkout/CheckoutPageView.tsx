@@ -8,6 +8,7 @@ import { CheckoutOrderSummary } from './CheckoutOrderSummary';
 import { CheckoutPaymentPanel } from './CheckoutPaymentPanel';
 import { CheckoutPaymentMessaging } from './CheckoutPaymentMessaging';
 import type { PaymentMessagingOptions } from './payment-messaging';
+import { firstPlaces } from './payment-messaging';
 import { ExpressCheckout } from './ExpressCheckout';
 import type { ExpressCheckoutOptions, ExpressOrderForm, ExpressOrderResult } from './express-checkout';
 import { CheckoutResumePanel } from './CheckoutResumePanel';
@@ -53,6 +54,8 @@ interface CheckoutPageViewProps {
   onResumeRetry$: QRL<() => void>;
   onStartNewCart$: QRL<() => void>;
   pageLoading: Signal<boolean>;
+  /** The store's card gateway is Stripe, as the server knew it when it made the page (useCheckoutStripeStore); null: not known. */
+  stripeStore: boolean | null;
   /** The document request carried no cart cookie (useCheckoutNoCartCookie): the empty view paints from SSR; the entry read still decides. */
   noCartCookie?: boolean;
   /** L11: the route loader's display-only server read of the cart (null = none), or the ADR-0001 shell marker; see routes/checkout/summary-cart.ts. */
@@ -91,6 +94,7 @@ interface CheckoutPageViewProps {
 export const CheckoutPageView = component$<CheckoutPageViewProps>((props) => {
   const identity = useStoreIdentityLoader();
   const lead = useSignal<HTMLElement>();
+  const places = firstPlaces({ loading: props.pageLoading.value, stripe: props.stripeStore, wallets: !!props.expressCheckout.value, currency: identity.value.identity.currency });
   const walletsSettled = useSignal(false);
   const cardFormReady = useSignal(false);
   useVisibleTask$(({ track, cleanup }) => {
@@ -152,7 +156,7 @@ export const CheckoutPageView = component$<CheckoutPageViewProps>((props) => {
               {/* Express row + pay-later messaging: below the order summary, inside the form column's gutter (#338). */}
               <div q:slot="lead" ref={lead}>
                 <ExpressCheckout
-                  reserve={props.pageLoading.value || !!props.expressCheckout.value}
+                  reserve={places.wallets}
                   gateway={props.expressCheckout.value}
                   cartToken={props.expressCheckout.value?.cartToken ?? null}
                   continueHint
@@ -167,7 +171,7 @@ export const CheckoutPageView = component$<CheckoutPageViewProps>((props) => {
                   onError$={props.onExpressError$}
                   onSettled$={$(() => { walletsSettled.value = true; })}
                 />
-                <CheckoutPaymentMessaging options={props.paymentMessaging.value} reserve shareStripe={props.checkoutValidation.isCustomerValid && props.checkoutValidation.isShippingAddressValid} />
+                <CheckoutPaymentMessaging options={props.paymentMessaging.value} reserve likely={places.line} shareStripe={props.checkoutValidation.isCustomerValid && props.checkoutValidation.isShippingAddressValid} />
               </div>
             </CheckoutPaymentPanel>
           </div>
