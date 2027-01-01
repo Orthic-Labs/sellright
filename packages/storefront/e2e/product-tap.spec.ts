@@ -1,4 +1,4 @@
-/** #427: from the tap on a product in the shop to its page. The router's question goes out at the touch and is not asked again, and the picture comes in one size. */
+/** From the tap on a product in the shop to its page: a page load (#820) that asks the router nothing, and the picture comes in one size. */
 import { test, expect, skipExternal } from './fixtures';
 import { uniq, writeSetup } from './support/api';
 import { waitForPublishedProduct } from './support/stock';
@@ -7,7 +7,7 @@ skipExternal();
 const PIXEL = Buffer.from('R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7', 'base64');
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-test('the route answer is there before the router asks, and the picture comes in the size the page shows only', async ({ apiProxyPage: page, api }) => {
+test('a tap loads the product\'s page, asks the router nothing, and the picture comes in the size the page shows only', async ({ apiProxyPage: page, api }) => {
 	const slug = uniq('tap-').toLowerCase();
 	const { id } = await api.post<{ id: string }>('/products', { name: 'Tapped bead', slug, status: 'active' });
 	await api.post(`/products/${id}/variants`, { sku: `E2E-${slug}`.toUpperCase(), name: 'One', price: 2500, onHand: 5 });
@@ -28,17 +28,11 @@ test('the route answer is there before the router asks, and the picture comes in
 		if (url.pathname.startsWith(`/products/${slug}/q-loader-`)) data.push(url.pathname);
 		if (r.resourceType() === 'image' && url.pathname.includes('/assets/')) pictures.push(url.pathname.split('/').pop() + url.search);
 	});
-	await card.dispatchEvent('pointerover');
-	await page.waitForTimeout(300);
-	expect([...questions, ...data], 'pointing at a product asks nothing').toEqual([]);
-	await card.dispatchEvent('pointerdown');
-	await expect.poll(() => questions).toEqual([`/products/${slug}/q-route.json`]);
-	await expect.poll(() => data.length, 'the touch asks for the page\'s own data too').toBeGreaterThan(2);
-	const asked = [...data].sort();
+	await page.evaluate(() => { (window as unknown as { before: boolean }).before = true; });
 	await card.tap();
 	await expect(page.locator('main h1')).toHaveText(/Tapped bead/);
-	expect(questions, 'the router takes the answer that is already there').toHaveLength(1);
-	expect([...data].sort(), 'and the data that is already there: nothing twice, nothing left out').toEqual(asked);
+	expect(await page.evaluate(() => (window as unknown as { before?: boolean }).before), 'a new document').toBeUndefined();
+	expect([...questions, ...data]).toEqual([]);
 
 	await expect.poll(() => page.locator('.sr-mobile-carousel img').first().evaluate((i: HTMLImageElement) => i.complete && i.currentSrc.includes('/assets/'))).toBe(true);
 	const shown = await page.locator('.sr-mobile-carousel img').first().evaluate((i: HTMLImageElement) => i.currentSrc);

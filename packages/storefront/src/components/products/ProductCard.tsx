@@ -1,7 +1,5 @@
-import { component$, $ } from '@qwik.dev/core';
-import { Link } from '@qwik.dev/router';
+import { component$ } from '@qwik.dev/core';
 import { OptimizedImage } from '~/components/ui';
-import { preloadMainImage } from '~/components/ui/LazyImage';
 import Price from './Price';
 
 /** Native catalog tile props — image/price are plain values (no featuredAsset/
@@ -69,10 +67,6 @@ export default component$((props: ProductCardProps) => {
 	const image = props.image ?? props.productAsset?.preview ?? null;
 	const price = props.price ?? legacyPriceWithTaxToNumber(props.priceWithTax);
 	const isLoading = skeleton || !name;
-
-	const handleCardClick = $(() => {
-		if (image) preloadMainImage(image);
-	});
 
 	// Same DOM structure in both states — only inner content is conditional
 	const outer = (
@@ -172,15 +166,11 @@ export default component$((props: ProductCardProps) => {
 	}
 
 	return (
-		<Link
-			href={props.href ?? `/products/${slug}/`}
-			// Bundles only: data prefetch ran every route loader (layout identity/maintenance/auth + page data) per visible link (#362).
-			prefetch="js"
-			class="group block active:scale-[0.97] transition-transform duration-150"
-			onClick$={handleCardClick}
-		>
+		// A plain link: the product comes as the server made it, its picture first. The router fetched the page's code file by file before, beside the
+		// picture: on a slow phone the picture came after 3.2 s instead of 1.9 s (#820).
+		<a href={props.href ?? `/products/${slug}/`} class="group block active:scale-[0.97] transition-transform duration-150">
 			{outer}
-		</Link>
+		</a>
 	);
 });
 

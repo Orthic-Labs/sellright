@@ -321,12 +321,3 @@ export const OptimizedImage = component$<OptimizedImageProps>(({
    </picture>
  );
 });
-
-/** Asks for the product page's main picture on the way there: the very file that page shows, so it is loaded once (#427). */
-export const preloadMainImage = (src: string) => {
-  for (const attributes of generateImagePreloadLinks(src, 'productMain', ['avif'])) {
-    const link = document.createElement('link');
-    for (const [name, value] of Object.entries(attributes)) if (value) link.setAttribute(name, value);
-    document.head.append(link);
-  }
-};
