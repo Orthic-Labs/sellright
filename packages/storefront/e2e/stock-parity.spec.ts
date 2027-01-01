@@ -59,6 +59,8 @@ const sameDocument = (page: Page) => page.evaluate(() => (window as unknown as {
 async function spaToShop(page: Page) {
 	await page.locator('a[href^="/shop"]').first().click();
 	await page.waitForURL(/\/shop\/?$/);
+	// The address changes before the page does: only the shop's own control says it is there, or a quick Back never left the product.
+	await expect(page.locator('main input[type="checkbox"]').first()).toBeAttached();
 	await page.waitForLoadState('networkidle');
 }
 /** Back to the product inside the document: the shop's tiles load a page (#820), the router still answers the browser's Back. */
