@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import type { ServerCart } from '~/sellright/types/cart';
-import { checkoutSummarySource, hasMixedPreOrder, readCheckoutServerCart, readCheckoutSummaryCart, serverCartShipCountry, showsEmptyCart, toDisplayCart } from './summary-cart';
+import { checkoutSummarySource, hasMixedPreOrder, readCheckoutServerCart, readCheckoutSummaryCart, serverCartShipCountry, showsEmptyCart, stripeStore, toDisplayCart } from './summary-cart';
 
 const route = readFileSync(fileURLToPath(new URL('./index.tsx', import.meta.url)), 'utf8');
 
@@ -202,4 +202,18 @@ describe('readCheckoutSummaryCart: one function for the document loader and /api
     expect(route).not.toContain('readCheckoutServerCart(');
     expect(endpoint).not.toContain('readCheckoutServerCart(');
   });
+});
+
+describe('stripeStore (#828): the card gateway, for the places the page keeps free', () => {
+	const answer = (data: Parameters<typeof stripeStore>[0] extends () => Promise<{ data?: infer D }> ? D : never) => stripeStore(async () => ({ data }));
+	it('says whether the store takes cards with Stripe', async () => {
+		expect(await answer({ stripeConfigured: true, stripePublishableKey: 'pk' })).toBe(true);
+		expect(await answer({ stripeConfigured: false, stripePublishableKey: null })).toBe(false);
+		expect(await answer({ stripeConfigured: true, stripePublishableKey: null })).toBe(false);
+	});
+	it('does not know after a failed, an empty or a late answer', async () => {
+		expect(await stripeStore(() => Promise.reject(new Error('down')))).toBeNull();
+		expect(await answer(null)).toBeNull();
+		expect(await stripeStore(() => new Promise(() => {}), 20)).toBeNull();
+	});
 });
