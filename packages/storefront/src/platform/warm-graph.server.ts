@@ -27,6 +27,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EARLY_READS_GLOBAL } from './early-reads';
 import { GOOGLE_FRAGMENT_GLOBAL } from '~/providers/shop/account/google-redirect';
+import { PRODUCT_RULES_TEXT } from '~/utils/prerender';
 import { noOutsideScripts } from '~/utils/no-outside-scripts';
 
 interface ManifestSymbol { origin: string; displayName: string; ctxName: string; ctxKind: string }
@@ -178,6 +179,9 @@ export function warmScript(groups: Record<WarmGroup, string[]>, data: string[] =
 		`function bag(){if(!sd()&&location.pathname.indexOf('/checkout')!==0)w('cart',1)}` +
 		`function after(){var f=function(){if(sd())return;var p=location.pathname;if(p==='/')w('home',1);else if(p.indexOf('/checkout')===0)w('checkout',1,pay);else if(p==='/shop/'){if(document.querySelector('button[data-live-sku]'))w('shop',1)}else if(/^\\/(products|shop)\\/[^/]+\\/?$/.test(p))w('product',1);if(/(^|; )sr_cart=/.test(document.cookie))bag()};'requestIdleCallback'in window?requestIdleCallback(f,{timeout:2000}):setTimeout(f,200)}` +
 		`document.readyState==='complete'?after():addEventListener('load',after,{once:true});` +
+		// A product's page is fetched as the finger comes down on a plain link to it (utils/prerender.ts PRODUCT_RULES_TEXT). Browsers without
+		// Speculation Rules do nothing.
+		`(function(){var r=function(){try{if(!HTMLScriptElement.supports||!HTMLScriptElement.supports('speculationrules'))return;var s=document.createElement('script');s.type='speculationrules';s.textContent=${JSON.stringify(PRODUCT_RULES_TEXT)};document.head.appendChild(s)}catch(e){}};document.readyState==='complete'?r():addEventListener('load',r,{once:true})})();` +
 		`addEventListener('scroll',function(){var f=function(){var p=location.pathname;if(sd()||document.querySelector('button[data-live-sku]')||/^\\/(products|shop)\\/[^/]+\\/?$/.test(p))return;if(/^\\/(shop|collections)\\//.test(p))w('product',1);bag()};'requestIdleCallback'in window?requestIdleCallback(f,{timeout:2000}):setTimeout(f,200)},{once:true,passive:true});` +
 		`function ask(h){if(d[h])return;d[h]=1;var l=document.createElement('link');l.rel='preload';l.as='fetch';l.crossOrigin='anonymous';l.href=h;document.head.appendChild(l)}` +
 		`function route(u){if(u.pathname===location.pathname)return;var p=u.pathname.replace(/\\/?$/,'/'),c=document.querySelector('[q\\\\:manifest-hash]'),v=c&&c.getAttribute('q:manifest-hash');ask(p+'q-route.json'+u.search);if(v&&!sd())q.forEach(function(i){ask(p+'q-loader-'+i+'.'+v+'.json'+u.search)})}` +

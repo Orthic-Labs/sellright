@@ -48,6 +48,14 @@ export const SHOP_RULES_TEXT = '{"prefetch":[{"source":"list","urls":["/shop/"],
 /** base64 sha256 of SHOP_RULES_TEXT, for script-src as above. */
 export const SHOP_RULES_SHA256 = '8OUd2R1JlBz5uEAHMkMTKzN66yLw2ozWzOGPVsUH1CE=';
 
+/** The rule that fetches a product's page as the finger comes down on a plain link to it (`conservative`): the tap then starts with the page
+ *  on its way, about 0.3 s sooner on a slow phone (#824). Products only: their HTML holds no stock and no live price, the page reads those itself
+ *  when it is shown. Never `/shop/` or `/checkout/`, whose pages can carry live values added at the edge. The router's own links fetch nothing twice. */
+export const PRODUCT_RULES_TEXT = '{"prefetch":[{"source":"document","where":{"and":[{"or":[{"href_matches":"/products/*/"},{"href_matches":"/shop/*/"}]},{"not":{"selector_matches":"a[q\\\\:link]"}}]},"eagerness":"conservative"}]}';
+
+/** base64 sha256 of PRODUCT_RULES_TEXT, for script-src as above. */
+export const PRODUCT_RULES_SHA256 = 'ApBMEydHPRPbuZnDG2EHso4B/a6mja0Z5DXjRf7ugEQ=';
+
 /** The browser accepts inline speculation rules. */
 export function supportsSpeculationRules(): boolean {
 	try {

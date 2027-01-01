@@ -4,7 +4,7 @@ import { beforeAll, afterAll, afterEach, beforeEach, describe, expect, it, vi } 
 beforeAll(() => { vi.stubEnv('VITE_CHECKOUT_PRERENDER', '1'); });
 afterAll(() => { vi.unstubAllEnvs(); });
 import {
-	FIRST_ARM_DELAY_MS, REARM_DELAY_MS, activationGate, armedCheckoutKey, CHECKOUT_RULES_TEXT, CHECKOUT_RULES_SHA256, isPrerendering, prefetchShopWhenQuiet, SHOP_RULES_SHA256, SHOP_RULES_TEXT, resetCheckoutPrerenderForTest, supportsSpeculationRules, syncCheckoutPrerender, whenActivated,
+	FIRST_ARM_DELAY_MS, REARM_DELAY_MS, activationGate, armedCheckoutKey, CHECKOUT_RULES_TEXT, CHECKOUT_RULES_SHA256, isPrerendering, prefetchShopWhenQuiet, PRODUCT_RULES_SHA256, PRODUCT_RULES_TEXT, SHOP_RULES_SHA256, SHOP_RULES_TEXT, resetCheckoutPrerenderForTest, supportsSpeculationRules, syncCheckoutPrerender, whenActivated,
 } from './prerender';
 
 // A tiny fake of the document the module touches: head children by id, a listener list, and the prerendering flag.
@@ -146,6 +146,16 @@ describe('the Shop page early', () => {
 		expect(JSON.parse(SHOP_RULES_TEXT)).toEqual({ prefetch: [{ source: 'list', urls: ['/shop/'], eagerness: 'immediate' }] });
 		const { createHash } = await import('node:crypto');
 		expect(SHOP_RULES_SHA256).toBe(createHash('sha256').update(SHOP_RULES_TEXT, 'utf8').digest('base64'));
+	});
+	it('a product is fetched on touch, by plain links only, and never a page that can carry live values (#824)', async () => {
+		const { createHash } = await import('node:crypto');
+		const [rule] = (JSON.parse(PRODUCT_RULES_TEXT) as { prefetch: { source: string; eagerness: string; where: { and: [{ or: { href_matches: string }[] }, { not: { selector_matches: string } }] } }[] }).prefetch;
+		expect([rule!.source, rule!.eagerness, rule!.where.and[1].not.selector_matches]).toEqual(['document', 'conservative', 'a[q\\:link]']);
+		const patterns = rule!.where.and[0].or.map((x) => new RegExp(`^${x.href_matches.replace('*', '[^/]+')}$`));
+		const fetched = (path: string) => patterns.some((p) => p.test(path));
+		expect(['/products/oni/', '/shop/shirt/'].map(fetched)).toEqual([true, true]);
+		expect(['/shop/', '/checkout/', '/account/', '/', '/v1/shop/config'].map(fetched)).toEqual([false, false, false, false, false]);
+		expect(PRODUCT_RULES_SHA256).toBe(createHash('sha256').update(PRODUCT_RULES_TEXT, 'utf8').digest('base64'));
 	});
 	it('waits for the page to load and go quiet, adds the rules once, and does nothing without support', () => {
 		vi.useFakeTimers();
