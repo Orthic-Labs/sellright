@@ -10,6 +10,8 @@ must update the matching changelog in the same push.
 
 ## [Unreleased]
 
+## 0.4.47 - 2027-01-01
+
 - Fixed: the checkout's form stays in its place with a points programme and for shoppers abroad. The line "Earn n points" has its place from the first
   paint, and the pay-later line keeps one only for shoppers in the currency's own country, where Stripe offers such methods (#836).
 
